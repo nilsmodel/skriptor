@@ -306,24 +306,3 @@ on AGPL-3.0 MinIO and source-available Redis — is in [CREDITS.md](CREDITS.md).
 
 Skriptor is licensed under the **Apache License 2.0** — see [LICENSE](LICENSE)
 and [NOTICE](NOTICE). Copyright 2026 Skriptor contributors.
-
----
-
-## GitHub repo metadata
-
-Suggested values for the public repository.
-
-**Description** (≤ 350 chars):
-
-> Skriptor — self-hosted, multi-user WhisperX web app for speech-to-text
-> transcription with word-level timestamps and speaker diarization (pyannote).
-> FastAPI + React, local accounts and Keycloak OIDC SSO, presigned uploads,
-> SRT/VTT/TXT/JSON output. Runs on CPU (macOS) or NVIDIA DGX Spark GPU via Docker
-> Compose.
-
-**Topics:**
-
-`whisperx` · `whisper` · `transcription` · `speech-to-text` ·
-`speaker-diarization` · `pyannote` · `faster-whisper` · `subtitles` ·
-`self-hosted` · `fastapi` · `react` · `typescript` · `keycloak` · `oidc` · `sso` ·
-`docker-compose` · `celery` · `minio`
