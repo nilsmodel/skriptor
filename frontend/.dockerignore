@@ -1,0 +1,12 @@
+# Never copy host-built artifacts into the image. The Docker build runs its own
+# `npm install` for the target platform; copying a host node_modules (with
+# platform-specific esbuild/rollup native binaries) shadows it and breaks
+# `vite build` with "cannot execute binary" (exit 126) on a different arch.
+node_modules
+dist
+.vite
+
+# Local noise
+*.log
+npm-debug.log*
+.DS_Store

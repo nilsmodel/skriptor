@@ -1,0 +1,76 @@
+{
+  "realm": "skriptor",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "roles": {
+    "realm": [
+      { "name": "skriptor-admin", "description": "Skriptor administrator" },
+      { "name": "skriptor-user", "description": "Skriptor user" }
+    ]
+  },
+  "defaultRoles": ["skriptor-user"],
+  "clients": [
+    {
+      "clientId": "skriptor",
+      "name": "Skriptor",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-whisperx-oidc-secret-please-change",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "https://app.localhost/api/auth/oidc/callback",
+        "https://app.localhost/skriptor/api/auth/oidc/callback"
+      ],
+      "webOrigins": ["https://app.localhost"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://app.localhost##https://app.localhost/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-skriptor",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "skriptor",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "sso-admin",
+      "enabled": true,
+      "email": "sso-admin@example.com",
+      "emailVerified": true,
+      "firstName": "SSO",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "Passw0rd!admin", "temporary": false }],
+      "realmRoles": ["skriptor-admin", "skriptor-user"]
+    },
+    {
+      "username": "sso-user",
+      "enabled": true,
+      "email": "sso-user@example.com",
+      "emailVerified": true,
+      "firstName": "SSO",
+      "lastName": "User",
+      "credentials": [{ "type": "password", "value": "Passw0rd!user", "temporary": false }],
+      "realmRoles": ["skriptor-user"]
+    }
+  ]
+}

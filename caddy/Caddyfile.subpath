@@ -1,0 +1,80 @@
+# =============================================================================
+# Subpath deployment — single origin, everything under /{$BASE_SEG} (e.g. /whisperx).
+# Storage runs in proxy mode (uploads/downloads via the API), so MinIO needs no
+# external route. Keycloak keeps its full relative path (/{$BASE_SEG}/auth).
+#
+# LOCAL TEST: https://{$APP_HOSTNAME}/{$BASE_SEG}/  with Caddy's internal CA.
+# BEHIND A PROXY: your outer Caddy tunnels your-host.example/{$BASE_SEG}/* to this Caddy,
+#   e.g.  handle /whisperx/* { reverse_proxy <this-caddy> }   (do NOT strip the prefix)
+#   and terminates TLS. See docs/OPERATIONS.md.
+# =============================================================================
+
+{
+	admin off
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:"
+		-Server
+	}
+}
+
+https://{$APP_HOSTNAME:app.localhost} {
+	tls internal
+	import security_headers
+
+	# Keycloak — keeps the full /{$BASE_SEG}/auth path (its KC_HTTP_RELATIVE_PATH).
+	handle /{$BASE_SEG:whisperx}/auth/* {
+		reverse_proxy keycloak:8080
+	}
+
+	# Metrics never exposed publicly.
+	handle /{$BASE_SEG:whisperx}/api/metrics {
+		respond 404
+	}
+
+	# App: strip the /{$BASE_SEG} prefix, then route /api and serve the SPA.
+	handle_path /{$BASE_SEG:whisperx}/* {
+		# Large proxy uploads.
+		# NOTE: this Caddy sits BEHIND your outer proxy, so it must NOT overwrite
+		# X-Forwarded-For — it appends its peer, preserving the real client IP that
+		# your outer Caddy set. Make the OUTER Caddy authoritative:
+		#   reverse_proxy ... { header_up X-Forwarded-For {remote_host} }
+		@blob path /api/uploads/blob
+		handle @blob {
+			request_body {
+				max_size {$MAX_UPLOAD_SIZE:5GB}
+			}
+			reverse_proxy api:8000
+		}
+		# Rest of the API.
+		@api path /api/*
+		handle @api {
+			request_body {
+				max_size 10MB
+			}
+			reverse_proxy api:8000
+		}
+		# Static SPA with client-side routing fallback (catch-all, mutually
+		# exclusive with the API handles above).
+		handle {
+			root * /srv/spa
+			encode gzip zstd
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
+	# Bare root -> app (handy for local testing; on the Spark the outer proxy owns /).
+	# Target MUST be a full URL: `redir /path/ 302` mis-parses (Caddy reads the
+	# leading-slash path as a matcher and "302" as the target).
+	handle {
+		redir https://{$APP_HOSTNAME:app.localhost}/{$BASE_SEG:whisperx}/ 302
+	}
+}

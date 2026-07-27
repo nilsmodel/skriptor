@@ -1,0 +1,159 @@
+"""Opaque, server-side sessions backed by Redis (BFF pattern).
+
+The browser only ever holds an opaque ``__Host-sid`` cookie. All state — including
+OIDC tokens for Keycloak users — lives server-side in Redis and never reaches JS.
+"""
+
+from __future__ import annotations
+
+import secrets
+import time
+
+from fastapi import Request, Response
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.redis_client import session_redis
+
+SESSION_PREFIX = "sess:"
+USER_INDEX_PREFIX = "usess:"
+
+
+class OIDCTokens(BaseModel):
+    access_token: str
+    refresh_token: str | None = None
+    id_token: str | None = None
+    expires_at: float = 0.0
+
+
+class SessionData(BaseModel):
+    user_id: str
+    auth_method: str  # "local" | "keycloak"
+    csrf_secret: str
+    created_at: float
+    last_seen: float
+    amr: list[str] = Field(default_factory=list)  # e.g. ["pwd", "otp"]
+    oidc: OIDCTokens | None = None
+
+    @property
+    def absolute_expiry(self) -> float:
+        return self.created_at + settings.session_absolute_ttl_seconds
+
+
+def _key(sid: str) -> str:
+    return f"{SESSION_PREFIX}{sid}"
+
+
+def _user_index(user_id: str) -> str:
+    return f"{USER_INDEX_PREFIX}{user_id}"
+
+
+def _new_sid() -> str:
+    return secrets.token_urlsafe(32)
+
+
+async def _store(sid: str, data: SessionData) -> None:
+    r = session_redis()
+    await r.set(_key(sid), data.model_dump_json(), ex=settings.session_ttl_seconds)
+    idx = _user_index(data.user_id)
+    await r.sadd(idx, sid)
+    await r.expire(idx, settings.session_absolute_ttl_seconds)
+
+
+async def create_session(
+    response: Response,
+    *,
+    user_id: str,
+    auth_method: str,
+    amr: list[str] | None = None,
+    oidc: OIDCTokens | None = None,
+) -> tuple[str, SessionData]:
+    now = time.time()
+    sid = _new_sid()
+    data = SessionData(
+        user_id=user_id,
+        auth_method=auth_method,
+        csrf_secret=secrets.token_urlsafe(24),
+        created_at=now,
+        last_seen=now,
+        amr=amr or [],
+        oidc=oidc,
+    )
+    await _store(sid, data)
+    set_session_cookie(response, sid)
+    return sid, data
+
+
+async def get_session(request: Request) -> tuple[str, SessionData] | None:
+    sid = request.cookies.get(settings.effective_cookie_name)
+    if not sid:
+        return None
+    raw = await session_redis().get(_key(sid))
+    if not raw:
+        return None
+    data = SessionData.model_validate_json(raw)
+    if time.time() > data.absolute_expiry:
+        await destroy_session_by_sid(sid, data.user_id)
+        return None
+    return sid, data
+
+
+async def touch_session(sid: str, data: SessionData) -> None:
+    """Sliding renewal: refresh idle TTL and last_seen."""
+    data.last_seen = time.time()
+    await _store(sid, data)
+
+
+async def persist_session(sid: str, data: SessionData) -> None:
+    """Persist mutated session data (e.g. refreshed OIDC tokens) keeping TTL semantics."""
+    await _store(sid, data)
+
+
+async def destroy_session_by_sid(sid: str, user_id: str | None = None) -> None:
+    r = session_redis()
+    if user_id is None:
+        raw = await r.get(_key(sid))
+        if raw:
+            user_id = SessionData.model_validate_json(raw).user_id
+    await r.delete(_key(sid))
+    if user_id:
+        await r.srem(_user_index(user_id), sid)
+
+
+async def destroy_session(request: Request, response: Response) -> None:
+    sid = request.cookies.get(settings.effective_cookie_name)
+    if sid:
+        await destroy_session_by_sid(sid)
+    clear_session_cookie(response)
+
+
+async def destroy_all_user_sessions(user_id: str) -> None:
+    """Invalidate every session for a user (password change/reset, disable)."""
+    r = session_redis()
+    idx = _user_index(user_id)
+    sids = await r.smembers(idx)
+    if sids:
+        await r.delete(*[_key(s) for s in sids])
+    await r.delete(idx)
+
+
+# ---- Cookie helpers -----------------------------------------------------
+def set_session_cookie(response: Response, sid: str) -> None:
+    response.set_cookie(
+        key=settings.effective_cookie_name,
+        value=sid,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path=settings.cookie_path,
+    )
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=settings.effective_cookie_name,
+        path=settings.cookie_path,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+    )

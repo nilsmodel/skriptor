@@ -1,0 +1,78 @@
+"""Just-in-time provisioning of OIDC identities with account-takeover protection.
+
+Identity key is (issuer, subject) — NEVER email alone (nOAuth / pre-hijacking).
+An OIDC login is never auto-linked to a pre-existing account that owns the same
+email (especially local admins); that is refused and surfaced to the user.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit import OIDC_PROVISIONED, record_audit
+from app.auth.service import get_user_by_email, get_user_by_external, normalize_email
+from app.config import settings
+from app.logging_config import get_logger
+from app.models import AppRole, IdentityProvider, User
+
+log = get_logger(__name__)
+
+
+class AccountConflict(Exception):
+    """Raised when an OIDC email collides with a different existing account."""
+
+
+def _role_for(roles: list[str]) -> AppRole:
+    admin_roles = set(settings.oidc_admin_roles_list)
+    return AppRole.admin if admin_roles.intersection(roles) else AppRole.user
+
+
+async def provision_user(
+    db: AsyncSession,
+    *,
+    issuer: str,
+    subject: str,
+    email: str | None,
+    email_verified: bool,
+    display_name: str | None,
+    roles: list[str],
+) -> User:
+    app_role = _role_for(roles)
+    user = await get_user_by_external(db, issuer, subject)
+
+    if user is not None:
+        # Sync authoritative attributes from the IdP on each login.
+        user.app_role = app_role
+        user.email_verified = email_verified
+        if display_name:
+            user.display_name = display_name
+        if email and normalize_email(email) != user.email:
+            clash = await get_user_by_email(db, email)
+            if clash is None:
+                user.email = normalize_email(email)
+        await db.commit()
+        return user
+
+    # New identity: refuse to hijack an existing (e.g. local admin) account by email.
+    if email:
+        clash = await get_user_by_email(db, email)
+        if clash is not None:
+            raise AccountConflict(email)
+
+    user = User(
+        email=normalize_email(email) if email else f"{subject}@sso.local",
+        email_verified=email_verified,
+        display_name=display_name,
+        identity_provider=IdentityProvider.keycloak,
+        external_issuer=issuer,
+        external_subject=subject,
+        app_role=app_role,
+    )
+    db.add(user)
+    await db.commit()
+    await record_audit(
+        event_type=OIDC_PROVISIONED,
+        actor_user_id=user.id,
+        detail={"email": user.email, "role": app_role.value},
+    )
+    return user

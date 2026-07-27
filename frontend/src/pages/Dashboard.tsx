@@ -1,0 +1,335 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, ApiError, uploadToStorage, type Capabilities, type Job } from "../api";
+import { useI18n } from "../i18n";
+
+const ALL_FORMATS = ["txt", "srt", "vtt", "tsv", "json"];
+const PAGE_SIZE = 20;
+const ACTIVE = ["running", "queued", "pending"];
+
+function fmtBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export default function Dashboard() {
+  const nav = useNavigate();
+  const { t } = useI18n();
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [model, setModel] = useState("");
+  const [language, setLanguage] = useState("");
+  const [diarize, setDiarize] = useState(false);
+  const [minSpk, setMinSpk] = useState("");
+  const [maxSpk, setMaxSpk] = useState("");
+  const [formats, setFormats] = useState<string[]>(["txt"]);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const loadJobs = useCallback(async () => {
+    try {
+      const res = await api.listJobs({
+        status: statusFilter || undefined,
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      });
+      setJobs(res.jobs);
+      setTotal(res.total);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) nav("/login");
+    }
+  }, [nav, statusFilter, page]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const c = await api.capabilities();
+        setCaps(c);
+        setModel(c.default_model);
+        setDiarize(c.diarization_available);
+        setLoadError(null);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          nav("/login");
+          return;
+        }
+        setLoadError(t("dashboard.err_load"));
+      }
+    })();
+  }, [nav, t]);
+
+  useEffect(() => {
+    loadJobs();
+    const timer = setInterval(loadJobs, 3000);
+    return () => clearInterval(timer);
+  }, [loadJobs]);
+
+  function toggleFormat(f: string) {
+    setFormats((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
+  }
+
+  function pickFile(f: File | null) {
+    setFile(f);
+    setError(null);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return setError(t("dashboard.err_no_file"));
+    if (formats.length === 0) return setError(t("dashboard.err_no_format"));
+    setBusy(true);
+    setError(null);
+    setProgress(0);
+    try {
+      const up = await api.createUpload(file.name);
+      await uploadToStorage(up.upload_url, file, setProgress, up.proxy);
+      setProgress(null);
+      const job = await api.createJob({
+        object_key: up.object_key,
+        original_filename: file.name,
+        model,
+        language: language.trim() || null,
+        diarize,
+        min_speakers: minSpk ? Number(minSpk) : null,
+        max_speakers: maxSpk ? Number(maxSpk) : null,
+        align: true,
+        output_formats: formats,
+      });
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      nav(`/jobs/${job.id}`);
+    } catch (err) {
+      setProgress(null);
+      setError(err instanceof ApiError ? err.message : t("dashboard.err_generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filterOptions = [
+    { value: "", label: t("filter.all") },
+    { value: "running", label: t("status.running") },
+    { value: "queued", label: t("status.queued") },
+    { value: "succeeded", label: t("status.succeeded") },
+    { value: "failed", label: t("status.failed") },
+    { value: "canceled", label: t("status.canceled") },
+  ];
+
+  return (
+    <>
+      {loadError && <div className="alert error">{loadError}</div>}
+
+      <div className="card">
+        <h2>{t("dashboard.new_title")}</h2>
+        {error && <div className="alert error">{error}</div>}
+
+        <form onSubmit={submit} className="stack">
+          <div
+            className={`dropzone ${drag ? "drag" : ""}`}
+            onClick={() => fileRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDrag(true);
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDrag(false);
+              pickFile(e.dataTransfer.files?.[0] ?? null);
+            }}
+          >
+            {file ? (
+              <div>
+                <strong>{file.name}</strong>
+                <div className="small muted">
+                  {fmtBytes(file.size)} · {t("dashboard.dropzone_change")}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <strong>{t("dashboard.dropzone_title")}</strong>
+                <div className="small muted">{t("dashboard.dropzone_hint")}</div>
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              accept={caps ? [...caps.accepted_media, "audio/*", "video/*"].join(",") : "audio/*,video/*"}
+              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+
+          <div className="row">
+            <div>
+              <label>{t("dashboard.quality")}</label>
+              <select value={model} onChange={(e) => setModel(e.target.value)}>
+                {caps?.models.map((m) => (
+                  <option key={m} value={m}>
+                    {t(`model.${m}`)}
+                  </option>
+                ))}
+              </select>
+              <div className="hint">{t("dashboard.quality_hint")}</div>
+            </div>
+            <div>
+              <label>{t("dashboard.language")}</label>
+              <input
+                placeholder={t("dashboard.language_placeholder")}
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              />
+              <div className="hint">{t("dashboard.language_hint")}</div>
+            </div>
+          </div>
+
+          <div className="subcard">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={diarize}
+                disabled={!caps?.diarization_available}
+                onChange={(e) => setDiarize(e.target.checked)}
+              />
+              <span>
+                <strong>{t("dashboard.diarize")}</strong> — {t("dashboard.diarize_desc")}
+              </span>
+            </label>
+            {!caps?.diarization_available && (
+              <div className="hint" style={{ marginTop: "0.5rem" }}>
+                {t("dashboard.diarize_unavailable")}
+              </div>
+            )}
+            {diarize && caps?.diarization_available && (
+              <div className="row" style={{ marginTop: "0.85rem" }}>
+                <div>
+                  <label>{t("dashboard.speakers_min")}</label>
+                  <input type="number" min={1} max={50} placeholder={t("common.optional")} value={minSpk} onChange={(e) => setMinSpk(e.target.value)} />
+                </div>
+                <div>
+                  <label>{t("dashboard.speakers_max")}</label>
+                  <input type="number" min={1} max={50} placeholder={t("common.optional")} value={maxSpk} onChange={(e) => setMaxSpk(e.target.value)} />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label>{t("dashboard.formats")}</label>
+            <div className="tag-list">
+              {ALL_FORMATS.map((f) => (
+                <label key={f} className="check">
+                  <input type="checkbox" checked={formats.includes(f)} onChange={() => toggleFormat(f)} />
+                  {t(`format.${f}`)}
+                </label>
+              ))}
+            </div>
+            <div className="hint">{t("dashboard.formats_hint")}</div>
+          </div>
+
+          {progress !== null && (
+            <div>
+              <div className="small muted">{t("dashboard.uploading", { pct: progress })}</div>
+              <div className="progress">
+                <div style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <button disabled={busy || !file}>{busy ? t("dashboard.submitting") : t("dashboard.submit")}</button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <div className="between" style={{ marginBottom: "1rem" }}>
+          <h2 style={{ margin: 0 }}>{t("dashboard.list_title")}</h2>
+          <div className="toolbar">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setPage(0);
+                setStatusFilter(e.target.value);
+              }}
+            >
+              {filterOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <button className="ghost small" onClick={loadJobs}>
+              {t("common.refresh")}
+            </button>
+          </div>
+        </div>
+
+        {jobs.length === 0 ? (
+          <p className="muted">{statusFilter ? t("dashboard.list_empty_filtered") : t("dashboard.list_empty")}</p>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("dashboard.col_file")}</th>
+                    <th>{t("dashboard.col_status")}</th>
+                    <th>{t("dashboard.col_progress")}</th>
+                    <th>{t("dashboard.col_language")}</th>
+                    <th>{t("dashboard.col_created")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map((j) => (
+                    <tr key={j.id} style={{ cursor: "pointer" }} onClick={() => nav(`/jobs/${j.id}`)}>
+                      <td>{j.original_filename ?? j.id.slice(0, 8)}</td>
+                      <td>
+                        <span className={`badge ${j.status}`}>{t(`status.${j.status}`)}</span>
+                      </td>
+                      <td className="small muted">
+                        {ACTIVE.includes(j.status) ? `${j.progress}% · ${j.stage ? t(`stage.${j.stage}`) : ""}` : "—"}
+                      </td>
+                      <td>{j.detected_language ?? "—"}</td>
+                      <td className="small muted">{new Date(j.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {total > PAGE_SIZE && (
+              <div className="pager">
+                <span>
+                  {t("dashboard.pager_range", {
+                    from: page * PAGE_SIZE + 1,
+                    to: Math.min((page + 1) * PAGE_SIZE, total),
+                    total,
+                  })}
+                </span>
+                <div className="tag-list">
+                  <button className="secondary small" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+                    {t("common.previous")}
+                  </button>
+                  <button className="secondary small" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>
+                    {t("common.next")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}

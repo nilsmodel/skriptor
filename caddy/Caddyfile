@@ -1,0 +1,80 @@
+# =============================================================================
+# Caddy — TLS termination, security headers, SPA hosting, reverse proxy.
+#
+# DEV: uses `tls internal` (Caddy's local CA) for *.localhost. Run `make trust-ca`
+#      once so your browser (and the backend) trust the local CA.
+# PROD: replace the *.localhost hostnames with real domains and remove the
+#      `tls internal` lines — Caddy then provisions real certs via ACME. Set
+#      ACME_EMAIL in the global options block.
+# =============================================================================
+
+{
+	# email {$ACME_EMAIL}   # uncomment for production ACME certificates
+	admin off
+}
+
+# ---- Reusable security-header snippet --------------------------------------
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://{$S3_HOSTNAME:s3.localhost}; media-src 'self' https://{$S3_HOSTNAME:s3.localhost} blob:"
+		-Server
+	}
+}
+
+# ---- Application: SPA + API ------------------------------------------------
+https://{$APP_HOSTNAME:app.localhost} {
+	tls internal
+
+	import security_headers
+
+	# Metrics must never be exposed publicly — Prometheus scrapes the API directly
+	# over the internal network.
+	handle /api/metrics {
+		respond 404
+	}
+
+	# API (BFF) — same origin as the SPA.
+	handle /api/* {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy api:8000 {
+			# Caddy is the sole ingress: overwrite (not append) X-Forwarded-For with
+			# the real client IP so a client-supplied XFF can't spoof the source used
+			# for login rate-limiting and audit logging.
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	# Static SPA with client-side routing fallback.
+	handle {
+		root * /srv/spa
+		encode gzip zstd
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# ---- Keycloak --------------------------------------------------------------
+https://{$AUTH_HOSTNAME:auth.localhost} {
+	tls internal
+	reverse_proxy keycloak:8080
+}
+
+# ---- MinIO (S3) — presigned direct uploads/downloads -----------------------
+https://{$S3_HOSTNAME:s3.localhost} {
+	tls internal
+
+	# Large uploads bypass the API and go straight to object storage.
+	request_body {
+		max_size {$MAX_UPLOAD_SIZE:5GB}
+	}
+	# Host header is preserved by default so MinIO's SigV4 check matches the
+	# host the backend signed for.
+	reverse_proxy minio:9000
+}

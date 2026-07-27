@@ -1,0 +1,172 @@
+# =============================================================================
+# GPU worker for NVIDIA DGX Spark (GB10 Grace-Blackwell, sm_121, aarch64 + CUDA 13).
+#
+# WHY A SEPARATE IMAGE: On linux/aarch64 there is no official CUDA-enabled
+# CTranslate2 wheel (the ASR backend behind faster-whisper/WhisperX). The stock
+# PyPI wheel is CPU-only, so the slim CPU image would run ASR on CPU even on a GPU
+# host. This image builds CTranslate2 from source with CUDA on an NGC PyTorch base
+# (Blackwell-capable torch 2.9.0a0+nv25.10 for CUDA 13 — note it ships NO
+# torchaudio; see the explicit pin further down).
+#
+# >>> VERIFIED on a DGX Spark (GB10): all images build, torch + CTranslate2 use the
+# >>> GPU, ~12x realtime with diarization. CI cannot build this image (no
+# >>> aarch64/Blackwell runner), so changes here MUST be re-verified on hardware.
+# >>> See docs/GPU.md for the rationale, the dependency pitfalls, and the checks.
+# =============================================================================
+
+# NGC PyTorch (CUDA 13, aarch64, Blackwell-capable). Avoid 25.12 (torchaudio broken).
+#
+# DIGEST-PINNED on purpose. NVIDIA re-pushes monthly tags, and every pin below is
+# calibrated to THIS build: torch 2.9.0a0+nv25.10, no torchaudio, and a torchao older
+# than transformers expects. A silently newer base would break the image in ways the
+# smoke test can only report after a long rebuild. To move to a new NGC release,
+# update both values together and re-verify on the target hardware:
+#   docker buildx imagetools inspect nvcr.io/nvidia/pytorch:<tag> --format '{{.Manifest.Digest}}'
+ARG NGC_TAG=25.10-py3
+ARG NGC_DIGEST=sha256:42263b2424fc237b34c4fc4a91c30d603c57eed36e37d31ff6d9a4f1f801edee
+# Single stage on purpose: the NGC runtime layout (CUDA libs, torch build, driver
+# integration) is impractical to reproduce in a slim second stage, and the compiler
+# toolchain is needed at runtime by torch.compile/triton anyway.
+FROM nvcr.io/nvidia/pytorch:${NGC_TAG}@${NGC_DIGEST}
+
+ARG CT2_VERSION=4.8.1
+# GPU architectures for the CTranslate2 CUDA build.
+#
+# CTranslate2 4.8.1 configures CUDA through the *legacy* FindCUDA module (note the
+# CMP0146 deprecation warning at configure time). That module IGNORES
+# CMAKE_CUDA_ARCHITECTURES and instead feeds CUDA_ARCH_LIST to
+# cuda_select_nvcc_arch_flags — a helper that (even in current CMake) only parses
+# SINGLE-digit compute capabilities and has no table beyond Ampere. So a two-digit
+# arch like "12.0" is rejected ("Unknown CUDA Architecture Name"), and leaving it
+# unset makes it autodetect -> a "common" list containing compute_53, which CUDA 13
+# dropped (nvcc fatal: Unsupported gpu architecture 'compute_53').
+#
+# Workaround: build for the highest arch the module CAN emit — Hopper (9.0) — and
+# ship its PTX. The CUDA driver JIT-compiles that PTX forward to the Spark's
+# Blackwell GPU (sm_120/sm_121) on first kernel load, cached under /models; heavy
+# GEMMs run on Blackwell-native cuBLAS regardless. Override for other GPUs, e.g.
+# --build-arg CUDA_ARCH_LIST="8.6+PTX".
+ARG CUDA_ARCH_LIST=9.0+PTX
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git cmake build-essential libopenblas-dev && rm -rf /var/lib/apt/lists/*
+
+# --- Build CTranslate2 with CUDA -----------------------------------------
+RUN git clone --recursive --branch v${CT2_VERSION} \
+    https://github.com/OpenNMT/CTranslate2.git /opt/ct2
+WORKDIR /opt/ct2
+RUN cmake -S . -B build \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DWITH_CUDA=ON -DWITH_CUDNN=ON \
+      -DWITH_MKL=OFF -DWITH_OPENBLAS=ON \
+      -DOPENMP_RUNTIME=COMP \
+      -DCUDA_ARCH_LIST="${CUDA_ARCH_LIST}" \
+ && cmake --build build --config Release -j"$(nproc)" \
+ && cmake --install build && ldconfig
+RUN cd python && pip install -r install_requirements.txt && \
+    python setup.py bdist_wheel && pip install dist/*.whl
+# Drop the source checkout + build tree (several GB). The compiler toolchain is
+# intentionally KEPT: torch.compile / triton invoke a C compiler at runtime.
+RUN rm -rf /opt/ct2
+
+# --- App + WhisperX (torch already present from NGC) ---------------------
+WORKDIR /app
+COPY pyproject.toml ./
+# Base (non-ML) deps come from pyproject (single source of truth, pinned there) — a
+# stub package lets the build backend resolve without the source yet. This does NOT
+# pull torch (it's only in the [worker] extra) so the NGC torch stays untouched.
+RUN mkdir -p app && touch app/__init__.py && pip install .
+# Pin the pre-installed native stack as pip CONSTRAINTS for the ML install below,
+# so nothing pulled in as a transitive dependency can replace the NGC torch /
+# torchvision or our CUDA CTranslate2 with a PyPI build.
+#
+# `pip list --format=freeze` (NOT `pip freeze`): NGC installs torch from a wheel,
+# which `pip freeze` renders as `torch @ file://...` (no `==`), so a `^torch==`
+# grep finds nothing and the build dies on grep's exit 1. --format=freeze always
+# emits `name==version`.
+#
+# TORCHAUDIO is appended explicitly because NGC 25.10 ships NONE (NVIDIA dropped it
+# upstream). pyannote.audio requires it, so pip would install the newest PyPI build
+# (2.11, compiled against torch 2.11) which cannot load against NGC torch 2.9:
+# "Could not load .../_torchaudio.abi3.so". 2.9.1 matches torch 2.9's ABI — verified
+# importing cleanly against 2.9.0a0+nv25.10 on the Spark.
+ARG TORCHAUDIO_VERSION=2.9.1
+RUN pip list --format=freeze | grep -iE '^(torch|torchvision|ctranslate2|pytorch-triton|triton)==' \
+      > /opt/ngc-torch-constraints.txt \
+ && echo "torchaudio==${TORCHAUDIO_VERSION}" >> /opt/ngc-torch-constraints.txt \
+ && echo "== pinned native stack ==" && cat /opt/ngc-torch-constraints.txt
+# whisperx must be --no-deps: it pins `torch~=2.8.0`, which conflicts with the NGC
+# torch 2.9 (pip: ResolutionImpossible). Its runtime deps are therefore installed
+# explicitly below — including omegaconf, which --no-deps would otherwise drop
+# ("No module named 'omegaconf'"); omegaconf is installed WITH its own deps because
+# it needs antlr4-python3-runtime.
+RUN pip install -c /opt/ngc-torch-constraints.txt --no-deps whisperx==3.8.6 \
+ && pip install -c /opt/ngc-torch-constraints.txt \
+      faster-whisper==1.2.1 pyannote.audio==4.0.7 transformers==4.57.6 \
+      pandas==3.0.5 nltk==3.10.0 onnxruntime==1.28.0 omegaconf==2.3.1
+# Separate layer, and deliberately NOT `|| true`: appending it to the chain above
+# would swallow a pip resolution failure too (shell reads it as `((A && B) && C) || true`).
+RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab \
+ && python -c "import nltk; nltk.data.find('tokenizers/punkt')"
+# Safety net: guarantee the ABI-matched torchaudio survived the resolve above
+# (--no-deps so its own torch==2.9.1 pin can never displace the NGC torch).
+RUN pip install --no-deps "torchaudio==${TORCHAUDIO_VERSION}" \
+ && python -c "import torch, torchaudio; print('torch', torch.__version__, '| torchaudio', torchaudio.__version__)"
+
+# The NGC base ships a torchao older than transformers 4.57.6 expects.
+# transformers lazily imports torchao.prototype.safetensors.safetensors_utils
+# (absent in NGC's torchao) when `transformers.Pipeline` is accessed, so pyannote
+# diarization dies with "Could not import module 'Pipeline'". We don't use torchao
+# (quantization is via CTranslate2) and the CPU image has none — remove it so
+# transformers skips the broken integration.
+RUN pip uninstall -y torchao || true
+
+# ffmpeg/ffprobe — RUNTIME dependency: WhisperX/faster-whisper decode AND probe
+# audio via the ffmpeg binaries. Without it, uploads fail with
+# "[Errno 2] No such file or directory: 'ffprobe'". Installed here (after the
+# expensive CTranslate2 + ML layers) so those stay cached on a rebuild.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+# Build-time smoke test — fail the BUILD, not the first user's job. Every import
+# below corresponds to a real breakage hit while bringing this image up on a DGX
+# Spark (torchaudio ABI, transformers/torchao, omegaconf/antlr4, missing ffprobe).
+# `transformers.Pipeline` is touched explicitly because it is a LAZY attribute:
+# merely importing transformers would not surface the broken torchao integration.
+RUN python -c "\
+import torch, torchaudio, ctranslate2, whisperx, pyannote.audio, omegaconf, transformers; \
+transformers.Pipeline; \
+print('torch', torch.__version__, '| torchaudio', torchaudio.__version__, \
+      '| ctranslate2', ctranslate2.__version__, '| transformers', transformers.__version__)" \
+ && ffprobe -version | head -1 \
+ && python -c "\
+import ctranslate2, glob, subprocess, sys; \
+sos = glob.glob(ctranslate2.__path__[0] + '/*.so*'); \
+libs = subprocess.run(['ldd'] + sos, capture_output=True, text=True).stdout; \
+sys.exit('FATAL: ctranslate2 is not linked against CUDA — the CPU-only PyPI wheel \
+must have replaced our source build; ASR would silently run on CPU.\n' + libs) \
+    if 'libcudart' not in libs else print('ctranslate2 linked against CUDA runtime: OK')" \
+ && echo 'GPU worker smoke test OK'
+
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+RUN pip install --no-deps .
+
+ENV HOME=/models \
+    HF_HOME=/models/huggingface \
+    TORCH_HOME=/models/torch \
+    XDG_CACHE_HOME=/models/cache \
+    NLTK_DATA=/usr/local/share/nltk_data:/models/nltk_data \
+    TMPDIR=/models/tmp \
+    PYTHONUNBUFFERED=1
+RUN mkdir -p /models
+
+# NGC images run as root by default; create an unprivileged user.
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --home /models app \
+    && chown -R app:app /models /app
+USER app
+
+CMD ["celery", "-A", "app.transcription.celery_app.celery_app", "worker", \
+     "--pool=prefork", "--concurrency=1", \
+     "-Q", "transcription", "-n", "worker-gpu@%h", "--loglevel=INFO"]

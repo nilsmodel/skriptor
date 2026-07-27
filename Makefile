@@ -1,0 +1,59 @@
+# WhisperX WebUI — developer convenience targets.
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+COMPOSE := docker compose
+
+.PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
+        create-admin trust-ca fmt clean
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+	  awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+secrets: ## Generate local secrets into ./secrets/
+	@bash scripts/gen-secrets.sh
+
+env: ## Create .env from .env.example if missing
+	@[ -f .env ] || (cp .env.example .env && echo "created .env")
+
+up: env secrets ## Build & start the stack (uses COMPOSE_PROFILES from .env)
+	$(COMPOSE) up -d --build
+
+up-gpu: env secrets ## Start the stack with the GPU worker profile
+	COMPOSE_PROFILES=gpu,keycloak $(COMPOSE) up -d --build
+
+down: ## Stop the stack (keeps volumes)
+	$(COMPOSE) down
+
+restart: ## Restart the stack
+	$(COMPOSE) restart
+
+build: ## Build images
+	$(COMPOSE) build
+
+logs: ## Tail logs (make logs S=api)
+	$(COMPOSE) logs -f $(S)
+
+ps: ## Show service status
+	$(COMPOSE) ps
+
+config: ## Validate & render the merged compose config
+	COMPOSE_PROFILES=cpu,keycloak,observability,backup $(COMPOSE) config >/dev/null && echo "cpu profile OK"
+	COMPOSE_PROFILES=gpu,keycloak $(COMPOSE) config >/dev/null && echo "gpu profile OK"
+
+migrate: ## Run DB migrations (usually automatic via the migrate service)
+	$(COMPOSE) run --rm migrate alembic upgrade head
+
+create-admin: ## Create/promote a local admin: make create-admin EMAIL=you@example.com
+	$(COMPOSE) exec api python -m app.manage create-admin --email "$(EMAIL)"
+
+trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.localhost
+	$(COMPOSE) cp caddy:/data/caddy/pki/authorities/local/root.crt caddy/root.crt
+	sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain caddy/root.crt
+	@echo "Caddy dev CA trusted. Restart your browser."
+
+fmt: ## Format/lint backend
+	$(COMPOSE) run --rm api ruff check --fix app && $(COMPOSE) run --rm api ruff format app
+
+clean: ## Stop and remove volumes (DESTROYS DATA)
+	$(COMPOSE) down -v

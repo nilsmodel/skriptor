@@ -1,0 +1,102 @@
+# Architektur
+
+**Skriptor** ist eine selbst-gehostete, mandantenfähige Weboberfläche für die
+WhisperX-Transkription mit Sprecher-Erkennung. Dieses Dokument beschreibt den
+Stack, den Datenfluss und das Datenmodell. Auth-Design und Sicherheitskontrollen:
+siehe [SECURITY.md](SECURITY.md).
+
+## Stack
+
+| Schicht | Wahl | Begründung |
+|---|---|---|
+| API (BFF) | FastAPI (Python 3.13) | Async, DI-Auth-Guards, reifer OIDC/JWT-Support |
+| Worker | Celery, Prefork `--concurrency=1` | GPU-compute-bound; Modell bleibt warm, 1:1 auf GPU |
+| Frontend | React + Vite + TypeScript (SPA) | statischer Build, „dummer" Client im BFF-Muster |
+| Datenbank | PostgreSQL 17 | JSONB für Job-Params, Alembic-Migrationen |
+| Queue/Cache/Sessions | Redis 7 | Broker + opake Sessions + Rate-Limit + Cancel-Flags |
+| Objektspeicher | MinIO (S3) | presigned Direct-Uploads, Lifecycle-Retention |
+| Reverse-Proxy/TLS | Caddy 2 | automatisches HTTPS + Security-Header |
+| IdP | Keycloak 26 | OIDC (Dev gebündelt / Prod extern) |
+
+## Services & Datenfluss
+
+```mermaid
+graph TB
+  Browser["Browser (React SPA)"]
+  subgraph public["Netz: public (nur Caddy 80/443)"]
+    Caddy["Caddy 2 · TLS · Security-Header · Upload-Cap"]
+  end
+  subgraph data["Netz: data (internal:true, keine Host-Ports)"]
+    API["FastAPI · BFF · Auth · Job-API"]
+    Worker["Celery Worker (c=1) · Warm WhisperX"]
+    PG[("PostgreSQL 17")]
+    Redis[("Redis 7")]
+    MinIO[("MinIO")]
+    KC["Keycloak 26 (Dev)"]
+  end
+  Browser -->|"HTTPS: SPA + /api/*"| Caddy
+  Browser -->|"Presigned PUT/GET"| Caddy
+  Caddy --> API & KC & MinIO
+  API --> Redis & PG & MinIO
+  API -->|"OIDC (Code/JWKS)"| KC
+  Worker -->|"consume"| Redis
+  Worker -->|"Audio/Ergebnisse"| MinIO
+  Worker -->|"Status/Progress"| PG
+```
+
+**Transkriptions-Fluss:** Browser holt Presigned-PUT von der API → lädt die Datei direkt zu MinIO →
+API validiert Größe (HEAD) und enqueued den Job → Worker lädt Audio, validiert (ffprobe),
+transkribiert (warm), aligned, optional diarisiert, schreibt Artefakte nach MinIO, aktualisiert
+Status in Postgres → Browser pollt `GET /api/jobs/{id}` und lädt Ergebnisse per Presigned-GET
+(bzw. über die API im Storage-Proxy-Modus). Optional mailt der Worker dem Auftraggeber nach
+Abschluss (SMTP, siehe unten).
+
+## Pipeline (WhisperX)
+
+1. **ASR** — `whisperx.load_model` (warm gecacht) + `transcribe(batch_size, language?)`
+2. **Alignment** — `load_align_model` + `align` (Wort-Zeitstempel; unsichere Sprachen werden übersprungen)
+3. **Diarization** (optional) — `whisperx.diarize.DiarizationPipeline` + `assign_word_speakers` (HF-Token)
+4. **Writer** — `whisperx.utils.get_writer` → SRT/VTT/TXT/TSV/JSON → MinIO
+
+Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Cancel-Flag in Redis).
+
+## Datenmodell (Kern)
+
+- **users**: id, email (unique), identity_provider (`local`/`keycloak`), external_issuer/subject
+  (unique), app_role, password_hash (Argon2id, nur lokal), totp_*, must_change_password, disabled.
+- **jobs**: id, user_id, status, params (JSONB), input_key, output_keys, progress, stage,
+  detected_language, error, idempotency_key (unique je user), Zeitstempel.
+- **transcript_artifacts**: job_id, kind, object_key, bytes.
+- **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail.
+
+## Auth-Design
+
+Siehe [SECURITY.md](SECURITY.md). Kern: FastAPI ist der einzige (confidential) OIDC-Client; der
+Browser erhält nur ein opakes Session-Cookie. Lokale Konten (Argon2id) und Keycloak-Konten teilen
+sich denselben Session-/RBAC-Mechanismus.
+
+## Frontend, Branding & i18n
+
+- Die SPA (React + Vite) ist ein statischer Build; sie holt zum Start ihre Auth-Konfiguration
+  (`GET /api/auth/config`) und die White-Label-Marke (`GET /api/branding`).
+- **Branding** ist env-getrieben (`BRAND_*`) und wird serverseitig über `/api/branding`
+  ausgeliefert (Name, Organisation, Logos, Akzentfarben, `default_locale`). Rebranding ohne
+  Backend-Neubau; Logo-Assets liegen in `frontend/public/`. → `app/meta.py`
+- **Dark-Mode**: umschaltbar (Hell / Dunkel / Automatisch) mit Persistenz in `localStorage`;
+  „Automatisch" folgt `prefers-color-scheme`. Eigene Akzentfarbe je Theme und ein separates
+  Dark-Logo-Asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`
+- **i18n**: Vollständig zweisprachig (Deutsch/Englisch) mit Sprachumschalter; alle UI-Texte liegen
+  in YAML-Sprachdateien (`frontend/src/i18n/{de,en}.yaml`), geladen via Vite-YAML-Plugin. Die
+  Locale wird persistiert; Default aus Browser-Sprache bzw. `DEFAULT_LOCALE`. → `frontend/src/i18n/`
+
+## Benachrichtigungen (optional)
+
+Sind `SMTP_HOST` + `SMTP_FROM` gesetzt (`notifications_enabled`), mailt der Worker dem Auftraggeber,
+sobald eine Transkription fertig ist, die länger als `NOTIFY_MIN_SECONDS` lief. Der Versand ist
+best-effort (ein Fehler wird geloggt, beeinflusst aber nie das Job-Ergebnis). → `app/notifications.py`
+
+## Ein Stack, zwei Compute-Profile
+
+CPU (Apple Silicon, `int8`) und GPU (DGX Spark, CUDA `float16`) über Compose-Profile `cpu`/`gpu`.
+Der GPU-Worker nutzt ein eigenes Image (`Dockerfile.gpu`, NGC-CUDA-13 + CTranslate-Source-Build),
+siehe [GPU.md](GPU.md).

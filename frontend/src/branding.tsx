@@ -1,0 +1,89 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api } from "./api";
+
+export interface Branding {
+  name: string;
+  org: string;
+  org_short: string;
+  org_url: string;
+  logo_light: string;
+  logo_dark: string;
+  primary: string;
+  primary_dark: string;
+  support_email: string;
+  default_locale: string;
+}
+
+const DEFAULT: Branding = {
+  name: "Skriptor",
+  org: "",
+  org_short: "Skriptor",
+  org_url: "",
+  logo_light: "logo.svg",
+  logo_dark: "logo-dark.svg",
+  primary: "#e2001a",
+  primary_dark: "#ff4d57",
+  support_email: "",
+  default_locale: "de",
+};
+
+function apply(b: Branding) {
+  document.title = b.name;
+  const root = document.documentElement;
+  root.style.setProperty("--brand", b.primary);
+  root.style.setProperty("--brand-dark", b.primary_dark);
+
+  // Point the tab icon at the configured logo too, so a white-label deployment is
+  // branded in the browser tab and not just on the page. index.html ships a static
+  // fallback for the moment before /api/branding resolves.
+  const href = `${import.meta.env.BASE_URL}${b.logo_light.replace(/^\/+/, "")}`;
+  let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  if (link.href !== href) link.href = href;
+}
+
+interface BrandingState {
+  branding: Branding;
+  logoSrc: (resolved: "light" | "dark") => string;
+}
+
+const Ctx = createContext<BrandingState | null>(null);
+
+export function BrandingProvider({ children }: { children: ReactNode }) {
+  const [branding, setBranding] = useState<Branding>(DEFAULT);
+
+  useEffect(() => {
+    apply(DEFAULT);
+    (async () => {
+      try {
+        const b = await api.branding();
+        setBranding(b);
+        apply(b);
+      } catch {
+        /* keep defaults */
+      }
+    })();
+  }, []);
+
+  const value = useMemo<BrandingState>(
+    () => ({
+      branding,
+      // BASE_URL always ends in "/", so strip a leading slash from the configured
+      // filename — otherwise BRAND_LOGO_LIGHT=/logo.svg yields "/whisperx//logo.svg".
+      logoSrc: (resolved) =>
+        `${import.meta.env.BASE_URL}${(resolved === "dark" ? branding.logo_dark : branding.logo_light).replace(/^\/+/, "")}`,
+    }),
+    [branding],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useBranding(): BrandingState {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useBranding must be used within BrandingProvider");
+  return ctx;
+}

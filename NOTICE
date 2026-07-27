@@ -1,0 +1,52 @@
+Skriptor
+Copyright 2026 Skriptor contributors
+
+This product is licensed under the Apache License, Version 2.0 (the "License").
+You may obtain a copy of the License in the accompanying LICENSE file or at
+http://www.apache.org/licenses/LICENSE-2.0
+
+Skriptor is a self-hosted, multi-user web application for speech-to-text
+transcription and speaker diarization, developed for and operated by the
+your organization.
+
+--------------------------------------------------------------------------------
+Third-party components
+--------------------------------------------------------------------------------
+
+Skriptor builds on the WhisperX transcription pipeline and a number of
+open-source libraries and services. It also runs alongside separately
+distributed services (PostgreSQL, Redis, MinIO, Caddy, Keycloak) that are used
+UNMODIFIED via their official container images and communicate with Skriptor
+only over the network.
+
+Notable components include, among others:
+
+  - WhisperX                (BSD-2-Clause)  https://github.com/m-bain/whisperX
+  - faster-whisper          (MIT)           https://github.com/SYSTRAN/faster-whisper
+  - CTranslate2             (MIT)           https://github.com/OpenNMT/CTranslate2
+  - pyannote.audio          (MIT)           https://github.com/pyannote/pyannote-audio
+  - PyTorch                 (BSD-3-Clause)  https://github.com/pytorch/pytorch
+  - HuggingFace Transformers(Apache-2.0)    https://github.com/huggingface/transformers
+  - FastAPI                 (MIT)           https://github.com/fastapi/fastapi
+  - Starlette               (BSD-3-Clause)  https://github.com/encode/starlette
+  - Uvicorn                 (BSD-3-Clause)  https://github.com/encode/uvicorn
+  - SQLAlchemy              (MIT)           https://github.com/sqlalchemy/sqlalchemy
+  - Alembic                 (MIT)           https://github.com/sqlalchemy/alembic
+  - Pydantic                (MIT)           https://github.com/pydantic/pydantic
+  - Celery                  (BSD-3-Clause)  https://github.com/celery/celery
+  - React                   (MIT)           https://github.com/facebook/react
+  - Vite                    (MIT)           https://github.com/vitejs/vite
+  - PostgreSQL              (PostgreSQL)    https://www.postgresql.org/
+  - Redis server            (RSALv2/SSPLv1) https://github.com/redis/redis
+  - MinIO server            (AGPL-3.0)      https://github.com/minio/minio
+  - Caddy                   (Apache-2.0)    https://github.com/caddyserver/caddy
+  - Keycloak                (Apache-2.0)    https://github.com/keycloak/keycloak
+
+A complete list of dependencies, their license identifiers and links, together
+with an explanation of why Skriptor's own code can be distributed under
+Apache-2.0 despite depending on AGPL-3.0 (MinIO) and source-available
+(Redis 7.4) network services, is provided in CREDITS.md.
+
+The names "WhisperX", "Keycloak", "MinIO", "PostgreSQL", "Redis" and
+other third-party names are trademarks of their respective owners and are used
+here for identification purposes only.

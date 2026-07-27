@@ -1,0 +1,88 @@
+"""FastAPI auth dependencies: session, current user, RBAC guards, CSRF.
+
+Authorization is ALWAYS derived server-side from the persisted user record, never
+from client-supplied claims. Default-deny.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.service import get_user_by_id
+from app.db import get_db
+from app.models import AppRole, User
+from app.security import csrf
+from app.security.sessions import SessionData, get_session, touch_session
+
+_UNAUTH = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nicht angemeldet")
+_FORBIDDEN = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Keine Berechtigung")
+_CSRF = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF-Prüfung fehlgeschlagen")
+_MUST_CHANGE = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="Passwortänderung erforderlich",
+    headers={"X-Reason": "password-change-required"},
+)
+
+
+async def current_session(request: Request) -> tuple[str, SessionData]:
+    result = await get_session(request)
+    if result is None:
+        raise _UNAUTH
+    sid, data = result
+
+    # Tie the app session to the Keycloak session: if tokens can no longer be
+    # refreshed, force re-authentication.
+    if data.auth_method == "keycloak":
+        from app.auth.oidc import ensure_valid_oidc
+        from app.security.sessions import destroy_session_by_sid
+
+        if not await ensure_valid_oidc(sid, data):
+            await destroy_session_by_sid(sid, data.user_id)
+            raise _UNAUTH
+
+    await touch_session(sid, data)  # sliding-window renewal
+    return sid, data
+
+
+async def current_user(
+    session: tuple[str, SessionData] = Depends(current_session),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    _, data = session
+    user = await get_user_by_id(db, data.user_id)
+    if user is None or user.disabled:
+        raise _UNAUTH
+    return user
+
+
+async def active_user(user: User = Depends(current_user)) -> User:
+    """A fully usable account — blocks access while a password change is pending."""
+    if user.must_change_password:
+        raise _MUST_CHANGE
+    return user
+
+
+def require_role(*roles: AppRole) -> Callable[..., Awaitable[User]]:
+    async def _dep(user: User = Depends(active_user)) -> User:
+        if user.app_role not in roles:
+            raise _FORBIDDEN
+        return user
+
+    return _dep
+
+
+require_admin = require_role(AppRole.admin)
+
+
+async def require_csrf(
+    request: Request,
+    session: tuple[str, SessionData] = Depends(current_session),
+) -> None:
+    if request.method in csrf.SAFE_METHODS:
+        return
+    sid, data = session
+    if not csrf.validate(request, sid, data.csrf_secret):
+        raise _CSRF

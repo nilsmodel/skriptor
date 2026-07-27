@@ -1,0 +1,156 @@
+"""Admin-only user management."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit import ROLE_CHANGED, USER_DISABLED, record_audit
+from app.auth.deps import require_admin, require_csrf
+from app.db import get_db
+from app.models import AppRole, IdentityProvider, User
+from app.security.sessions import destroy_all_user_sessions
+
+router = APIRouter(tags=["admin"], prefix="/admin")
+
+
+class AdminUserResponse(BaseModel):
+    id: str
+    email: str
+    display_name: str | None
+    role: AppRole
+    identity_provider: IdentityProvider
+    disabled: bool
+    totp_enabled: bool
+    created_at: datetime
+    last_login_at: datetime | None
+
+
+class UpdateUserRequest(BaseModel):
+    role: AppRole | None = None
+    disabled: bool | None = None
+
+
+def _to_admin_user(u: User) -> AdminUserResponse:
+    return AdminUserResponse(
+        id=str(u.id),
+        email=u.email,
+        display_name=u.display_name,
+        role=u.app_role,
+        identity_provider=u.identity_provider,
+        disabled=u.disabled,
+        totp_enabled=u.totp_enabled,
+        created_at=u.created_at,
+        last_login_at=u.last_login_at,
+    )
+
+
+async def _active_admin_count(db: AsyncSession) -> int:
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(User)
+            .where(User.app_role == AppRole.admin, User.disabled.is_(False))
+        )
+    ).scalar_one()
+
+
+@router.get("/users", response_model=list[AdminUserResponse])
+async def list_users(
+    _admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[AdminUserResponse]:
+    users = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
+    return [_to_admin_user(u) for u in users]
+
+
+@router.patch("/users/{user_id}", response_model=AdminUserResponse)
+async def update_user(
+    request: Request,
+    user_id: str,
+    payload: UpdateUserRequest,
+    admin: User = Depends(require_admin),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+) -> AdminUserResponse:
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden"
+        ) from None
+    target = await db.get(User, uid)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
+
+    # Guard against removing the last active admin / self-lockout.
+    demoting = payload.role == AppRole.user and target.app_role == AppRole.admin
+    disabling = (
+        payload.disabled is True and not target.disabled and target.app_role == AppRole.admin
+    )
+    if (demoting or disabling) and await _active_admin_count(db) <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Der letzte aktive Admin kann nicht herabgestuft/deaktiviert werden",
+        )
+
+    changed = {}
+    if payload.role is not None and payload.role != target.app_role:
+        target.app_role = payload.role
+        changed["role"] = payload.role.value
+    if payload.disabled is not None and payload.disabled != target.disabled:
+        target.disabled = payload.disabled
+        changed["disabled"] = payload.disabled
+
+    await db.commit()
+
+    if changed.get("disabled") or "role" in changed:
+        await destroy_all_user_sessions(str(target.id))  # force re-eval of privileges
+    if "role" in changed:
+        await record_audit(
+            event_type=ROLE_CHANGED,
+            actor_user_id=admin.id,
+            request=request,
+            detail={"target": str(target.id), "role": changed["role"]},
+        )
+    if "disabled" in changed:
+        await record_audit(
+            event_type=USER_DISABLED,
+            actor_user_id=admin.id,
+            request=request,
+            detail={"target": str(target.id), "disabled": changed["disabled"]},
+        )
+    return _to_admin_user(target)
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    user_id: str,
+    admin: User = Depends(require_admin),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden"
+        ) from None
+    if uid == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Selbstlöschung nicht erlaubt"
+        )
+    target = await db.get(User, uid)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
+    if target.app_role == AppRole.admin and await _active_admin_count(db) <= 1:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Letzter Admin")
+    await destroy_all_user_sessions(str(target.id))
+    await db.delete(target)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

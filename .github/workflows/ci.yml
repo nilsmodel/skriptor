@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    # GitHub-hosted runners ship a working Docker daemon, so the integration
+    # tests bring up REAL Postgres 17 + Redis 7 via testcontainers-python (see
+    # backend/tests/conftest.py) — the exact same path developers run locally.
+    env:
+      # We reap the throwaway containers via our own atexit hook, so skip Ryuk.
+      TESTCONTAINERS_RYUK_DISABLED: "true"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install (base + dev)
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check app tests
+      - name: Format check (ruff)
+        run: ruff format --check app tests
+      # Full suite: pure unit tests + integration tests against real Postgres/Redis
+      # (spun up in-process by testcontainers; no GH Actions `services:` needed).
+      - name: Tests (pytest — unit + integration)
+        run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit tests (vitest)
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose (all profiles)
+        run: |
+          # secrets/.env only need to exist for interpolation, not be real.
+          cp .env.example .env
+          mkdir -p secrets && for s in app_secret_key postgres_password redis_password \
+            minio_access_key minio_secret_key oidc_client_secret hf_token \
+            bootstrap_admin_password keycloak_admin_password kc_db_password; do echo x > "secrets/$s"; done
+          COMPOSE_PROFILES=cpu,keycloak,observability,backup docker compose config >/dev/null
+          COMPOSE_PROFILES=gpu,keycloak docker compose config >/dev/null

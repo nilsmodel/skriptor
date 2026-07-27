@@ -1,0 +1,113 @@
+"""OIDC login + callback routes (mounted only when OIDC is enabled)."""
+
+from __future__ import annotations
+
+import secrets
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit import OIDC_LOGIN, record_audit
+from app.auth import oidc
+from app.auth.provisioning import AccountConflict, provision_user
+from app.config import settings
+from app.db import get_db
+from app.logging_config import get_logger
+from app.redis_client import session_redis
+from app.security import csrf
+from app.security.sessions import create_session
+
+router = APIRouter(tags=["auth-oidc"])
+log = get_logger(__name__)
+
+
+# HttpOnly cookie binding the in-flight OIDC transaction to THIS browser
+# (login-CSRF / session-fixation defense). SameSite=Lax survives the IdP redirect.
+def _state_cookie_name() -> str:
+    return "__Host-oidc_state" if settings.cookie_path == "/" else "wx_oidc_state"
+
+
+def _spa(path: str) -> str:
+    base = settings.app_public_url.rstrip("/")
+    if not path.startswith("/"):
+        path = "/" + path
+    return f"{base}{path}"
+
+
+@router.get("/auth/oidc/login")
+async def oidc_login(return_to: str = "/") -> RedirectResponse:
+    # Only allow relative return paths (open-redirect protection).
+    if not return_to.startswith("/") or return_to.startswith("//"):
+        return_to = "/"
+    url, state = await oidc.start_login(session_redis(), return_to=return_to)
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie(
+        _state_cookie_name(),
+        value=state,
+        max_age=600,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path=settings.cookie_path,
+    )
+    return response
+
+
+@router.get("/auth/oidc/callback")
+async def oidc_callback(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    if error:
+        log.info("oidc_error_from_idp", error=error)
+        return RedirectResponse(_spa("/login?error=oidc"), status_code=302)
+    if not code or not state:
+        return RedirectResponse(_spa("/login?error=oidc"), status_code=302)
+
+    # The state must match the cookie set on the browser that started the login.
+    cookie_state = request.cookies.get(_state_cookie_name())
+    if not cookie_state or not secrets.compare_digest(cookie_state, state):
+        return RedirectResponse(_spa("/login?error=state"), status_code=302)
+
+    stored = await oidc.pop_state(session_redis(), state)
+    if stored is None:
+        return RedirectResponse(_spa("/login?error=state"), status_code=302)
+
+    try:
+        token_resp = await oidc.exchange_code(code, stored["verifier"])
+        id_claims = oidc.validate_id_token(token_resp["id_token"], stored["nonce"])
+        roles = oidc.extract_roles(token_resp["access_token"])
+    except Exception as exc:  # noqa: BLE001
+        log.warning("oidc_token_validation_failed", error=str(exc))
+        return RedirectResponse(_spa("/login?error=token"), status_code=302)
+
+    try:
+        user = await provision_user(
+            db,
+            issuer=id_claims["iss"],
+            subject=id_claims["sub"],
+            email=id_claims.get("email"),
+            email_verified=bool(id_claims.get("email_verified", False)),
+            display_name=id_claims.get("name") or id_claims.get("preferred_username"),
+            roles=roles,
+        )
+    except AccountConflict:
+        return RedirectResponse(_spa("/login?error=email_conflict"), status_code=302)
+
+    tokens = oidc.tokens_from_response(token_resp)
+    response = RedirectResponse(_spa(stored.get("return_to", "/")), status_code=302)
+    sid, data = await create_session(
+        response,
+        user_id=str(user.id),
+        auth_method="keycloak",
+        amr=["oidc"],
+        oidc=tokens,
+    )
+    csrf.set_csrf_cookie(response, csrf.make_token(sid, data.csrf_secret))
+    response.delete_cookie(_state_cookie_name(), path=settings.cookie_path)
+    await record_audit(event_type=OIDC_LOGIN, actor_user_id=user.id, request=request)
+    return response

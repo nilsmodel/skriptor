@@ -1,0 +1,129 @@
+"""FastAPI application entrypoint (BFF).
+
+Routers and middleware are wired up here. The app is built by a factory so tests
+can construct isolated instances.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from app.config import settings
+from app.db import async_engine
+from app.logging_config import configure_logging, get_logger
+from app.redis_client import session_redis
+
+log = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    configure_logging()
+    log.info("startup", environment=settings.environment, oidc_enabled=settings.oidc_enabled)
+    try:
+        from app.auth.bootstrap import bootstrap_admin
+
+        await bootstrap_admin()
+    except Exception as exc:  # noqa: BLE001 — never block startup on bootstrap
+        log.warning("bootstrap_admin_skipped", error=str(exc))
+    yield
+    await async_engine.dispose()
+    log.info("shutdown")
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title=settings.brand_name,  # branded API docs title (white-label)
+        version="0.1.0",
+        lifespan=lifespan,
+        root_path=settings.base_path,  # external mount prefix (subpath deployments)
+        docs_url="/api/docs" if not settings.is_prod else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if not settings.is_prod else None,
+    )
+
+    @app.get("/api/healthz", tags=["health"])
+    async def healthz() -> dict[str, str]:
+        """Liveness — process is up. No dependency checks."""
+        return {"status": "ok"}
+
+    @app.get("/api/metrics", include_in_schema=False)
+    async def metrics():
+        """Prometheus metrics. Blocked at the edge; scraped internally only."""
+        from fastapi import Response as FastAPIResponse
+
+        from app.metrics import render_metrics
+
+        body, content_type = await render_metrics()
+        return FastAPIResponse(content=body, media_type=content_type)
+
+    @app.get("/api/readyz", tags=["health"])
+    async def readyz() -> JSONResponse:
+        """Readiness — required backing services reachable."""
+        checks: dict[str, str] = {}
+        healthy = True
+
+        try:
+            async with async_engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            checks["postgres"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            checks["postgres"] = f"error: {type(exc).__name__}"
+            healthy = False
+
+        try:
+            await session_redis().ping()
+            checks["redis"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            checks["redis"] = f"error: {type(exc).__name__}"
+            healthy = False
+
+        return JSONResponse(
+            status_code=200 if healthy else 503,
+            content={"status": "ok" if healthy else "degraded", "checks": checks},
+        )
+
+    _register_middleware(app)
+    _register_routers(app)
+    return app
+
+
+def _register_routers(app: FastAPI) -> None:
+    from app.admin.routes import router as admin_router
+    from app.auth.routes import router as auth_router
+    from app.jobs.routes import router as jobs_router
+    from app.meta import router as meta_router
+
+    app.include_router(meta_router, prefix="/api")
+    app.include_router(auth_router, prefix="/api")
+    app.include_router(jobs_router, prefix="/api")
+    app.include_router(admin_router, prefix="/api")
+
+    if settings.oidc_enabled:
+        from app.auth.oidc_routes import router as oidc_router
+
+        app.include_router(oidc_router, prefix="/api")
+
+
+def _register_middleware(app: FastAPI) -> None:
+    from app.security.headers import SecurityHeadersMiddleware
+
+    # CORS is normally a no-op (SPA + API share one origin) but is locked to the
+    # app origin with credentials for any split-origin dev setups.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Reason"],
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
+
+
+app = create_app()

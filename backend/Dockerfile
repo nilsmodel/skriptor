@@ -1,0 +1,113 @@
+# syntax=docker/dockerfile:1.9
+#
+# Multi-stage, hardened image for the WhisperX WebUI backend.
+#
+#   target=api     -> slim FastAPI/BFF image (no ML stack)
+#   target=worker  -> Celery worker with torch + whisperx + ffmpeg
+#
+# The torch variant is selected at build time:
+#   CPU (dev / Apple Silicon):  --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+#   CUDA (DGX Spark / Blackwell): --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
+#   (Blackwell sm_120/sm_121 may need cu130 + a matching ctranslate2 build — see docs/GPU.md)
+
+ARG PYTHON_VERSION=3.13
+
+# --------------------------------------------------------------------------- #
+# Base: virtualenv + base (non-ML) dependencies. Shared by api and worker.
+# --------------------------------------------------------------------------- #
+FROM python:${PYTHON_VERSION}-slim AS base
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN python -m venv "$VIRTUAL_ENV"
+WORKDIR /app
+
+# Dependency layer — cached on pyproject.toml alone. A stub package lets the
+# build backend resolve the project without the real source.
+COPY pyproject.toml ./
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p app && touch app/__init__.py && \
+    pip install --upgrade pip && \
+    pip install .
+
+# --------------------------------------------------------------------------- #
+# API image
+# --------------------------------------------------------------------------- #
+FROM base AS api
+
+# Real source, then (re)install the package itself only (deps already present).
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
+
+# Non-root runtime user. /var/cache/wx is the disk-backed staging dir for
+# proxy-mode uploads (a named volume mounts here; seed it with app ownership).
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --home /app app \
+    && mkdir -p /var/cache/wx \
+    && chown -R app:app /app /opt/venv /var/cache/wx
+USER app
+
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=3).status==200 else 1)"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+
+# --------------------------------------------------------------------------- #
+# Worker image (torch + whisperx + ffmpeg)
+# --------------------------------------------------------------------------- #
+FROM base AS worker
+
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+ARG TORCH_SPEC="torch==2.8.0 torchaudio==2.8.0"
+
+# ffmpeg is required by whisperx (audio decoding) and by our validation stage.
+# The apt lists live in a cache mount (not in the final image), so we must NOT
+# delete them here — doing so corrupts the cache and breaks later builds.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends ffmpeg
+
+# torch/torchaudio from the variant-specific index BEFORE whisperx, so whisperx
+# resolves against the already-installed build.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --index-url "${TORCH_INDEX_URL}" ${TORCH_SPEC}
+
+# whisperx and the rest of the ML stack.
+RUN --mount=type=cache,target=/root/.cache/pip pip install ".[worker]"
+
+# Pre-download NLTK tokenizer data used by whisperx alignment into a system path
+# on nltk's search list, so no runtime download (works read-only / offline).
+RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab || true
+
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
+
+# Model cache dir (persisted via a named volume in compose).
+RUN mkdir -p /models && \
+    groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --home /app app && \
+    chown -R app:app /app /opt/venv /models
+USER app
+
+# HOME points at the writable models volume so any nltk/HF runtime cache write
+# (default dir is ~/…) lands on a writable path, not the read-only rootfs.
+ENV HOME=/models \
+    HF_HOME=/models/huggingface \
+    TORCH_HOME=/models/torch \
+    XDG_CACHE_HOME=/models/cache \
+    NLTK_DATA=/usr/local/share/nltk_data:/models/nltk_data \
+    TMPDIR=/models/tmp
+# Multi-GB uploads are staged under TMPDIR (disk-backed models volume), NOT the
+# memory-backed /tmp tmpfs — avoids RAM exhaustion / OOM on large media.
+
+# Overridden in compose; concurrency=1 keeps the model warm and 1:1 with the GPU.
+CMD ["celery", "-A", "app.transcription.celery_app.celery_app", "worker", \
+     "--pool=prefork", "--concurrency=1", \
+     "-Q", "transcription", "-n", "worker@%h", "--loglevel=INFO"]

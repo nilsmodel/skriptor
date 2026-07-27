@@ -1,0 +1,12 @@
+# Keep the build context lean and hermetic — never bake a host virtualenv or
+# Python caches into the image (the build installs deps itself).
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+.DS_Store

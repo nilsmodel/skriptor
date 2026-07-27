@@ -1,0 +1,197 @@
+language:
+  name: English
+
+common:
+  loading: Loading …
+  refresh: Refresh
+  back: Back
+  cancel: Cancel
+  delete: Delete
+  optional: optional
+  previous: Previous
+  next: Next
+
+theme:
+  label: Appearance
+  light: Light
+  dark: Dark
+  auto: Automatic
+
+nav:
+  transcriptions: Transcriptions
+  account: Account
+  admin: Administration
+  logout: Sign out
+  admin_badge: Admin
+
+footer:
+  tagline: Speech to text with speaker recognition
+
+login:
+  title: Sign in
+  subtitle: Turn voice recordings into text automatically
+  email: Email
+  password: Password
+  totp_label: Verification code (authenticator app)
+  totp_placeholder: "123456"
+  submit: Sign in
+  submitting: Signing in …
+  or: or
+  sso_button: "Sign in with {provider}"
+  errors:
+    oidc: Single sign-on was cancelled or failed.
+    state: Session expired. Please sign in again.
+    token: Could not verify the sign-in.
+    email_conflict: This email is already used by a local account. The SSO link was refused for security reasons.
+    generic: Sign-in failed.
+    totp_required: Please enter the code from your authenticator app.
+    unexpected: Unexpected error.
+
+dashboard:
+  new_title: New transcription
+  dropzone_title: Drag an audio or video file here
+  dropzone_hint: "or click to choose — e.g. MP3, WAV, M4A, MP4, MOV"
+  dropzone_change: Click to change
+  quality: Quality
+  quality_hint: Higher quality takes longer.
+  language: Language
+  language_placeholder: Detect automatically
+  language_hint: "Leave empty for automatic detection (e.g. “de” or “en”)."
+  diarize: Speaker recognition
+  diarize_desc: automatically detects who speaks when
+  diarize_unavailable: Currently unavailable. Please contact your administrator if needed.
+  speakers_min: Minimum speakers
+  speakers_max: Maximum speakers
+  formats: Output format
+  formats_hint: "“Text” is enough in most cases. Subtitle formats include timestamps."
+  uploading: "Uploading … {pct}%"
+  submit: Start transcription
+  submitting: Starting …
+  err_no_file: Please choose a file first.
+  err_no_format: Please choose at least one format.
+  err_generic: The file could not be processed.
+  err_load: The application could not be loaded. Please reload the page.
+  list_title: My transcriptions
+  list_empty: No transcriptions yet — upload a file above.
+  list_empty_filtered: No transcriptions with this status.
+  col_file: File
+  col_status: Status
+  col_progress: Progress
+  col_language: Language
+  col_created: Created
+  pager_range: "{from}–{to} of {total}"
+
+filter:
+  all: All statuses
+
+status:
+  pending: Waiting
+  queued: Queued
+  running: Running
+  succeeded: Done
+  failed: Failed
+  canceled: Cancelled
+
+stage:
+  download: Loading
+  validate: Checking
+  transcribe: Recognizing text
+  align: Aligning timestamps
+  diarize: Detecting speakers
+  done: Done
+  queued: Queued
+  canceled: Cancelled
+  failed: Error
+
+model:
+  tiny: Very fast · basic quality
+  base: Fast · good quality
+  small: Balanced
+  medium: Very accurate
+  large-v3: Best quality (recommended)
+
+format:
+  txt: Text (.txt)
+  srt: Subtitles (.srt)
+  vtt: Subtitles (.vtt)
+  tsv: Table (.tsv)
+  json: Raw data (.json)
+
+job:
+  back: Back to overview
+  cancel: Cancel
+  delete: Delete
+  delete_confirm: Delete this transcription and all associated files?
+  title_fallback: Transcription
+  not_found: Transcription not found.
+  kv_quality: Quality
+  kv_language: Language
+  kv_language_auto: automatic
+  kv_diarization: Speaker recognition
+  diarization_on: enabled
+  diarization_off: off
+  transcript_title: Transcript
+  transcript_empty: No text preview available — the selected formats are available for download below.
+  download_title: Download
+  download_empty: No files available.
+
+account:
+  title: My account
+  email: Email
+  role: Role
+  role_admin: Administrator
+  role_user: User
+  auth: Sign-in
+  auth_sso: Single sign-on
+  auth_local: Local account
+  change_password: Change password
+  twofa_title: Two-factor authentication (2FA)
+  twofa_desc: "Extra protection: a code from your authenticator app is requested at each sign-in."
+  twofa_sso: For single sign-on accounts, 2FA is managed centrally.
+  twofa_active: Two-factor authentication is active.
+  twofa_password: Password
+  twofa_code: 6-digit code
+  twofa_disable: Disable
+  twofa_setup_intro: "Add this key to an authenticator app (e.g. Google Authenticator, Microsoft Authenticator) and then confirm with the 6-digit code shown:"
+  twofa_open_app: Open directly in the app on a mobile device
+  twofa_activate: Activate
+  twofa_setup_button: Set up two-factor authentication
+  twofa_enabled_msg: Two-factor authentication enabled.
+  twofa_disabled_msg: Two-factor authentication disabled.
+  err_generic: Action failed.
+
+changepw:
+  title: Change password
+  subtitle_forced: Please set a new password before continuing.
+  subtitle: Choose a new password.
+  current: Current password
+  new: New password
+  new_hint: At least 12 characters.
+  confirm: Confirm new password
+  mismatch: The new passwords do not match.
+  submit: Change password
+  submitting: Saving …
+  unexpected: Unexpected error.
+
+admin:
+  title: User management
+  col_email: Email
+  col_source: Source
+  col_role: Role
+  col_2fa: 2FA
+  col_status: Status
+  col_actions: Actions
+  you: (you)
+  source_sso: SSO
+  source_local: Local
+  role_admin: Admin
+  role_user: User
+  active: active
+  disabled: disabled
+  to_user: To user
+  to_admin: To admin
+  activate: Activate
+  deactivate: Deactivate
+  delete: Delete
+  delete_confirm: "Really delete user {email}?"
+  load_error: Failed to load.

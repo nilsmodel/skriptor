@@ -1,0 +1,42 @@
+"""First-run admin bootstrap.
+
+Creates the initial local admin ONLY when the users table is empty and both
+``BOOTSTRAP_ADMIN_EMAIL`` and the ``bootstrap_admin_password`` secret are set.
+The account is forced to change its password on first login. Once any user
+exists, this path is a no-op.
+"""
+
+from __future__ import annotations
+
+from app.auth.service import count_users, normalize_email
+from app.config import settings
+from app.db import AsyncSessionLocal
+from app.logging_config import get_logger
+from app.models import AppRole, IdentityProvider, User
+from app.security.passwords import hash_password
+
+log = get_logger(__name__)
+
+
+async def bootstrap_admin() -> None:
+    email = settings.bootstrap_admin_email.strip()
+    password = settings.bootstrap_admin_password.strip()
+    if not email or not password:
+        return
+
+    async with AsyncSessionLocal() as db:
+        if await count_users(db) > 0:
+            return
+
+        user = User(
+            email=normalize_email(email),
+            email_verified=True,
+            display_name="Administrator",
+            password_hash=hash_password(password),
+            identity_provider=IdentityProvider.local,
+            app_role=AppRole.admin,
+            must_change_password=True,
+        )
+        db.add(user)
+        await db.commit()
+        log.info("bootstrap_admin_created", email=user.email)

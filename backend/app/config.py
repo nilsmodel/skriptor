@@ -1,0 +1,218 @@
+"""Central application configuration.
+
+All secrets are read from Docker secret files under ``/run/secrets/<field_name>``
+(pydantic-settings ``secrets_dir``). Non-sensitive configuration comes from the
+process environment. Nothing sensitive is ever baked into an image or passed via
+plain ``environment:`` blocks.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=None,
+        secrets_dir="/run/secrets",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # ---- General ---------------------------------------------------------
+    environment: str = "dev"  # dev | prod
+    app_public_url: str = "https://app.localhost"
+    log_level: str = "INFO"
+
+    # ---- Branding (white-label via env) ---------------------------------
+    brand_name: str = "Skriptor"
+    brand_org: str = ""  # optional operator/organization name (shown in the footer)
+    brand_org_short: str = "Skriptor"
+    brand_org_url: str = ""
+    brand_logo_light: str = "logo.svg"  # file in frontend/public/, served under BASE_URL
+    brand_logo_dark: str = "logo-dark.svg"
+    brand_primary: str = "#e2001a"  # accent (light theme)
+    brand_primary_dark: str = "#ff4d57"  # accent (dark theme)
+    brand_support_email: str = ""
+    default_locale: str = "de"  # de | en
+
+    # Subpath deployment: when the app is mounted under a path behind an external
+    # proxy (e.g. "/skriptor" behind a shared reverse proxy). Empty = root/multihost.
+    base_path: str = ""
+    # Route uploads/downloads through the API (MinIO stays fully internal). Required
+    # in single-origin subpath mode where MinIO can't get its own presign host.
+    storage_proxy_mode: bool = False
+
+    # Signing key for CSRF tokens and opaque-session HMAC. REQUIRED (secret file).
+    app_secret_key: str = "change-me-in-secrets"
+
+    # ---- PostgreSQL ------------------------------------------------------
+    postgres_host: str = "postgres"
+    postgres_port: int = 5432
+    postgres_db: str = "whisperx"
+    postgres_user: str = "whisperx"
+    postgres_password: str = "postgres"
+
+    # ---- Redis -----------------------------------------------------------
+    redis_host: str = "redis"
+    redis_port: int = 6379
+    redis_password: str = ""
+    redis_db_sessions: int = 0
+    redis_db_broker: int = 1
+    redis_db_backend: int = 2
+    redis_db_ratelimit: int = 3
+    redis_db_pubsub: int = 4
+
+    # ---- MinIO / object storage -----------------------------------------
+    minio_endpoint_internal: str = "minio:9000"  # backend <-> minio (in-cluster)
+    minio_public_endpoint: str = "https://s3.localhost"  # browser-facing (presigned)
+    minio_secure_internal: bool = False
+    minio_access_key: str = "whisperx"
+    minio_secret_key: str = "minio-secret"
+    minio_region: str = "us-east-1"
+    minio_bucket_uploads: str = "uploads"
+    minio_bucket_transcripts: str = "transcripts"
+
+    # ---- OIDC / Keycloak -------------------------------------------------
+    oidc_enabled: bool = False
+    oidc_issuer: str = ""  # public issuer as it appears in tokens
+    oidc_internal_url: str = ""  # backchannel base (token/jwks); defaults to issuer
+    oidc_client_id: str = "skriptor"
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_admin_roles: str = "skriptor-admin"  # comma-separated realm/client roles -> app admin
+    oidc_display_name: str = "Single Sign-On"
+
+    # ---- Sessions & cookies ---------------------------------------------
+    cookie_name: str = "__Host-sid"
+    csrf_cookie_name: str = "__Host-csrftoken"
+    cookie_secure: bool = True
+    session_ttl_seconds: int = 8 * 3600  # sliding idle timeout
+    session_absolute_ttl_seconds: int = 24 * 3600  # hard cap
+
+    # ---- Rate limiting / lockout ----------------------------------------
+    login_rate_per_minute: int = 5
+    login_rate_per_hour: int = 20
+    account_lockout_threshold: int = 10
+    account_lockout_window_seconds: int = 900
+    # Screen new passwords against Have-I-Been-Pwned (k-anonymity; sends only a
+    # SHA-1 prefix). Off by default (outbound dependency + privacy consideration).
+    hibp_check_enabled: bool = False
+
+    # ---- Uploads / jobs --------------------------------------------------
+    max_upload_bytes: int = 5 * 1024**3  # 5 GiB
+    max_audio_seconds: int = 6 * 3600
+    upload_url_ttl: int = 3600
+    download_url_ttl: int = 900
+
+    # ---- WhisperX --------------------------------------------------------
+    whisperx_device: str = "cpu"  # cpu | cuda
+    whisperx_compute_type: str = "int8"  # int8 (cpu) | float16 (cuda)
+    whisperx_default_model: str = "base"
+    whisperx_allowed_models: str = "tiny,base,small,medium,large-v3"
+    whisperx_batch_size: int = 8
+    whisperx_model_cache_dir: str = "/models"
+    hf_token: str = ""  # HuggingFace token; required only for diarization
+    # Diarization pipeline. Empty => WhisperX default (pyannote/speaker-diarization-community-1,
+    # the best open-source model as of 2026). Override to pin/upgrade without code changes.
+    whisperx_diarization_model: str = ""
+
+    # ---- First-run admin bootstrap --------------------------------------
+    bootstrap_admin_email: str = ""
+    bootstrap_admin_password: str = ""
+
+    # ---- E-Mail notifications (optional) --------------------------------
+    # When smtp_host + smtp_from are set, the worker emails the job owner once a
+    # transcription that ran at least `notify_min_seconds` finishes.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+    notify_min_seconds: int = 120
+
+    # ------------------------------------------------------------------ #
+    # Derived helpers
+    # ------------------------------------------------------------------ #
+    @property
+    def is_prod(self) -> bool:
+        return self.environment.lower() == "prod"
+
+    @property
+    def cookie_path(self) -> str:
+        # Scope cookies to the subpath on a shared origin; root otherwise.
+        return self.base_path or "/"
+
+    @property
+    def effective_cookie_name(self) -> str:
+        # __Host- prefix requires Path=/, so it can't be used under a subpath.
+        return self.cookie_name if self.cookie_path == "/" else "wx_sid"
+
+    @property
+    def effective_csrf_cookie_name(self) -> str:
+        return self.csrf_cookie_name if self.cookie_path == "/" else "wx_csrf"
+
+    @property
+    def database_url_async(self) -> str:
+        return (
+            f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def database_url_sync(self) -> str:
+        # SQLAlchemy uses the same psycopg3 driver for sync engines.
+        return self.database_url_async
+
+    def redis_url(self, db: int) -> str:
+        auth = f":{self.redis_password}@" if self.redis_password else ""
+        return f"redis://{auth}{self.redis_host}:{self.redis_port}/{db}"
+
+    @property
+    def celery_broker_url(self) -> str:
+        return self.redis_url(self.redis_db_broker)
+
+    @property
+    def celery_result_backend(self) -> str:
+        return self.redis_url(self.redis_db_backend)
+
+    @property
+    def oidc_backchannel_base(self) -> str:
+        return (self.oidc_internal_url or self.oidc_issuer).rstrip("/")
+
+    @property
+    def oidc_public_base(self) -> str:
+        return self.oidc_issuer.rstrip("/")
+
+    @property
+    def oidc_admin_roles_list(self) -> list[str]:
+        return [r.strip() for r in self.oidc_admin_roles.split(",") if r.strip()]
+
+    @property
+    def allowed_models_list(self) -> list[str]:
+        return [m.strip() for m in self.whisperx_allowed_models.split(",") if m.strip()]
+
+    @property
+    def notifications_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        # Origin = scheme://host[:port], never a path — strip any subpath from
+        # app_public_url (e.g. https://host.example/skriptor -> https://host.example).
+        from urllib.parse import urlparse
+
+        u = urlparse(self.app_public_url)
+        return [f"{u.scheme}://{u.netloc}"]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

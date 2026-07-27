@@ -1,0 +1,197 @@
+language:
+  name: Deutsch
+
+common:
+  loading: Wird geladen …
+  refresh: Aktualisieren
+  back: Zurück
+  cancel: Abbrechen
+  delete: Löschen
+  optional: optional
+  previous: Zurück
+  next: Weiter
+
+theme:
+  label: Darstellung
+  light: Hell
+  dark: Dunkel
+  auto: Automatisch
+
+nav:
+  transcriptions: Transkriptionen
+  account: Konto
+  admin: Administration
+  logout: Abmelden
+  admin_badge: Admin
+
+footer:
+  tagline: Sprache zu Text mit Sprechererkennung
+
+login:
+  title: Anmelden
+  subtitle: Sprachaufnahmen automatisch in Text umwandeln
+  email: E-Mail
+  password: Passwort
+  totp_label: Bestätigungscode (Authenticator-App)
+  totp_placeholder: "123456"
+  submit: Anmelden
+  submitting: Anmelden …
+  or: oder
+  sso_button: "Mit {provider} anmelden"
+  errors:
+    oidc: Single-Sign-On wurde abgebrochen oder ist fehlgeschlagen.
+    state: Sitzung abgelaufen. Bitte erneut anmelden.
+    token: Anmeldung konnte nicht bestätigt werden.
+    email_conflict: Diese E-Mail wird bereits von einem lokalen Konto verwendet. Die SSO-Verknüpfung wurde aus Sicherheitsgründen abgelehnt.
+    generic: Anmeldung fehlgeschlagen.
+    totp_required: Bitte gib den Code aus deiner Authenticator-App ein.
+    unexpected: Unerwarteter Fehler.
+
+dashboard:
+  new_title: Neue Transkription
+  dropzone_title: Audio- oder Videodatei hierher ziehen
+  dropzone_hint: "oder klicken zum Auswählen — z. B. MP3, WAV, M4A, MP4, MOV"
+  dropzone_change: Klicken zum Ändern
+  quality: Qualität
+  quality_hint: Höhere Qualität dauert länger.
+  language: Sprache
+  language_placeholder: Automatisch erkennen
+  language_hint: "Leer lassen für automatische Erkennung (z. B. „de“ oder „en“)."
+  diarize: Sprechererkennung
+  diarize_desc: erkennt automatisch, wer wann spricht
+  diarize_unavailable: Derzeit nicht verfügbar. Bei Bedarf wende dich an die Administration.
+  speakers_min: Mindestanzahl Sprecher
+  speakers_max: Maximale Anzahl Sprecher
+  formats: Ausgabeformat
+  formats_hint: "„Text“ genügt in den meisten Fällen. Untertitel-Formate enthalten Zeitmarken."
+  uploading: "Wird hochgeladen … {pct}%"
+  submit: Transkription starten
+  submitting: Wird gestartet …
+  err_no_file: Bitte wähle zuerst eine Datei aus.
+  err_no_format: Bitte wähle mindestens ein Format aus.
+  err_generic: Die Datei konnte nicht verarbeitet werden.
+  err_load: Die Anwendung konnte nicht geladen werden. Bitte lade die Seite neu.
+  list_title: Meine Transkriptionen
+  list_empty: Noch keine Transkriptionen — lade oben eine Datei hoch.
+  list_empty_filtered: Keine Transkriptionen mit diesem Status.
+  col_file: Datei
+  col_status: Status
+  col_progress: Fortschritt
+  col_language: Sprache
+  col_created: Erstellt
+  pager_range: "{from}–{to} von {total}"
+
+filter:
+  all: Alle Status
+
+status:
+  pending: Wartet
+  queued: In Warteschlange
+  running: Läuft
+  succeeded: Fertig
+  failed: Fehlgeschlagen
+  canceled: Abgebrochen
+
+stage:
+  download: Wird geladen
+  validate: Wird geprüft
+  transcribe: Text wird erkannt
+  align: Zeiten werden zugeordnet
+  diarize: Sprecher werden erkannt
+  done: Fertig
+  queued: In Warteschlange
+  canceled: Abgebrochen
+  failed: Fehler
+
+model:
+  tiny: Sehr schnell · einfache Qualität
+  base: Schnell · gute Qualität
+  small: Ausgewogen
+  medium: Sehr genau
+  large-v3: Beste Qualität (empfohlen)
+
+format:
+  txt: Text (.txt)
+  srt: Untertitel (.srt)
+  vtt: Untertitel (.vtt)
+  tsv: Tabelle (.tsv)
+  json: Rohdaten (.json)
+
+job:
+  back: Zurück zur Übersicht
+  cancel: Abbrechen
+  delete: Löschen
+  delete_confirm: Diese Transkription und alle zugehörigen Dateien löschen?
+  title_fallback: Transkription
+  not_found: Transkription nicht gefunden.
+  kv_quality: Qualität
+  kv_language: Sprache
+  kv_language_auto: automatisch
+  kv_diarization: Sprechererkennung
+  diarization_on: aktiviert
+  diarization_off: aus
+  transcript_title: Transkript
+  transcript_empty: Keine Textvorschau verfügbar — die gewählten Formate stehen unten zum Download bereit.
+  download_title: Herunterladen
+  download_empty: Keine Dateien vorhanden.
+
+account:
+  title: Mein Konto
+  email: E-Mail
+  role: Rolle
+  role_admin: Administrator
+  role_user: Nutzer
+  auth: Anmeldung
+  auth_sso: Single Sign-On
+  auth_local: Lokales Konto
+  change_password: Passwort ändern
+  twofa_title: Zwei-Faktor-Anmeldung (2FA)
+  twofa_desc: "Zusätzlicher Schutz: Bei jeder Anmeldung wird ein Code aus deiner Authenticator-App abgefragt."
+  twofa_sso: Für Single-Sign-On-Konten wird die 2FA zentral verwaltet.
+  twofa_active: Zwei-Faktor-Anmeldung ist aktiv.
+  twofa_password: Passwort
+  twofa_code: 6-stelliger Code
+  twofa_disable: Deaktivieren
+  twofa_setup_intro: "Trage diesen Schlüssel in einer Authenticator-App ein (z. B. Google Authenticator, Microsoft Authenticator) und bestätige anschließend mit dem angezeigten 6-stelligen Code:"
+  twofa_open_app: Auf Mobilgerät direkt in der App öffnen
+  twofa_activate: Aktivieren
+  twofa_setup_button: Zwei-Faktor-Anmeldung einrichten
+  twofa_enabled_msg: Zwei-Faktor-Anmeldung aktiviert.
+  twofa_disabled_msg: Zwei-Faktor-Anmeldung deaktiviert.
+  err_generic: Aktion fehlgeschlagen.
+
+changepw:
+  title: Passwort ändern
+  subtitle_forced: Bitte lege ein neues Passwort fest, bevor du fortfährst.
+  subtitle: Wähle ein neues Passwort.
+  current: Aktuelles Passwort
+  new: Neues Passwort
+  new_hint: Mindestens 12 Zeichen.
+  confirm: Neues Passwort bestätigen
+  mismatch: Die neuen Passwörter stimmen nicht überein.
+  submit: Passwort ändern
+  submitting: Speichern …
+  unexpected: Unerwarteter Fehler.
+
+admin:
+  title: Nutzerverwaltung
+  col_email: E-Mail
+  col_source: Quelle
+  col_role: Rolle
+  col_2fa: 2FA
+  col_status: Status
+  col_actions: Aktionen
+  you: (du)
+  source_sso: SSO
+  source_local: Lokal
+  role_admin: Admin
+  role_user: Nutzer
+  active: aktiv
+  disabled: deaktiviert
+  to_user: Zu Nutzer
+  to_admin: Zu Admin
+  activate: Aktivieren
+  deactivate: Deaktivieren
+  delete: Löschen
+  delete_confirm: "Nutzer {email} wirklich löschen?"
+  load_error: Fehler beim Laden.

@@ -1,0 +1,98 @@
+[project]
+name = "skriptor-backend"
+version = "0.1.0"
+description = "Skriptor — secure multi-user web backend (BFF) for WhisperX transcription"
+requires-python = ">=3.11,<3.14"
+
+# Base dependencies — used by BOTH the API image and the Celery worker image.
+# The heavy ML stack (torch / whisperx) lives in the [worker] extra so the API
+# image stays slim and fast to build.
+dependencies = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.1",
+    "email-validator==2.2.0",
+    "sqlalchemy[asyncio]==2.0.36",
+    "psycopg[binary]==3.2.3",
+    "alembic==1.14.0",
+    "redis==5.2.1",
+    "celery==5.4.0",
+    "pyjwt[crypto]==2.10.1",
+    "pwdlib[argon2]==0.2.1",
+    "pyotp==2.9.0",
+    "python-multipart==0.0.20",
+    "httpx==0.28.1",
+    "structlog==24.4.0",
+    "minio==7.2.12",
+    "prometheus-client==0.21.1",
+]
+
+[project.optional-dependencies]
+# Installed only in the worker image. torch/torchaudio come from a variant-specific
+# index (see backend/Dockerfile ARG TORCH_INDEX_URL). The full ML stack is pinned
+# here for reproducible builds (versions verified working together, 2026-07).
+# NOTE: Dockerfile.gpu mirrors this list by hand, because on the NGC base whisperx
+# must be installed with --no-deps (it pins torch~=2.8.0, which conflicts with the
+# NGC torch) against a generated constraints file. Keep both lists in sync.
+worker = [
+    "whisperx==3.8.6",
+    "faster-whisper==1.2.1",
+    "ctranslate2==4.8.1",
+    "pyannote.audio==4.0.7",
+    "transformers==4.57.6",
+    "pandas==3.0.5",
+    "nltk==3.10.0",
+    "onnxruntime==1.28.0",
+    # A whisperx dependency; pinned explicitly because the GPU image installs
+    # whisperx with --no-deps and would otherwise miss it at runtime.
+    "omegaconf==2.3.1",
+]
+dev = [
+    "ruff==0.8.4",
+    "pytest==8.3.4",
+    "pytest-asyncio==0.25.0",
+    # Integration tests spin up throwaway PostgreSQL + Redis via Docker.
+    "testcontainers[postgres,redis]==4.13.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# Async integration tests are opt-in via @pytest.mark.asyncio (module-level
+# pytestmark). Each test gets its own event loop; async resources bound to it
+# are disposed in the client fixture teardown (see tests/conftest.py).
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "C4"]
+# S110: deliberate best-effort cleanups (documented). S603/S607: we invoke
+# ffprobe/ffmpeg by name on PATH with fixed argv (no shell) on purpose.
+# UP042: `str, Enum` is intentional for SQLAlchemy enum compatibility.
+ignore = ["S101", "S110", "S603", "S607", "UP042"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency-injection defaults are the framework idiom, not B008 bugs.
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Query", "fastapi.Header",
+    "fastapi.Path", "fastapi.Body", "fastapi.Form", "fastapi.File",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use asserts + literal test credentials; migrations are generated.
+"tests/**" = ["S101", "S105", "S106", "S311", "E501"]
+"alembic/**" = ["E501"]
+# config.py default values are dev placeholders, always overridden by docker secrets.
+"app/config.py" = ["S105"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app"]

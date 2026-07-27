@@ -1,0 +1,227 @@
+# Betrieb & Produktion
+
+## Profile
+
+`COMPOSE_PROFILES` steuert, was läuft (in `.env` oder als Env-Var):
+
+| Profil | Zweck |
+|---|---|
+| `cpu` | CPU-Worker (Dev / Apple Silicon) |
+| `gpu` | CUDA-Worker (DGX Spark) — siehe [GPU.md](GPU.md) |
+| `keycloak` | gebündelte Dev-Keycloak (+ eigene Postgres) |
+| `observability` | Prometheus (interne Scrapes) |
+| `backup` | periodischer `pg_dump`-Sidecar |
+
+Kernservices (Proxy, API, Postgres, Redis, MinIO) laufen immer.
+
+## Externe Keycloak in Produktion
+
+Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, externe Keycloak nutzen:
+
+1. `keycloak`-Profil **weglassen**.
+2. In `.env` setzen:
+   ```
+   OIDC_ISSUER=https://sso.example.com/realms/<realm>
+   OIDC_INTERNAL_URL=https://sso.example.com/realms/<realm>   # falls kein interner Backchannel: = Issuer
+   OIDC_CLIENT_ID=skriptor
+   OIDC_ADMIN_ROLES=skriptor-admin
+   ```
+3. Client-Secret in `secrets/oidc_client_secret` hinterlegen.
+4. **Keycloak-Client-Konfiguration** (Admin-Checkliste):
+   - Confidential Client, Standard-Flow an, Direct Access Grants aus.
+   - `pkce.code.challenge.method = S256`.
+   - Redirect-URI: `https://<app-domain>/api/auth/oidc/callback`
+   - Post-Logout-Redirect-URI: `https://<app-domain>` (+ `/*`)
+   - Web-Origin: `https://<app-domain>`
+   - **Audience-Mapper** (fügt `skriptor` als `aud` ins Access-Token) — sonst schlägt die Validierung fehl.
+   - Realm-/Client-Rollen `skriptor-admin`, `skriptor-user` anlegen und zuweisen.
+
+## Subpath-Deployment hinter einem externen Caddy (your-host.example/skriptor/)
+
+Für den Betrieb auf der DGX Spark läuft die App **unter einem Pfad** neben anderen
+Diensten (OpenWebUI auf `/`, vLLM auf `/internal`). Der externe Caddy tunnelt
+`your-host.example/skriptor/*` an den Caddy dieses Stacks. In diesem Modus laufen alle
+Komponenten unter **einer Origin**; Uploads/Downloads gehen über die API (Proxy-Modus),
+sodass MinIO keine eigene Route braucht.
+
+> **Das Segment ist frei wählbar.** Dieser Abschnitt nutzt durchgängig `/skriptor`,
+> andere Stellen (README, CHANGELOG) zeigen `/whisperx` — beides sind nur Beispiele.
+> Entscheidend ist, dass **`BASE_PATH`, `BASE_SEG`, `VITE_BASE_PATH`, `KC_RELATIVE_PATH`,
+> `KC_HOSTNAME_URL`, `APP_PUBLIC_URL` und die `handle`-Blöcke im äußeren Proxy dasselbe
+> Segment verwenden**. Mischt man zwei Werte, endet man bei 404 bzw. einer weißen Seite.
+
+**1. `.env` für den Subpath-Modus:**
+```
+COMPOSE_PROFILES=gpu,keycloak        # gpu auf der Spark; lokal cpu,keycloak
+DEPLOY_MODE=subpath
+BASE_PATH=/skriptor
+BASE_SEG=skriptor
+VITE_BASE_PATH=/skriptor/
+STORAGE_PROXY_MODE=true
+CADDYFILE=Caddyfile.subpath
+APP_HOSTNAME=your-host.example
+APP_PUBLIC_URL=https://your-host.example/skriptor
+MAX_UPLOAD_SIZE=5GB
+# dieser Caddy auf hohen Ports, da der externe Caddy 80/443 belegt:
+CADDY_HTTP_PORT=8080
+CADDY_HTTPS_PORT=8443
+# Gebündelte Dev-Keycloak unter dem Subpath:
+KC_HOSTNAME_URL=https://your-host.example
+KC_RELATIVE_PATH=/skriptor/auth
+OIDC_ENABLED=true
+OIDC_ISSUER=https://your-host.example/skriptor/auth/realms/skriptor
+OIDC_INTERNAL_URL=http://keycloak:8080/skriptor/auth/realms/skriptor
+```
+Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PATH` ist ein
+**Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
+
+**2. Vertrag mit dem äußeren Proxy (dein bestehender Reverse-Proxy).**
+Vier Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
+
+1. **Prefix NICHT strippen** → `handle`, *nicht* `handle_path`. Der innere Caddy strippt selbst.
+   Wird gestrippt, greift keiner seiner Matcher.
+2. **`header_up Host <APP_HOSTNAME>` ist Pflicht.** Der innere Caddy routet über den
+   HTTP-Host; per Default sendet `reverse_proxy` die Dial-Adresse (`skriptor-caddy-1:443`)
+   als Host → kein Site-Block trifft zu → **leere `200`-Antwort** (`Content-Length: 0`,
+   weiße Seite). `tls_server_name` setzt nur den **TLS-SNI** (welches Zertifikat) und
+   ersetzt das *nicht* — bei `tls internal` brauchst du **beides**.
+3. **Redirect-Ziele als volle URL.** `redir /skriptor/ 302` wird falsch geparst: Caddy
+   liest das führende `/skriptor/` als **Pfad-Matcher** und `302` als Ziel → der Redirect
+   feuert nie. Deshalb `redir https://<host>/skriptor/ 302`.
+4. **Spezifische Blöcke vor dem Catch-all**, und den Catch-all in `handle { … }` wickeln
+   (ein nackter `reverse_proxy` kollidiert mit den `handle`-Blöcken).
+
+```
+your-host.example {
+    # bestehende Dienste
+    handle /internal* { reverse_proxy <vllm> }
+
+    # /skriptor ohne Slash -> /skriptor/  (Ziel MUSS eine volle URL sein)
+    handle /skriptor {
+        redir https://your-host.example/skriptor/ 302
+    }
+
+    # Skriptor unter /skriptor/ — Prefix NICHT strippen:
+    handle /skriptor/* {
+        reverse_proxy https://127.0.0.1:8443 {
+            transport http {
+                tls_insecure_skip_verify        # innerer Caddy nutzt eine interne CA
+                tls_server_name your-host.example
+            }
+            header_up Host your-host.example    # ohne das: leere 200-Antwort
+        }
+    }
+
+    # OpenWebUI zuletzt (Catch-all)
+    handle { reverse_proxy <openwebui> }
+}
+```
+**Upstream-Adresse:** Läuft dein äußerer Proxy als *Container*, sprich den inneren Caddy über
+das geteilte Docker-Netz mit seinem **Container-Namen und Port 443** an
+(`https://skriptor-caddy-1:443`) — der veröffentlichte Host-Port ist dann irrelevant. Läuft er
+direkt auf dem Host, nimm `https://127.0.0.1:${CADDY_HTTPS_PORT}` (Default `8443`).
+
+**3. Verifikationsstand:**
+- ✅ **Auf einer DGX Spark (GB10) im Betrieb verifiziert:** Subpath-Routing hinter einem
+  externen Caddy, lokale Anmeldung mit auf den Subpath gescopten Cookies, CSRF,
+  Proxy-Upload/-Download, GPU-Transkription **inkl. Sprechererkennung**
+  (~12× Echtzeit, siehe [GPU.md](GPU.md)), sowie die gebündelte Keycloak unter
+  `/<segment>/auth` inklusive korrekt ausgelieferter Assets.
+- ⚠️ **Offen:** der vollständige **SSO-Login-Durchstich** über die *gebündelte* Keycloak unter
+  dem Subpath. Das Realm muss dafür zuerst gepatcht werden (Subpath-Redirect-URIs +
+  rotiertes Client-Secret), sonst scheitert der Login mit `Invalid parameter: redirect_uri`
+  bzw. `invalid_client`. Für Produktion ist eine **externe Keycloak** die robuste Wahl
+  (`OIDC_ISSUER`/`OIDC_INTERNAL_URL` darauf zeigen, `keycloak`-Profil weglassen).
+
+## TLS / Domains
+
+Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfile`:
+- `*.localhost`-Hostnamen durch echte Domains ersetzen (`APP_HOSTNAME`, `AUTH_HOSTNAME`, `S3_HOSTNAME`).
+- `tls internal`-Zeilen entfernen → Caddy holt automatisch Let's-Encrypt-Zertifikate.
+- Im globalen Block `email <address>` setzen (ACME).
+- DNS der Domains auf den Host zeigen lassen, Ports 80/443 erreichbar.
+
+## Secrets
+
+- `make secrets` erzeugt starke Zufallswerte in `./secrets/` — **Verzeichnis `0700`, Dateien
+  `0644`**, gitignored. Das World-Read-Bit ist Absicht: die Container laufen als non-root
+  (uid 10001) und können bind-gemountete Secrets auf nativem Linux sonst nicht lesen
+  (`SettingsError … from SecretsSettingsSource`). Geschützt wird durch das `0700`-Verzeichnis.
+- **Vor Produktion neu erzeugen** und `secrets/oidc_client_secret` auf das echte Client-Secret setzen.
+- Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
+  `docker-compose.yml` auf externe Quellen umstellen.
+
+## Image-Pinning
+
+`minio/minio` und `minio/mc` sind bereits per **Digest** (`@sha256:…`) gepinnt. Die übrigen Images
+(`postgres:17.2-alpine`, `redis:7.4-alpine`, `caddy:2.8-alpine`, `quay.io/keycloak/keycloak:26.0`,
+`prom/prometheus:v2.55.1`) sind Tag-gepinnt. Für Produktion diese zusätzlich per Digest pinnen
+(Reproduzierbarkeit/Supply-Chain):
+
+```bash
+docker compose pull
+docker inspect --format '{{index .RepoDigests 0}}' postgres:17.2-alpine
+```
+
+und die `image:`-Tags durch `name@sha256:…` ersetzen.
+
+## Branding & i18n
+
+Marke, Organisation, Logos und Akzentfarben sind über `BRAND_*`-Umgebungsvariablen konfigurierbar
+und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau nötig. Logo-Assets
+liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
+setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
+
+## Backups
+
+`backup`-Profil startet einen `pg_dump`-Sidecar (Intervall via `BACKUP_INTERVAL_SECONDS`,
+Retention: letzte 14 Dumps) nach `./backups/`.
+
+```bash
+COMPOSE_PROFILES=cpu,backup docker compose up -d
+# Restore:
+docker compose exec -T postgres pg_restore -U whisperx -d whisperx --clean < backups/<datei>.dump
+```
+
+MinIO-Objekte (`uploads/`, `transcripts/`) haben Lifecycle-Regeln (3 bzw. 30 Tage) — bei Bedarf in
+`minio-init` anpassen und zusätzlich extern sichern.
+
+## E-Mail-Benachrichtigungen (optional)
+
+Sobald `SMTP_HOST` **und** `SMTP_FROM` gesetzt sind, mailt der Worker dem Auftraggeber, wenn eine
+Transkription fertig ist, die länger als `NOTIFY_MIN_SECONDS` (Default 120 s) lief. Relevante
+`.env`-Schlüssel:
+
+```
+SMTP_HOST=              # leer = Benachrichtigungen aus
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=          # für Prod besser als Docker-Secret hinterlegen
+SMTP_FROM=skriptor@example.com
+SMTP_STARTTLS=true
+SMTP_SSL=false
+NOTIFY_MIN_SECONDS=120
+```
+
+Der Versand ist best-effort: schlägt er fehl, wird das geloggt, der Job bleibt davon unberührt.
+
+## Observability
+
+`observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt
+(am Edge geblockt, also nicht öffentlich). Metriken: Nutzerzahl, Jobs nach Status.
+
+## Skalierung
+
+- **GPU-gebunden**: ein Worker-Prozess pro GPU (`--concurrency=1`, Modell bleibt warm). Für mehr
+  Durchsatz mehr GPUs + je einen Worker (`CUDA_VISIBLE_DEVICES`, eigener `-n`-Name, eigene Queue optional).
+- **API** ist zustandslos (Sessions in Redis) → horizontal skalierbar hinter Caddy.
+
+## Health / Betrieb
+
+```bash
+curl -k https://<app>/api/healthz    # Liveness
+curl -k https://<app>/api/readyz     # Readiness (Postgres + Redis)
+make logs S=worker                   # Worker-Logs (Pipeline-Ereignisse)
+```
+
+Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.

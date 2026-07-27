@@ -1,0 +1,229 @@
+"""OIDC (Keycloak) client — BFF pattern with front/back-channel URL split.
+
+The browser talks to Keycloak via the PUBLIC issuer URL (authorize + logout); the
+backend performs token exchange + JWKS validation over the INTERNAL URL. Tokens in
+minted by Keycloak carry the public issuer, which is what we validate against. This
+avoids any TLS/CA trust between the backend and the bundled dev Keycloak.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+import time
+from dataclasses import dataclass
+from urllib.parse import urlencode
+
+import httpx
+import jwt
+from jwt import PyJWKClient
+
+from app.config import settings
+from app.logging_config import get_logger
+
+log = get_logger(__name__)
+
+_STATE_PREFIX = "oidc:state:"
+_STATE_TTL = 600  # seconds
+_LEEWAY = 30
+
+
+class OIDCError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Endpoints:
+    issuer: str
+    authorize: str
+    token: str
+    jwks: str
+    userinfo: str
+    end_session: str
+
+
+def endpoints() -> Endpoints:
+    pub = settings.oidc_public_base
+    back = settings.oidc_backchannel_base
+    return Endpoints(
+        issuer=pub,
+        authorize=f"{pub}/protocol/openid-connect/auth",
+        token=f"{back}/protocol/openid-connect/token",
+        jwks=f"{back}/protocol/openid-connect/certs",
+        userinfo=f"{back}/protocol/openid-connect/userinfo",
+        end_session=f"{pub}/protocol/openid-connect/logout",
+    )
+
+
+def redirect_uri() -> str:
+    # rstrip so a trailing slash in app_public_url can't produce a double slash
+    # (the callback must byte-match the URI registered on the OIDC client).
+    return f"{settings.app_public_url.rstrip('/')}/api/auth/oidc/callback"
+
+
+_jwks_client: PyJWKClient | None = None
+
+
+def _jwks() -> PyJWKClient:
+    global _jwks_client
+    if _jwks_client is None:
+        _jwks_client = PyJWKClient(endpoints().jwks, cache_keys=True)
+    return _jwks_client
+
+
+# ---- PKCE + state ------------------------------------------------------
+def _challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+async def start_login(redis, return_to: str | None = None) -> tuple[str, str]:
+    """Create PKCE/state, persist them, return (authorization URL, state).
+
+    The caller must bind ``state`` to the initiating browser (HttpOnly cookie) and
+    re-check it in the callback to prevent login-CSRF / session fixation.
+    """
+    state = secrets.token_urlsafe(24)
+    nonce = secrets.token_urlsafe(24)
+    verifier = secrets.token_urlsafe(64)
+
+    import json
+
+    await redis.set(
+        f"{_STATE_PREFIX}{state}",
+        json.dumps({"nonce": nonce, "verifier": verifier, "return_to": return_to or "/"}),
+        ex=_STATE_TTL,
+    )
+
+    params = {
+        "client_id": settings.oidc_client_id,
+        "response_type": "code",
+        "scope": settings.oidc_scopes,
+        "redirect_uri": redirect_uri(),
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": _challenge(verifier),
+        "code_challenge_method": "S256",
+    }
+    return f"{endpoints().authorize}?{urlencode(params)}", state
+
+
+async def pop_state(redis, state: str) -> dict | None:
+    import json
+
+    key = f"{_STATE_PREFIX}{state}"
+    raw = await redis.get(key)
+    if not raw:
+        return None
+    await redis.delete(key)  # single-use
+    return json.loads(raw)
+
+
+# ---- Token exchange + validation ---------------------------------------
+async def exchange_code(code: str, verifier: str) -> dict:
+    data = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri(),
+        "client_id": settings.oidc_client_id,
+        "client_secret": settings.oidc_client_secret,
+        "code_verifier": verifier,
+    }
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(endpoints().token, data=data)
+    if resp.status_code != 200:
+        raise OIDCError(f"token endpoint returned {resp.status_code}")
+    return resp.json()
+
+
+def _decode(token: str, *, verify_aud: bool) -> dict:
+    signing_key = _jwks().get_signing_key_from_jwt(token).key
+    options = {"require": ["exp", "iat"], "verify_aud": verify_aud}
+    return jwt.decode(
+        token,
+        signing_key,
+        algorithms=["RS256"],
+        audience=settings.oidc_client_id if verify_aud else None,
+        issuer=endpoints().issuer,
+        leeway=_LEEWAY,
+        options=options,
+    )
+
+
+def validate_id_token(id_token: str, expected_nonce: str) -> dict:
+    claims = _decode(id_token, verify_aud=True)
+    if claims.get("nonce") != expected_nonce:
+        raise OIDCError("nonce mismatch")
+    return claims
+
+
+def extract_roles(access_token: str) -> list[str]:
+    """Read realm + client roles from the access token."""
+    try:
+        # Access-token audience is often 'account'; we validate sig/iss/exp only.
+        claims = _decode(access_token, verify_aud=False)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("access_token_decode_failed", error=str(exc))
+        return []
+    roles: set[str] = set(claims.get("realm_access", {}).get("roles", []))
+    for client in claims.get("resource_access", {}).values():
+        roles.update(client.get("roles", []))
+    return sorted(roles)
+
+
+# ---- Refresh + logout --------------------------------------------------
+async def refresh_tokens(refresh_token: str) -> dict:
+    data = {
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": settings.oidc_client_id,
+        "client_secret": settings.oidc_client_secret,
+    }
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(endpoints().token, data=data)
+    if resp.status_code != 200:
+        raise OIDCError(f"refresh returned {resp.status_code}")
+    return resp.json()
+
+
+def tokens_from_response(payload: dict):
+    from app.security.sessions import OIDCTokens
+
+    return OIDCTokens(
+        access_token=payload["access_token"],
+        refresh_token=payload.get("refresh_token"),
+        id_token=payload.get("id_token"),
+        expires_at=time.time() + float(payload.get("expires_in", 300)),
+    )
+
+
+async def ensure_valid_oidc(sid: str, data) -> bool:
+    """Refresh the OIDC access token if near expiry. Returns False if the Keycloak
+    session can no longer be refreshed (caller must end the app session)."""
+    tokens = data.oidc
+    if tokens is None:
+        return True
+    if time.time() < tokens.expires_at - 60:
+        return True
+    if not tokens.refresh_token:
+        return False
+    try:
+        payload = await refresh_tokens(tokens.refresh_token)
+    except OIDCError:
+        return False
+    data.oidc = tokens_from_response(payload)
+    from app.security.sessions import persist_session
+
+    await persist_session(sid, data)
+    return True
+
+
+def build_logout_url(id_token: str | None) -> str:
+    params = {
+        "post_logout_redirect_uri": settings.app_public_url.rstrip("/"),
+        "client_id": settings.oidc_client_id,
+    }
+    if id_token:
+        params["id_token_hint"] = id_token
+    return f"{endpoints().end_session}?{urlencode(params)}"

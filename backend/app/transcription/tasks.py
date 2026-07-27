@@ -1,0 +1,253 @@
+"""Celery transcription task (worker only).
+
+Loads the warm model at process init, then for each job: download -> validate ->
+transcribe/align/diarize -> write artifacts. State transitions use SHORT-LIVED DB
+sessions (never a connection held across the multi-minute/hour ML stages), so a
+dropped idle connection can't strand a job. Terminal jobs are never re-run on
+Celery redelivery, and CUDA-OOM is never auto-retried.
+"""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+import uuid
+from datetime import UTC, datetime
+
+from celery.exceptions import SoftTimeLimitExceeded
+from celery.signals import worker_process_init
+from sqlalchemy import delete
+
+from app.config import settings
+from app.db import SyncSessionLocal
+from app.logging_config import get_logger
+from app.models import ArtifactKind, Job, JobStatus, TranscriptArtifact, User
+from app.notifications import send_job_done_email
+from app.redis_client import CANCEL_PREFIX, cancel_requested_sync, sync_control_redis
+from app.storage import minio_client
+from app.transcription import model_cache, pipeline, validate, writers
+from app.transcription.celery_app import celery_app
+
+log = get_logger("worker.task")
+
+_TERMINAL = {JobStatus.succeeded, JobStatus.failed, JobStatus.canceled}
+_MAX_DELIVERIES = 3  # poison-pill guard: cap redeliveries after native worker crashes
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _tmpdir() -> str:
+    d = os.environ.get("TMPDIR") or tempfile.gettempdir()
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+@worker_process_init.connect
+def _on_worker_init(**_kwargs) -> None:
+    try:
+        _tmpdir()
+    except OSError:
+        pass
+    model_cache.warm_default()
+
+
+# ---- short-lived DB helpers --------------------------------------------
+def _update(job_id: str, **fields) -> None:
+    with SyncSessionLocal() as db:
+        job = db.get(Job, uuid.UUID(job_id))
+        if job is None:
+            return
+        for k, v in fields.items():
+            setattr(job, k, v)
+        db.commit()
+
+
+def _begin(job_id: str) -> dict | None:
+    """Transition to running and return job inputs, or None if it must not run."""
+    with SyncSessionLocal() as db:
+        job = db.get(Job, uuid.UUID(job_id))
+        if job is None:
+            log.warning("job_missing", job_id=job_id)
+            return None
+        if job.status in _TERMINAL:
+            log.info("job_already_terminal", job_id=job_id, status=job.status.value)
+            return None
+        if cancel_requested_sync(job_id):
+            job.status = JobStatus.canceled
+            job.stage = "canceled"
+            job.finished_at = _now()
+            db.commit()
+            return None
+        # Poison-pill guard: acks_late + reject_on_worker_lost redeliver a job whose
+        # worker died natively (segfault/OOM-kill). Cap redeliveries so it can't loop.
+        try:
+            deliveries = sync_control_redis().incr(f"deliv:{job_id}")
+            if deliveries == 1:
+                sync_control_redis().expire(f"deliv:{job_id}", 86400)
+        except Exception:  # noqa: BLE001
+            deliveries = 1
+        if deliveries > _MAX_DELIVERIES:
+            job.status = JobStatus.failed
+            job.error = "Job wiederholt abgebrochen (möglicher Worker-Absturz)."
+            job.stage = "failed"
+            job.finished_at = _now()
+            db.commit()
+            log.warning("job_poison_pill", job_id=job_id, deliveries=deliveries)
+            return None
+        job.status = JobStatus.running
+        job.started_at = _now()
+        job.progress = 5
+        job.stage = "download"
+        job.error = None
+        db.commit()
+        return {"params": dict(job.params), "user_id": str(job.user_id), "input_key": job.input_key}
+
+
+def _collect_notify(db, job: Job, status: str) -> dict | None:
+    """Gather (email, filename) for a completion e-mail, or None if not applicable."""
+    if not settings.notifications_enabled or status not in ("succeeded", "failed"):
+        return None
+    if job.started_at and job.finished_at:
+        if (job.finished_at - job.started_at).total_seconds() < settings.notify_min_seconds:
+            return None
+    user = db.get(User, job.user_id)
+    if user is None or not user.email:
+        return None
+    return {"email": user.email, "filename": job.original_filename}
+
+
+def _finalize_success(
+    job_id: str, language: str | None, produced: list[tuple[str, str, int]]
+) -> None:
+    notify = None
+    with SyncSessionLocal() as db:
+        job = db.get(Job, uuid.UUID(job_id))
+        if job is None:
+            return
+        # Idempotent on redelivery: clear any artifacts from a previous run.
+        db.execute(delete(TranscriptArtifact).where(TranscriptArtifact.job_id == job.id))
+        job.output_keys = {kind: key for kind, key, _ in produced}
+        for kind, key, size in produced:
+            db.add(
+                TranscriptArtifact(
+                    job_id=job.id, kind=ArtifactKind(kind), object_key=key, bytes=size
+                )
+            )
+        job.detected_language = (language or "")[:16] or None
+        job.status = JobStatus.succeeded
+        job.progress = 100
+        job.stage = "done"
+        job.finished_at = _now()
+        db.commit()
+        notify = _collect_notify(db, job, "succeeded")
+    if notify:
+        send_job_done_email(
+            notify["email"], job_id=job_id, filename=notify["filename"], status="succeeded"
+        )
+
+
+def _finalize(job_id: str, status: JobStatus, error: str | None = None) -> None:
+    notify = None
+    with SyncSessionLocal() as db:
+        job = db.get(Job, uuid.UUID(job_id))
+        if job is None:
+            return
+        job.status = status
+        job.error = error
+        job.stage = status.value
+        job.finished_at = _now()
+        db.commit()
+        notify = _collect_notify(db, job, status.value)
+    if notify:
+        send_job_done_email(
+            notify["email"], job_id=job_id, filename=notify["filename"], status=status.value
+        )
+
+
+def _download_with_retry(key: str, dest: str, attempts: int = 3) -> None:
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            # Enforce the byte cap at download time (defeats presigned re-upload TOCTOU).
+            minio_client.fget_capped(
+                settings.minio_bucket_uploads, key, dest, settings.max_upload_bytes
+            )
+            return
+        except minio_client.ObjectTooLarge:
+            raise  # not transient — do not retry
+        except Exception as exc:  # noqa: BLE001 — transient storage/network
+            last = exc
+            time.sleep(2 * (i + 1))
+    raise RuntimeError(f"Download aus dem Objektspeicher fehlgeschlagen: {last}")
+
+
+@celery_app.task(name="transcribe", bind=True)
+def transcribe(self, job_id: str) -> str:  # noqa: ARG001
+    began = _begin(job_id)
+    if began is None:
+        return "skipped"
+    params, user_id, input_key = began["params"], began["user_id"], began["input_key"]
+
+    tmp_in: str | None = None
+    try:
+        suffix = os.path.splitext(input_key)[1] or ".bin"
+        fd, tmp_in = tempfile.mkstemp(suffix=suffix, dir=_tmpdir())
+        os.close(fd)
+        _download_with_retry(input_key, tmp_in)
+
+        _update(job_id, progress=10, stage="validate")
+        validate.probe_duration(tmp_in)
+        if cancel_requested_sync(job_id):
+            raise pipeline.Cancelled()
+
+        result, language = pipeline.run(
+            tmp_in,
+            params,
+            progress=lambda p, s: _update(job_id, progress=p, stage=s),
+            cancel=lambda: cancel_requested_sync(job_id),
+        )
+
+        formats = params.get("output_formats") or ["json"]
+        produced = writers.write_and_upload(
+            result, tmp_in, user_id=user_id, job_id=job_id, formats=formats
+        )
+        _finalize_success(job_id, language, produced)
+        log.info("job_succeeded", job_id=job_id, artifacts=len(produced))
+        return "succeeded"
+
+    except minio_client.ObjectTooLarge:
+        _finalize(job_id, JobStatus.failed, "Datei überschreitet das Größenlimit.")
+        return "failed"
+    except pipeline.Cancelled:
+        _finalize(job_id, JobStatus.canceled)
+        return "canceled"
+    except SoftTimeLimitExceeded:
+        _finalize(job_id, JobStatus.failed, "Zeitlimit überschritten.")
+        return "failed"
+    except validate.InvalidAudio as exc:
+        _finalize(job_id, JobStatus.failed, str(exc))
+        return "failed"
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
+        if "out of memory" in msg.lower():
+            msg = (
+                "GPU-Speicher erschöpft (OOM). Bitte kleineres Modell oder "
+                "kleinere batch_size wählen."
+            )
+        _finalize(job_id, JobStatus.failed, msg[:1900])
+        log.exception("job_failed", job_id=job_id)
+        return "failed"
+    finally:
+        if tmp_in and os.path.exists(tmp_in):
+            try:
+                os.remove(tmp_in)
+            except OSError:
+                pass
+        model_cache.release_transient_memory()
+        try:
+            sync_control_redis().delete(f"{CANCEL_PREFIX}{job_id}", f"deliv:{job_id}")
+        except Exception:  # noqa: BLE001
+            pass

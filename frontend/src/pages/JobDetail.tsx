@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { api, ApiError, type Job } from "../api";
+import { useI18n } from "../i18n";
+
+const TERMINAL = ["succeeded", "failed", "canceled"];
+
+export default function JobDetail() {
+  const { id } = useParams<{ id: string }>();
+  const nav = useNavigate();
+  const { t } = useI18n();
+  const [job, setJob] = useState<Job | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      setJob(await api.getJob(id));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setError(t("job.not_found"));
+    }
+  }, [id, t]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (job && TERMINAL.includes(job.status)) return;
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, [job, load]);
+
+  useEffect(() => {
+    if (!id || !job || job.status !== "succeeded") return;
+    const kind = job.artifacts.find((a) => a.kind === "txt")
+      ? "txt"
+      : job.artifacts.find((a) => a.kind === "vtt")
+        ? "vtt"
+        : job.artifacts[0]?.kind;
+    if (!kind) return;
+    let cancelled = false;
+    (async () => {
+      setTranscriptLoading(true);
+      try {
+        const { url } = await api.download(id, kind);
+        const text = await (await fetch(url)).text();
+        if (!cancelled) setTranscript(text);
+      } catch {
+        if (!cancelled) setTranscript(null);
+      } finally {
+        if (!cancelled) setTranscriptLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, job]);
+
+  async function download(kind: string) {
+    if (!id) return;
+    const { url } = await api.download(id, kind);
+    window.open(url, "_blank");
+  }
+
+  async function cancel() {
+    if (!id) return;
+    setJob(await api.cancelJob(id));
+  }
+
+  async function remove() {
+    if (!id || !confirm(t("job.delete_confirm"))) return;
+    await api.deleteJob(id);
+    nav("/");
+  }
+
+  if (error) return <div className="alert error">{error}</div>;
+  if (!job) return <span className="spinner" />;
+
+  const params = job.params as Record<string, unknown>;
+  const active = !TERMINAL.includes(job.status);
+  const modelKey = String(params.model ?? "");
+
+  return (
+    <>
+      <div className="between" style={{ marginBottom: "1rem" }}>
+        <button className="ghost small" onClick={() => nav("/")}>
+          ← {t("job.back")}
+        </button>
+        <div className="tag-list">
+          {active && (
+            <button className="secondary small" onClick={cancel}>
+              {t("job.cancel")}
+            </button>
+          )}
+          <button className="danger small" onClick={remove}>
+            {t("job.delete")}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="between">
+          <h2 style={{ margin: 0 }}>{job.original_filename ?? t("job.title_fallback")}</h2>
+          <span className={`badge ${job.status}`}>{t(`status.${job.status}`)}</span>
+        </div>
+
+        {active && (
+          <div style={{ marginTop: "1.1rem" }}>
+            <div className="small muted" style={{ marginBottom: "0.35rem" }}>
+              {(job.stage ? t(`stage.${job.stage}`) : "…")} · {job.progress}%
+            </div>
+            <div className="progress">
+              <div style={{ width: `${job.progress}%` }} />
+            </div>
+          </div>
+        )}
+
+        {job.error && (
+          <div className="alert error" style={{ marginTop: "1rem" }}>
+            {job.error}
+          </div>
+        )}
+
+        <div className="kv" style={{ marginTop: "1.25rem" }}>
+          <span className="k">{t("job.kv_quality")}</span>
+          <span>{modelKey ? t(`model.${modelKey}`) : "—"}</span>
+          <span className="k">{t("job.kv_language")}</span>
+          <span>{job.detected_language ?? String(params.language ?? t("job.kv_language_auto"))}</span>
+          <span className="k">{t("job.kv_diarization")}</span>
+          <span>{params.diarize ? t("job.diarization_on") : t("job.diarization_off")}</span>
+        </div>
+      </div>
+
+      {job.status === "succeeded" && (
+        <div className="card">
+          <h2>{t("job.transcript_title")}</h2>
+          {transcriptLoading ? (
+            <span className="spinner" />
+          ) : transcript ? (
+            <pre className="transcript">{transcript}</pre>
+          ) : (
+            <p className="muted">{t("job.transcript_empty")}</p>
+          )}
+        </div>
+      )}
+
+      {job.status === "succeeded" && (
+        <div className="card">
+          <h2>{t("job.download_title")}</h2>
+          {job.artifacts.length === 0 ? (
+            <p className="muted">{t("job.download_empty")}</p>
+          ) : (
+            <div className="tag-list">
+              {job.artifacts.map((a) => (
+                <button key={a.kind} className="secondary small" onClick={() => download(a.kind)}>
+                  {t(`format.${a.kind}`)} ↓
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

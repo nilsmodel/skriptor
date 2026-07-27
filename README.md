@@ -1,0 +1,329 @@
+# Skriptor
+
+**Self-hosted, multi-user WhisperX transcription and speaker diarization — a secure web app with local accounts and Keycloak SSO.**
+
+Skriptor turns audio and video into accurate, word-level, speaker-labelled
+transcripts (SRT · VTT · TXT · TSV · JSON) through a clean web UI. It wraps the
+[WhisperX](https://github.com/m-bain/whisperX) pipeline (faster-whisper +
+alignment + [pyannote](https://github.com/pyannote/pyannote-audio) diarization)
+in a hardened FastAPI backend-for-frontend, a React single-page app, and a
+Docker Compose stack you can run on your own hardware.
+
+Runs locally on macOS (Apple Silicon, CPU) for development and in production on
+an **NVIDIA DGX Spark** (GB10 Grace-Blackwell) or any CUDA GPU host — the same
+Compose stack, switched by a profile.
+
+<!-- Badges (add once the repo is public / CI is wired to the new remote):
+[![CI](https://github.com/nilsmodel/skriptor/actions/workflows/ci.yml/badge.svg)](https://github.com/nilsmodel/skriptor/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
+![React 18](https://img.shields.io/badge/react-18-61dafb)
+-->
+
+---
+
+## What is Skriptor?
+
+Skriptor is a **self-hosted transcription service** for teams. Users upload
+recordings through the browser; a GPU/CPU worker transcribes them with WhisperX,
+aligns words to timestamps, optionally identifies who spoke when, and stores the
+results for download. It is designed to be run inside your own infrastructure so
+that sensitive audio never leaves your control.
+
+Key characteristics:
+
+- **Multi-user with tenant isolation** — every user sees only their own jobs;
+  admins see everything and manage users.
+- **Two authentication modes side by side** — local Argon2id accounts **and**
+  Keycloak OIDC single sign-on, sharing one server-side session and RBAC model
+  (a backend-for-frontend / BFF pattern; the browser only ever holds an opaque
+  session cookie).
+- **Security-first** — CSRF protection, rate-limiting, account lockout, optional
+  TOTP 2FA, strict security headers, network segmentation, Docker secrets, and
+  non-root, read-only containers. See [docs/SECURITY.md](docs/SECURITY.md).
+- **One stack, two compute profiles** — the same Compose project runs a CPU
+  worker for development and a CUDA worker for the DGX Spark.
+
+## Features
+
+- 🎙️ **Transcription** with WhisperX (faster-whisper) and word-accurate
+  **alignment**.
+- 👥 **Speaker diarization** via pyannote (requires a HuggingFace token).
+- 🎬 **Broad format support**: audio (mp3, wav, m4a, flac, ogg, opus, …) and
+  video (mp4, mov, mkv, webm, …) — the audio track is extracted with ffmpeg.
+- 📤 **Direct large-file uploads** (presigned, up to 5 GB) straight to object
+  storage; a proxy mode routes uploads through the API for single-origin
+  deployments.
+- 📄 **Output formats**: SRT, VTT, TXT, TSV, JSON.
+- 🔐 **Dual auth**: local Argon2id accounts **and** Keycloak OIDC (PKCE,
+  confidential client, opaque server sessions).
+- 🛡️ **RBAC** (user/admin), CSRF protection, per-IP rate limiting, per-account
+  lockout, optional **TOTP 2FA**, and a structured audit log.
+- 👤 **Multi-user** with tenant isolation and admin user management.
+- 🌗 **Light / dark / auto theme** toggle (persisted) and **bilingual UI** (German/English)
+  with a language switcher; all UI strings live in YAML language files.
+- 🎨 **White-label branding** via `BRAND_*` env (name, org, logos, accent colours),
+  served to the SPA at `/api/branding` — rebrand without recompiling.
+- ✉️ **Optional e-mail notifications** — the worker mails the job owner when a
+  longer transcription finishes (configured via `SMTP_*`).
+- 🖥️ **NVIDIA DGX Spark / Blackwell ready** — a dedicated CUDA worker image
+  (`Dockerfile.gpu`, CTranslate2 built from source as Hopper PTX (`9.0+PTX`), JIT-forwarded to Blackwell `sm_121`); see
+  [docs/GPU.md](docs/GPU.md).
+- 🐳 **Docker Compose** with CPU/GPU profiles, automatic TLS (Caddy), network
+  segmentation, and Docker secrets.
+
+Architecture, auth design and security controls are documented in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/SECURITY.md](docs/SECURITY.md).
+
+## Screenshots
+
+| Dashboard — upload & job list | Job detail — speaker-labelled transcript |
+|---|---|
+| ![Skriptor dashboard](docs/img/dashboard.png) | ![Skriptor job detail with transcript](docs/img/job-detail.png) |
+
+| Admin — user management | Dashboard (dark theme) |
+|---|---|
+| ![Skriptor admin user management](docs/img/admin.png) | ![Skriptor dashboard, dark theme](docs/img/dashboard-dark.png) |
+
+| Sign in (light · German) | Sign in (dark · English) |
+|---|---|
+| ![Skriptor login, light theme](docs/img/login.png) | ![Skriptor login, dark theme](docs/img/login-dark.png) |
+
+The UI is bilingual (German/English) with a theme switcher (light/dark/auto) and
+white-label branding — the neutral placeholder logo above is replaced via `BRAND_*`.
+
+The SPA lives in `frontend/` (pages: Login, Dashboard, JobDetail, Account,
+Admin, ChangePassword) and ships with neutral branding out of the box.
+
+## Quick start (local, macOS / CPU)
+
+Prerequisite: **Docker Desktop**.
+
+```bash
+make secrets       # generate strong local secrets into ./secrets/ (also run by `make up`)
+make up            # create .env from .env.example, build & start the stack
+make trust-ca      # (macOS, once) trust Caddy's dev root CA so *.localhost has no TLS warning
+```
+
+Then open **https://app.localhost** in your browser.
+
+- **Local admin**: e-mail `admin@example.com` (from `.env`), password in
+  `secrets/bootstrap_admin_password` (you're forced to change it on first login).
+- **Try SSO**: click "Log in with Keycloak SSO" → dev users `sso-admin` /
+  `Passw0rd!admin` or `sso-user` / `Passw0rd!user` (from the bundled dev realm).
+
+> `*.localhost` (app/auth/s3) resolve to `127.0.0.1` automatically in all common
+> browsers. Without `make trust-ca` you'll see certificate warnings from Caddy's
+> dev CA.
+
+Handy commands:
+
+```bash
+make logs S=worker                    # tail one service's logs
+make ps                               # service status
+make create-admin EMAIL=you@example.com   # add another local admin
+make down                             # stop (data kept)
+make clean                            # stop + delete volumes (DATA LOSS)
+```
+
+### Enable speaker diarization
+
+Diarization needs a pyannote model from HuggingFace:
+
+1. Create a HuggingFace account and accept the model conditions once
+   (`pyannote/speaker-diarization-*` and its segmentation model).
+2. Create a read token and set it — either in `.env` (`HF_TOKEN=hf_…`) or, for
+   stronger isolation, as a Docker secret:
+   ```bash
+   printf '%s' 'hf_xxx...' > secrets/hf_token && chmod 644 secrets/hf_token
+   docker compose up -d --force-recreate worker
+   ```
+   `644` is deliberate: the containers run as a non-root user (uid 10001) and on
+   native Linux can only read a bind-mounted secret via the world-read bit. The
+   `secrets/` **directory** is `0700`, and that is what keeps other host users
+   out. Tightening the files to `600` makes the app fail at startup with
+   `SettingsError: error getting value for field ... from SecretsSettingsSource`.
+3. The "Speaker recognition" checkbox becomes active in the UI (with optional
+   min/max speaker counts).
+
+## Architecture
+
+FastAPI is the only (confidential) OIDC client; the browser holds just an opaque
+session cookie. Uploads go directly to object storage via presigned URLs (or
+through the API in proxy mode); a warm Celery worker runs the WhisperX pipeline.
+
+```mermaid
+graph TB
+  Browser["Browser (React SPA)"]
+  subgraph public["Network: public (only Caddy 80/443)"]
+    Caddy["Caddy 2 · TLS · security headers · upload cap"]
+  end
+  subgraph data["Network: data (internal:true, no host ports)"]
+    API["FastAPI · BFF · auth · job API"]
+    Worker["Celery worker (c=1) · warm WhisperX"]
+    PG[("PostgreSQL 17")]
+    Redis[("Redis 7")]
+    MinIO[("MinIO")]
+    KC["Keycloak 26 (dev)"]
+  end
+  Browser -->|"HTTPS: SPA + /api/*"| Caddy
+  Browser -->|"presigned PUT/GET"| Caddy
+  Caddy --> API & KC & MinIO
+  API --> Redis & PG & MinIO
+  API -->|"OIDC (code/JWKS)"| KC
+  Worker -->|"consume"| Redis
+  Worker -->|"audio/results"| MinIO
+  Worker -->|"status/progress"| PG
+```
+
+Full write-up, data model and pipeline stages:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Configuration
+
+Non-secret configuration lives in `.env` (copy from `.env.example`). Secrets are
+generated into `./secrets/` by `make secrets` and mounted as Docker secrets —
+nothing sensitive is baked into images.
+
+### Branding (white-label)
+
+Skriptor is white-label. Branding is env-driven and exposed to the SPA at
+**`/api/branding`**:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `BRAND_NAME` | Product name | `Skriptor` |
+| `BRAND_ORG` / `BRAND_ORG_SHORT` | Operating organization (optional) | _(empty)_ / `Skriptor` |
+| `BRAND_ORG_URL` | Organization link | _(empty)_ |
+| `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Logo assets in `frontend/public/` | `logo.svg` / `logo-dark.svg` |
+| `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#e2001a` / `#ff4d57` |
+| `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
+| `DEFAULT_LOCALE` | UI locale (`de` \| `en`) | `de` |
+
+To rebrand: set the `BRAND_*` variables, drop your own logo files (light + dark)
+into `frontend/public/`, and rebuild the frontend (`docker compose build frontend`).
+The bundled SPA ships with neutral branding. The UI is fully **bilingual (German/English)**
+with an in-app language switcher; `DEFAULT_LOCALE` (`de`/`en`) sets the initial
+language (overridden by the visitor's saved choice / browser language). UI strings
+live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another language.
+
+> **Hinweis (DE):** Marke, Logos, Akzentfarben und Standardsprache lassen sich ohne
+> Neubau des Backends über `BRAND_*` / `DEFAULT_LOCALE` anpassen; Nutzer können Sprache
+> und Theme (hell/dunkel/auto) jederzeit selbst umschalten.
+
+### Key `.env` settings
+
+| Setting | Meaning |
+|---|---|
+| `COMPOSE_PROFILES` | Which services run — pick `cpu` **or** `gpu`, optionally add `keycloak`, `observability`, `backup`. |
+| `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, stricter cookies). |
+| `DEPLOY_MODE` | `multihost` (three `*.localhost` hosts, presigned direct-to-MinIO) or `subpath` (single origin behind an external proxy). |
+| `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
+| `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
+| `HF_TOKEN` | HuggingFace token — enables diarization. |
+| `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Upload and duration caps (keep the byte/human values in sync). |
+| `OIDC_*` | Keycloak issuer, client, admin-role mapping. |
+| `SMTP_*` / `NOTIFY_MIN_SECONDS` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set). |
+
+See `.env.example` for the complete, commented list.
+
+## Deployment
+
+- **Local / multihost (default):** three `*.localhost` hostnames, Caddy internal
+  TLS, presigned direct-to-MinIO uploads — this is what `make up` gives you.
+- **DGX Spark subpath (production test):** Skriptor runs under a path
+  (`your-host.example/whisperx/`) behind an **existing** Caddy that also serves other
+  services, in single-origin mode: `DEPLOY_MODE=subpath`, `STORAGE_PROXY_MODE=true`
+  (uploads/downloads via the API so MinIO needs no route of its own),
+  `CADDYFILE=Caddyfile.subpath`, and this stack's Caddy published on high ports.
+- **GPU (DGX Spark / Blackwell):** the GPU worker uses `Dockerfile.gpu` (NGC
+  CUDA 13 base + CTranslate2 built from source, because there is no official
+  aarch64 CUDA wheel). See [docs/GPU.md](docs/GPU.md).
+- **Production Keycloak, real TLS domains, backups, image pinning, hardening:**
+  see [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+## Security highlights
+
+- BFF pattern: OIDC tokens live **only** server-side; browser holds an opaque
+  `__Host-sid` cookie.
+- Argon2id password hashing; NIST-aligned password policy; optional HIBP
+  k-anonymity screening.
+- Keycloak OIDC with Authorization Code + PKCE (S256), confidential client,
+  identity keyed on `(iss, sub)` with no e-mail auto-linking.
+- Signed double-submit CSRF tokens + Origin allowlist on all mutating requests.
+- Presigned uploads with hard size caps at the edge **and** a server-side
+  re-check; `ffprobe` content validation (extension/MIME never trusted).
+- Network segmentation, non-root read-only containers, `cap_drop: ALL`, Docker
+  secrets, structured audit log.
+
+Details and the adversarial-review history: [docs/SECURITY.md](docs/SECURITY.md).
+
+## Testing
+
+CI (`.github/workflows/ci.yml`) runs three jobs on every push/PR:
+
+- **backend** — `ruff check` + `ruff format --check` + `pytest`
+  (`backend/tests/` cover the security-critical pure logic).
+- **frontend** — `npm run build` (TypeScript type-check + production build);
+  Vitest is configured (`npm test`) for UI unit tests.
+- **compose** — `docker compose config` across all profiles.
+
+### End-to-end smoke test
+
+`scripts/e2e_smoke.py` drives a **running** stack with headless Chrome and checks the
+whole path a user takes: the SPA loads under its base path, branding/theme/language
+work, local login succeeds, an upload becomes a job, the worker produces a transcript,
+the artifact downloads, the admin page loads, and logout returns to the login page
+*under the base path*.
+
+```bash
+pip install playwright && playwright install chromium
+python3 scripts/e2e_smoke.py                            # reads ./.env + ./secrets/
+python3 scripts/e2e_smoke.py --audio interview.mp3      # real speech -> asserts transcript
+python3 scripts/e2e_smoke.py --set-password 'S3cret…'   # fresh install: clears the forced change
+```
+
+By default it is a **closed** test: Chromium is launched with `--host-resolver-rules`
+so `APP_HOSTNAME` resolves straight to this stack's own Caddy port, sending the correct
+Host header and TLS SNI while bypassing any edge proxy. That separates "is Skriptor
+healthy?" from "is the edge proxy configured right?" — two faults that look identical in
+a browser. Pass `--base-url https://host/path/` to test through the edge instead.
+Screenshots of every step land in `e2e-artifacts/`; the exit code is non-zero if any
+check fails.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev, style, and PR conventions.
+
+## Credits
+
+Skriptor builds on WhisperX, faster-whisper, CTranslate2, pyannote.audio,
+PyTorch, FastAPI, React and many other open-source projects, and runs alongside
+PostgreSQL, Redis, MinIO, Caddy and Keycloak. Full attribution with license
+identifiers — and an explanation of why Skriptor is Apache-2.0 despite depending
+on AGPL-3.0 MinIO and source-available Redis — is in [CREDITS.md](CREDITS.md).
+
+## License
+
+Skriptor is licensed under the **Apache License 2.0** — see [LICENSE](LICENSE)
+and [NOTICE](NOTICE). Copyright 2026 Skriptor contributors.
+
+---
+
+## GitHub repo metadata
+
+Suggested values for the public repository.
+
+**Description** (≤ 350 chars):
+
+> Skriptor — self-hosted, multi-user WhisperX web app for speech-to-text
+> transcription with word-level timestamps and speaker diarization (pyannote).
+> FastAPI + React, local accounts and Keycloak OIDC SSO, presigned uploads,
+> SRT/VTT/TXT/JSON output. Runs on CPU (macOS) or NVIDIA DGX Spark GPU via Docker
+> Compose.
+
+**Topics:**
+
+`whisperx` · `whisper` · `transcription` · `speech-to-text` ·
+`speaker-diarization` · `pyannote` · `faster-whisper` · `subtitles` ·
+`self-hosted` · `fastapi` · `react` · `typescript` · `keycloak` · `oidc` · `sso` ·
+`docker-compose` · `celery` · `minio`

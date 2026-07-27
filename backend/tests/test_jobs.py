@@ -1,0 +1,251 @@
+"""Jobs API: presign, create (ownership/validation/idempotency), list, get, cancel, delete."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.config import settings
+from app.models import JobStatus
+
+pytestmark = pytest.mark.asyncio
+
+UPLOADS = settings.minio_bucket_uploads
+
+
+async def _presign(client, csrf, *, filename="audio.wav"):
+    r = await client.post("/api/uploads", json={"filename": filename}, headers=csrf(client))
+    assert r.status_code == 200, r.text
+    return r.json()["object_key"]
+
+
+# ---- uploads / presign --------------------------------------------------
+async def test_create_upload_returns_owned_presigned_key(
+    client, create_user, login, csrf_headers, fake_minio
+):
+    user = create_user()
+    await login(client, user)
+    r = await client.post(
+        "/api/uploads", json={"filename": "meeting.mp3"}, headers=csrf_headers(client)
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["object_key"].startswith(f"uploads/{user.id}/")
+    assert body["object_key"].endswith(".mp3")
+    assert body["upload_url"].startswith("http://minio.test/")
+    assert fake_minio.ensure_buckets_calls >= 1
+    assert fake_minio.presigned_puts  # presign was actually invoked
+
+
+async def test_capabilities_lists_allowed_models(client, create_user, login):
+    user = create_user()
+    await login(client, user)
+    r = await client.get("/api/jobs/capabilities")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["default_model"] == settings.whisperx_default_model
+    assert "tiny" in body["models"]
+    assert "srt" in body["formats"]
+
+
+# ---- create job ---------------------------------------------------------
+async def test_create_job_happy_path_enqueues(
+    client, create_user, login, csrf_headers, fake_minio, fake_celery
+):
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    fake_minio.set_size(UPLOADS, key, 2048)
+
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "tiny", "original_filename": "audio.wav"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    # Persisted as queued before enqueue; params round-tripped through JSONB.
+    assert body["status"] == "queued"
+    assert body["params"]["model"] == "tiny"
+
+    # Exactly one Celery enqueue, keyed deterministically to the job id.
+    assert len(fake_celery.sent) == 1
+    assert fake_celery.sent[0]["name"] == "transcribe"
+    assert fake_celery.sent[0]["task_id"] == body["id"]
+    assert fake_celery.sent[0]["args"] == [body["id"]]
+
+
+async def test_create_job_foreign_object_key_403(
+    client, create_user, login, csrf_headers, fake_minio
+):
+    user = create_user()
+    other = create_user()
+    await login(client, user)
+    # A key under someone else's prefix must be rejected before any storage work.
+    foreign_key = f"uploads/{other.id}/deadbeef/source.wav"
+    fake_minio.set_size(UPLOADS, foreign_key, 2048)
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": foreign_key, "model": "tiny"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "Ungültiger Objekt-Key"
+
+
+async def test_create_job_invalid_model_422(client, create_user, login, csrf_headers):
+    user = create_user()
+    await login(client, user)
+    key = f"uploads/{user.id}/abc/source.wav"
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "definitely-not-a-model"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 422
+
+
+async def test_create_job_missing_upload_400(client, create_user, login, csrf_headers):
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    # No set_size => stat_size returns None => object "not found".
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "tiny"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Upload nicht gefunden"
+
+
+async def test_create_job_too_large_413(client, create_user, login, csrf_headers, fake_minio):
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    fake_minio.set_size(UPLOADS, key, settings.max_upload_bytes + 1)
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "tiny"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 413
+
+
+async def test_create_job_idempotency_key_returns_same_job(
+    client, create_user, login, csrf_headers, fake_minio, fake_celery
+):
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    fake_minio.set_size(UPLOADS, key, 4096)
+
+    payload = {"object_key": key, "model": "tiny"}
+    headers = csrf_headers(client, extra={"Idempotency-Key": "abc-123"})
+
+    r1 = await client.post("/api/jobs", json=payload, headers=headers)
+    r2 = await client.post(
+        "/api/jobs",
+        json=payload,
+        headers=csrf_headers(client, extra={"Idempotency-Key": "abc-123"}),
+    )
+    assert r1.status_code == 201 and r2.status_code == 201
+    assert r1.json()["id"] == r2.json()["id"]
+    # The replay must NOT enqueue a second task.
+    assert len(fake_celery.sent) == 1
+
+
+# ---- list / get ---------------------------------------------------------
+async def test_list_jobs_status_filter(client, create_user, create_job, login):
+    user = create_user()
+    create_job(user, status=JobStatus.pending)
+    create_job(user, status=JobStatus.pending)
+    create_job(user, status=JobStatus.succeeded)
+    await login(client, user)
+
+    r = await client.get("/api/jobs", params={"status": "succeeded"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    assert len(body["jobs"]) == 1
+    assert body["jobs"][0]["status"] == "succeeded"
+
+
+async def test_list_jobs_limit_offset_and_total(client, create_user, create_job, login):
+    user = create_user()
+    for _ in range(3):
+        create_job(user, status=JobStatus.pending)
+    await login(client, user)
+
+    first = await client.get("/api/jobs", params={"limit": 2, "offset": 0})
+    assert first.status_code == 200
+    assert first.json()["total"] == 3
+    assert len(first.json()["jobs"]) == 2
+
+    rest = await client.get("/api/jobs", params={"limit": 2, "offset": 2})
+    assert rest.json()["total"] == 3
+    assert len(rest.json()["jobs"]) == 1
+
+
+async def test_get_job_returns_details(client, create_user, create_job, login):
+    user = create_user()
+    job = create_job(user, original_filename="lecture.m4a")
+    await login(client, user)
+    r = await client.get(f"/api/jobs/{job.id_str}")
+    assert r.status_code == 200
+    assert r.json()["id"] == job.id_str
+    assert r.json()["original_filename"] == "lecture.m4a"
+
+
+async def test_get_missing_job_404(client, create_user, login):
+    user = create_user()
+    await login(client, user)
+    r = await client.get("/api/jobs/00000000-0000-0000-0000-000000000000")
+    assert r.status_code == 404
+
+
+# ---- cancel / delete ----------------------------------------------------
+async def test_cancel_pending_job_transitions_to_canceled(
+    client, create_user, create_job, login, csrf_headers, fake_celery
+):
+    user = create_user()
+    job = create_job(user, status=JobStatus.pending)
+    await login(client, user)
+    r = await client.post(f"/api/jobs/{job.id_str}/cancel", headers=csrf_headers(client))
+    assert r.status_code == 200
+    assert r.json()["status"] == "canceled"
+    # A not-yet-started job is revoked from the queue.
+    assert job.id_str in fake_celery.revoked
+
+
+async def test_cancel_terminal_job_is_noop(
+    client, create_user, create_job, login, csrf_headers, fake_celery
+):
+    user = create_user()
+    job = create_job(user, status=JobStatus.succeeded)
+    await login(client, user)
+    r = await client.post(f"/api/jobs/{job.id_str}/cancel", headers=csrf_headers(client))
+    assert r.status_code == 200
+    assert r.json()["status"] == "succeeded"
+    assert fake_celery.revoked == []
+
+
+async def test_delete_job_cleans_storage_and_revokes(
+    client, create_user, create_job, login, csrf_headers, fake_minio, fake_celery
+):
+    user = create_user()
+    job = create_job(user, status=JobStatus.pending)
+    await login(client, user)
+    r = await client.delete(f"/api/jobs/{job.id_str}", headers=csrf_headers(client))
+    assert r.status_code == 204
+
+    # Storage cleanup for BOTH buckets (uploads + transcripts) was requested...
+    assert len(fake_minio.removed_prefixes) == 2
+    buckets = {b for b, _ in fake_minio.removed_prefixes}
+    assert settings.minio_bucket_uploads in buckets
+    assert settings.minio_bucket_transcripts in buckets
+    # ...and a non-terminal job is revoked from the worker.
+    assert job.id_str in fake_celery.revoked
+
+    # Row is gone.
+    gone = await client.get(f"/api/jobs/{job.id_str}")
+    assert gone.status_code == 404

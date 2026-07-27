@@ -1,0 +1,543 @@
+# =============================================================================
+# Skriptor — Docker Compose
+#
+# Profiles:
+#   cpu            -> CPU worker (dev / Apple Silicon)
+#   gpu            -> CUDA worker (prod / DGX Spark)     [mutually exclusive with cpu]
+#   keycloak       -> bundled dev Keycloak + its Postgres
+#   observability  -> Prometheus (internal scrapes)
+#   backup         -> periodic pg_dump sidecar
+#
+# Core services (proxy, api, postgres, redis, minio) have no profile and always run.
+#
+# Quick start (dev, CPU + Keycloak):
+#   make secrets && COMPOSE_PROFILES=cpu,keycloak docker compose up -d --build
+# =============================================================================
+
+name: skriptor
+
+# ------------------------------------------------------------------ #
+# Reusable hardening snippet
+# ------------------------------------------------------------------ #
+x-hardened: &hardened
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+networks:
+  # Internet-facing plane (NAT to internet for TLS/ACME + model downloads).
+  public:
+    driver: bridge
+  # Isolated data plane — no route to the internet, no published host ports.
+  data:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+  kcdata:
+  redisdata:
+  miniodata:
+  modelcache:
+  caddy_data:
+  caddy_config:
+  spa_dist:
+  apicache:
+
+secrets:
+  app_secret_key:
+    file: ./secrets/app_secret_key
+  postgres_password:
+    file: ./secrets/postgres_password
+  redis_password:
+    file: ./secrets/redis_password
+  minio_access_key:
+    file: ./secrets/minio_access_key
+  minio_secret_key:
+    file: ./secrets/minio_secret_key
+  oidc_client_secret:
+    file: ./secrets/oidc_client_secret
+  hf_token:
+    file: ./secrets/hf_token
+  bootstrap_admin_password:
+    file: ./secrets/bootstrap_admin_password
+  keycloak_admin_password:
+    file: ./secrets/keycloak_admin_password
+  kc_db_password:
+    file: ./secrets/kc_db_password
+
+services:
+  # ------------------------------------------------------------------ #
+  # Reverse proxy / TLS termination — the ONLY service with host ports.
+  # ------------------------------------------------------------------ #
+  caddy:
+    <<: *hardened
+    image: caddy:2.8-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_completed_successfully
+    ports:
+      # On the Spark the outer Caddy owns 80/443 — publish this Caddy on high ports
+      # (e.g. CADDY_HTTP_PORT=8080 CADDY_HTTPS_PORT=8443) and tunnel /whisperx/* to it.
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    environment:
+      APP_HOSTNAME: ${APP_HOSTNAME:-app.localhost}
+      AUTH_HOSTNAME: ${AUTH_HOSTNAME:-auth.localhost}
+      S3_HOSTNAME: ${S3_HOSTNAME:-s3.localhost}
+      MAX_UPLOAD_SIZE: ${MAX_UPLOAD_SIZE:-5GB}
+      TLS_MODE: ${TLS_MODE:-internal}
+      BASE_SEG: ${BASE_SEG:-whisperx}
+    volumes:
+      # CADDYFILE=Caddyfile.subpath switches to single-origin subpath routing.
+      - ./caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - spa_dist:/srv/spa:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [public, data]
+
+  # ------------------------------------------------------------------ #
+  # FastAPI backend (BFF)
+  # ------------------------------------------------------------------ #
+  api:
+    <<: *hardened
+    build:
+      context: ./backend
+      target: api
+    image: skriptor/api:0.1.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    environment: &backend_env
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://app.localhost}
+      BASE_PATH: ${BASE_PATH:-}
+      STORAGE_PROXY_MODE: ${STORAGE_PROXY_MODE:-false}
+      # Branding (white-label). Change these to rebrand without rebuilding.
+      BRAND_NAME: ${BRAND_NAME:-Skriptor}
+      BRAND_ORG: ${BRAND_ORG:-}
+      BRAND_ORG_SHORT: ${BRAND_ORG_SHORT:-Skriptor}
+      BRAND_ORG_URL: ${BRAND_ORG_URL:-}
+      BRAND_LOGO_LIGHT: ${BRAND_LOGO_LIGHT:-logo.svg}
+      BRAND_LOGO_DARK: ${BRAND_LOGO_DARK:-logo-dark.svg}
+      BRAND_PRIMARY: ${BRAND_PRIMARY:-#e2001a}
+      BRAND_PRIMARY_DARK: ${BRAND_PRIMARY_DARK:-#ff4d57}
+      BRAND_SUPPORT_EMAIL: ${BRAND_SUPPORT_EMAIL:-}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-de}
+      UPLOAD_TMPDIR: /var/cache/wx
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-whisperx}
+      POSTGRES_USER: ${POSTGRES_USER:-whisperx}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MINIO_ENDPOINT_INTERNAL: minio:9000
+      MINIO_PUBLIC_ENDPOINT: https://${S3_HOSTNAME:-s3.localhost}
+      MINIO_SECURE_INTERNAL: "false"
+      MINIO_BUCKET_UPLOADS: ${MINIO_BUCKET_UPLOADS:-uploads}
+      MINIO_BUCKET_TRANSCRIPTS: ${MINIO_BUCKET_TRANSCRIPTS:-transcripts}
+      OIDC_ENABLED: ${OIDC_ENABLED:-false}
+      OIDC_ISSUER: ${OIDC_ISSUER:-https://auth.localhost/realms/skriptor}
+      OIDC_INTERNAL_URL: ${OIDC_INTERNAL_URL:-http://keycloak:8080/realms/skriptor}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-skriptor}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      OIDC_ADMIN_ROLES: ${OIDC_ADMIN_ROLES:-skriptor-admin}
+      OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-Single Sign-On}
+      WHISPERX_DEFAULT_MODEL: ${WHISPERX_DEFAULT_MODEL:-large-v3}
+      WHISPERX_ALLOWED_MODELS: ${WHISPERX_ALLOWED_MODELS:-tiny,base,small,medium,large-v3}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5368709120}
+      MAX_AUDIO_SECONDS: ${MAX_AUDIO_SECONDS:-21600}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      # HF token via .env (enables diarization). Overrides the (empty) secret file.
+      HF_TOKEN: ${HF_TOKEN:-}
+      HIBP_CHECK_ENABLED: ${HIBP_CHECK_ENABLED:-false}
+      # E-Mail notifications (optional; worker emails the owner when a job finishes).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+      NOTIFY_MIN_SECONDS: ${NOTIFY_MIN_SECONDS:-120}
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+      - oidc_client_secret
+      - bootstrap_admin_password
+    volumes:
+      # Disk-backed staging for proxy-mode uploads (avoids buffering in RAM/tmpfs).
+      - apicache:/var/cache/wx
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    init: true
+    networks: [public, data]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ------------------------------------------------------------------ #
+  # One-shot DB migration (Alembic) — gates api/worker startup.
+  # ------------------------------------------------------------------ #
+  migrate:
+    <<: *hardened
+    build:
+      context: ./backend
+      target: api
+    image: skriptor/api:0.1.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend_env
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+      - oidc_client_secret
+      - bootstrap_admin_password
+    restart: "no"
+    cap_drop: [ALL]
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Celery worker — CPU (profile: cpu)
+  # ------------------------------------------------------------------ #
+  worker:
+    <<: *hardened
+    profiles: [cpu]
+    build:
+      context: ./backend
+      target: worker
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+        TORCH_SPEC: "torch==2.8.0 torchaudio==2.8.0"
+    image: skriptor/worker-cpu:0.1.0
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    environment: &worker_env
+      <<: *backend_env
+      WHISPERX_DEVICE: cpu
+      WHISPERX_COMPUTE_TYPE: int8
+      WHISPERX_BATCH_SIZE: ${WHISPERX_BATCH_SIZE:-4}
+      WHISPERX_MODEL_CACHE_DIR: /models
+      WHISPERX_DIARIZATION_MODEL: ${WHISPERX_DIARIZATION_MODEL:-}
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+      - hf_token
+    volumes:
+      - modelcache:/models
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    init: true
+    networks: [public, data]
+
+  # ------------------------------------------------------------------ #
+  # Celery worker — CUDA / GPU (profile: gpu)  — DGX Spark / Blackwell
+  # ------------------------------------------------------------------ #
+  worker-gpu:
+    <<: *hardened
+    profiles: [gpu]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.gpu
+      args:
+        NGC_TAG: ${NGC_TAG:-25.10-py3}
+        # Digest-pinned base — the dependency pins in Dockerfile.gpu are calibrated to
+        # this exact NGC build. Override both together when moving to a new release.
+        NGC_DIGEST: ${NGC_DIGEST:-sha256:42263b2424fc237b34c4fc4a91c30d603c57eed36e37d31ff6d9a4f1f801edee}
+        CT2_VERSION: ${CT2_VERSION:-4.8.1}
+        # Hopper SASS + PTX, JIT-forwarded to Blackwell. Override for other GPUs
+        # (e.g. CUDA_ARCH_LIST=8.6+PTX). See docs/GPU.md for why not "12.0".
+        CUDA_ARCH_LIST: ${CUDA_ARCH_LIST:-9.0+PTX}
+        # Must match the NGC torch ABI (NGC ships no torchaudio of its own).
+        TORCHAUDIO_VERSION: ${TORCHAUDIO_VERSION:-2.9.1}
+    image: skriptor/worker-gpu:0.1.0
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *worker_env
+      WHISPERX_DEVICE: cuda
+      WHISPERX_COMPUTE_TYPE: ${WHISPERX_COMPUTE_TYPE:-float16}
+      WHISPERX_BATCH_SIZE: ${WHISPERX_BATCH_SIZE:-16}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      # CTranslate2 ships compute_90 PTX that the driver JIT-compiles for the local
+      # GPU on first kernel load. Pin the JIT cache into the persistent models volume
+      # so that cost is paid once, not on every container start.
+      CUDA_CACHE_PATH: /models/cache/nv
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+      - hf_token
+    volumes:
+      - modelcache:/models
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    # NOTE: read_only:true is recommended for parity with the CPU worker but must be
+    # validated on the DGX Spark (CUDA/NVIDIA runtime write paths). HOME/TMPDIR
+    # already point at the writable models volume. GPU device access uses the NVIDIA
+    # runtime (cgroup device rules), which does not require Linux capabilities.
+    init: true
+    networks: [public, data]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # ------------------------------------------------------------------ #
+  # Frontend build — one-shot; populates the spa_dist volume for Caddy.
+  # ------------------------------------------------------------------ #
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+    image: skriptor/frontend:0.1.0
+    command: ["sh", "-c", "rm -rf /srv/spa/* && cp -r /app/dist/. /srv/spa/"]
+    volumes:
+      - spa_dist:/srv/spa
+    restart: "no"
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # PostgreSQL (application)
+  # ------------------------------------------------------------------ #
+  postgres:
+    <<: *hardened
+    image: postgres:17.2-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-whisperx}
+      POSTGRES_USER: ${POSTGRES_USER:-whisperx}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-whisperx} -d ${POSTGRES_DB:-whisperx}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Redis — broker, sessions, rate-limit, pub/sub
+  # ------------------------------------------------------------------ #
+  redis:
+    <<: *hardened
+    image: redis:7.4-alpine
+    command: >
+      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
+      --requirepass "$$(cat /run/secrets/redis_password)"'
+    secrets:
+      - redis_password
+    volumes:
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # MinIO (S3-compatible object storage)
+  # ------------------------------------------------------------------ #
+  minio:
+    <<: *hardened
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export MINIO_ROOT_USER="$$(cat /run/secrets/minio_access_key)"
+        export MINIO_ROOT_PASSWORD="$$(cat /run/secrets/minio_secret_key)"
+        exec minio server /data --console-address ":9001"
+    secrets:
+      - minio_access_key
+      - minio_secret_key
+    volumes:
+      - miniodata:/data
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # MinIO init — create buckets + retention lifecycle, then exit.
+  # ------------------------------------------------------------------ #
+  minio-init:
+    image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        A="$$(cat /run/secrets/minio_access_key)"
+        S="$$(cat /run/secrets/minio_secret_key)"
+        until mc alias set local http://minio:9000 "$$A" "$$S" >/dev/null 2>&1; do
+          echo "waiting for minio..."; sleep 2;
+        done
+        mc mb --ignore-existing local/${MINIO_BUCKET_UPLOADS:-uploads}
+        mc mb --ignore-existing local/${MINIO_BUCKET_TRANSCRIPTS:-transcripts}
+        mc ilm rule add local/${MINIO_BUCKET_UPLOADS:-uploads} --expire-days 3 || true
+        mc ilm rule add local/${MINIO_BUCKET_TRANSCRIPTS:-transcripts} --expire-days 30 || true
+        echo "minio init done"
+    secrets:
+      - minio_access_key
+      - minio_secret_key
+    restart: "no"
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Keycloak (bundled dev IdP) — profile: keycloak
+  # ------------------------------------------------------------------ #
+  keycloak:
+    <<: *hardened
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.0
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin_password)"
+        export KC_DB_PASSWORD="$$(cat /run/secrets/kc_db_password)"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      # multihost: https://auth.localhost ; subpath: https://app.localhost + relative path
+      KC_HOSTNAME: ${KC_HOSTNAME_URL:-https://auth.localhost}
+      KC_HTTP_RELATIVE_PATH: ${KC_RELATIVE_PATH:-/}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    secrets:
+      - keycloak_admin_password
+      - kc_db_password
+    volumes:
+      - ./keycloak/realm-skriptor.json:/opt/keycloak/data/import/realm-skriptor.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          exec 3<>/dev/tcp/localhost/9000 &&
+          echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          cat <&3 | grep -q '"status": "UP"'
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    networks: [data]
+
+  keycloak-db:
+    <<: *hardened
+    profiles: [keycloak]
+    image: postgres:17.2-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD_FILE: /run/secrets/kc_db_password
+    secrets:
+      - kc_db_password
+    volumes:
+      - kcdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Prometheus (internal metrics) — profile: observability
+  # ------------------------------------------------------------------ #
+  prometheus:
+    <<: *hardened
+    profiles: [observability]
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Postgres backup sidecar (periodic pg_dump) — profile: backup
+  # ------------------------------------------------------------------ #
+  pg-backup:
+    <<: *hardened
+    profiles: [backup]
+    image: postgres:17.2-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        while true; do
+          ts=$$(date +%Y%m%d-%H%M%S)
+          echo "backup $$ts"
+          pg_dump -h postgres -U ${POSTGRES_USER:-whisperx} -d ${POSTGRES_DB:-whisperx} \
+            -F c -f /backups/whisperx-$$ts.dump || echo "backup failed"
+          ls -1t /backups/*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f
+          sleep ${BACKUP_INTERVAL_SECONDS:-86400}
+        done
+    secrets:
+      - postgres_password
+    volumes:
+      - ./backups:/backups
+    networks: [data]

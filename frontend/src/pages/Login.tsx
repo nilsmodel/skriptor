@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, API_BASE, ApiError } from "../api";
+import { useAuth } from "../auth";
+import { useBranding } from "../branding";
+import { useTheme } from "../theme";
+import { useI18n } from "../i18n";
+import { Controls } from "../components/Controls";
+
+export default function Login() {
+  const { me, config, setMe, loading } = useAuth();
+  const { branding, logoSrc } = useBranding();
+  const { resolved } = useTheme();
+  const { t } = useI18n();
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [totp, setTotp] = useState("");
+  const [needTotp, setNeedTotp] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!loading && me) nav("/", { replace: true });
+  }, [me, loading, nav]);
+
+  useEffect(() => {
+    const e = params.get("error");
+    if (e) setError(t(`login.errors.${e}`) || t("login.errors.generic"));
+  }, [params, t]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const user = await api.login(email, password, totp || undefined);
+      setMe(user);
+      nav(user.must_change_password ? "/change-password" : "/", { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.reason === "totp-required") {
+          setNeedTotp(true);
+          setError(t("login.errors.totp_required"));
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError(t("login.errors.unexpected"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="center-page">
+      <div className="login-card">
+        <div className="login-controls">
+          <Controls />
+        </div>
+        <div className="card">
+          <div className="login-brand">
+            <img className="brand-logo" src={logoSrc(resolved)} alt={branding.org_short} />
+            <span className="t">{branding.name}</span>
+          </div>
+          <h1>{t("login.title")}</h1>
+          <p className="sub">{t("login.subtitle")}</p>
+
+          {error && <div className="alert error">{error}</div>}
+
+          <form onSubmit={submit}>
+            <div className="field">
+              <label htmlFor="email">{t("login.email")}</label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="pw">{t("login.password")}</label>
+              <input
+                id="pw"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+            {needTotp && (
+              <div className="field">
+                <label htmlFor="totp">{t("login.totp_label")}</label>
+                <input
+                  id="totp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={totp}
+                  onChange={(e) => setTotp(e.target.value)}
+                  placeholder={t("login.totp_placeholder")}
+                />
+              </div>
+            )}
+            <button className="btn-block" disabled={busy}>
+              {busy ? t("login.submitting") : t("login.submit")}
+            </button>
+          </form>
+
+          {config?.oidc_enabled && (
+            <>
+              <div className="divider">{t("login.or")}</div>
+              <a href={`${API_BASE}/auth/oidc/login?return_to=/`}>
+                <button type="button" className="secondary btn-block">
+                  {t("login.sso_button", { provider: config.oidc_display_name })}
+                </button>
+              </a>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
