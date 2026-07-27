@@ -13,12 +13,11 @@ Runs locally on macOS (Apple Silicon, CPU) for development and in production on
 an **NVIDIA DGX Spark** (GB10 Grace-Blackwell) or any CUDA GPU host — the same
 Compose stack, switched by a profile.
 
-<!-- Badges (add once the repo is public / CI is wired to the new remote):
 [![CI](https://github.com/nilsmodel/skriptor/actions/workflows/ci.yml/badge.svg)](https://github.com/nilsmodel/skriptor/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
 ![React 18](https://img.shields.io/badge/react-18-61dafb)
--->
+[![NVIDIA Blackwell / DGX Spark ready](https://img.shields.io/badge/NVIDIA-Blackwell%20%2F%20DGX%20Spark%20ready-76B900?logo=nvidia&logoColor=white)](docs/GPU.md)
 
 ---
 
