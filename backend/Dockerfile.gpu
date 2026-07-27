@@ -76,42 +76,37 @@ COPY pyproject.toml ./
 # stub package lets the build backend resolve without the source yet. This does NOT
 # pull torch (it's only in the [worker] extra) so the NGC torch stays untouched.
 RUN mkdir -p app && touch app/__init__.py && pip install .
-# Pin the pre-installed native stack as pip CONSTRAINTS for the ML install below,
-# so nothing pulled in as a transitive dependency can replace the NGC torch /
-# torchvision or our CUDA CTranslate2 with a PyPI build.
+# --- ML stack -------------------------------------------------------------
+# The install order below is load-bearing and was established empirically on a
+# DGX Spark. Do NOT "simplify" it, in particular do not pin the torch stack via
+# a pip constraints file: constraining torch/torchaudio makes pip unable to
+# backtrack when torchaudio's and torchcodec's metadata disagree with the NGC
+# pre-release torch, and the resolve dies with `resolution-too-deep`.
 #
-# `pip list --format=freeze` (NOT `pip freeze`): NGC installs torch from a wheel,
-# which `pip freeze` renders as `torch @ file://...` (no `==`), so a `^torch==`
-# grep finds nothing and the build dies on grep's exit 1. --format=freeze always
-# emits `name==version`.
+# Nothing here can silently replace the NGC torch or our CUDA CTranslate2: both
+# are already installed and satisfy the loose lower bounds their dependents
+# declare (`torch>=2.8.0`, `ctranslate2<5,>=4.0`), so pip reports them as
+# "already satisfied". The assertion at the end of this stage enforces that.
 #
-# TORCHAUDIO is appended explicitly because NGC 25.10 ships NONE (NVIDIA dropped it
-# upstream). pyannote.audio requires it, so pip would install the newest PyPI build
-# (2.11, compiled against torch 2.11) which cannot load against NGC torch 2.9:
-# "Could not load .../_torchaudio.abi3.so". 2.9.1 matches torch 2.9's ABI — verified
-# importing cleanly against 2.9.0a0+nv25.10 on the Spark.
-ARG TORCHAUDIO_VERSION=2.9.1
-RUN pip list --format=freeze | grep -iE '^(torch|torchvision|ctranslate2|pytorch-triton|triton)==' \
-      > /opt/ngc-torch-constraints.txt \
- && echo "torchaudio==${TORCHAUDIO_VERSION}" >> /opt/ngc-torch-constraints.txt \
- && echo "== pinned native stack ==" && cat /opt/ngc-torch-constraints.txt
-# whisperx must be --no-deps: it pins `torch~=2.8.0`, which conflicts with the NGC
-# torch 2.9 (pip: ResolutionImpossible). Its runtime deps are therefore installed
-# explicitly below — including omegaconf, which --no-deps would otherwise drop
-# ("No module named 'omegaconf'"); omegaconf is installed WITH its own deps because
-# it needs antlr4-python3-runtime.
-RUN pip install -c /opt/ngc-torch-constraints.txt --no-deps whisperx==3.8.6 \
- && pip install -c /opt/ngc-torch-constraints.txt \
-      faster-whisper==1.2.1 pyannote.audio==4.0.7 transformers==4.57.6 \
+# whisperx must be --no-deps: it pins `torch~=2.8.0`, which the NGC torch 2.9
+# does not satisfy, so a normal install fails with ResolutionImpossible. Its
+# runtime dependencies are therefore installed explicitly on the next line —
+# including omegaconf, which --no-deps would otherwise drop ("No module named
+# 'omegaconf'"), installed WITH its deps because it needs antlr4-python3-runtime.
+RUN pip install --no-deps whisperx==3.8.6 \
+ && pip install faster-whisper==1.2.1 pyannote.audio==4.0.7 transformers==4.57.6 \
       pandas==3.0.5 nltk==3.10.0 onnxruntime==1.28.0 omegaconf==2.3.1
 # Separate layer, and deliberately NOT `|| true`: appending it to the chain above
 # would swallow a pip resolution failure too (shell reads it as `((A && B) && C) || true`).
 RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab \
  && python -c "import nltk; nltk.data.find('tokenizers/punkt')"
-# Safety net: guarantee the ABI-matched torchaudio survived the resolve above
-# (--no-deps so its own torch==2.9.1 pin can never displace the NGC torch).
-RUN pip install --no-deps "torchaudio==${TORCHAUDIO_VERSION}" \
- && python -c "import torch, torchaudio; print('torch', torch.__version__, '| torchaudio', torchaudio.__version__)"
+# NGC 25.10 ships NO torchaudio (NVIDIA dropped it upstream), so pyannote pulled
+# the newest PyPI build above — 2.11, compiled against torch 2.11, which cannot
+# load against NGC torch 2.9: "Could not load .../_torchaudio.abi3.so". Replace it
+# with the build matching torch 2.9's ABI. --no-deps so torchaudio's own
+# `torch==2.9.1` pin cannot displace the NGC torch.
+ARG TORCHAUDIO_VERSION=2.9.1
+RUN pip install --no-deps --force-reinstall "torchaudio==${TORCHAUDIO_VERSION}"
 
 # The NGC base ships a torchao older than transformers 4.57.6 expects.
 # transformers lazily imports torchao.prototype.safetensors.safetensors_utils
@@ -137,7 +132,10 @@ RUN python -c "\
 import torch, torchaudio, ctranslate2, whisperx, pyannote.audio, omegaconf, transformers; \
 transformers.Pipeline; \
 print('torch', torch.__version__, '| torchaudio', torchaudio.__version__, \
-      '| ctranslate2', ctranslate2.__version__, '| transformers', transformers.__version__)" \
+      '| ctranslate2', ctranslate2.__version__, '| transformers', transformers.__version__); \
+assert 'nv' in torch.__version__, \
+    'FATAL: the NGC torch was replaced by a PyPI build (' + torch.__version__ + \
+    ') — CUDA support and the torchaudio ABI pin no longer hold.'" \
  && ffprobe -version | head -1 \
  && python -c "\
 import ctranslate2, glob, subprocess, sys; \
