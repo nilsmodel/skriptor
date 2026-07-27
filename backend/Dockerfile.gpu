@@ -128,6 +128,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 # Spark (torchaudio ABI, transformers/torchao, omegaconf/antlr4, missing ffprobe).
 # `transformers.Pipeline` is touched explicitly because it is a LAZY attribute:
 # merely importing transformers would not surface the broken torchao integration.
+#
+# EXPECTED, HARMLESS OUTPUT of this step: pyannote warns that torchcodec cannot
+# load libtorchcodec (it wants libavutil 56/57/59/60, Ubuntu 24.04 ships 58, and
+# the one ABI-compatible variant misses an aoti_torch_* symbol). torchcodec only
+# backs pyannote's *built-in* decoding, which this pipeline never uses: WhisperX
+# decodes via the ffmpeg binary and hands pyannote a preloaded waveform. The
+# verified-working Spark container carries the identical warning — do not "fix"
+# it by pinning or removing torchcodec.
 RUN python -c "\
 import torch, torchaudio, ctranslate2, whisperx, pyannote.audio, omegaconf, transformers; \
 transformers.Pipeline; \
@@ -141,9 +149,10 @@ assert 'nv' in torch.__version__, \
 import ctranslate2, glob, subprocess, sys; \
 sos = glob.glob(ctranslate2.__path__[0] + '/*.so*'); \
 libs = subprocess.run(['ldd'] + sos, capture_output=True, text=True).stdout; \
+ok = any(m in libs for m in ('libcublas', 'libcudnn', 'libcudart')); \
 sys.exit('FATAL: ctranslate2 is not linked against CUDA — the CPU-only PyPI wheel \
 must have replaced our source build; ASR would silently run on CPU.\n' + libs) \
-    if 'libcudart' not in libs else print('ctranslate2 linked against CUDA runtime: OK')" \
+    if not ok else print('ctranslate2 linked against CUDA: OK')" \
  && echo 'GPU worker smoke test OK'
 
 COPY alembic.ini ./
