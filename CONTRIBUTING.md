@@ -1,7 +1,8 @@
 # Contributing to Skriptor
 
 Thanks for your interest in improving **Skriptor** — the self-hosted, multi-user
-WhisperX transcription and speaker-diarization web app built for the your organization. Contributions of all sizes are welcome:
+WhisperX transcription and speaker-diarization web app for organizations that
+need on-premise transcription. Contributions of all sizes are welcome:
 bug reports, docs, tests, and code.
 
 By contributing you agree that your contributions are licensed under the
