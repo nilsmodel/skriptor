@@ -8,6 +8,8 @@ distributed under the **Apache License 2.0** (see [LICENSE](LICENSE) and
 
 License identifiers below use [SPDX](https://spdx.org/licenses/) short names and
 were verified against each project's upstream license and package metadata.
+Licenses that are not on the SPDX License List (Redis' RSALv2, NVIDIA's
+proprietary terms) are written as SPDX `LicenseRef-*` references.
 Versions are pinned in `backend/pyproject.toml` (Python) and
 `frontend/package.json` (JavaScript); the exact revision you build determines
 the authoritative license text, so always consult the version you ship.
@@ -27,6 +29,8 @@ the authoritative license text, so always consult the version you ship.
 | pandas | `BSD-3-Clause` | https://github.com/pandas-dev/pandas |
 | NLTK | `Apache-2.0` | https://github.com/nltk/nltk |
 | ONNX Runtime | `MIT` | https://github.com/microsoft/onnxruntime |
+| OmegaConf (whisperx dependency) | `BSD-3-Clause` | https://github.com/omry/omegaconf |
+| PyAV (`av`, faster-whisper dependency; its PyPI wheels bundle FFmpeg libraries) | `BSD-3-Clause` (bundled FFmpeg: `LGPL-2.1-or-later` / `GPL-2.0-or-later`, build-dependent) | https://github.com/PyAV-Org/PyAV |
 | FFmpeg (invoked as an external binary for decoding/validation) | `LGPL-2.1-or-later` / `GPL-2.0-or-later` (build-dependent) | https://ffmpeg.org/legal.html |
 
 > Diarization uses the `pyannote/speaker-diarization-community-1` model by
@@ -80,12 +84,37 @@ OIDC). They are pulled as their upstream official images and are not modified.
 | Service | Image | License (SPDX) | Project |
 |---|---|---|---|
 | PostgreSQL | `postgres:17.2-alpine` | `PostgreSQL` | https://www.postgresql.org/about/licence/ |
-| Redis server | `redis:7.4-alpine` | `RSALv2` **or** `SSPL-1.0` (dual, source-available) | https://redis.io/legal/licenses/ |
+| Redis server | `redis:7.4-alpine` | `LicenseRef-RSALv2` **or** `SSPL-1.0` (dual, source-available) | https://redis.io/legal/licenses/ |
 | MinIO server | `minio/minio` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/minio |
 | MinIO client `mc` | `minio/mc` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/mc |
 | Caddy | `caddy:2.8-alpine` | `Apache-2.0` | https://github.com/caddyserver/caddy |
 | Keycloak | `quay.io/keycloak/keycloak:26.0` | `Apache-2.0` | https://github.com/keycloak/keycloak |
 | Prometheus | `prom/prometheus:v2.55.1` | `Apache-2.0` | https://github.com/prometheus/prometheus |
+
+## GPU worker base image (NVIDIA, proprietary terms — `gpu` profile only)
+
+The optional GPU worker (`backend/Dockerfile.gpu`, Compose profile `gpu`) is
+built `FROM` NVIDIA's NGC PyTorch container. This repository contains only the
+Dockerfile and ships **no NVIDIA software**; the base image is pulled from NGC
+by whoever builds the `gpu` profile. The resulting `skriptor/worker-gpu` image
+therefore *contains* NVIDIA components (CUDA toolkit and libraries, cuDNN,
+NVIDIA's PyTorch build) that remain under NVIDIA's terms — Skriptor's
+Apache-2.0 license does not apply to them. CTranslate2 is compiled against that
+CUDA toolkit inside the image.
+
+| Component | Image | License | Terms |
+|---|---|---|---|
+| NGC PyTorch container | `nvcr.io/nvidia/pytorch:25.10-py3` (digest-pinned) | `LicenseRef-NVIDIA-SLA` — NVIDIA Software License Agreement + Product-Specific Terms for NVIDIA AI Products (proprietary) | https://catalog.ngc.nvidia.com/orgs/nvidia/containers/pytorch |
+| CUDA Toolkit (inside the NGC image) | — | `LicenseRef-NVIDIA-CUDA-EULA` (proprietary) | https://docs.nvidia.com/cuda/eula/index.html |
+
+By pulling and using the NGC container you accept the End User License
+Agreement and Product-Specific Terms linked from its NGC catalog page. Build
+and run the GPU image for your own deployment; do **not** push it to a public
+registry or hand it to third parties without first reviewing NVIDIA's
+redistribution conditions (the CUDA EULA, for example, only allows
+redistributing the runtime components listed in its Attachment A, as part of
+an application with material additional functionality). The CPU images
+(`backend/Dockerfile`) are not built on NGC.
 
 ---
 
@@ -97,16 +126,21 @@ That is compatible with everything above, for two distinct reasons:
 
 **1. Libraries linked into Skriptor are all permissive (or LGPL used unmodified).**
 The Python and JavaScript libraries Skriptor imports are `MIT`, `BSD`,
-`Apache-2.0`, `Unlicense`, or `ISC` — all permissive and Apache-2.0 compatible.
+`Apache-2.0`, `Unlicense`, or `ISC` (plus, transitively, `MIT-0` and `PSF-2.0`)
+— all permissive and Apache-2.0 compatible. The only file-level-copyleft
+transitive dependency is **certifi** (`MPL-2.0`, the CA bundle pulled in by
+httpx and minio), which is used unmodified.
 The one weak-copyleft library is **psycopg (LGPL-3.0)**: Skriptor imports it as
 an unmodified library and does not distribute a modified version of it, which is
 exactly the use the LGPL permits without affecting the license of the calling
 application. **FFmpeg** is likewise not linked into Skriptor's code; it is
 invoked as a standalone external binary (a separate process), so its license
-applies to FFmpeg itself, not to Skriptor.
+applies to FFmpeg itself, not to Skriptor. The FFmpeg libraries bundled in
+PyAV's wheels (installed as a faster-whisper dependency) are likewise
+unmodified third-party binaries; they are not part of Skriptor's source.
 
 **2. AGPL / source-available components are separate network services, not part of Skriptor's code.**
-**MinIO** is licensed `AGPL-3.0`. Skriptor uses MinIO **unmodified**, as a
+**MinIO** is licensed `AGPL-3.0-only`. Skriptor uses MinIO **unmodified**, as a
 standalone S3-compatible object-storage service pulled from MinIO's official
 container image, reached only over the S3 HTTP API via the Apache-2.0-licensed
 MinIO **Python client**. Skriptor contains no MinIO source code and ships no
@@ -128,7 +162,9 @@ It does not relicense Skriptor's own Apache-2.0 code.
 unencumbered. It is **not** legal advice about *your* deployment. If you modify
 MinIO or Redis, or redistribute their images/binaries yourself, review those
 projects' licenses (AGPL-3.0, RSALv2/SSPLv1) for the obligations that then apply
-to *you*. When in doubt, consult counsel.
+to *you*. The same holds for the built `skriptor/worker-gpu` image, which
+contains NVIDIA software under NVIDIA's terms (see above). When in doubt,
+consult counsel.
 
 ---
 

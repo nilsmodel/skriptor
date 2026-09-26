@@ -47,6 +47,13 @@ with an explanation of why Skriptor's own code can be distributed under
 Apache-2.0 despite depending on AGPL-3.0 (MinIO) and source-available
 (Redis 7.4) network services, is provided in CREDITS.md.
 
-The names "WhisperX", "Keycloak", "MinIO", "PostgreSQL", "Redis" and
-other third-party names are trademarks of their respective owners and are used
-here for identification purposes only.
+The optional GPU worker image (backend/Dockerfile.gpu) is built on NVIDIA's
+NGC PyTorch container (nvcr.io/nvidia/pytorch). This repository contains no
+NVIDIA software; the NGC base image and the NVIDIA components it contains
+(CUDA, cuDNN, NVIDIA's PyTorch build) are subject to NVIDIA's own license
+terms (NVIDIA Software License Agreement, Product-Specific Terms for NVIDIA AI
+Products, CUDA EULA), not to the Apache License. See CREDITS.md.
+
+The names "WhisperX", "Keycloak", "MinIO", "PostgreSQL", "Redis", "NVIDIA",
+"CUDA" and other third-party names are trademarks of their respective owners
+and are used here for identification purposes only.
