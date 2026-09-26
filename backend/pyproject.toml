@@ -34,7 +34,8 @@ dependencies = [
 # here for reproducible builds (versions verified working together, 2026-07).
 # NOTE: Dockerfile.gpu mirrors this list by hand, because on the NGC base whisperx
 # must be installed with --no-deps (it pins torch~=2.8.0, which conflicts with the
-# NGC torch) against a generated constraints file. Keep both lists in sync.
+# NGC torch) and its remaining deps are pinned explicitly (no constraints file —
+# see the comment in Dockerfile.gpu). Keep both lists in sync.
 worker = [
     "whisperx==3.8.6",
     "faster-whisper==1.2.1",

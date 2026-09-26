@@ -260,12 +260,14 @@ Details and the adversarial-review history: [docs/SECURITY.md](docs/SECURITY.md)
 
 ## Testing
 
-CI (`.github/workflows/ci.yml`) runs three jobs on every push/PR:
+CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on every PR:
 
-- **backend** — `ruff check` + `ruff format --check` + `pytest`
-  (`backend/tests/` cover the security-critical pure logic).
-- **frontend** — `npm run build` (TypeScript type-check + production build);
-  Vitest is configured (`npm test`) for UI unit tests.
+- **backend** — `ruff check` + `ruff format --check` + `pytest`: unit tests for the
+  security-critical pure logic plus integration tests against real PostgreSQL 17 +
+  Redis 7 via testcontainers (locally this needs Docker) — login/lockout, CSRF,
+  RBAC, tenant isolation, admin guards and the jobs API.
+- **frontend** — `npm run typecheck` (tsc) + `npm test` (Vitest, e.g. the de/en
+  i18n parity spec) + `npm run build` (Vite production build).
 - **compose** — `docker compose config` across all profiles.
 
 ### End-to-end smoke test

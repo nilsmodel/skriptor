@@ -116,7 +116,11 @@ Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifika
 
 ## Tests & CI
 
-Backend-Unit-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik ab
-(Passwort-Hashing/-Policy, CSRF-Token, TOTP-Single-Use, Cookie-Scoping/CORS-Ableitung, Schema-Validierung,
-Header-Sanitisierung). CI (`.github/workflows/ci.yml`): ruff-Lint + Format, pytest, Frontend-Typecheck/Build,
-Compose-Validierung über alle Profile.
+Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik ab
+(Passwort-Hashing/-Policy, CSRF-Token, TOTP-Code-Prüfung, Cookie-Scoping/CORS-Ableitung, Schema-Validierung,
+Header-Sanitisierung) und prüfen die API zusätzlich als Integrationstests gegen echtes PostgreSQL 17 +
+Redis 7 (testcontainers): Login/Lockout, CSRF-/Origin-Durchsetzung, RBAC, Mandantentrennung (IDOR),
+Admin-Schutzregeln (letzter Admin, Selbstlöschung) und Jobs-API. CI (`.github/workflows/ci.yml`):
+ruff-Lint + Format, pytest (Unit + Integration), Frontend-Typecheck, Vitest, Frontend-Build,
+Compose-Validierung über alle Profile. Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell
+gegen einen laufenden Stack (nicht in CI).

@@ -30,7 +30,7 @@ caddy/      Reverse proxy / TLS / security headers
 keycloak/   Dev-realm import (client, roles, test users)
 redis/      Redis hardening config
 observability/  Prometheus
-scripts/    Secret generation
+scripts/    Secret generation (gen-secrets.sh), browser E2E smoke test (e2e_smoke.py)
 docs/       Architecture, security, operations, GPU notes
 docker-compose.yml
 ```
@@ -57,7 +57,7 @@ flow and useful `make` targets (`make logs S=<service>`, `make ps`,
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install ".[dev]"          # base + dev tools (ruff, pytest)
+pip install ".[dev]"          # base + dev tools (ruff, pytest, testcontainers)
 # For the ML/worker stack (heavy): pip install ".[worker]"
 ```
 
@@ -79,23 +79,30 @@ before pushing.
 ```bash
 ruff check app tests           # lint
 ruff format --check app tests  # formatting (use `ruff format app tests` to fix)
-pytest                         # unit tests (backend/tests/)
+pytest                         # unit + integration tests (backend/tests/; needs Docker)
 ```
 
-The backend unit tests deliberately cover the security-critical pure logic
-(password hashing/policy, CSRF tokens, single-use TOTP, cookie/CORS derivation,
-schema validation). Please add tests when you touch that logic.
+`pytest` needs a running Docker daemon: `tests/conftest.py` starts throwaway
+PostgreSQL 17 + Redis 7 containers via testcontainers, runs the Alembic
+migrations and drives the FastAPI app in-process (MinIO and the Celery broker
+are faked). Besides unit tests for the security-critical pure logic (password
+hashing/policy, CSRF tokens, TOTP code verification, cookie/CORS derivation,
+schema validation, download-filename sanitization), the suite covers the HTTP
+API end to end: local login and lockout, CSRF/Origin enforcement, RBAC, tenant
+isolation (IDOR), admin guards, the jobs API and branding. Please add tests
+when you touch that logic.
 
 **Frontend** (from `frontend/`):
 
 ```bash
-npm run build                  # type-check (tsc) + production build — CI gate
-npm test                       # vitest (Vitest + Testing Library are configured)
+npm run typecheck              # tsc --noEmit (vite build does not type-check)
+npm test                       # vitest run (Vitest + Testing Library, jsdom)
+npm run build                  # production build (vite build)
 ```
 
-> Note: there are currently no committed frontend test specs — the Vitest
-> harness is wired up and ready. New UI logic is a great place to add the first
-> `*.test.tsx` files; `npm test` will pick them up.
+> Specs live next to the code as `*.test.ts(x)` — e.g. `src/i18n/i18n.test.tsx`
+> checks German/English key parity, interpolation and the language switch.
+> `npm test` picks them up; new UI logic is a great place to add more.
 
 **Compose** (from the repo root): validate that the stack still renders across
 all profiles, as CI does:
@@ -105,6 +112,16 @@ make config
 # equivalently:
 #   COMPOSE_PROFILES=cpu,keycloak,observability,backup docker compose config >/dev/null
 #   COMPOSE_PROFILES=gpu,keycloak                      docker compose config >/dev/null
+```
+
+**End-to-end smoke test** (optional, not part of CI): `scripts/e2e_smoke.py`
+drives a *running* stack with headless Chromium — SPA under its base path,
+local login, upload → job → transcript → download, admin page, logout. See the
+[README](README.md#end-to-end-smoke-test) for all options.
+
+```bash
+pip install playwright && playwright install chromium
+python3 scripts/e2e_smoke.py   # reads ./.env + ./secrets/
 ```
 
 ## Code style
@@ -121,8 +138,9 @@ make config
 - Do not disable a lint rule inline without a short comment explaining why.
 
 **TypeScript / React** — `strict` TypeScript; keep components small and typed.
-User-facing copy currently lives in German (see `frontend/src/labels.ts`); keep
-technical jargon out of the UI and route new strings through the label helpers.
+User-facing copy lives in `frontend/src/i18n/{de,en}.yaml` and is read via
+`useI18n().t("key")`; add every new string to **both** files (the i18n test
+enforces key parity) and keep technical jargon out of the UI.
 
 ## Branches, commits, and pull requests
 
