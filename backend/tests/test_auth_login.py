@@ -49,7 +49,7 @@ async def test_login_wrong_password_401(client, create_user):
 async def test_login_unknown_user_401_generic(client):
     r = await client.post(
         "/api/auth/login",
-        json={"email": "nobody-here@acme.io", "password": "some-password-1234"},
+        json={"email": "nobody-here@example.com", "password": "some-password-1234"},
         headers={"Origin": ORIGIN},
     )
     # Same generic message as a wrong password (anti-enumeration / timing path).

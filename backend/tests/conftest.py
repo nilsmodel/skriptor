@@ -218,7 +218,7 @@ def create_user():
 
         role = role or AppRole.user
         provider = provider or IdentityProvider.local
-        email = (email or f"user-{uuid.uuid4().hex[:10]}@acme.io").lower()
+        email = (email or f"user-{uuid.uuid4().hex[:10]}@example.com").lower()
         pwd_hash = _hash_for(password) if password else None
         with SyncSessionLocal() as db:
             u = User(

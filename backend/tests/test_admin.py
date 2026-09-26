@@ -11,8 +11,8 @@ pytestmark = pytest.mark.asyncio
 
 async def test_list_users_returns_all(client, create_user, login):
     admin = create_user(role=AppRole.admin)
-    create_user(email="alice@acme.io")
-    create_user(email="bob@acme.io")
+    create_user(email="alice@example.com")
+    create_user(email="bob@example.com")
     await login(client, admin)
     r = await client.get("/api/admin/users")
     assert r.status_code == 200
