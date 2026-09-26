@@ -125,9 +125,9 @@ Skriptor's **own source code** (the `backend/` FastAPI BFF + Celery worker, the
 That is compatible with everything above, for two distinct reasons:
 
 **1. Libraries linked into Skriptor are all permissive (or LGPL used unmodified).**
-The Python and JavaScript libraries Skriptor imports are `MIT`, `BSD`,
-`Apache-2.0`, `Unlicense`, or `ISC` (plus, transitively, `MIT-0` and `PSF-2.0`)
-— all permissive and Apache-2.0 compatible. The only file-level-copyleft
+The Python and JavaScript libraries Skriptor imports are `MIT`, `BSD-2-Clause`,
+`BSD-3-Clause`, `Apache-2.0`, `Unlicense`, or `ISC` (plus, transitively, `MIT-0`
+and `PSF-2.0`) — all permissive and Apache-2.0 compatible. The only file-level-copyleft
 transitive dependency is **certifi** (`MPL-2.0`, the CA bundle pulled in by
 httpx and minio), which is used unmodified.
 The one weak-copyleft library is **psycopg (LGPL-3.0)**: Skriptor imports it as
