@@ -1,4 +1,4 @@
-# WhisperX WebUI — developer convenience targets.
+# Skriptor — developer convenience targets.
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 COMPOSE := docker compose

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.9
 #
-# Multi-stage, hardened image for the WhisperX WebUI backend.
+# Multi-stage, hardened image for the Skriptor backend.
 #
 #   target=api     -> slim FastAPI/BFF image (no ML stack)
 #   target=worker  -> Celery worker with torch + whisperx + ffmpeg

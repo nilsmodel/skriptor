@@ -49,8 +49,10 @@ self-hosted, multi-user transcription and speaker-diarization web app.
 
 **Frontend**
 - React + Vite + TypeScript SPA (Login, Dashboard, JobDetail, Account, Admin,
-  ChangePassword) with a German-first UI.
-- Dark mode following the OS theme.
+  ChangePassword) with a German-first, bilingual UI (German/English language
+  switcher; strings in `frontend/src/i18n/{de,en}.yaml`).
+- Light / dark / auto theme switcher, persisted per browser (`localStorage`);
+  *auto* follows the OS `prefers-color-scheme`.
 - White-label branding via `BRAND_*` environment variables, exposed at
   `/api/branding` (name, org, logos, accent colours, default locale).
 
