@@ -1,0 +1,27 @@
+# EditorConfig: https://editorconfig.org
+# Mirrors the formatting the repo already uses. For Python, Ruff
+# (backend/pyproject.toml) remains the source of truth.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Python, TOML and Alembic templates use 4 spaces.
+[*.{py,toml,mako}]
+indent_size = 4
+
+[*.py]
+# Same as [tool.ruff] line-length. Not part of the core spec, but many editors honour it.
+max_line_length = 100
+
+[{Dockerfile,Dockerfile.*}]
+indent_size = 4
+
+# Makefiles require tabs; the Caddyfiles in caddy/ are tab-indented.
+[{Makefile,Caddyfile,Caddyfile.*,*.caddyfile}]
+indent_style = tab

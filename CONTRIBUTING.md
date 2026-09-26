@@ -12,6 +12,8 @@ project's [Apache License 2.0](LICENSE).
 
 ## Ground rules
 
+- **Be respectful.** Everyone taking part in the project follows the
+  [Code of Conduct](CODE_OF_CONDUCT.md).
 - **Be accurate.** Skriptor handles authentication, uploads, and user data.
   Security-relevant changes must keep the guarantees described in
   [docs/SECURITY.md](docs/SECURITY.md).

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/nilsmodel/skriptor/security
+    about: Please do not open a public issue. Use "Report a vulnerability" on the Security page to report privately.
