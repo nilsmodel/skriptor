@@ -159,6 +159,7 @@ enforces key parity) and keep technical jargon out of the UI.
 ## Reporting security issues
 
 Please do **not** open a public issue for a suspected vulnerability. Instead
-contact the maintainers privately (see the repository's security policy /
-contact) so it can be addressed before disclosure. See
+report it privately as described in the [security policy](SECURITY.md)
+(GitHub Private Vulnerability Reporting via the **Security** tab →
+**Report a vulnerability**) so it can be addressed before disclosure. See
 [docs/SECURITY.md](docs/SECURITY.md) for the current security model.
