@@ -11,6 +11,12 @@
 
 {
 	admin off
+	servers {
+		# The outer proxy reaches this Caddy over a Docker network (dynamic IP), so
+		# trust X-Forwarded-For from private ranges by default. Narrow TRUSTED_PROXIES
+		# (space-separated CIDRs) to that network's subnet in production.
+		trusted_proxies static {$TRUSTED_PROXIES:private_ranges}
+	}
 }
 
 (security_headers) {
@@ -31,7 +37,9 @@ https://{$APP_HOSTNAME:app.localhost} {
 
 	# Keycloak — keeps the full /{$BASE_SEG}/auth path (its KC_HTTP_RELATIVE_PATH).
 	handle /{$BASE_SEG:whisperx}/auth/* {
-		reverse_proxy keycloak:8080
+		reverse_proxy keycloak:8080 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# Metrics never exposed publicly.
@@ -41,17 +49,20 @@ https://{$APP_HOSTNAME:app.localhost} {
 
 	# App: strip the /{$BASE_SEG} prefix, then route /api and serve the SPA.
 	handle_path /{$BASE_SEG:whisperx}/* {
+		# Client IP: this Caddy sits BEHIND your outer proxy. Caddy ignores an incoming
+		# X-Forwarded-For unless the peer is in trusted_proxies (global options); then
+		# {client_ip} is the left-most XFF entry, i.e. what the OUTER proxy set — so
+		# the outer proxy must be authoritative (Caddy's default; see docs/OPERATIONS.md).
+		# We forward exactly that one resolved IP (overwrite, not append).
 		# Large proxy uploads.
-		# NOTE: this Caddy sits BEHIND your outer proxy, so it must NOT overwrite
-		# X-Forwarded-For — it appends its peer, preserving the real client IP that
-		# your outer Caddy set. Make the OUTER Caddy authoritative:
-		#   reverse_proxy ... { header_up X-Forwarded-For {remote_host} }
 		@blob path /api/uploads/blob
 		handle @blob {
 			request_body {
 				max_size {$MAX_UPLOAD_SIZE:5GB}
 			}
-			reverse_proxy api:8000
+			reverse_proxy api:8000 {
+				header_up X-Forwarded-For {client_ip}
+			}
 		}
 		# Rest of the API.
 		@api path /api/*
@@ -59,7 +70,9 @@ https://{$APP_HOSTNAME:app.localhost} {
 			request_body {
 				max_size 10MB
 			}
-			reverse_proxy api:8000
+			reverse_proxy api:8000 {
+				header_up X-Forwarded-For {client_ip}
+			}
 		}
 		# Static SPA with client-side routing fallback (catch-all, mutually
 		# exclusive with the API handles above).

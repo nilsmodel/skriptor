@@ -96,8 +96,9 @@ Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifika
 6 bestätigte Findings — behoben:
 
 - **OIDC-Login-CSRF/Fixation**: State an den Browser gebunden (HttpOnly-State-Cookie, im Callback geprüft).
-- **X-Forwarded-For-Spoofing**: Edge-Caddy überschreibt XFF mit echter Client-IP; Subpath-Caddy hängt an
-  (äußerer Proxy ist autoritativ).
+- **X-Forwarded-For-Spoofing**: Edge-Caddy überschreibt XFF mit echter Client-IP; Subpath-Caddy übernimmt XFF
+  nur von `TRUSTED_PROXIES` (Default `private_ranges`, im Betrieb auf das Netz des äußeren Proxys einengen) und
+  reicht genau eine Client-IP (`{client_ip}`) an API/Keycloak weiter; der äußere Proxy überschreibt XFF.
 - **Upload-Größenlimit (TOCTOU)**: Worker kappt beim Download (Re-Stat + gestreamtes Byte-Limit).
 - **TOTP-Replay**: Codes sind einmalig (Redis-Timestep-Tracking).
 - **Poison-Pill**: Redelivery-Zähler bricht Endlos-Crash-Loops nach 3 Versuchen ab.

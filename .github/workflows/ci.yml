@@ -67,3 +67,11 @@ jobs:
             bootstrap_admin_password keycloak_admin_password kc_db_password; do echo x > "secrets/$s"; done
           COMPOSE_PROFILES=cpu,keycloak,observability,backup docker compose config >/dev/null
           COMPOSE_PROFILES=gpu,keycloak docker compose config >/dev/null
+      - name: Validate Caddyfiles (pinned + latest Caddy)
+        run: |
+          for img in caddy:2.8-alpine caddy:2.11-alpine; do
+            for f in Caddyfile Caddyfile.subpath; do
+              docker run --rm -v "$PWD/caddy/$f:/etc/caddy/Caddyfile:ro" "$img" \
+                caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+            done
+          done
