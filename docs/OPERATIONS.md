@@ -63,7 +63,9 @@ CADDYFILE=Caddyfile.subpath
 APP_HOSTNAME=your-host.example
 APP_PUBLIC_URL=https://your-host.example/skriptor
 MAX_UPLOAD_SIZE=5GB
-# dieser Caddy auf hohen Ports, da der externe Caddy 80/443 belegt:
+# dieser Caddy auf hohen Ports, da der externe Caddy 80/443 belegt — nur auf
+# Loopback, damit niemand den externen Proxy umgeht (Docker-Ports umgehen ufw):
+CADDY_BIND_ADDRESS=127.0.0.1
 CADDY_HTTP_PORT=8080
 CADDY_HTTPS_PORT=8443
 # Gebündelte Dev-Keycloak unter dem Subpath:
@@ -133,6 +135,16 @@ your-host.example {
 das geteilte Docker-Netz mit seinem **Container-Namen und Port 443** an
 (`https://skriptor-caddy-1:443`) — der veröffentlichte Host-Port ist dann irrelevant. Läuft er
 direkt auf dem Host, nimm `https://127.0.0.1:${CADDY_HTTPS_PORT}` (Default `8443`).
+
+**Host-Ports absichern (`CADDY_BIND_ADDRESS`):** Von Docker veröffentlichte Ports laufen an
+ufw vorbei. Ohne `CADDY_BIND_ADDRESS` lauscht dieser Caddy auf **allen** Interfaces, und jeder
+im Netz erreicht `https://<host>:8443/` direkt — am äußeren Proxy (Zugriffsregeln, Logging)
+vorbei. Im Subpath-Modus daher `CADDY_BIND_ADDRESS=127.0.0.1` setzen; ein äußerer Proxy auf
+dem Host und lokale Tests (`https://127.0.0.1:8443`, `scripts/e2e_smoke.py`) funktionieren
+weiter. Ein *containerisierter* äußerer Proxy, der den Host-Port über die Bridge-Gateway-IP
+bzw. `host.docker.internal` anspricht, erreicht Loopback **nicht** — dann das geteilte
+Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Segment auch an
+`127.0.0.1` veröffentlichte Ports erreichen.
 
 **3. Verifikationsstand:**
 - ✅ **Auf einer DGX Spark (GB10) im Betrieb verifiziert:** Subpath-Routing hinter einem

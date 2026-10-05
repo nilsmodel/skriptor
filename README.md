@@ -222,6 +222,7 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `COMPOSE_PROFILES` | Which services run — pick `cpu` **or** `gpu`, optionally add `keycloak`, `observability`, `backup`. |
 | `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, stricter cookies). |
 | `DEPLOY_MODE` | `multihost` (three `*.localhost` hosts, presigned direct-to-MinIO) or `subpath` (single origin behind an external proxy). |
+| `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
 | `HF_TOKEN` | HuggingFace token — enables diarization. |
@@ -239,7 +240,8 @@ See `.env.example` for the complete, commented list.
   (`your-host.example/whisperx/`) behind an **existing** Caddy that also serves other
   services, in single-origin mode: `DEPLOY_MODE=subpath`, `STORAGE_PROXY_MODE=true`
   (uploads/downloads via the API so MinIO needs no route of its own),
-  `CADDYFILE=Caddyfile.subpath`, and this stack's Caddy published on high ports.
+  `CADDYFILE=Caddyfile.subpath`, and this stack's Caddy published on high ports
+  bound to loopback (`CADDY_BIND_ADDRESS=127.0.0.1`).
 - **GPU (DGX Spark / Blackwell):** the GPU worker uses `Dockerfile.gpu` (NGC
   CUDA 13 base + CTranslate2 built from source, because there is no official
   aarch64 CUDA wheel). See [docs/GPU.md](docs/GPU.md).

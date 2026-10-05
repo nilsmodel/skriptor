@@ -86,8 +86,11 @@ services:
     ports:
       # On the Spark the outer Caddy owns 80/443 — publish this Caddy on high ports
       # (e.g. CADDY_HTTP_PORT=8080 CADDY_HTTPS_PORT=8443) and tunnel /whisperx/* to it.
-      - "${CADDY_HTTP_PORT:-80}:80"
-      - "${CADDY_HTTPS_PORT:-443}:443"
+      # CADDY_BIND_ADDRESS (e.g. 127.0.0.1) limits the publish to that host IP, so
+      # nobody can bypass the outer proxy (Docker-published ports skip ufw).
+      # Unset = all interfaces (multihost default). IPv6 literals need [brackets].
+      - "${CADDY_BIND_ADDRESS:+${CADDY_BIND_ADDRESS}:}${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_BIND_ADDRESS:+${CADDY_BIND_ADDRESS}:}${CADDY_HTTPS_PORT:-443}:443"
     environment:
       APP_HOSTNAME: ${APP_HOSTNAME:-app.localhost}
       AUTH_HOSTNAME: ${AUTH_HOSTNAME:-auth.localhost}
