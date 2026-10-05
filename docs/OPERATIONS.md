@@ -90,7 +90,9 @@ Fünf Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
    liest das führende `/skriptor/` als **Pfad-Matcher** und `302` als Ziel → der Redirect
    feuert nie. Deshalb `redir https://<host>/skriptor/ 302`.
 4. **Spezifische Blöcke vor dem Catch-all**, und den Catch-all in `handle { … }` wickeln
-   (ein nackter `reverse_proxy` kollidiert mit den `handle`-Blöcken).
+   (ein nackter `reverse_proxy` kollidiert mit den `handle`-Blöcken). Blöcke **mehrzeilig**
+   schreiben: `{ … }` mit Inhalt auf derselben Zeile wird von Caddy nicht geparst
+   (`Unexpected next token after '{' on same line`).
 5. **Client-IP: `header_up X-Forwarded-For {remote_host}`** im äußeren Proxy (überschreibt statt
    anzuhängen) und `TRUSTED_PROXIES` im Skriptor-Stack auf das Netz des äußeren Proxys einengen
    (`docker network inspect <netz> --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`).
@@ -100,7 +102,9 @@ Fünf Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
 ```
 your-host.example {
     # bestehende Dienste (Beispiel)
-    handle /internal* { reverse_proxy <anderer-dienst> }
+    handle /internal* {
+        reverse_proxy <anderer-dienst>
+    }
 
     # /skriptor ohne Slash -> /skriptor/  (Ziel MUSS eine volle URL sein)
     handle /skriptor {
@@ -120,7 +124,9 @@ your-host.example {
     }
 
     # bestehende Haupt-App zuletzt (Catch-all)
-    handle { reverse_proxy <haupt-app> }
+    handle {
+        reverse_proxy <haupt-app>
+    }
 }
 ```
 **Upstream-Adresse:** Läuft dein äußerer Proxy als *Container*, sprich den inneren Caddy über
