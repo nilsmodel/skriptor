@@ -77,7 +77,7 @@ Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PAT
 **Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
 
 **2. Vertrag mit dem äußeren Proxy (dein bestehender Reverse-Proxy).**
-Vier Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
+Fünf Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
 
 1. **Prefix NICHT strippen** → `handle`, *nicht* `handle_path`. Der innere Caddy strippt selbst.
    Wird gestrippt, greift keiner seiner Matcher.
@@ -91,6 +91,11 @@ Vier Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
    feuert nie. Deshalb `redir https://<host>/skriptor/ 302`.
 4. **Spezifische Blöcke vor dem Catch-all**, und den Catch-all in `handle { … }` wickeln
    (ein nackter `reverse_proxy` kollidiert mit den `handle`-Blöcken).
+5. **Client-IP: `header_up X-Forwarded-For {remote_host}`** im äußeren Proxy (überschreibt statt
+   anzuhängen) und `TRUSTED_PROXIES` im Skriptor-Stack auf das Netz des äußeren Proxys einengen
+   (`docker network inspect <netz> --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`).
+   Sonst teilen sich alle Nutzer die IP des äußeren Proxys → ein gemeinsames Login-Rate-Limit,
+   wertlose Audit-IPs.
 
 ```
 your-host.example {
@@ -110,6 +115,7 @@ your-host.example {
                 tls_server_name your-host.example
             }
             header_up Host your-host.example    # ohne das: leere 200-Antwort
+            header_up X-Forwarded-For {remote_host}   # autoritativ: echte Client-IP
         }
     }
 

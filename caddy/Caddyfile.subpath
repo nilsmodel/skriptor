@@ -4,9 +4,19 @@
 # external route. Keycloak keeps its full relative path (/{$BASE_SEG}/auth).
 #
 # LOCAL TEST: https://{$APP_HOSTNAME}/{$BASE_SEG}/  with Caddy's internal CA.
-# BEHIND A PROXY: your outer Caddy tunnels your-host.example/{$BASE_SEG}/* to this Caddy,
-#   e.g.  handle /whisperx/* { reverse_proxy <this-caddy> }   (do NOT strip the prefix)
-#   and terminates TLS. See docs/OPERATIONS.md.
+# BEHIND A PROXY: your outer Caddy terminates TLS and tunnels
+#   your-host.example/{$BASE_SEG}/* to this Caddy (do NOT strip the prefix), e.g.
+#     handle /whisperx/* {
+#         reverse_proxy https://<project>-caddy-1:443 {
+#             transport http {
+#                 tls_insecure_skip_verify               # internal CA
+#                 tls_server_name your-host.example      # TLS SNI (which cert)
+#             }
+#             header_up Host your-host.example           # HTTP Host (site match)
+#             header_up X-Forwarded-For {remote_host}    # authoritative client IP
+#         }
+#     }
+#   and set TRUSTED_PROXIES to the outer proxy's network. See docs/OPERATIONS.md.
 # =============================================================================
 
 {
