@@ -53,7 +53,7 @@ sodass MinIO keine eigene Route braucht.
 
 **1. `.env` für den Subpath-Modus:**
 ```
-COMPOSE_PROFILES=gpu,keycloak        # gpu auf der Spark; lokal cpu,keycloak
+COMPOSE_PROFILES=gpu                 # gpu auf der Spark; lokal cpu (+ keycloak, s. u.)
 DEPLOY_MODE=subpath
 BASE_PATH=/skriptor
 BASE_SEG=skriptor
@@ -68,12 +68,16 @@ MAX_UPLOAD_SIZE=5GB
 CADDY_BIND_ADDRESS=127.0.0.1
 CADDY_HTTP_PORT=8080
 CADDY_HTTPS_PORT=8443
-# Gebündelte Dev-Keycloak unter dem Subpath:
-KC_HOSTNAME_URL=https://your-host.example
-KC_RELATIVE_PATH=/skriptor/auth
+# SSO über einen externen IdP (empfohlen, s. „Externe Keycloak in Produktion“):
 OIDC_ENABLED=true
-OIDC_ISSUER=https://your-host.example/skriptor/auth/realms/skriptor
-OIDC_INTERNAL_URL=http://keycloak:8080/skriptor/auth/realms/skriptor
+OIDC_ISSUER=https://sso.example.com/realms/your-realm
+OIDC_INTERNAL_URL=https://sso.example.com/realms/your-realm
+# Alternativ die gebündelte Keycloak — nur gehärtet (scripts/patch-keycloak-realm.py):
+#   COMPOSE_PROFILES=gpu,keycloak
+#   KC_HOSTNAME_URL=https://your-host.example/skriptor/auth   # VOLLE URL inkl. Pfad
+#   KC_RELATIVE_PATH=/skriptor/auth
+#   OIDC_ISSUER=https://your-host.example/skriptor/auth/realms/skriptor
+#   OIDC_INTERNAL_URL=http://keycloak:8080/skriptor/auth/realms/skriptor
 ```
 Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PATH` ist ein
 **Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
