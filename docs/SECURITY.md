@@ -112,8 +112,9 @@ Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifika
   die E-Mails enthalten keine Transkripte, Zugangsdaten oder Session-Daten (`app/notifications.py`).
 - **Redis `CONFIG` aktiviert** — Missbrauch erfordert bereits das Redis-Passwort (Secret, internes Netz).
   Für Prod `rename-command CONFIG ""` (Kommentar in `redis/redis.conf`).
-- **`--forwarded-allow-ips *`** — im Edge-Modus unkritisch, da Caddy die XFF autoritativ setzt; nur ein
-  bereits kompromittierter Container im internen Netz könnte direkt spoofen.
+- **`FORWARDED_ALLOW_IPS`** (Default: private Bereiche statt `*`) — uvicorn übernimmt `X-Forwarded-*` nur von
+  privaten (Docker-)Peers und wählt die rechteste nicht vertrauenswürdige XFF-Adresse; nur ein bereits
+  kompromittierter Container im internen Netz (z. B. Worker) könnte weiterhin direkt spoofen.
 
 ## Tests & CI
 
