@@ -39,7 +39,8 @@ Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, extern
 ## Subpath-Deployment hinter einem externen Caddy (your-host.example/skriptor/)
 
 Für den Betrieb auf der DGX Spark läuft die App **unter einem Pfad** neben anderen
-Diensten (OpenWebUI auf `/`, vLLM auf `/internal`). Der externe Caddy tunnelt
+Diensten auf demselben Host (z. B. einer bestehenden Web-App auf `/` und einer API unter
+`/internal`). Der externe Caddy tunnelt
 `your-host.example/skriptor/*` an den Caddy dieses Stacks. In diesem Modus laufen alle
 Komponenten unter **einer Origin**; Uploads/Downloads gehen über die API (Proxy-Modus),
 sodass MinIO keine eigene Route braucht.
@@ -93,8 +94,8 @@ Vier Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
 
 ```
 your-host.example {
-    # bestehende Dienste
-    handle /internal* { reverse_proxy <vllm> }
+    # bestehende Dienste (Beispiel)
+    handle /internal* { reverse_proxy <anderer-dienst> }
 
     # /skriptor ohne Slash -> /skriptor/  (Ziel MUSS eine volle URL sein)
     handle /skriptor {
@@ -112,8 +113,8 @@ your-host.example {
         }
     }
 
-    # OpenWebUI zuletzt (Catch-all)
-    handle { reverse_proxy <openwebui> }
+    # bestehende Haupt-App zuletzt (Catch-all)
+    handle { reverse_proxy <haupt-app> }
 }
 ```
 **Upstream-Adresse:** Läuft dein äußerer Proxy als *Container*, sprich den inneren Caddy über

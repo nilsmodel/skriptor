@@ -21,8 +21,8 @@ const DEFAULT: Branding = {
   org_url: "",
   logo_light: "logo.svg",
   logo_dark: "logo-dark.svg",
-  primary: "#e2001a",
-  primary_dark: "#ff4d57",
+  primary: "#2563eb",
+  primary_dark: "#5b7cfa",
   support_email: "",
   default_locale: "de",
 };

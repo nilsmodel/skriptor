@@ -1,7 +1,7 @@
 :root {
   /* Brand accent — overridden at runtime from /api/branding (BRAND_PRIMARY) */
-  --brand: #e2001a;
-  --brand-dark: #ff4d57;
+  --brand: #2563eb;
+  --brand-dark: #5b7cfa;
 
   --bg: #f7f8fa;
   --surface: #ffffff;

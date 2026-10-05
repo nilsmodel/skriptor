@@ -75,6 +75,10 @@ Architecture, auth design and security controls are documented in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/SECURITY.md](docs/SECURITY.md).
 
+> **Language note:** the in-depth guides under [`docs/`](docs/) (architecture,
+> security, operations, GPU) are currently written in **German**. This README,
+> [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md) are in English.
+
 ## Screenshots
 
 | Dashboard — upload & job list | Job detail — speaker-labelled transcript |
@@ -196,7 +200,7 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `BRAND_ORG` / `BRAND_ORG_SHORT` | Operating organization (optional) | _(empty)_ / `Skriptor` |
 | `BRAND_ORG_URL` | Organization link | _(empty)_ |
 | `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Logo assets in `frontend/public/` | `logo.svg` / `logo-dark.svg` |
-| `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#e2001a` / `#ff4d57` |
+| `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
 | `DEFAULT_LOCALE` | UI locale (`de` \| `en`) | `de` |
 

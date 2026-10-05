@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     brand_org_url: str = ""
     brand_logo_light: str = "logo.svg"  # file in frontend/public/, served under BASE_URL
     brand_logo_dark: str = "logo-dark.svg"
-    brand_primary: str = "#e2001a"  # accent (light theme)
-    brand_primary_dark: str = "#ff4d57"  # accent (dark theme)
+    brand_primary: str = "#2563eb"  # accent (light theme)
+    brand_primary_dark: str = "#5b7cfa"  # accent (dark theme)
     brand_support_email: str = ""
     default_locale: str = "de"  # de | en
 
