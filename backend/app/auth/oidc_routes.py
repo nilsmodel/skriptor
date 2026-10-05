@@ -16,6 +16,7 @@ from app.db import get_db
 from app.logging_config import get_logger
 from app.redis_client import session_redis
 from app.security import csrf
+from app.security.ratelimit import oidc_login_rate_exceeded
 from app.security.sessions import create_session
 
 router = APIRouter(tags=["auth-oidc"])
@@ -36,7 +37,10 @@ def _spa(path: str) -> str:
 
 
 @router.get("/auth/oidc/login")
-async def oidc_login(return_to: str = "/") -> RedirectResponse:
+async def oidc_login(request: Request, return_to: str = "/") -> RedirectResponse:
+    # Unauthenticated and writes Redis state: cap starts per client IP.
+    if await oidc_login_rate_exceeded(request):
+        return RedirectResponse(_spa("/login?error=rate"), status_code=302)
     # Only allow relative return paths (open-redirect protection).
     if not return_to.startswith("/") or return_to.startswith("//"):
         return_to = "/"

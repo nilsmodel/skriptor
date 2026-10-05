@@ -43,6 +43,7 @@ login:
     state: Session expired. Please sign in again.
     token: Could not verify the sign-in.
     email_conflict: This email is already used by a local account. The SSO link was refused for security reasons.
+    rate: Too many sign-in attempts. Please try again in a minute.
     generic: Sign-in failed.
     totp_required: Please enter the code from your authenticator app.
     unexpected: Unexpected error.

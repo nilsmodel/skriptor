@@ -171,6 +171,10 @@ services:
       # HF token via .env (enables diarization). Overrides the (empty) secret file.
       HF_TOKEN: ${HF_TOKEN:-}
       HIBP_CHECK_ENABLED: ${HIBP_CHECK_ENABLED:-false}
+      # Brute-force limits per client IP (only failed logins count); 0 = OIDC cap off.
+      LOGIN_RATE_PER_MINUTE: ${LOGIN_RATE_PER_MINUTE:-10}
+      LOGIN_RATE_PER_HOUR: ${LOGIN_RATE_PER_HOUR:-100}
+      OIDC_LOGIN_RATE_PER_MINUTE: ${OIDC_LOGIN_RATE_PER_MINUTE:-60}
       # E-Mail notifications (optional; worker emails the owner when a job finishes).
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

@@ -44,6 +44,7 @@ from app.security.ratelimit import (
     enforce_login_rate,
     is_account_locked,
     record_failed_login,
+    refund_login_rate,
     reset_failed_login,
 )
 from app.security.sessions import (
@@ -148,6 +149,10 @@ async def local_login(
             detail={"email": email, "reason": "bad_password"},
         )
         raise _INVALID_CREDS
+
+    # Password proven: give the per-IP hit back, so only failed guesses use up the
+    # budget shared behind a NAT/proxy (TOTP guessing stays under the account lockout).
+    await refund_login_rate(request)
 
     if user.disabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Konto deaktiviert")

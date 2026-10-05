@@ -93,8 +93,11 @@ class Settings(BaseSettings):
     session_absolute_ttl_seconds: int = 24 * 3600  # hard cap
 
     # ---- Rate limiting / lockout ----------------------------------------
-    login_rate_per_minute: int = 5
-    login_rate_per_hour: int = 20
+    # Per-IP budget for FAILED local logins (a proven password is refunded, so
+    # many users behind one NAT/proxy don't lock each other out).
+    login_rate_per_minute: int = 10
+    login_rate_per_hour: int = 100
+    oidc_login_rate_per_minute: int = 60  # per-IP cap on unauthenticated SSO starts; 0 = off
     account_lockout_threshold: int = 10
     account_lockout_window_seconds: int = 900
     # Screen new passwords against Have-I-Been-Pwned (k-anonymity; sends only a

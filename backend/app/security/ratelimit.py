@@ -17,25 +17,61 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _login_keys(ip: str) -> tuple[tuple[str, int], tuple[str, int]]:
+    """Per-IP login counters as (key, window seconds): minute + hour."""
+    return (f"rl:login:min:{ip}", 60), (f"rl:login:hour:{ip}", 3600)
+
+
+def _oidc_key(ip: str) -> str:
+    return f"rl:oidc:min:{ip}"
+
+
+async def _incr(key: str, window: int) -> int:
+    """Bump a fixed-window counter. INCR + EXPIRE NX run in ONE MULTI/EXEC, so a
+    crash in between can no longer leave a counter without TTL (= permanent lock).
+    NX keeps the window fixed and heals TTL-less legacy keys (needs Redis >= 7.0)."""
+    async with ratelimit_redis().pipeline(transaction=True) as pipe:
+        count, _ = await pipe.incr(key).expire(key, window, nx=True).execute()
+    return int(count)
+
+
 async def _hit(key: str, limit: int, window: int) -> bool:
     """Increment a fixed-window counter; return True if the limit is exceeded."""
-    r = ratelimit_redis()
-    count = await r.incr(key)
-    if count == 1:
-        await r.expire(key, window)
-    return count > limit
+    return await _incr(key, window) > limit
 
 
 async def enforce_login_rate(request: Request) -> None:
-    """Per-IP limit on login attempts (minute + hour windows)."""
-    ip = _client_ip(request)
-    over_min = await _hit(f"rl:login:min:{ip}", settings.login_rate_per_minute, 60)
-    over_hour = await _hit(f"rl:login:hour:{ip}", settings.login_rate_per_hour, 3600)
+    """Per-IP limit on login attempts (minute + hour windows).
+
+    Every attempt is counted up front (parallel bursts can't slip past a check);
+    ``refund_login_rate`` returns the hit once the password is proven, so only
+    failed guesses consume the budget."""
+    (min_key, min_win), (hour_key, hour_win) = _login_keys(_client_ip(request))
+    over_min = await _hit(min_key, settings.login_rate_per_minute, min_win)
+    over_hour = await _hit(hour_key, settings.login_rate_per_hour, hour_win)
     if over_min or over_hour:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Zu viele Anmeldeversuche. Bitte später erneut versuchen.",
         )
+
+
+async def refund_login_rate(request: Request) -> None:
+    """Give this request's per-IP hit back after a proven password, so many users
+    behind one NAT/proxy don't lock each other out. EXPIRE NX again: a DECR just
+    after a window rolled over must not leave a TTL-less key (worst case: one
+    extra attempt in the new window)."""
+    async with ratelimit_redis().pipeline(transaction=True) as pipe:
+        for key, window in _login_keys(_client_ip(request)):
+            pipe.decr(key).expire(key, window, nx=True)
+        await pipe.execute()
+
+
+async def oidc_login_rate_exceeded(request: Request) -> bool:
+    """Per-IP cap on unauthenticated OIDC starts: each parks PKCE/state in Redis for
+    10 min (noeviction), so an unthrottled loop would pile up keys. 0 disables."""
+    limit = settings.oidc_login_rate_per_minute
+    return limit > 0 and await _hit(_oidc_key(_client_ip(request)), limit, 60)
 
 
 # ---- Per-account lockout ------------------------------------------------
@@ -44,12 +80,7 @@ def _lockout_key(email: str) -> str:
 
 
 async def record_failed_login(email: str) -> int:
-    r = ratelimit_redis()
-    key = _lockout_key(email)
-    count = await r.incr(key)
-    if count == 1:
-        await r.expire(key, settings.account_lockout_window_seconds)
-    return int(count)
+    return await _incr(_lockout_key(email), settings.account_lockout_window_seconds)
 
 
 async def is_account_locked(email: str) -> bool:
@@ -59,3 +90,20 @@ async def is_account_locked(email: str) -> bool:
 
 async def reset_failed_login(email: str) -> None:
     await ratelimit_redis().delete(_lockout_key(email))
+
+
+# ---- Admin unlock (python -m app.manage unlock) ---------------------------
+def unlock_counters(
+    r, *, email: str | None = None, ip: str | None = None, everything: bool = False
+) -> int:
+    """Delete lockout / per-IP counters using a SYNC client on the rate-limit DB.
+    Never touches ``totp_used:*`` (TOTP anti-replay). Returns the keys removed."""
+    keys: list[str] = []
+    if email:
+        keys.append(_lockout_key(email))
+    if ip:
+        keys += [key for key, _ in _login_keys(ip)] + [_oidc_key(ip)]
+    if everything:  # SCAN, not KEYS (KEYS is renamed away in redis.conf)
+        for pattern in ("lockout:*", "rl:*"):
+            keys += r.scan_iter(match=pattern, count=500)
+    return int(r.delete(*keys)) if keys else 0

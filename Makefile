@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin trust-ca fmt clean
+        create-admin unlock trust-ca fmt clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -46,6 +46,9 @@ migrate: ## Run DB migrations (usually automatic via the migrate service)
 
 create-admin: ## Create/promote a local admin: make create-admin EMAIL=you@example.com
 	$(COMPOSE) exec api python -m app.manage create-admin --email "$(EMAIL)"
+
+unlock: ## Lift login lockout / per-IP limits: make unlock EMAIL=you@example.com | IP=203.0.113.7 | ALL=1
+	$(COMPOSE) exec api python -m app.manage unlock $(if $(EMAIL),--email "$(EMAIL)") $(if $(IP),--ip "$(IP)") $(if $(ALL),--all)
 
 trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.localhost
 	$(COMPOSE) cp caddy:/data/caddy/pki/authorities/local/root.crt caddy/root.crt

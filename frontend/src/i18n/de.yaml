@@ -43,6 +43,7 @@ login:
     state: Sitzung abgelaufen. Bitte erneut anmelden.
     token: Anmeldung konnte nicht bestätigt werden.
     email_conflict: Diese E-Mail wird bereits von einem lokalen Konto verwendet. Die SSO-Verknüpfung wurde aus Sicherheitsgründen abgelehnt.
+    rate: Zu viele Anmeldeversuche. Bitte in einer Minute erneut versuchen.
     generic: Anmeldung fehlgeschlagen.
     totp_required: Bitte gib den Code aus deiner Authenticator-App ein.
     unexpected: Unerwarteter Fehler.

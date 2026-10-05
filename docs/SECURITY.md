@@ -46,9 +46,13 @@ Kontrollen der Implementierung zu.
 
 ## Brute-Force / Passwort-Policy
 
-- **Per-IP-Rate-Limit** auf Login (Minute/Stunde) + **Per-Account-Lockout** (Redis-Zähler);
-  generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration.
-  → `app/security/ratelimit.py`, `app/auth/routes.py`
+- **Per-IP-Rate-Limit** auf Login (Minute/Stunde; nur Fehlversuche zählen — ein bewiesenes Passwort
+  wird zurückerstattet, damit sich Nutzer hinter einem gemeinsamen NAT/Proxy nicht gegenseitig sperren)
+  + **Per-Account-Lockout** (Redis-Zähler; INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0);
+  Per-IP-Limit auch auf den OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, 0 = aus).
+  Entsperren: `python -m app.manage unlock --email … | --ip … | --all` (bzw. `make unlock …`).
+  Generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration.
+  → `app/security/ratelimit.py`, `app/auth/routes.py`, `app/manage.py`
 - Policy: min. 12 Zeichen, keine Composition-Regeln/Rotation (NIST 800-63B); optional
   **HIBP-k-Anonymity-Screening** (`HIBP_CHECK_ENABLED`). → `app/security/passwords.py`, `hibp.py`
 

@@ -3,6 +3,7 @@
 Usage:
   python -m app.manage create-admin --email you@example.com [--password ...]
   python -m app.manage list-users
+  python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
 """
 
 from __future__ import annotations
@@ -75,6 +76,21 @@ def _list_users() -> int:
     return 0
 
 
+def _unlock(email: str | None, ip: str | None, everything: bool) -> int:
+    import redis
+
+    from app.config import settings
+    from app.security.ratelimit import unlock_counters
+
+    r = redis.from_url(settings.redis_url(settings.redis_db_ratelimit), decode_responses=True)
+    try:
+        removed = unlock_counters(r, email=email, ip=ip, everything=everything)
+    finally:
+        r.close()
+    print(f"Removed {removed} lockout/rate-limit key(s)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.manage")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -85,11 +101,20 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("list-users", help="List all users")
 
+    ul = sub.add_parser("unlock", help="Clear login lockout / per-IP rate-limit counters")
+    ul.add_argument("--email", default=None, help="Lift the per-account lockout")
+    ul.add_argument("--ip", default=None, help="Reset the per-IP login/OIDC counters")
+    ul.add_argument("--all", action="store_true", dest="everything", help="Reset ALL counters")
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
     if args.cmd == "list-users":
         return _list_users()
+    if args.cmd == "unlock":
+        if not (args.email or args.ip or args.everything):
+            ul.error("give --email, --ip and/or --all")
+        return _unlock(args.email, args.ip, args.everything)
     return 1
 
 
