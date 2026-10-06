@@ -31,11 +31,19 @@ def _create_admin(email: str, password: str | None) -> int:
         ).scalar_one_or_none()
 
         if existing:
+            if existing.identity_provider != IdentityProvider.local:
+                # SSO roles come from the IdP on every login (provisioning) and the
+                # stored address may be an IdP claim - never promote such an account.
+                print(
+                    f"Refusing: {email} is an SSO account ({existing.identity_provider.value}). "
+                    "Grant the admin role in the identity provider or use another e-mail.",
+                    file=sys.stderr,
+                )
+                return 1
             existing.app_role = AppRole.admin
             existing.disabled = False
-            if existing.identity_provider == IdentityProvider.local:
-                existing.password_hash = hash_password(password)
-                existing.must_change_password = True
+            existing.password_hash = hash_password(password)
+            existing.must_change_password = True
             db.commit()
             print(f"Promoted existing user to admin: {email}")
         else:

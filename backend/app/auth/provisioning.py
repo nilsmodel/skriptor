@@ -38,6 +38,11 @@ async def provision_user(
     roles: list[str],
 ) -> User:
     app_role = _role_for(roles)
+    # Only an IdP-VERIFIED e-mail is trusted (sync, collision check, later lookups by
+    # e-mail such as create-admin). An unverified claim could be any address, so the
+    # account falls back to the <subject>@sso.local placeholder instead.
+    if not email_verified:
+        email = None
     user = await get_user_by_external(db, issuer, subject)
 
     if user is not None:
