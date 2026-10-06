@@ -208,7 +208,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512M
+          memory: ${API_MEM_LIMIT:-512M}
+          # Counts threads too (anyio pool 40 + asyncio executor); -1 = unlimited.
+          pids: ${API_PIDS_LIMIT:-256}
 
   # ------------------------------------------------------------------ #
   # One-shot DB migration (Alembic) — gates api/worker startup.
@@ -278,6 +280,13 @@ services:
     cap_drop: [ALL]
     init: true
     networks: [public, data]
+    deploy:
+      resources:
+        limits:
+          # Models stay resident per size/language — raise for many models / long audio.
+          memory: ${WORKER_MEM_LIMIT:-8G}
+          # Threads count too: torch/OpenMP pools scale with host cores, plus ffmpeg.
+          pids: ${WORKER_PIDS_LIMIT:-1024}
 
   # ------------------------------------------------------------------ #
   # Celery worker — CUDA / GPU (profile: gpu)  — DGX Spark / Blackwell
@@ -338,6 +347,13 @@ services:
     networks: [public, data]
     deploy:
       resources:
+        # Memory is opt-in, 0 = no limit. On unified-memory GPUs (DGX Spark / GB10)
+        # cudaMalloc memory is reportedly not charged to this cgroup limit: it caps only
+        # the CPU side and does not protect the host from GPU exhaustion. Measure first
+        # (docs/OPERATIONS.md "Ressourcenlimits").
+        limits:
+          memory: ${WORKER_GPU_MEM_LIMIT:-0}
+          pids: ${WORKER_PIDS_LIMIT:-1024}
         reservations:
           devices:
             - driver: nvidia

@@ -67,6 +67,9 @@ jobs:
             bootstrap_admin_password keycloak_admin_password kc_db_password keycloak_demo_password; do echo x > "secrets/$s"; done
           COMPOSE_PROFILES=cpu,keycloak,observability,backup docker compose config >/dev/null
           COMPOSE_PROFILES=gpu,keycloak docker compose config >/dev/null
+          # Resource limits survive interpolation as integers (.env.example values).
+          COMPOSE_PROFILES=gpu,keycloak docker compose config --format json | python3 -c \
+            'import json,sys; s=json.load(sys.stdin)["services"]; L=lambda n: s[n]["deploy"]["resources"]["limits"]; assert L("api")["pids"] == 256 and L("worker-gpu")["pids"] == 1024'
           docker compose --env-file .env.subpath.example config >/dev/null
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
           if docker compose config | grep 'host_ip:' >/dev/null; then echo "caddy must publish on all interfaces by default"; exit 1; fi

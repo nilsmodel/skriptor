@@ -289,6 +289,46 @@ Der Versand ist best-effort: schlägt er fehl, wird das geloggt, der Job bleibt 
   Durchsatz mehr GPUs + je einen Worker (`CUDA_VISIBLE_DEVICES`, eigener `-n`-Name, eigene Queue optional).
 - **API** ist zustandslos (Sessions in Redis) → horizontal skalierbar hinter Caddy.
 
+## Ressourcenlimits
+
+Per `.env` einstellbar (cgroup-Limits). Sie greifen bei `docker compose up -d`; die betroffenen
+Container werden dabei neu erstellt.
+
+| Variable | Default | Dienst | Hinweis |
+|---|---|---|---|
+| `API_MEM_LIMIT` | `512M` | api | |
+| `API_PIDS_LIMIT` | `256` | api | zählt Prozesse **und** Threads; `-1` = unbegrenzt |
+| `WORKER_MEM_LIMIT` | `8G` | worker (CPU) | Modelle bleiben je Größe/Ausrichtungssprache resident |
+| `WORKER_PIDS_LIMIT` | `1024` | worker, worker-gpu | Torch-/OpenMP-Threadpools wachsen mit der Kernzahl |
+| `WORKER_GPU_MEM_LIMIT` | `0` (aus) | worker-gpu | opt-in, siehe unten |
+
+Reißt ein Worker sein Speicherlimit, beendet der Kernel-OOM-Killer in der Regel den
+Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt; nach drei
+Abbrüchen gilt er als fehlgeschlagen („Job wiederholt abgebrochen“). Limits daher großzügig wählen.
+
+**Unified Memory (DGX Spark / GB10):** Die GPU nutzt den System-DRAM mit. GPU-Allokationen
+(`cudaMalloc`) werden laut Messungen im NVIDIA-Developer-Forum **nicht** auf das cgroup-Limit
+angerechnet. `WORKER_GPU_MEM_LIMIT` begrenzt also nur den CPU-Anteil (Python, Audio-Puffer, Laden der
+Modelle) und schützt den Host **nicht** vor erschöpftem GPU-Speicher. Deshalb ist es standardmäßig aus.
+Vor dem Setzen auf der Zielhardware messen, während kein Job läuft:
+
+```bash
+docker compose up -d --force-recreate worker-gpu   # frische cgroup => memory.peak ab Start
+C=$(docker compose ps -q worker-gpu)
+docker compose exec worker-gpu cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max   # max / 1024
+# Referenzjob starten (z. B. 30-min-MP3 mit Diarization) und parallel mitschreiben:
+while sleep 2; do docker stats --no-stream --format '{{.MemUsage}} {{.PIDs}}' "$C"; \
+  nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader; done | tee /tmp/wx-mem.log
+# nach dem Job:
+docker compose exec worker-gpu cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+```
+
+`memory.peak` (Bytes) ist der CPU-seitige Spitzenwert. Er enthält zurückgewinnbaren Page-Cache und ist
+daher eher zu hoch. Empfehlung: `WORKER_GPU_MEM_LIMIT` ≥ 2 × `memory.peak` setzen und danach denselben
+Job sowie einen kurzen Job in einer zweiten Sprache wiederholen. Erwartet werden gleiche Laufzeit,
+`oom_kill 0` in `memory.events` und `docker inspect -f '{{.State.OOMKilled}}' "$C"` = `false`.
+Zurücksetzen mit `WORKER_GPU_MEM_LIMIT=0`.
+
 ## Health / Betrieb
 
 ```bash
