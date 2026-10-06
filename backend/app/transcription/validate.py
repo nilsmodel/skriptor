@@ -7,6 +7,7 @@ respects the configured duration cap, before any expensive model work.
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 
 from app.config import settings
@@ -50,12 +51,16 @@ def probe_duration(path: str) -> float:
     if not any(s.get("codec_type") == "audio" for s in streams):
         raise InvalidAudio("Datei enthält keine Audiospur.")
 
-    duration = 0.0
-    if "format" in meta and meta["format"].get("duration"):
-        try:
-            duration = float(meta["format"]["duration"])
-        except (TypeError, ValueError):
-            duration = 0.0
+    # Fail closed: ffprobe omits an unknown duration from its JSON entirely, and a
+    # missing, zero, NaN or unparseable value must not slip past the cap as 0.0.
+    try:
+        duration = float(meta.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        duration = math.nan
+    if not (math.isfinite(duration) and duration > 0):
+        raise InvalidAudio(
+            "Audiodauer konnte nicht ermittelt werden (fehlende oder ungültige Metadaten)."
+        )
 
     if duration > settings.max_audio_seconds:
         raise InvalidAudio(f"Audio ist zu lang ({int(duration)}s > {settings.max_audio_seconds}s).")
