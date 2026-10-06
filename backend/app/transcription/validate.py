@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 
 from app.config import settings
+from app.logging_config import get_logger
+
+log = get_logger("worker.validate")
 
 
 class InvalidAudio(Exception):
@@ -18,7 +22,7 @@ class InvalidAudio(Exception):
 
 
 def probe_duration(path: str) -> float:
-    """Return audio duration in seconds; raise InvalidAudio if not valid audio."""
+    """Return audio duration in seconds (0.0 = unknown); raise InvalidAudio if not valid audio."""
     try:
         out = subprocess.run(
             [
@@ -51,16 +55,16 @@ def probe_duration(path: str) -> float:
     if not any(s.get("codec_type") == "audio" for s in streams):
         raise InvalidAudio("Datei enthält keine Audiospur.")
 
-    # Fail closed: ffprobe omits an unknown duration from its JSON entirely, and a
-    # missing, zero, NaN or unparseable value must not slip past the cap as 0.0.
+    # Unknown duration (ffprobe omits it, e.g. for streamed WebM from browser
+    # recorders): accept it - pipeline._decode_pcm16 enforces the cap on what is
+    # actually decoded, so missing or bogus metadata cannot bypass the limit.
     try:
         duration = float(meta.get("format", {}).get("duration"))
     except (TypeError, ValueError):
         duration = math.nan
     if not (math.isfinite(duration) and duration > 0):
-        raise InvalidAudio(
-            "Audiodauer konnte nicht ermittelt werden (fehlende oder ungültige Metadaten)."
-        )
+        log.info("duration_unknown_decode_capped", path=os.path.basename(path))
+        return 0.0
 
     if duration > settings.max_audio_seconds:
         raise InvalidAudio(f"Audio ist zu lang ({int(duration)}s > {settings.max_audio_seconds}s).")

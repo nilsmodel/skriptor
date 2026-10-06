@@ -53,10 +53,10 @@ def test_over_cap_is_rejected(monkeypatch):
         {"streams": _AUDIO, "format": {"duration": "inf"}},
     ],
 )
-def test_missing_or_invalid_duration_fails_closed(monkeypatch, meta):
+def test_unknown_duration_is_left_to_the_capped_decoder(monkeypatch, meta):
+    # Streamed WebM (browser recorders) has no duration; pipeline._decode_pcm16 caps it.
     _ffprobe(monkeypatch, meta)
-    with pytest.raises(InvalidAudio, match="nicht ermittelt"):
-        probe_duration("in.webm")
+    assert probe_duration("in.webm") == 0.0
 
 
 def test_no_audio_stream_is_rejected(monkeypatch):
