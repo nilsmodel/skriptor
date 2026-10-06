@@ -220,7 +220,7 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | Setting | Meaning |
 |---|---|
 | `COMPOSE_PROFILES` | Which services run — pick `cpu` **or** `gpu`, optionally add `keycloak`, `observability`, `backup`. |
-| `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, stricter cookies). |
+| `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, and refuses to start with placeholder/weak secrets, the dev OIDC client secret or `COOKIE_SECURE=false`). |
 | `DEPLOY_MODE` | `multihost` (three `*.localhost` hosts, presigned direct-to-MinIO) or `subpath` (single origin behind an external proxy). |
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |

@@ -177,6 +177,13 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
   (uid 10001) und können bind-gemountete Secrets auf nativem Linux sonst nicht lesen
   (`SettingsError … from SecretsSettingsSource`). Geschützt wird durch das `0700`-Verzeichnis.
 - **Vor Produktion neu erzeugen** und `secrets/oidc_client_secret` auf das echte Client-Secret setzen.
+- **Prod-Fail-Fast:** Mit `ENVIRONMENT=prod` verweigern api, migrate und Worker den Start, wenn
+  `app_secret_key` kürzer als 32 Zeichen ist, `postgres_password`/`redis_password`/MinIO-Keys leer
+  bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
+  öffentliche Dev-Client-Secret in `secrets/oidc_client_secret` steht. Die Meldung nennt nur
+  Feldnamen, nie Werte. **Achtung:** `app_secret_key` einer bestehenden Instanz **nicht** neu
+  erzeugen — daraus werden der TOTP-Schlüssel (gespeicherte 2FA-Secrets würden unlesbar) sowie
+  Session-/CSRF-Signaturen abgeleitet.
 - Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
   `docker-compose.yml` auf externe Quellen umstellen.
 

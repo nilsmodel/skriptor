@@ -41,10 +41,11 @@ gen bootstrap_admin_password rand_hex 18
 
 # Dev OIDC client secret — MUST match keycloak/realm-skriptor.json.
 # For an external (prod) Keycloak, overwrite this file with that client's secret.
+# ENVIRONMENT=prod with OIDC_ENABLED=true refuses to start while it holds this value.
 if [[ ! -f secrets/oidc_client_secret ]]; then
   printf '%s' 'dev-whisperx-oidc-secret-please-change' > secrets/oidc_client_secret
   chmod 644 secrets/oidc_client_secret
-  echo "  created secrets/oidc_client_secret (dev default)"
+  echo "  created secrets/oidc_client_secret (dev default — replace/rotate it before prod)"
 else
   echo "  keep    secrets/oidc_client_secret"
 fi

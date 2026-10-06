@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Publicly known values that must never run in prod (the dev OIDC secret ships in
+# keycloak/realm-skriptor.json and is what scripts/gen-secrets.sh writes).
+_DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"
+_MIN_SECRET_KEY_LEN = 32
 
 
 class Settings(BaseSettings):
@@ -19,6 +25,8 @@ class Settings(BaseSettings):
         secrets_dir="/run/secrets",
         extra="ignore",
         case_sensitive=False,
+        # Never echo the merged input (it holds the secret values) in validation errors.
+        hide_input_in_errors=True,
     )
 
     # ---- General ---------------------------------------------------------
@@ -137,6 +145,36 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_ssl: bool = False
     notify_min_seconds: int = 120
+
+    # ------------------------------------------------------------------ #
+    # Prod fail-fast: every process (api, migrate, worker, manage.py) builds
+    # Settings at import, so placeholder secrets stop the stack before it serves.
+    # ------------------------------------------------------------------ #
+    @model_validator(mode="after")
+    def _refuse_insecure_prod(self) -> Settings:
+        if not self.is_prod:
+            return self
+        problems = []
+        if len(self.app_secret_key) < _MIN_SECRET_KEY_LEN:  # incl. "change-me-in-secrets"
+            problems.append(f"app_secret_key (placeholder or < {_MIN_SECRET_KEY_LEN} chars)")
+        if self.postgres_password in ("", "postgres"):
+            problems.append("postgres_password (empty or placeholder)")
+        if not self.redis_password:
+            problems.append("redis_password (empty)")
+        if self.minio_access_key == "whisperx" or self.minio_secret_key in ("", "minio-secret"):
+            problems.append("minio_access_key/minio_secret_key (placeholder)")
+        # The workers don't mount oidc_client_secret (it is "" there) and pass.
+        if self.oidc_enabled and self.oidc_client_secret == _DEV_OIDC_CLIENT_SECRET:
+            problems.append("oidc_client_secret (public dev value, rotate it)")
+        if not self.cookie_secure:
+            problems.append("cookie_secure (must be true)")
+        if problems:
+            raise ValueError(
+                "ENVIRONMENT=prod refuses insecure settings: "
+                + "; ".join(problems)
+                + " (fix ./secrets/* or .env, see docs/OPERATIONS.md)"
+            )
+        return self
 
     # ------------------------------------------------------------------ #
     # Derived helpers

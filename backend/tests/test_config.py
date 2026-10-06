@@ -1,5 +1,8 @@
 """Config derivations — cookie scoping, CORS origin, URLs (deploy-mode critical)."""
 
+import pytest
+from pydantic import ValidationError
+
 from app.config import Settings
 
 
@@ -50,3 +53,68 @@ def test_oidc_backchannel_defaults_to_issuer():
     assert s.oidc_backchannel_base == "https://iss/realms/x"
     s2 = Settings(oidc_issuer="https://iss/realms/x", oidc_internal_url="http://kc:8080/realms/x")
     assert s2.oidc_backchannel_base == "http://kc:8080/realms/x"
+
+
+# ---- Prod fail-fast ------------------------------------------------------
+# Strong values shaped like scripts/gen-secrets.sh output (+ a rotated OIDC secret).
+_PROD_OK = {
+    "environment": "prod",
+    "app_secret_key": "k" * 64,
+    "postgres_password": "p" * 64,
+    "redis_password": "r" * 64,
+    "minio_access_key": "a" * 16,
+    "minio_secret_key": "m" * 48,
+    "oidc_enabled": True,
+    "oidc_client_secret": "o" * 48,
+    "cookie_secure": True,
+}
+
+
+def test_prod_accepts_generated_secrets():
+    assert Settings(**_PROD_OK).is_prod
+
+
+def test_prod_worker_without_oidc_secret_file_passes():
+    # worker/worker-gpu don't mount oidc_client_secret -> it is "" there.
+    assert Settings(**{**_PROD_OK, "oidc_client_secret": ""}).is_prod
+
+
+def test_prod_ignores_dev_oidc_secret_when_oidc_disabled():
+    s = Settings(
+        **{
+            **_PROD_OK,
+            "oidc_enabled": False,
+            "oidc_client_secret": "dev-whisperx-oidc-secret-please-change",
+        }
+    )
+    assert s.is_prod
+
+
+def test_dev_keeps_placeholders():
+    s = Settings(environment="dev", app_secret_key="change-me-in-secrets", cookie_secure=False)
+    assert not s.is_prod
+
+
+@pytest.mark.parametrize(
+    ("override", "field"),
+    [
+        ({"app_secret_key": "change-me-in-secrets"}, "app_secret_key"),
+        ({"app_secret_key": "too-short"}, "app_secret_key"),
+        ({"postgres_password": "postgres"}, "postgres_password"),
+        ({"postgres_password": ""}, "postgres_password"),
+        ({"redis_password": ""}, "redis_password"),
+        ({"minio_access_key": "whisperx"}, "minio_access_key"),
+        ({"minio_secret_key": "minio-secret"}, "minio_secret_key"),
+        ({"oidc_client_secret": "dev-whisperx-oidc-secret-please-change"}, "oidc_client_secret"),
+        ({"cookie_secure": False}, "cookie_secure"),
+        ({"environment": "PROD", "cookie_secure": False}, "cookie_secure"),
+    ],
+)
+def test_prod_refuses_insecure_settings(override, field):
+    with pytest.raises(ValidationError) as exc:
+        Settings(**{**_PROD_OK, **override})
+    msg = str(exc.value)
+    assert field in msg
+    # The error must name the field but never echo secret values.
+    assert "input_value" not in msg
+    assert _PROD_OK["postgres_password"] not in msg
