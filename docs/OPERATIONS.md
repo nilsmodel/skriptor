@@ -166,6 +166,33 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
   (dann Admin-Konsole bzw. `kcadm.sh`). Für Produktion ist eine **externe Keycloak** die robuste Wahl
   (`OIDC_ISSUER`/`OIDC_INTERNAL_URL` darauf zeigen, `keycloak`-Profil weglassen).
 
+### Gebündelte Keycloak härten
+
+- **Admin-Konsole / Master-Realm:** Caddy beantwortet `…/admin/*` und `…/realms/master/*`
+  mit `403`, außer für Client-IPs aus `KC_ADMIN_ALLOW` (CIDRs, leerzeichengetrennt;
+  Default `private_ranges`) — z. B. nur das VPN-Netz der Admins. Im Subpath-Modus sieht
+  Caddy die echte Client-IP nur, wenn `TRUSTED_PROXIES` das Netz des äußeren Proxys enthält.
+  Notzugang ohne Proxy: `kcadm.sh` per `docker compose exec keycloak …`.
+- **Brute-Force-Schutz:** das mitgelieferte Realm aktiviert ihn (temporäre Sperre ab 10
+  Fehlversuchen, 1 min steigend bis 15 min). `--import-realm` überspringt ein **bereits
+  existierendes** Realm — für Bestandsinstallationen (und immer für `master`) einmalig setzen:
+  ```
+  docker compose exec keycloak bash -c '
+    K=/opt/keycloak/bin/kcadm.sh; C="--config /tmp/kcadm.config"
+    $K config credentials $C --server "http://localhost:8080${KC_HTTP_RELATIVE_PATH%/}" \
+      --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME"
+    for r in skriptor master; do
+      $K update realms/$r $C -s bruteForceProtected=true -s permanentLockout=false \
+        -s failureFactor=10 -s waitIncrementSeconds=60 -s maxFailureWaitSeconds=900 \
+        -s maxDeltaTimeSeconds=43200
+      $K get realms/$r $C --fields realm,bruteForceProtected,failureFactor
+    done
+    rm -f /tmp/kcadm.config'
+  ```
+  (fragt das Keycloak-Admin-Passwort ab; Default in `secrets/keycloak_admin_password`).
+  Gesperrte Konten entsperren: Admin-Konsole → Benutzer → *Unlock* bzw.
+  `$K delete attack-detection/brute-force/users -r skriptor $C`.
+
 ## TLS / Domains
 
 Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfile`:

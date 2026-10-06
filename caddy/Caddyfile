@@ -63,6 +63,16 @@ https://{$APP_HOSTNAME:app.localhost} {
 # ---- Keycloak --------------------------------------------------------------
 https://{$AUTH_HOSTNAME:auth.localhost} {
 	tls internal
+
+	# Admin console/API and the master realm only from KC_ADMIN_ALLOW (CIDRs,
+	# space-separated; default private_ranges), as Keycloak recommends. Caddy is
+	# the sole ingress here, so client_ip is the peer address.
+	@kc_admin {
+		path /admin /admin/* /realms/master /realms/master/*
+		not client_ip {$KC_ADMIN_ALLOW:private_ranges}
+	}
+	respond @kc_admin 403
+
 	reverse_proxy keycloak:8080
 }
 

@@ -103,6 +103,8 @@ services:
       # Caddyfile.subpath only: peers trusted for X-Forwarded-For (space-separated
       # CIDRs or private_ranges) — narrow to the outer proxy's Docker network subnet.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+      # Keycloak admin console + master realm only from these CIDRs (space-separated).
+      KC_ADMIN_ALLOW: ${KC_ADMIN_ALLOW:-private_ranges}
     volumes:
       # CADDYFILE=Caddyfile.subpath switches to single-origin subpath routing.
       - ./caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro

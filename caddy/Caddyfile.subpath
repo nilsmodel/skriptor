@@ -47,6 +47,13 @@ https://{$APP_HOSTNAME:app.localhost} {
 
 	# Keycloak — keeps the full /{$BASE_SEG}/auth path (its KC_HTTP_RELATIVE_PATH).
 	handle /{$BASE_SEG:whisperx}/auth/* {
+		# Admin console/API and the master realm only from KC_ADMIN_ALLOW (CIDRs,
+		# space-separated; default private_ranges), as Keycloak recommends.
+		@kc_admin {
+			path /{$BASE_SEG:whisperx}/auth/admin /{$BASE_SEG:whisperx}/auth/admin/* /{$BASE_SEG:whisperx}/auth/realms/master /{$BASE_SEG:whisperx}/auth/realms/master/*
+			not client_ip {$KC_ADMIN_ALLOW:private_ranges}
+		}
+		respond @kc_admin 403
 		reverse_proxy keycloak:8080 {
 			header_up X-Forwarded-For {client_ip}
 		}
