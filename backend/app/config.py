@@ -119,6 +119,11 @@ class Settings(BaseSettings):
     max_audio_seconds: int = 6 * 3600
     upload_url_ttl: int = 3600
     download_url_ttl: int = 900
+    # Per-user quotas (admins are exempt; 0 disables a limit).
+    max_active_jobs_per_user: int = 5  # pending + queued + running
+    upload_rate_per_hour: int = 30  # POST /uploads
+    job_rate_per_hour: int = 30  # POST /jobs
+    user_max_batch_size: int = 16  # cap for an explicitly requested batch_size
 
     # ---- WhisperX --------------------------------------------------------
     whisperx_device: str = "cpu"  # cpu | cuda

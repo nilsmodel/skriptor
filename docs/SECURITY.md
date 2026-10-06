@@ -66,6 +66,10 @@ Kontrollen der Implementierung zu.
 - **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
   wird nie vertraut. → `app/transcription/validate.py`
 - Kurzlebige Presigned-Downloads (15 min) erst nach Ownership-Check; Lifecycle-Retention in MinIO.
+- **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`),
+  Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`, `JOB_RATE_PER_HOUR`), `batch_size`-Cap
+  (`USER_MAX_BATCH_SIZE`); Proxy-Uploads nur auf von `POST /uploads` ausgestellte Keys.
+  → `app/jobs/routes.py`, `app/security/ratelimit.py`
 
 ## Job-Zuverlässigkeit
 

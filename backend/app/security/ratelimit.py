@@ -56,6 +56,16 @@ async def enforce_login_rate(request: Request) -> None:
         )
 
 
+async def enforce_user_rate(action: str, user_id: object, limit: int) -> None:
+    """Per-user hourly limit for expensive actions (upload/job creation); 0 disables."""
+    if limit > 0 and await _hit(f"rl:{action}:hour:{user_id}", limit, 3600):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Stündliches Limit für neue Transkriptionen erreicht. Bitte später erneut "
+            "versuchen.",
+        )
+
+
 async def refund_login_rate(request: Request) -> None:
     """Give this request's per-IP hit back after a proven password, so many users
     behind one NAT/proxy don't lock each other out. EXPIRE NX again: a DECR just

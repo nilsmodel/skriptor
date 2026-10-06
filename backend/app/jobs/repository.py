@@ -11,6 +11,19 @@ from sqlalchemy.orm import selectinload
 
 from app.models import Job, JobStatus
 
+_ACTIVE = (JobStatus.pending, JobStatus.queued, JobStatus.running)
+
+
+class ActiveJobLimit(Exception):
+    """The user already has ``max_active`` unfinished jobs."""
+
+
+async def count_active_jobs(db: AsyncSession, user_id: uuid.UUID) -> int:
+    stmt = (
+        select(func.count()).select_from(Job).where(Job.user_id == user_id, Job.status.in_(_ACTIVE))
+    )
+    return (await db.execute(stmt)).scalar_one()
+
 
 async def create_job(
     db: AsyncSession,
@@ -20,10 +33,13 @@ async def create_job(
     original_filename: str | None,
     params: dict,
     idempotency_key: str | None,
+    max_active: int = 0,
 ) -> tuple[Job, bool]:
     """Create a job (or return an existing one for the same idempotency key).
 
     Returns (job, created) where ``created`` is False on an idempotent replay.
+    Raises ActiveJobLimit if ``max_active`` (> 0) unfinished jobs already exist;
+    a replay is answered before that check.
     """
     if idempotency_key:
         existing = (
@@ -33,6 +49,9 @@ async def create_job(
         ).scalar_one_or_none()
         if existing is not None:
             return existing, False
+
+    if max_active and await count_active_jobs(db, user_id) >= max_active:
+        raise ActiveJobLimit()
 
     job = Job(
         user_id=user_id,

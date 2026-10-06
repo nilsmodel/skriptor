@@ -171,6 +171,11 @@ services:
       WHISPERX_ALLOWED_MODELS: ${WHISPERX_ALLOWED_MODELS:-tiny,base,small,medium,large-v3}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5368709120}
       MAX_AUDIO_SECONDS: ${MAX_AUDIO_SECONDS:-21600}
+      # Per-user quotas (admins exempt; 0 disables a limit).
+      MAX_ACTIVE_JOBS_PER_USER: ${MAX_ACTIVE_JOBS_PER_USER:-5}
+      UPLOAD_RATE_PER_HOUR: ${UPLOAD_RATE_PER_HOUR:-30}
+      JOB_RATE_PER_HOUR: ${JOB_RATE_PER_HOUR:-30}
+      USER_MAX_BATCH_SIZE: ${USER_MAX_BATCH_SIZE:-16}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       # HF token via .env (enables diarization). Overrides the (empty) secret file.
       HF_TOKEN: ${HF_TOKEN:-}

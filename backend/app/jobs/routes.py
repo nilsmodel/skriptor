@@ -28,7 +28,8 @@ from app.jobs.schemas import (
     UploadResponse,
 )
 from app.models import AppRole, Job, JobStatus, User
-from app.redis_client import request_cancel
+from app.redis_client import ratelimit_redis, request_cancel
+from app.security.ratelimit import enforce_user_rate
 from app.storage import minio_client
 from app.transcription.celery_app import QUEUE, celery_app
 
@@ -36,6 +37,17 @@ router = APIRouter(tags=["jobs"])
 
 _EXT_RE = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 _TERMINAL = {JobStatus.succeeded, JobStatus.failed, JobStatus.canceled}
+_ISSUED_PREFIX = "upl:"  # Redis marker for proxy-upload keys issued by create_upload
+
+
+def _too_many_active() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=(
+            f"Maximal {settings.max_active_jobs_per_user} unerledigte Aufträge gleichzeitig. "
+            "Bitte warten, bis ein Auftrag abgeschlossen ist."
+        ),
+    )
 
 
 def _safe_ext(filename: str) -> str:
@@ -122,7 +134,14 @@ async def create_upload(
     payload: UploadRequest,
     user: User = Depends(active_user),
     _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
 ) -> UploadResponse:
+    if user.app_role != AppRole.admin:
+        await enforce_user_rate("upload", user.id, settings.upload_rate_per_hour)
+        # Refuse before a possibly multi-GB upload, not only at POST /jobs.
+        limit = settings.max_active_jobs_per_user
+        if limit and await repo.count_active_jobs(db, user.id) >= limit:
+            raise _too_many_active()
     upload_id = uuid.uuid4()
     key = f"uploads/{user.id}/{upload_id}/source{_safe_ext(payload.filename)}"
     minio_client.ensure_buckets()
@@ -131,6 +150,8 @@ async def create_upload(
         # Single-origin/subpath: the browser PUTs to the API (cookie + CSRF), which
         # streams the body into MinIO. MinIO needs no external route.
         url = f"{settings.base_path}/api/uploads/blob?key={quote(key)}"
+        # Only issued keys may be PUT, for the same lifetime as a presigned URL.
+        await ratelimit_redis().set(f"{_ISSUED_PREFIX}{key}", "1", ex=settings.upload_url_ttl)
         return UploadResponse(
             upload_url=url, object_key=key, expires_in=settings.upload_url_ttl, proxy=True
         )
@@ -153,6 +174,10 @@ async def upload_blob(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht aktiv")
     if not _owns_key(user, key):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ungültiger Objekt-Key")
+    if not await ratelimit_redis().exists(f"{_ISSUED_PREFIX}{key}"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Upload-URL abgelaufen oder ungültig"
+        )
 
     os.makedirs(_UPLOAD_TMPDIR, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=_UPLOAD_TMPDIR)
@@ -189,6 +214,10 @@ async def create_job(
     if not _owns_key(user, payload.object_key):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ungültiger Objekt-Key")
 
+    is_admin = user.app_role == AppRole.admin
+    if not is_admin:
+        await enforce_user_rate("job", user.id, settings.job_rate_per_hour)
+
     # HEAD re-check: object must exist and respect the size cap.
     size = minio_client.stat_size(settings.minio_bucket_uploads, payload.object_key)
     if size is None:
@@ -209,15 +238,22 @@ async def create_job(
         "output_formats": payload.output_formats,
         "batch_size": payload.batch_size or settings.whisperx_batch_size,
     }
+    if not is_admin and payload.batch_size and settings.user_max_batch_size:
+        # GPU-memory guard: users may lower batch_size, not raise it past the cap.
+        params["batch_size"] = min(payload.batch_size, settings.user_max_batch_size)
 
-    job, created = await repo.create_job(
-        db,
-        user_id=user.id,
-        object_key=payload.object_key,
-        original_filename=payload.original_filename,
-        params=params,
-        idempotency_key=idempotency_key,
-    )
+    try:
+        job, created = await repo.create_job(
+            db,
+            user_id=user.id,
+            object_key=payload.object_key,
+            original_filename=payload.original_filename,
+            params=params,
+            idempotency_key=idempotency_key,
+            max_active=0 if is_admin else settings.max_active_jobs_per_user,
+        )
+    except repo.ActiveJobLimit:
+        raise _too_many_active() from None
 
     if created:
         # Persist queued state BEFORE enqueuing, so the worker's running-transition
