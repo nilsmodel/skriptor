@@ -5,8 +5,14 @@ FROM node:22-alpine AS build
 ARG VITE_BASE_PATH=/
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+# Install exactly the tree pinned in package-lock.json (the one CI tests);
+# `npm ci` fails instead of re-resolving when the lock is out of sync.
+# --ignore-scripts: no dependency lifecycle scripts at build time. The lock's
+# only install scripts are esbuild's postinstall (binary check + shim speed-up;
+# its JS API, used by Vite, resolves @esbuild/<platform> itself) and fsevents
+# (darwin-only, skipped on Linux).
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN npm run build
 

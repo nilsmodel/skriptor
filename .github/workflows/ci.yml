@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: "22"
       - name: Install
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Type-check
         run: npm run typecheck
       - name: Unit tests (vitest)
