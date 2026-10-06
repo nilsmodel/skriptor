@@ -70,6 +70,8 @@ secrets:
     file: ./secrets/keycloak_admin_password
   kc_db_password:
     file: ./secrets/kc_db_password
+  keycloak_demo_password:
+    file: ./secrets/keycloak_demo_password
 
 services:
   # ------------------------------------------------------------------ #
@@ -462,6 +464,13 @@ services:
       - |
         export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin_password)"
         export KC_DB_PASSWORD="$$(cat /run/secrets/kc_db_password)"
+        # Fill the placeholders of the realm import (used on the first start only).
+        # Keycloak keeps an unresolved placeholder literally -> refuse empty values.
+        export SKRIPTOR_OIDC_CLIENT_SECRET="$$(cat /run/secrets/oidc_client_secret)"
+        export SKRIPTOR_DEMO_PASSWORD="$$(cat /run/secrets/keycloak_demo_password)"
+        if [ -z "$$SKRIPTOR_OIDC_CLIENT_SECRET" ] || [ -z "$$SKRIPTOR_DEMO_PASSWORD" ]; then
+          echo "secrets/oidc_client_secret or keycloak_demo_password is empty" >&2; exit 1
+        fi
         exec /opt/keycloak/bin/kc.sh start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
@@ -478,8 +487,12 @@ services:
     secrets:
       - keycloak_admin_password
       - kc_db_password
+      - oidc_client_secret
+      - keycloak_demo_password
     volumes:
-      - ./keycloak/realm-skriptor.json:/opt/keycloak/data/import/realm-skriptor.json:ro
+      # Imported on the FIRST start only (empty kcdata). For your own host generate
+      # one with scripts/patch-keycloak-realm.py and set KEYCLOAK_REALM_FILE.
+      - ${KEYCLOAK_REALM_FILE:-./keycloak/realm-skriptor.json}:/opt/keycloak/data/import/realm-skriptor.json:ro
     healthcheck:
       test:
         - CMD-SHELL

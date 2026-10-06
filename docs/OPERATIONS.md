@@ -157,9 +157,13 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
   (~12× Echtzeit, siehe [GPU.md](GPU.md)), sowie die gebündelte Keycloak unter
   `/<segment>/auth` inklusive korrekt ausgelieferter Assets.
 - ⚠️ **Offen:** der vollständige **SSO-Login-Durchstich** über die *gebündelte* Keycloak unter
-  dem Subpath. Das Realm muss dafür zuerst gepatcht werden (Subpath-Redirect-URIs +
-  rotiertes Client-Secret), sonst scheitert der Login mit `Invalid parameter: redirect_uri`
-  bzw. `invalid_client`. Für Produktion ist eine **externe Keycloak** die robuste Wahl
+  dem Subpath. Das Realm muss dafür **vor dem ersten Start** gepatcht werden, sonst scheitert
+  der Login mit `Invalid parameter: redirect_uri` bzw. `invalid_client`:
+  `python3 scripts/patch-keycloak-realm.py --public-url https://your-host.example/skriptor`
+  und in `.env` `KEYCLOAK_REALM_FILE=./keycloak/realm-skriptor.local.json` setzen
+  (Redirect-URIs/Web-Origins für den Host, zufälliges Secret in `secrets/oidc_client_secret`,
+  Demo-User entfernt). Ein bereits importiertes Realm aktualisiert `--import-realm` **nicht**
+  (dann Admin-Konsole bzw. `kcadm.sh`). Für Produktion ist eine **externe Keycloak** die robuste Wahl
   (`OIDC_ISSUER`/`OIDC_INTERNAL_URL` darauf zeigen, `keycloak`-Profil weglassen).
 
 ## TLS / Domains

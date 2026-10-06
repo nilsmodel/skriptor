@@ -39,15 +39,16 @@ gen kc_db_password           rand_hex 32
 gen keycloak_admin_password  rand_hex 18
 gen bootstrap_admin_password rand_hex 18
 
-# Dev OIDC client secret — MUST match keycloak/realm-skriptor.json.
-# For an external (prod) Keycloak, overwrite this file with that client's secret.
-# ENVIRONMENT=prod with OIDC_ENABLED=true refuses to start while it holds this value.
-if [[ ! -f secrets/oidc_client_secret ]]; then
-  printf '%s' 'dev-whisperx-oidc-secret-please-change' > secrets/oidc_client_secret
-  chmod 644 secrets/oidc_client_secret
-  echo "  created secrets/oidc_client_secret (dev default — replace/rotate it before prod)"
-else
-  echo "  keep    secrets/oidc_client_secret"
+# OIDC client secret + password of the bundled demo users (sso-admin/sso-user).
+# keycloak/realm-skriptor.json references both as ${...} placeholders that the
+# keycloak service fills from these files on its first import, so they match.
+# Hex only (substituted into JSON). For an external (prod) Keycloak, overwrite
+# oidc_client_secret with that client's secret.
+gen oidc_client_secret       rand_hex 32
+gen keycloak_demo_password   rand_hex 12
+if [[ "$(cat secrets/oidc_client_secret)" == 'dev-whisperx-oidc-secret-please-change' ]]; then
+  echo "  WARN    secrets/oidc_client_secret holds the old public dev value — rotate it"
+  echo "          (ENVIRONMENT=prod with OIDC_ENABLED=true refuses to start with it)"
 fi
 
 # HuggingFace token — optional, only needed for speaker diarization. Empty by default.
@@ -63,5 +64,6 @@ echo
 echo "Done. Initial credentials (also stored in ./secrets/):"
 echo "  Keycloak admin password : $(cat secrets/keycloak_admin_password)"
 echo "  Bootstrap admin password: $(cat secrets/bootstrap_admin_password)"
+echo "  Keycloak demo users     : sso-admin / sso-user, password $(cat secrets/keycloak_demo_password)"
 echo
 echo "The bootstrap admin must change this password on first login."

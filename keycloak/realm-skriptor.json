@@ -21,7 +21,7 @@
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "dev-whisperx-oidc-secret-please-change",
+      "secret": "${SKRIPTOR_OIDC_CLIENT_SECRET}",
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -59,7 +59,7 @@
       "emailVerified": true,
       "firstName": "SSO",
       "lastName": "Admin",
-      "credentials": [{ "type": "password", "value": "Passw0rd!admin", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "${SKRIPTOR_DEMO_PASSWORD}", "temporary": false }],
       "realmRoles": ["skriptor-admin", "skriptor-user"]
     },
     {
@@ -69,7 +69,7 @@
       "emailVerified": true,
       "firstName": "SSO",
       "lastName": "User",
-      "credentials": [{ "type": "password", "value": "Passw0rd!user", "temporary": false }],
+      "credentials": [{ "type": "password", "value": "${SKRIPTOR_DEMO_PASSWORD}", "temporary": false }],
       "realmRoles": ["skriptor-user"]
     }
   ]
