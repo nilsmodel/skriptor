@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.models import AppRole
+from app.models import AppRole, IdentityProvider
 
 pytestmark = pytest.mark.asyncio
 
@@ -127,3 +127,30 @@ async def test_patch_unknown_user_404(client, create_user, login, csrf_headers):
         headers=csrf_headers(client),
     )
     assert r.status_code == 404
+
+
+async def test_patch_role_of_sso_user_409(client, create_user, login, csrf_headers):
+    # SSO roles come from Keycloak on every login; a local change would be reverted.
+    admin = create_user(role=AppRole.admin)
+    sso = create_user(provider=IdentityProvider.keycloak, password=None)
+    await login(client, admin)
+    r = await client.patch(
+        f"/api/admin/users/{sso.id}",
+        json={"role": "admin"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 409
+    assert "Keycloak" in r.json()["detail"]
+
+
+async def test_disable_sso_user_still_allowed(client, create_user, login, csrf_headers):
+    admin = create_user(role=AppRole.admin)
+    sso = create_user(provider=IdentityProvider.keycloak, password=None)
+    await login(client, admin)
+    r = await client.patch(
+        f"/api/admin/users/{sso.id}",
+        json={"disabled": True},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 200
+    assert r.json()["disabled"] is True

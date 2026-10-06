@@ -191,6 +191,7 @@ admin:
   disabled: disabled
   to_user: To user
   to_admin: To admin
+  role_via_sso: Role via Keycloak
   activate: Activate
   deactivate: Deactivate
   delete: Delete

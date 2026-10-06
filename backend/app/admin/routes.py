@@ -88,6 +88,21 @@ async def update_user(
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
 
+    # SSO roles are owned by Keycloak and re-synced on every login (provisioning) -
+    # a local change would be silently reverted, so refuse it explicitly.
+    if (
+        payload.role is not None
+        and payload.role != target.app_role
+        and target.identity_provider != IdentityProvider.local
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Die Rolle von SSO-Konten wird in Keycloak verwaltet "
+                "und bei jeder Anmeldung übernommen"
+            ),
+        )
+
     # Guard against removing the last active admin / self-lockout.
     demoting = payload.role == AppRole.user and target.app_role == AppRole.admin
     disabling = (

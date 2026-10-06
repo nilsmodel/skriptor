@@ -90,7 +90,9 @@ class Settings(BaseSettings):
     oidc_client_id: str = "skriptor"
     oidc_client_secret: str = ""
     oidc_scopes: str = "openid profile email"
-    oidc_admin_roles: str = "skriptor-admin"  # comma-separated realm/client roles -> app admin
+    # Comma-separated roles -> app admin. Only realm roles and roles of OIDC_CLIENT_ID
+    # count; same-named roles of other clients are ignored.
+    oidc_admin_roles: str = "skriptor-admin"
     oidc_display_name: str = "Single Sign-On"
 
     # ---- Sessions & cookies ---------------------------------------------

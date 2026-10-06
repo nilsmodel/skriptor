@@ -158,18 +158,28 @@ def validate_id_token(id_token: str, expected_nonce: str) -> dict:
     return claims
 
 
+def roles_from_claims(claims: dict) -> list[str]:
+    """Realm roles + roles of OUR client only.
+
+    With Keycloak's default "Full Scope Allowed", resource_access carries the
+    user's roles of EVERY client - a same-named role on another client must not
+    grant app admin.
+    """
+    roles: set[str] = set(claims.get("realm_access", {}).get("roles", []))
+    own_client = claims.get("resource_access", {}).get(settings.oidc_client_id, {})
+    roles.update(own_client.get("roles", []))
+    return sorted(roles)
+
+
 def extract_roles(access_token: str) -> list[str]:
-    """Read realm + client roles from the access token."""
+    """Read realm + own-client roles from the access token."""
     try:
         # Access-token audience is often 'account'; we validate sig/iss/exp only.
         claims = _decode(access_token, verify_aud=False)
     except Exception as exc:  # noqa: BLE001
         log.warning("access_token_decode_failed", error=str(exc))
         return []
-    roles: set[str] = set(claims.get("realm_access", {}).get("roles", []))
-    for client in claims.get("resource_access", {}).values():
-        roles.update(client.get("roles", []))
-    return sorted(roles)
+    return roles_from_claims(claims)
 
 
 # ---- Refresh + logout --------------------------------------------------

@@ -34,7 +34,10 @@ Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, extern
    - Post-Logout-Redirect-URI: `https://<app-domain>` (+ `/*`)
    - Web-Origin: `https://<app-domain>`
    - **Audience-Mapper** (fügt `skriptor` als `aud` ins Access-Token) — sonst schlägt die Validierung fehl.
-   - Realm-/Client-Rollen `skriptor-admin`, `skriptor-user` anlegen und zuweisen.
+   - Realm-Rollen `skriptor-admin`, `skriptor-user` anlegen und zuweisen (alternativ Client-Rollen
+     **des Clients `OIDC_CLIENT_ID`**; gleichnamige Rollen anderer Clients werden ignoriert).
+     Die Rolle von SSO-Konten wird bei jeder Anmeldung aus Keycloak übernommen und ist in der
+     Admin-Oberfläche nicht änderbar.
 
 ## Subpath-Deployment hinter einem externen Caddy (your-host.example/skriptor/)
 

@@ -69,14 +69,18 @@ export default function Admin() {
                 <td>{u.disabled ? <span className="badge failed">{t("admin.disabled")}</span> : t("admin.active")}</td>
                 <td>
                   <div className="tag-list">
-                    <button
-                      className="secondary small"
-                      onClick={() =>
-                        act(() => api.adminUpdateUser(u.id, { role: u.role === "admin" ? "user" : "admin" }))
-                      }
-                    >
-                      {u.role === "admin" ? t("admin.to_user") : t("admin.to_admin")}
-                    </button>
+                    {u.identity_provider === "keycloak" ? (
+                      <span className="small muted">{t("admin.role_via_sso")}</span>
+                    ) : (
+                      <button
+                        className="secondary small"
+                        onClick={() =>
+                          act(() => api.adminUpdateUser(u.id, { role: u.role === "admin" ? "user" : "admin" }))
+                        }
+                      >
+                        {u.role === "admin" ? t("admin.to_user") : t("admin.to_admin")}
+                      </button>
+                    )}
                     <button
                       className="secondary small"
                       onClick={() => act(() => api.adminUpdateUser(u.id, { disabled: !u.disabled }))}
