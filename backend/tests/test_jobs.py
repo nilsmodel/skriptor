@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import threading
 import uuid
 
 import pytest
 
 from app.config import settings
 from app.models import JobStatus
+from app.storage import minio_client
 
 pytestmark = pytest.mark.asyncio
 
@@ -304,3 +307,95 @@ async def test_delete_job_cleans_storage_and_revokes(
     # Row is gone.
     gone = await client.get(f"/api/jobs/{job.id_str}")
     assert gone.status_code == 404
+
+
+# ---- blocking storage calls stay off the event loop ---------------------
+def _track_threads(monkeypatch, fake_minio, *names: str) -> dict[str, int]:
+    """Wrap fake storage calls to record the thread each one ran on."""
+    seen: dict[str, int] = {}
+    for name in names:
+        inner = getattr(fake_minio, name)
+
+        def _wrapped(*args, _inner=inner, _name=name, **kwargs):
+            seen[_name] = threading.get_ident()
+            return _inner(*args, **kwargs)
+
+        monkeypatch.setattr(minio_client, name, _wrapped)
+    return seen
+
+
+async def test_storage_calls_run_off_event_loop(
+    client, create_user, login, csrf_headers, fake_minio, monkeypatch
+):
+    seen = _track_threads(monkeypatch, fake_minio, "ensure_buckets", "stat_size", "remove_prefix")
+    loop_thread = threading.get_ident()
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    fake_minio.set_size(UPLOADS, key, 2048)
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "tiny", "original_filename": "audio.wav"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 201, r.text
+    r = await client.delete(f"/api/jobs/{r.json()['id']}", headers=csrf_headers(client))
+    assert r.status_code == 204
+
+    assert set(seen) == {"ensure_buckets", "stat_size", "remove_prefix"}
+    assert loop_thread not in seen.values()
+
+
+async def test_proxy_upload_blob_streams_off_event_loop(
+    client, create_user, login, csrf_headers, fake_minio, monkeypatch
+):
+    monkeypatch.setattr(settings, "storage_proxy_mode", True)
+    seen: dict[str, object] = {}
+
+    def _fput(bucket, key, src_path, content_type="application/octet-stream"):
+        with open(src_path, "rb") as fh:
+            seen["body"] = fh.read()
+        seen["thread"] = threading.get_ident()
+        fake_minio.fput(bucket, key, src_path, content_type)
+
+    monkeypatch.setattr(minio_client, "fput", _fput)
+    user = create_user()
+    await login(client, user)
+    r = await client.post(
+        "/api/uploads", json={"filename": "audio.wav"}, headers=csrf_headers(client)
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["proxy"] is True
+
+    payload = b"RIFF" * 4096
+    r = await client.put(body["upload_url"], content=payload, headers=csrf_headers(client))
+    assert r.status_code == 204, r.text
+
+    # The complete body reached storage, from a worker thread, and the temp file is gone.
+    assert seen["body"] == payload
+    assert seen["thread"] != threading.get_ident()
+    ((bucket, key, tmp),) = fake_minio.fput_calls
+    assert (bucket, key) == (UPLOADS, body["object_key"])
+    assert not os.path.exists(tmp)
+
+
+async def test_proxy_stream_artifact_streams_and_releases(
+    client, create_user, create_job, login, fake_minio, monkeypatch
+):
+    monkeypatch.setattr(settings, "storage_proxy_mode", True)
+    seen = _track_threads(monkeypatch, fake_minio, "open_object")
+    user = create_user()
+    obj_key = f"transcripts/{user.id}/x/out.txt"
+    job = create_job(user, status=JobStatus.succeeded, artifacts=[("txt", obj_key, 11)])
+    fake_minio.set_object(settings.minio_bucket_transcripts, obj_key, b"hello world")
+    await login(client, user)
+
+    r = await client.get(f"/api/jobs/{job.id_str}/artifact/txt")
+    assert r.status_code == 200, r.text
+    assert r.content == b"hello world"
+    assert r.headers["content-disposition"] == 'attachment; filename="audio.txt"'
+    assert seen["open_object"] != threading.get_ident()
+    # The urllib3 response is closed and its connection returned to the pool.
+    (obj,) = fake_minio.opened
+    assert obj.closed and obj.released

@@ -9,6 +9,7 @@ import uuid
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -144,7 +145,9 @@ async def create_upload(
             raise _too_many_active()
     upload_id = uuid.uuid4()
     key = f"uploads/{user.id}/{upload_id}/source{_safe_ext(payload.filename)}"
-    minio_client.ensure_buckets()
+    # minio-py is blocking (urllib3): every storage round-trip in an async route goes
+    # through the threadpool so it cannot stall the single event loop.
+    await run_in_threadpool(minio_client.ensure_buckets)
 
     if settings.storage_proxy_mode:
         # Single-origin/subpath: the browser PUTs to the API (cookie + CSRF), which
@@ -193,7 +196,9 @@ async def upload_blob(
                         detail="Datei überschreitet das Größenlimit",
                     )
                 fh.write(chunk)
-        minio_client.fput(settings.minio_bucket_uploads, key, tmp)
+        # Not abandoned on cancel (anyio default), so the finally below never deletes
+        # the temp file while fput is still reading it.
+        await run_in_threadpool(minio_client.fput, settings.minio_bucket_uploads, key, tmp)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -219,7 +224,9 @@ async def create_job(
         await enforce_user_rate("job", user.id, settings.job_rate_per_hour)
 
     # HEAD re-check: object must exist and respect the size cap.
-    size = minio_client.stat_size(settings.minio_bucket_uploads, payload.object_key)
+    size = await run_in_threadpool(
+        minio_client.stat_size, settings.minio_bucket_uploads, payload.object_key
+    )
     if size is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Upload nicht gefunden")
     if size > settings.max_upload_bytes:
@@ -361,8 +368,12 @@ async def stream_artifact(
     if artifact is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artefakt nicht gefunden")
 
-    resp = minio_client.open_object(settings.minio_bucket_transcripts, artifact.object_key)
+    resp = await run_in_threadpool(
+        minio_client.open_object, settings.minio_bucket_transcripts, artifact.object_key
+    )
 
+    # StreamingResponse drives this sync generator via iterate_in_threadpool, so the
+    # chunked MinIO reads already run off the event loop.
     def _iter():
         try:
             yield from resp.stream(64 * 1024)
@@ -430,9 +441,13 @@ async def delete_job(
 
     # Best-effort storage cleanup (only THIS job's objects), then remove the row.
     upload_prefix = job.input_key.rsplit("/", 1)[0] + "/"
-    minio_client.remove_prefix(settings.minio_bucket_uploads, upload_prefix)
-    minio_client.remove_prefix(
-        settings.minio_bucket_transcripts, f"transcripts/{job.user_id}/{job.id}/"
+    await run_in_threadpool(
+        minio_client.remove_prefix, settings.minio_bucket_uploads, upload_prefix
+    )
+    await run_in_threadpool(
+        minio_client.remove_prefix,
+        settings.minio_bucket_transcripts,
+        f"transcripts/{job.user_id}/{job.id}/",
     )
     await repo.delete_job(db, job)
     await record_audit(

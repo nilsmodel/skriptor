@@ -335,9 +335,30 @@ def csrf_headers():
 # ---------------------------------------------------------------------------
 # Fake MinIO — in-memory object store / URL signer / recorder.
 # ---------------------------------------------------------------------------
+class _FakeObject:
+    """Stand-in for the urllib3 response returned by ``open_object``."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.closed = False
+        self.released = False
+
+    def stream(self, amt: int = 64 * 1024):
+        for i in range(0, len(self.data), amt):
+            yield self.data[i : i + amt]
+
+    def close(self) -> None:
+        self.closed = True
+
+    def release_conn(self) -> None:
+        self.released = True
+
+
 class FakeMinio:
     def __init__(self) -> None:
         self.sizes: dict[tuple[str, str], int] = {}
+        self.objects: dict[tuple[str, str], bytes] = {}
+        self.opened: list[_FakeObject] = []
         self.presigned_puts: list[tuple[str, str]] = []
         self.presigned_gets: list[tuple[str, str, str | None]] = []
         self.removed_prefixes: list[tuple[str, str]] = []
@@ -375,6 +396,14 @@ class FakeMinio:
     ) -> None:
         self.fput_calls.append((bucket, key, src_path))
 
+    def set_object(self, bucket: str, key: str, data: bytes) -> None:
+        self.objects[(bucket, key)] = data
+
+    def open_object(self, bucket: str, key: str) -> _FakeObject:
+        obj = _FakeObject(self.objects[(bucket, key)])
+        self.opened.append(obj)
+        return obj
+
 
 @pytest.fixture(autouse=True)
 def fake_minio(monkeypatch):
@@ -388,6 +417,7 @@ def fake_minio(monkeypatch):
         "stat_size",
         "remove_prefix",
         "fput",
+        "open_object",
     ):
         monkeypatch.setattr(minio_client, name, getattr(fake, name))
     return fake
