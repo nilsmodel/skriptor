@@ -107,8 +107,14 @@ async def capabilities(_user: User = Depends(active_user)) -> Capabilities:
 _UPLOAD_TMPDIR = os.environ.get("UPLOAD_TMPDIR", tempfile.gettempdir())
 
 
+# Exactly the shape create_upload issues: uploads/<user-uuid>/<upload-uuid>/source[.ext]
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_KEY_RE = re.compile(rf"uploads/(?P<uid>{_UUID})/{_UUID}/source(?:\.[a-z0-9]{{1,8}})?")
+
+
 def _owns_key(user: User, key: str) -> bool:
-    return key.startswith(f"uploads/{user.id}/")
+    m = _KEY_RE.fullmatch(key)
+    return m is not None and m.group("uid") == str(user.id)
 
 
 @router.post("/uploads", response_model=UploadResponse)
@@ -176,10 +182,11 @@ async def create_job(
     user: User = Depends(active_user),
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    # Bounded like the DB column (String(255)): longer keys -> 422, not a DB error.
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=255),
 ) -> JobResponse:
-    # Ownership: the referenced object must live under this user's upload prefix.
-    if not payload.object_key.startswith(f"uploads/{user.id}/"):
+    # Ownership + shape: only a key create_upload issued to this user is accepted.
+    if not _owns_key(user, payload.object_key):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ungültiger Objekt-Key")
 
     # HEAD re-check: object must exist and respect the size cap.

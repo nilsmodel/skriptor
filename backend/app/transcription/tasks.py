@@ -34,6 +34,27 @@ log = get_logger("worker.task")
 _TERMINAL = {JobStatus.succeeded, JobStatus.failed, JobStatus.canceled}
 _MAX_DELIVERIES = 3  # poison-pill guard: cap redeliveries after native worker crashes
 
+# job.error is shown to the job owner in the UI, so only fixed German texts go there.
+# Raw exception text (paths, endpoints, library internals) stays in the worker log.
+_ERR_INTERNAL = (
+    "Interner Fehler bei der Verarbeitung. Bitte erneut versuchen oder den "
+    "Administrator kontaktieren."
+)
+_ERR_STORAGE = "Datei konnte nicht aus dem Objektspeicher geladen werden. Bitte erneut versuchen."
+_ERR_OOM = "GPU-Speicher erschöpft (OOM). Bitte kleineres Modell oder kleinere batch_size wählen."
+
+
+class StorageDownloadError(RuntimeError):
+    pass
+
+
+def _public_error(exc: Exception) -> str:
+    if "out of memory" in str(exc).lower():
+        return _ERR_OOM
+    if isinstance(exc, StorageDownloadError):
+        return _ERR_STORAGE
+    return _ERR_INTERNAL
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -181,7 +202,7 @@ def _download_with_retry(key: str, dest: str, attempts: int = 3) -> None:
         except Exception as exc:  # noqa: BLE001 — transient storage/network
             last = exc
             time.sleep(2 * (i + 1))
-    raise RuntimeError(f"Download aus dem Objektspeicher fehlgeschlagen: {last}")
+    raise StorageDownloadError(f"Download aus dem Objektspeicher fehlgeschlagen: {last}")
 
 
 @celery_app.task(name="transcribe", bind=True)
@@ -231,13 +252,7 @@ def transcribe(self, job_id: str) -> str:  # noqa: ARG001
         _finalize(job_id, JobStatus.failed, str(exc))
         return "failed"
     except Exception as exc:  # noqa: BLE001
-        msg = str(exc)
-        if "out of memory" in msg.lower():
-            msg = (
-                "GPU-Speicher erschöpft (OOM). Bitte kleineres Modell oder "
-                "kleinere batch_size wählen."
-            )
-        _finalize(job_id, JobStatus.failed, msg[:1900])
+        _finalize(job_id, JobStatus.failed, _public_error(exc))
         log.exception("job_failed", job_id=job_id)
         return "failed"
     finally:

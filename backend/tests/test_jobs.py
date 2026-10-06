@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from app.config import settings
@@ -152,6 +154,59 @@ async def test_create_job_idempotency_key_returns_same_job(
     assert r1.json()["id"] == r2.json()["id"]
     # The replay must NOT enqueue a second task.
     assert len(fake_celery.sent) == 1
+
+
+async def test_create_job_overlong_idempotency_key_422(
+    client, create_user, login, csrf_headers, fake_minio, fake_celery
+):
+    user = create_user()
+    await login(client, user)
+    key = await _presign(client, csrf_headers)
+    fake_minio.set_size(UPLOADS, key, 4096)
+    r = await client.post(
+        "/api/jobs",
+        json={"object_key": key, "model": "tiny"},
+        headers=csrf_headers(client, extra={"Idempotency-Key": "k" * 256}),
+    )
+    # Rejected by validation (column is String(255)) instead of a DB error.
+    assert r.status_code == 422
+    assert fake_celery.sent == []
+
+
+async def test_create_job_rejects_non_issued_key_shape_403(
+    client, create_user, login, csrf_headers, fake_minio
+):
+    user = create_user()
+    await login(client, user)
+    # All under the user's own prefix, but none is a key create_upload would issue.
+    for key in (
+        f"uploads/{user.id}/source.wav",
+        f"uploads/{user.id}/{uuid.uuid4()}/../x/source.wav",
+        f"uploads/{user.id}/{uuid.uuid4()}/other.wav",
+        f"uploads/{user.id}/{uuid.uuid4()}/source.wav/extra",
+    ):
+        fake_minio.set_size(UPLOADS, key, 2048)
+        r = await client.post(
+            "/api/jobs", json={"object_key": key, "model": "tiny"}, headers=csrf_headers(client)
+        )
+        assert r.status_code == 403, key
+        assert r.json()["detail"] == "Ungültiger Objekt-Key"
+
+
+async def test_proxy_blob_rejects_non_issued_key_shape_403(
+    client, create_user, login, csrf_headers, fake_minio, monkeypatch
+):
+    monkeypatch.setattr(settings, "storage_proxy_mode", True)
+    user = create_user()
+    await login(client, user)
+    r = await client.put(
+        "/api/uploads/blob",
+        params={"key": f"uploads/{user.id}/x.wav"},
+        content=b"abc",
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 403
+    assert fake_minio.fput_calls == []
 
 
 # ---- list / get ---------------------------------------------------------

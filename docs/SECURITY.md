@@ -59,7 +59,10 @@ Kontrollen der Implementierung zu.
 ## Uploads / Daten
 
 - **Presigned Direct-Uploads** zu MinIO (API puffert keine großen Bodies); harte Größen-Caps am
-  Edge (Caddy) **und** Server-HEAD-Recheck vor Enqueue; Ownership-Prefix-Prüfung des Objekt-Keys.
+  Edge (Caddy) **und** Server-HEAD-Recheck vor Enqueue; strikte Format- und Ownership-Prüfung des
+  Objekt-Keys (nur das von `POST /uploads` ausgestellte Schema).
+- Job-Fehlertexte im UI sind feste deutsche Meldungen; Exception-Details nur im Worker-Log.
+  → `app/transcription/tasks.py`
 - **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
   wird nie vertraut. → `app/transcription/validate.py`
 - Kurzlebige Presigned-Downloads (15 min) erst nach Ownership-Check; Lifecycle-Retention in MinIO.
