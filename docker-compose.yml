@@ -504,6 +504,9 @@ services:
       # multihost: https://auth.localhost ; subpath: https://app.localhost + relative path
       KC_HOSTNAME: ${KC_HOSTNAME_URL:-https://auth.localhost}
       KC_HTTP_RELATIVE_PATH: ${KC_RELATIVE_PATH:-/}
+      # The management port (9000, health) would inherit the relative path; keep
+      # it at /health/* so the healthcheck below also passes in subpath mode.
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
