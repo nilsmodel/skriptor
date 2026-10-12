@@ -193,6 +193,9 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
   Default `private_ranges`) — z. B. nur das VPN-Netz der Admins. Im Subpath-Modus sieht
   Caddy die echte Client-IP nur, wenn `TRUSTED_PROXIES` das Netz des äußeren Proxys enthält.
   Notzugang ohne Proxy: `kcadm.sh` per `docker compose exec keycloak …`.
+  Pfade mit `;` beantwortet Caddy dort mit `400`: Keycloak vor 26.8 ignoriert
+  `;`-Pfadparameter, die der Matcher mitliest. `scripts/test-kc-admin-block.sh` prüft die
+  Sperre (CI).
 - **Brute-Force-Schutz:** das mitgelieferte Realm aktiviert ihn (temporäre Sperre ab 10
   Fehlversuchen, 1 min steigend bis 15 min). `--import-realm` überspringt ein **bereits
   existierendes** Realm — für Bestandsinstallationen (und immer für `master`) einmalig setzen:

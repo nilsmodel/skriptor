@@ -65,6 +65,11 @@ https://{$APP_HOSTNAME:app.localhost} {
 			not client_ip {$KC_ADMIN_ALLOW:private_ranges}
 		}
 		respond @kc_admin 403
+		# Keycloak before 26.8 drops ';' path parameters that this matcher treats as part
+		# of the segment (/realms/master;x/ would slip past @kc_admin); 26.8 rejects ';'
+		# itself, so no legitimate Keycloak path contains one.
+		@kc_semicolon path_regexp ;
+		respond @kc_semicolon 400
 		reverse_proxy keycloak:8080 {
 			header_up X-Forwarded-For {client_ip}
 		}

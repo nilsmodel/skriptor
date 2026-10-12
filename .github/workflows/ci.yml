@@ -103,3 +103,5 @@ jobs:
                 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
             done
           done
+      - name: Keycloak admin block (Caddy)
+        run: bash scripts/test-kc-admin-block.sh

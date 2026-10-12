@@ -276,7 +276,9 @@ CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on e
   RBAC, tenant isolation, admin guards and the jobs API.
 - **frontend** — `npm run typecheck` (tsc) + `npm test` (Vitest, e.g. the de/en
   i18n parity spec) + `npm run build` (Vite production build).
-- **compose** — `docker compose config` across all profiles.
+- **compose** — `docker compose config` across all profiles, a check that every
+  third-party image is digest-pinned, `caddy validate` for both Caddyfiles, and
+  `scripts/test-kc-admin-block.sh` (Keycloak admin block in both Caddyfiles).
 
 ### End-to-end smoke test
 
