@@ -40,8 +40,9 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # Dockerfile FROM lines. ARG-templated bases (python:${PYTHON_VERSION}-slim,
-  # the NGC image in Dockerfile.gpu) are not parsed by Dependabot.
+  # Dockerfile FROM lines, pinned as tag@digest: Dependabot bumps both and
+  # refreshes the digest when a tag is rebuilt. The ARG-templated NGC base in
+  # Dockerfile.gpu is not parsed by Dependabot.
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule:
@@ -51,11 +52,13 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # A Python minor (3.13 -> 3.14) needs the ML wheels checked first.
+      - dependency-name: python
+        update-types: [version-update:semver-minor]
       - dependency-name: nvidia/pytorch
 
-  # docker-compose.yml image tags. Majors stay manual (a PostgreSQL major
-  # needs dump/restore or pg_upgrade). Keycloak minors change its DB schema
-  # irreversibly: back up the Keycloak database before deploying one.
+  # docker-compose.yml images, pinned as tag@digest (Dependabot bumps both).
+  # Majors stay manual (a PostgreSQL major needs dump/restore or pg_upgrade).
   - package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -65,10 +68,16 @@ updates:
     groups:
       compose-minor-patch:
         patterns: ["*"]
+        # Keycloak upgrades migrate its DB schema irreversibly: own PR, and back
+        # up the Keycloak database before deploying one (docs/OPERATIONS.md).
+        exclude-patterns: ["keycloak/keycloak"]
         update-types: [minor, patch]
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Prometheus stays on its LTS line; move to the next LTS by hand.
+      - dependency-name: prom/prometheus
+        update-types: [version-update:semver-minor]
       # Built locally (build: + image:), never pulled from a registry.
       - dependency-name: "skriptor/*"
       # Digest-pinned on purpose (docs/OPERATIONS.md), bumped by hand.

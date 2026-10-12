@@ -16,7 +16,8 @@
 #             header_up X-Forwarded-For {remote_host}    # authoritative client IP
 #         }
 #     }
-#   and set TRUSTED_PROXIES to the outer proxy's network. See docs/OPERATIONS.md.
+#   and set TRUSTED_PROXIES to the outer proxy's network. An outer Caddy >= 2.11.6
+#   also needs the global `servers { timeouts { … } }` below. See docs/OPERATIONS.md.
 # =============================================================================
 
 {
@@ -26,6 +27,15 @@
 		# trust X-Forwarded-For from private ranges by default. Narrow TRUSTED_PROXIES
 		# (space-separated CIDRs) to that network's subnet in production.
 		trusted_proxies static {$TRUSTED_PROXIES:private_ranges}
+		# Caddy >= 2.11.6 aborts a request/response body that stalls for 1 min (over h2
+		# also while the api applies backpressure). Proxy uploads are multi-GB.
+		timeouts {
+			read_body_idle 5m
+			write_idle 5m
+		}
+		# Shared host: browsers also send other apps' cookies, and Caddy >= 2.11.6
+		# caps request headers at 16 KiB (seen as a 502 at the outer proxy).
+		max_header_size 64KiB
 	}
 }
 
@@ -38,6 +48,7 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; media-src 'self' blob:"
 		-Server
+		-Via
 	}
 }
 

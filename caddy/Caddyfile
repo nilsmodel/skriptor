@@ -11,6 +11,14 @@
 {
 	# email {$ACME_EMAIL}   # uncomment for production ACME certificates
 	admin off
+	servers {
+		# Caddy >= 2.11.6 aborts a request/response body that stalls for 1 min;
+		# allow slow multi-GB uploads (presigned PUTs to the s3 site).
+		timeouts {
+			read_body_idle 5m
+			write_idle 5m
+		}
+	}
 }
 
 # ---- Reusable security-header snippet --------------------------------------
@@ -23,6 +31,7 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://{$S3_HOSTNAME:s3.localhost}; media-src 'self' https://{$S3_HOSTNAME:s3.localhost} blob:"
 		-Server
+		-Via
 	}
 }
 

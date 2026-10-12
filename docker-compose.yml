@@ -79,7 +79,10 @@ services:
   # ------------------------------------------------------------------ #
   caddy:
     <<: *hardened
-    image: caddy:2.8-alpine
+    # Third-party images are pinned as tag@index-digest (docs/OPERATIONS.md,
+    # "Image-Pinning"); Dependabot bumps both. Skip Caddy 2.11.6: its HTTP/2
+    # regressions hit the h2 hop from an outer proxy (fixed in 2.11.7).
+    image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     depends_on:
       api:
         condition: service_healthy
@@ -385,7 +388,8 @@ services:
   # ------------------------------------------------------------------ #
   postgres:
     <<: *hardened
-    image: postgres:17.2-alpine
+    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-whisperx}
       POSTGRES_USER: ${POSTGRES_USER:-whisperx}
@@ -408,7 +412,8 @@ services:
   # ------------------------------------------------------------------ #
   redis:
     <<: *hardened
-    image: redis:7.4-alpine
+    # 7.4 line: RSALv2/SSPLv1 as listed in CREDITS.md (Redis 8 changes the licence).
+    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
     command: >
       sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
       --requirepass "$$(cat /run/secrets/redis_password)"'
@@ -478,7 +483,9 @@ services:
   keycloak:
     <<: *hardened
     profiles: [keycloak]
-    image: quay.io/keycloak/keycloak:26.0
+    # A Keycloak upgrade migrates the keycloak-db schema irreversibly on first
+    # start; going back needs a dump taken before (docs/OPERATIONS.md).
+    image: quay.io/keycloak/keycloak:26.8.0@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
     depends_on:
       keycloak-db:
         condition: service_healthy
@@ -535,7 +542,8 @@ services:
   keycloak-db:
     <<: *hardened
     profiles: [keycloak]
-    image: postgres:17.2-alpine
+    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     environment:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak
@@ -558,7 +566,8 @@ services:
   prometheus:
     <<: *hardened
     profiles: [observability]
-    image: prom/prometheus:v2.55.1
+    # LTS line; Dependabot skips Prometheus minors (.github/dependabot.yml).
+    image: prom/prometheus:v3.13.4@sha256:87861b8cf91579109319ebc300f3f1060e6da9c05d6ae8ad15a20c879e84e32e
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks: [data]
@@ -569,7 +578,8 @@ services:
   pg-backup:
     <<: *hardened
     profiles: [backup]
-    image: postgres:17.2-alpine
+    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     depends_on:
       postgres:
         condition: service_healthy

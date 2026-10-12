@@ -83,13 +83,13 @@ OIDC). They are pulled as their upstream official images and are not modified.
 
 | Service | Image | License (SPDX) | Project |
 |---|---|---|---|
-| PostgreSQL | `postgres:17.2-alpine` | `PostgreSQL` | https://www.postgresql.org/about/licence/ |
-| Redis server | `redis:7.4-alpine` | `LicenseRef-RSALv2` **or** `SSPL-1.0` (dual, source-available) | https://redis.io/legal/licenses/ |
+| PostgreSQL | `postgres` 17.x, Alpine (tag+digest-pinned) | `PostgreSQL` | https://www.postgresql.org/about/licence/ |
+| Redis server | `redis` 7.4.x, Alpine (tag+digest-pinned) | `LicenseRef-RSALv2` **or** `SSPL-1.0` (dual, source-available) | https://redis.io/legal/licenses/ |
 | MinIO server | `minio/minio` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/minio |
 | MinIO client `mc` | `minio/mc` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/mc |
-| Caddy | `caddy:2.8-alpine` | `Apache-2.0` | https://github.com/caddyserver/caddy |
-| Keycloak | `quay.io/keycloak/keycloak:26.0` | `Apache-2.0` | https://github.com/keycloak/keycloak |
-| Prometheus | `prom/prometheus:v2.55.1` | `Apache-2.0` | https://github.com/prometheus/prometheus |
+| Caddy | `caddy` 2.x, Alpine (tag+digest-pinned) | `Apache-2.0` | https://github.com/caddyserver/caddy |
+| Keycloak | `quay.io/keycloak/keycloak` 26.x (tag+digest-pinned) | `Apache-2.0` | https://github.com/keycloak/keycloak |
+| Prometheus | `prom/prometheus` 3.x LTS (tag+digest-pinned) | `Apache-2.0` | https://github.com/prometheus/prometheus |
 
 ## GPU worker base image (NVIDIA, proprietary terms — `gpu` profile only)
 

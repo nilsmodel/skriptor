@@ -10,12 +10,11 @@
 #   CUDA (DGX Spark / Blackwell): --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
 #   (Blackwell sm_120/sm_121 may need cu130 + a matching ctranslate2 build — see docs/GPU.md)
 
-ARG PYTHON_VERSION=3.13
-
 # --------------------------------------------------------------------------- #
 # Base: virtualenv + base (non-ML) dependencies. Shared by api and worker.
 # --------------------------------------------------------------------------- #
-FROM python:${PYTHON_VERSION}-slim AS base
+# Literal tag@digest (no ARG) so Dependabot can read and bump it.
+FROM python:3.13.16-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

@@ -89,7 +89,7 @@ Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PAT
 **Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
 
 **2. Vertrag mit dem äußeren Proxy (dein bestehender Reverse-Proxy).**
-Fünf Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
+Sechs Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
 
 1. **Prefix NICHT strippen** → `handle`, *nicht* `handle_path`. Der innere Caddy strippt selbst.
    Wird gestrippt, greift keiner seiner Matcher.
@@ -110,6 +110,20 @@ Fünf Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
    (`docker network inspect <netz> --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`).
    Sonst teilen sich alle Nutzer die IP des äußeren Proxys → ein gemeinsames Login-Rate-Limit,
    wertlose Audit-IPs.
+6. **Ab Caddy 2.11.6: Idle-Timeouts global anheben.** Neuere Caddy-Versionen brechen einen
+   Request- oder Response-Body ab, der 1 Minute stockt → große Uploads enden mit `502`. Im
+   globalen Optionsblock des äußeren Caddy setzen (ein `timeouts` pro Route reicht nicht, der
+   Server-Default hat Vorrang):
+   ```
+   {
+       servers {
+           timeouts {
+               read_body_idle 5m
+               write_idle 5m
+           }
+       }
+   }
+   ```
 
 ```
 your-host.example {
@@ -226,17 +240,49 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
 
 ## Image-Pinning
 
-`minio/minio` und `minio/mc` sind bereits per **Digest** (`@sha256:…`) gepinnt. Die übrigen Images
-(`postgres:17.2-alpine`, `redis:7.4-alpine`, `caddy:2.8-alpine`, `quay.io/keycloak/keycloak:26.0`,
-`prom/prometheus:v2.55.1`) sind Tag-gepinnt. Für Produktion diese zusätzlich per Digest pinnen
-(Reproduzierbarkeit/Supply-Chain):
+Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
+`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile` und `frontend/Dockerfile`.
+Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
+Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
+Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
+Prometheus außerhalb der LTS-Linie und `minio/minio`/`minio/mc` (nur per Digest gepinnt). Die
+CI lehnt Fremd-Images ohne Digest ab.
+
+Von Hand erneuern (Tag und Digest immer gemeinsam ändern, die drei `postgres`-Pins gleich halten):
 
 ```bash
-docker compose pull
-docker inspect --format '{{index .RepoDigests 0}}' postgres:17.2-alpine
+docker buildx imagetools inspect postgres:17.11-alpine          # linux/amd64 und linux/arm64?
+docker buildx imagetools inspect postgres:17.11-alpine --format '{{.Manifest.Digest}}'
 ```
 
-und die `image:`-Tags durch `name@sha256:…` ersetzen.
+Per Digest geladene Images erscheinen in `docker images` ohne Tag (`<none>`): zwischen
+`docker compose pull` und `up` kein `docker image prune` laufen lassen.
+
+Caddy vor 2.11.6 kennt die `timeouts`-Optionen der Caddyfiles nicht: Ein Caddy-Rückweg auf
+eine ältere Version braucht auch die Caddyfiles dieses Stands.
+
+Minor-/Patch-Updates von Postgres und Redis laufen in-place, ohne Dump/Restore. **Keycloak**
+migriert sein Datenbankschema beim ersten Start einer neuen Version irreversibel. Vorher sichern:
+
+```bash
+docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
+```
+
+Das Image allein zurückzusetzen reicht **nicht**: Die alte Version startet auf dem migrierten
+Schema scheinbar gesund, der Login endet aber mit HTTP 500. Rückweg nur mit dem Dump (Änderungen
+seit dem Upgrade gehen verloren):
+
+```bash
+docker compose stop keycloak
+docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP=1 \
+  -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
+docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error < kc-<datum>.dump
+# alte image:-Zeile von keycloak wiederherstellen, dann:
+docker compose up -d keycloak
+```
+
+Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
+`Possibly incorrect state of migration` enthalten.
 
 ## Branding & i18n
 
