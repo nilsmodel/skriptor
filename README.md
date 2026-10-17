@@ -270,7 +270,8 @@ Details and the adversarial-review history: [docs/SECURITY.md](docs/SECURITY.md)
 
 CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on every PR:
 
-- **backend** — `ruff check` + `ruff format --check` + `pytest`: unit tests for the
+- **backend** — `backend/requirements.lock` checked against `pyproject.toml` and PyPI,
+  then `ruff check` + `ruff format --check` + `pytest` on exactly the locked versions: unit tests for the
   security-critical pure logic plus integration tests against real PostgreSQL 17 +
   Redis 7 via testcontainers (locally this needs Docker) — login/lockout, CSRF,
   RBAC, tenant isolation, admin guards and the jobs API.
@@ -278,7 +279,8 @@ CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on e
   i18n parity spec) + `npm run build` (Vite production build).
 - **compose** — `docker compose config` across all profiles, a check that every
   third-party image is digest-pinned, `caddy validate` for both Caddyfiles, and
-  `scripts/test-kc-admin-block.sh` (Keycloak admin block in both Caddyfiles).
+  `scripts/test-kc-admin-block.sh` (Keycloak admin block in both Caddyfiles), and that the
+  CTranslate2 tag the GPU image builds from still points to the audited commit.
 
 ### End-to-end smoke test
 

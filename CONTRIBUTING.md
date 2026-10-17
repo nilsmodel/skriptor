@@ -59,9 +59,18 @@ flow and useful `make` targets (`make logs S=<service>`, `make ps`,
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
+pip install --require-hashes -r requirements.lock  # exact base deps = what the API image ships
 pip install ".[dev]"          # base + dev tools (ruff, pytest, testcontainers)
 # For the ML/worker stack (heavy): pip install ".[worker]"
 ```
+
+Base dependencies are pinned in `pyproject.toml` **and** locked with hashes (full
+tree) in `backend/requirements.lock`, which the API image installs with
+`pip install --require-hashes`. After changing `[project].dependencies` (also on
+Dependabot PRs), run `make lock` (needs [uv](https://docs.astral.sh/uv/)) and commit
+both files. Dependabot does not read the lock, so transitive pins only move when you
+re-lock: run `make lock UV_ARGS=--upgrade` at least monthly. CI fails on a stale lock,
+and so does the API image build (`pip check`).
 
 ### Frontend (host toolchain)
 

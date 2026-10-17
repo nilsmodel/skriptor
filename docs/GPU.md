@@ -28,7 +28,12 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
 `backend/Dockerfile.gpu`:
 - Basis: `nvcr.io/nvidia/pytorch:25.10-py3` (CUDA 13, Blackwell-fähiges torch, aarch64).
 - Baut **CTranslate2 mit CUDA** aus dem Quellcode (`-DWITH_CUDA=ON -DWITH_MKL=OFF -DWITH_OPENBLAS=ON
-  -DOPENMP_RUNTIME=COMP`).
+  -DOPENMP_RUNTIME=COMP`). Quelle ist der Tag `v${CT2_VERSION}`; die CI prüft, dass er noch auf den
+  geprüften Commit (`want=` in `.github/workflows/ci.yml`) zeigt und kein gleichnamiger Branch
+  existiert; `CT2_VERSION` und `want` nur gemeinsam ändern. Vor einem GPU-Neubau dasselbe von Hand
+  (Version wie in `.env`):
+  `v=$(sed -n 's/^CT2_VERSION=//p' .env); git ls-remote https://github.com/OpenNMT/CTranslate2.git "refs/heads/v${v:-4.8.1}" "refs/tags/v${v:-4.8.1}^{}"`
+  muss genau eine Zeile `refs/tags/v…^{}` mit diesem Commit liefern.
 - Installiert WhisperX + die Skriptor-App, ohne torch/CTranslate2 zu überschreiben.
 - Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
   und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.

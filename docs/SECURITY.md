@@ -96,9 +96,20 @@ Kontrollen der Implementierung zu.
 - **Dev-OIDC-Client-Secret** ist ein fixer Platzhalter (muss für Prod ersetzt werden).
 - **TOTP-Erzwingung** für Admins ist vorbereitet, aber nicht hart erzwungen (Enrollment-UX);
   bei Bedarf aktivierbar.
-- **Image-Pinning**: `minio/minio` und `minio/mc` sind per **Digest** (`@sha256:…`) gepinnt; die
-  übrigen Images (Postgres/Redis/Caddy/Keycloak/Prometheus) sind Tag-gepinnt. Für Produktion
-  zusätzlich per Digest pinnen (Supply-Chain/Reproduzierbarkeit) — siehe OPERATIONS.md.
+- **Image-Pinning**: Fremd- und Basis-Images sind als `name:tag@sha256:…` (Multi-Arch-Index-
+  Digest) gepinnt, `minio/minio` und `minio/mc` nur per Digest; die CI lehnt ungepinnte Images
+  ab. Aktualisieren und Rückweg: OPERATIONS.md, „Image-Pinning“.
+- **Python-Abhängigkeiten**: Vollständig gelockt und gehasht ist die Basis-Schicht
+  (`backend/requirements.lock`, nur Wheels, `pip --require-hashes`): das API-Image und die Basis
+  des CPU-Workers. Die CI lässt im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen
+  `pyproject.toml` und jeden Hash gegen PyPI und testet mit genau diesen Versionen; der API-Build
+  scheitert an einem veralteten Lock (`pip check`). **Nicht** gehasht, transitive Versionen werden
+  beim Build aufgelöst: torch und der `[worker]`-Stack im CPU-Worker sowie im GPU-Image alles unter
+  den direkten Pins, auch die Basis-Abhängigkeiten (`backend/Dockerfile.gpu`, bewusst unverändert);
+  den CTranslate2-Quell-Tag prüft die CI gegen den geprüften Commit. Weitere Restrisiken: Das
+  Build-Backend setuptools ist weder gepinnt noch gehasht, und Dependabot sowie GitHub-Alerts lesen
+  `requirements.lock` nicht — die transitiven Pins bewegen sich nur mit
+  `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md).
 
 ## Adversariale Reviews & Restrisiken
 

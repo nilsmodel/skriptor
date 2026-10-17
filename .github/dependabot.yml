@@ -4,7 +4,10 @@
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
-  # Backend: PEP 621 pins in backend/pyproject.toml (base, [worker], [dev]).
+  # Backend: PEP 621 pins in backend/pyproject.toml (base, [worker], [dev]); only these
+  # direct pins are covered. The base tree is locked with hashes in
+  # backend/requirements.lock, which Dependabot does not read: run `make lock` on its
+  # PRs (CI fails on a stale lock) and `make lock UV_ARGS=--upgrade` regularly.
   - package-ecosystem: pip
     directory: /backend
     schedule:

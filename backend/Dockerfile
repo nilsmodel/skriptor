@@ -25,13 +25,15 @@ ENV PYTHONUNBUFFERED=1 \
 RUN python -m venv "$VIRTUAL_ENV"
 WORKDIR /app
 
-# Dependency layer — cached on pyproject.toml alone. A stub package lets the
-# build backend resolve the project without the real source.
-COPY pyproject.toml ./
+# Dependency layer — cached on pyproject.toml + requirements.lock. The lock pins the
+# full base dependency tree with SHA-256 hashes (wheels for linux amd64 + arm64;
+# regenerate with `make lock`); pip rejects anything unpinned, unhashed or sdist.
+# pip itself comes from the digest-pinned base image. The stub package lets the
+# later `pip install` of the project resolve it without the real source.
+COPY pyproject.toml requirements.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip \
     mkdir -p app && touch app/__init__.py && \
-    pip install --upgrade pip && \
-    pip install .
+    pip install --require-hashes --only-binary=:all: -r requirements.lock
 
 # --------------------------------------------------------------------------- #
 # API image
@@ -42,7 +44,9 @@ FROM base AS api
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
-RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
+# pip check fails the build when requirements.lock lacks or contradicts a
+# dependency of pyproject.toml (stale lock: run `make lock`).
+RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps . && pip check
 
 # Non-root runtime user. /var/cache/wx is the disk-backed staging dir for
 # proxy-mode uploads (a named volume mounts here; seed it with app ownership).

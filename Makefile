@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin unlock trust-ca fmt clean
+        create-admin unlock trust-ca fmt lock clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -57,6 +57,10 @@ trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.loca
 
 fmt: ## Format/lint backend
 	$(COMPOSE) run --rm api ruff check --fix app && $(COMPOSE) run --rm api ruff format app
+
+lock: ## Re-lock backend base deps after editing pyproject.toml (UV_ARGS=--upgrade: bump all)
+	cd backend && uv pip compile pyproject.toml --universal --python-version 3.13 \
+	  --generate-hashes --quiet $(UV_ARGS) -o requirements.lock
 
 clean: ## Stop and remove volumes (DESTROYS DATA)
 	$(COMPOSE) down -v

@@ -30,10 +30,38 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.13"
-      - name: Install (base + dev)
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.13.0"
+          enable-cache: false
+      # The api image installs this hashed lock; check it before anything installs it.
+      - name: Lock in sync with pyproject.toml
+        run: |
+          d="$(mktemp -d)"
+          # Only pins, hashes and comments: pip obeys option lines such as --index-url.
+          bad="$(grep -vE '^((#.*|    #.*|[a-z0-9][a-z0-9._-]*==[^ ;\\]+( ; .+)? \\|    --hash=sha256:[0-9a-f]{64}( \\)?))?$' requirements.lock || true)"
+          if [ -n "$bad" ]; then echo "::error::unexpected lines in requirements.lock: $bad"; exit 1; fi
+          # Pins match a re-resolution that prefers the committed versions.
+          cp requirements.lock "$d/seeded.lock"
+          uv pip compile pyproject.toml --universal --python-version 3.13 \
+            --generate-hashes --quiet -o "$d/seeded.lock"
+          diff <(grep -E '^[^#[:space:]]' requirements.lock) <(grep -E '^[^#[:space:]]' "$d/seeded.lock") \
+            || { echo "::error::backend/requirements.lock is stale - run 'make lock'"; exit 1; }
+          # Every committed hash belongs to that release on PyPI (fresh, unseeded resolution;
+          # hash lists may grow when PyPI adds files to a release).
+          grep -E '^[^#[:space:]]' requirements.lock | sed 's/ \\$//' > "$d/pins.txt"
+          uv pip compile pyproject.toml -c "$d/pins.txt" --universal --python-version 3.13 \
+            --generate-hashes --quiet -o "$d/fresh.lock"
+          unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements.lock | sort -u) \
+            <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
+          if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
+      # Tests run against exactly the locked versions: dev tools may not move them.
+      - name: Install (locked base + dev)
         run: |
           python -m pip install --upgrade pip
-          pip install ".[dev]"
+          pip install --require-hashes --only-binary=:all: -r requirements.lock
+          grep -E '^[^#[:space:]]' requirements.lock | sed 's/ \\$//' > "$RUNNER_TEMP/lock-pins.txt"
+          pip install ".[dev]" -c "$RUNNER_TEMP/lock-pins.txt"
       - name: Lint (ruff)
         run: ruff check app tests
       - name: Format check (ruff)
@@ -105,3 +133,16 @@ jobs:
           done
       - name: Keycloak admin block (Caddy)
         run: bash scripts/test-kc-admin-block.sh
+      # The GPU image clones CTranslate2 v$CT2_VERSION (compose build arg from .env).
+      # Tags can be moved, and a branch of the same name wins in `git clone --branch`:
+      # require exactly the audited commit behind the tag and no such branch.
+      - name: CTranslate2 tag on the audited commit
+        run: |
+          want=0d8bcd362ac75ef860ef161d6f0efad0ae439ff0  # change together with CT2_VERSION
+          for envf in .env.example .env.subpath.example; do
+            ver="$(COMPOSE_PROFILES=gpu docker compose --env-file "$envf" config --format json \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["worker-gpu"]["build"]["args"]["CT2_VERSION"])')"
+            got="$(git ls-remote https://github.com/OpenNMT/CTranslate2.git "refs/heads/v$ver" "refs/tags/v$ver^{}")"
+            [ "$got" = "$(printf '%s\trefs/tags/v%s^{}' "$want" "$ver")" ] \
+              || { echo "::error::CTranslate2 v$ver ($envf) resolves to '${got:-nothing}', expected $want"; exit 1; }
+          done
