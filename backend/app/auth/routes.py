@@ -240,14 +240,14 @@ async def change_password(
         )
     errors = validate_password_policy(payload.new_password)
     if errors:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=errors)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=errors)
 
     if settings.hibp_check_enabled:
         from app.security.hibp import is_password_pwned
 
         if await is_password_pwned(payload.new_password):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=[
                     "Dieses Passwort taucht in bekannten Datenlecks auf. Bitte ein anderes wählen."
                 ],

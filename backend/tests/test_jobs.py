@@ -399,3 +399,31 @@ async def test_proxy_stream_artifact_streams_and_releases(
     # The urllib3 response is closed and its connection returned to the pool.
     (obj,) = fake_minio.opened
     assert obj.closed and obj.released
+
+
+async def test_proxy_stream_artifact_releases_db_connection_before_streaming(
+    client, create_user, create_job, login, fake_minio, monkeypatch
+):
+    """FastAPI runs yield-dependency teardown only after the body is sent, so a slow
+    download must not pin a pooled DB connection for its whole duration."""
+    from app.db import async_engine
+    from tests import conftest
+
+    monkeypatch.setattr(settings, "storage_proxy_mode", True)
+    checked_out: list[int] = []
+    original = conftest._FakeObject.stream
+
+    def _stream(self, amt=64 * 1024):
+        checked_out.append(async_engine.sync_engine.pool.checkedout())
+        yield from original(self, amt)
+
+    monkeypatch.setattr(conftest._FakeObject, "stream", _stream)
+    user = create_user()
+    obj_key = f"transcripts/{user.id}/x/out.txt"
+    job = create_job(user, status=JobStatus.succeeded, artifacts=[("txt", obj_key, 11)])
+    fake_minio.set_object(settings.minio_bucket_transcripts, obj_key, b"hello world")
+    await login(client, user)
+
+    r = await client.get(f"/api/jobs/{job.id_str}/artifact/txt")
+    assert r.status_code == 200, r.text
+    assert checked_out == [0]

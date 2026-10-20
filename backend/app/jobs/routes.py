@@ -192,7 +192,7 @@ async def upload_blob(
                 size += len(chunk)
                 if size > settings.max_upload_bytes:
                     raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         detail="Datei überschreitet das Größenlimit",
                     )
                 fh.write(chunk)
@@ -231,7 +231,7 @@ async def create_job(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Upload nicht gefunden")
     if size > settings.max_upload_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="Datei überschreitet das Größenlimit",
         )
 
@@ -385,6 +385,10 @@ async def stream_artifact(
         r"[^A-Za-z0-9._ -]", "_", (job.original_filename or "transcript").rsplit(".", 1)[0]
     )[:200]
     headers = {"Content-Disposition": f'attachment; filename="{stem or "transcript"}.{kind}"'}
+    # FastAPI >= 0.118 tears down yield-dependencies only after the body is sent, so the
+    # request's DB connection would stay checked out for the whole download. Everything
+    # needed is loaded: hand the connection back to the pool before streaming.
+    await db.close()
     return StreamingResponse(
         _iter(), media_type=_ARTIFACT_CT.get(kind, "application/octet-stream"), headers=headers
     )
