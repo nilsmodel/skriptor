@@ -47,6 +47,9 @@ COPY app ./app
 # pip check fails the build when requirements.lock lacks or contradicts a
 # dependency of pyproject.toml (stale lock: run `make lock`).
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps . && pip check
+# The runtime installs nothing: drop pip from the venv and the base image, so the
+# image ships none of pip's vendored libraries (image scans flag those).
+RUN pip uninstall -y pip && /usr/local/bin/python -m pip uninstall -y pip
 
 # Non-root runtime user. /var/cache/wx is the disk-backed staging dir for
 # proxy-mode uploads (a named volume mounts here; seed it with app ownership).

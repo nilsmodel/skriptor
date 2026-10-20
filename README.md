@@ -268,7 +268,7 @@ Details and the adversarial-review history: [docs/SECURITY.md](docs/SECURITY.md)
 
 ## Testing
 
-CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on every PR:
+CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on every PR and weekly:
 
 - **backend** — `backend/requirements.lock` checked against `pyproject.toml` and PyPI,
   then `ruff check` + `ruff format --check` + `pytest` on exactly the locked versions: unit tests for the
@@ -281,6 +281,12 @@ CI (`.github/workflows/ci.yml`) runs three jobs on every push to `main` and on e
   third-party image is digest-pinned, `caddy validate` for both Caddyfiles, and
   `scripts/test-kc-admin-block.sh` (Keycloak admin block in both Caddyfiles), and that the
   CTranslate2 tag the GPU image builds from still points to the audited commit.
+- **audit** — `pip-audit` on `backend/requirements.lock` + `npm audit --omit=dev
+  --audit-level=high` (frontend runtime deps).
+- **images** — builds the api, CPU worker and frontend images (no push) and scans them
+  with Trivy (HIGH/CRITICAL with an available fix; the worker is report-only). The GPU
+  image is not built in CI ([docs/GPU.md](docs/GPU.md)).
+- **secrets** — gitleaks over the full git history.
 
 ### End-to-end smoke test
 

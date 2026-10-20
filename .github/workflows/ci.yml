@@ -4,6 +4,11 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # Weekly run, so new advisories (audit, images) and a moved CTranslate2 tag
+  # surface without a push.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 # Least privilege: every job's GITHUB_TOKEN can only read the repository.
 # Actions are pinned to full commit SHAs (release tag in the trailing comment);
@@ -146,3 +151,84 @@ jobs:
             [ "$got" = "$(printf '%s\trefs/tags/v%s^{}' "$want" "$ver")" ] \
               || { echo "::error::CTranslate2 v$ver ($envf) resolves to '${got:-nothing}', expected $want"; exit 1; }
           done
+
+  # Known vulnerabilities in the locked backend deps and the frontend runtime deps.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+      - name: pip-audit (backend/requirements.lock)
+        run: |
+          python -m pip install "pip-audit==2.10.1"
+          pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements.lock
+      - name: npm audit (frontend runtime deps)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  # Build the CPU-side images as compose does (no push) and scan them. The GPU
+  # worker image is not built in CI (no Blackwell runner, docs/GPU.md).
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, context: backend, target: api, gate: "1" }
+          # Report-only: the ML pins are mirrored in Dockerfile.gpu and are bumped
+          # only after verification on the GPU target.
+          - { name: worker, context: backend, target: worker, gate: "0" }
+          - { name: frontend, context: frontend, target: "", gate: "1" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build ${{ matrix.name }} image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          load: true
+          tags: skriptor/${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      # trivy-action >= 0.35.0 only (GHSA-69fq-xp46-6x23); the Trivy CLI version is
+      # set explicitly rather than taken from the action's default.
+      - name: Trivy scan ${{ matrix.name }} (HIGH/CRITICAL with a fix)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.0
+          image-ref: skriptor/${{ matrix.name }}:ci
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: ${{ matrix.gate }}
+
+  # Secrets anywhere in the git history: gitleaks CLI (MIT), checksum-verified,
+  # rather than gitleaks-action (licence key once the repo moves to an org).
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (full history)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner -v .

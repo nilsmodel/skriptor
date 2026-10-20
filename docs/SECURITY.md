@@ -109,7 +109,10 @@ Kontrollen der Implementierung zu.
   den CTranslate2-Quell-Tag prüft die CI gegen den geprüften Commit. Weitere Restrisiken: Das
   Build-Backend setuptools ist weder gepinnt noch gehasht, und Dependabot sowie GitHub-Alerts lesen
   `requirements.lock` nicht — die transitiven Pins bewegen sich nur mit
-  `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md).
+  `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md). Dafür auditiert die CI den Lock
+  (pip-audit) und die Frontend-Laufzeitabhängigkeiten (npm audit) bei jedem Push und wöchentlich,
+  scannt die api-, Worker- und Frontend-Images mit Trivy (api/Frontend blockierend, Worker nur
+  berichtend) und die gesamte Git-Historie mit gitleaks. Das API-Laufzeit-Image enthält kein pip.
 
 ## Adversariale Reviews & Restrisiken
 
