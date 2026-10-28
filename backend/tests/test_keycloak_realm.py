@@ -5,6 +5,10 @@ import json
 import pathlib
 import sys
 
+import pytest
+
+pytestmark = pytest.mark.unit
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 REALM = REPO / "keycloak" / "realm-skriptor.json"
 SCRIPT = REPO / "scripts" / "patch-keycloak-realm.py"

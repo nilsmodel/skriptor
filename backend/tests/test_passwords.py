@@ -1,11 +1,15 @@
 """Argon2id hashing + password policy."""
 
+import pytest
+
 from app.security.passwords import (
     MIN_PASSWORD_LENGTH,
     hash_password,
     validate_password_policy,
     verify_password,
 )
+
+pytestmark = pytest.mark.unit
 
 
 def test_hash_verify_roundtrip():

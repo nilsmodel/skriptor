@@ -1,7 +1,11 @@
 """OIDC role extraction: realm roles + roles of our own client only."""
 
+import pytest
+
 from app.auth.oidc import roles_from_claims
 from app.config import settings
+
+pytestmark = pytest.mark.unit
 
 
 def test_realm_roles_are_used():

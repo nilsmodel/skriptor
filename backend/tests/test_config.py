@@ -5,6 +5,8 @@ from pydantic import ValidationError
 
 from app.config import Settings
 
+pytestmark = pytest.mark.unit
+
 
 def test_default_multihost_cookies():
     s = Settings(base_path="")

@@ -12,6 +12,8 @@ import re
 import pytest
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+pytestmark = pytest.mark.unit
+
 _DOCKERFILE = (pathlib.Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
 
 

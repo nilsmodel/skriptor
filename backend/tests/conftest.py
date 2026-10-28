@@ -6,17 +6,19 @@ httpx ASGITransport so cookies / CSRF / middleware / dependency-injection are al
 exercised for real. Only the two genuinely external services — MinIO object
 storage and the Celery broker — are faked (in-memory stubs / call recorders).
 
-The container startup and environment wiring happen at MODULE IMPORT time,
-before any ``app.*`` module is imported, because ``app.config.settings`` is a
-cached singleton and ``app.db`` builds its engines from it at import. Setting the
-environment first means the app connects to the throwaway containers.
+The environment wiring happens at MODULE IMPORT time, before any ``app.*``
+module is imported, because ``app.config.settings`` is a cached singleton and
+``app.db`` builds its engines from it at import. The containers themselves start
+lazily (session fixture ``_infra``) on host ports reserved here, so tests marked
+``unit`` never need Docker. Without a reachable Docker daemon all other tests are
+skipped (CI sets ``TEST_REQUIRE_DOCKER=true`` to fail instead).
 """
 
 from __future__ import annotations
 
-import atexit
 import os
 import pathlib
+import socket
 import uuid
 from types import SimpleNamespace
 
@@ -24,58 +26,55 @@ import pytest
 import pytest_asyncio
 
 # ---------------------------------------------------------------------------
-# 1. Bring up throwaway infrastructure BEFORE importing anything from ``app``.
+# 1. Pick the throwaway infrastructure BEFORE importing anything from ``app``.
 # ---------------------------------------------------------------------------
-# Reap containers via our own atexit hook instead of the Ryuk sidecar (avoids an
-# extra image pull and a moving part in CI); we stop them explicitly on exit.
+# Reap containers in the ``_infra`` teardown instead of the Ryuk sidecar (avoids
+# an extra image pull and a moving part in CI).
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
 
+from docker.errors import DockerException  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 from testcontainers.redis import RedisContainer  # noqa: E402
 
-_PG_IMAGE = os.environ.get("TEST_POSTGRES_IMAGE", "postgres:17-alpine")
-_REDIS_IMAGE = os.environ.get("TEST_REDIS_IMAGE", "redis:7-alpine")
-
-_PG = PostgresContainer(
-    _PG_IMAGE,
-    username="whisperx",
-    password="whisperx_test_pw",  # noqa: S106 — throwaway container credential
-    dbname="whisperx",
-    driver="psycopg",  # psycopg3 (the app's driver); psycopg2 is not installed
+# Same image references as docker-compose.yml (guarded by tests/test_image_pins.py).
+_PG_IMAGE = os.environ.get(
+    "TEST_POSTGRES_IMAGE",
+    "postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24",
 )
-_REDIS = RedisContainer(_REDIS_IMAGE)
-
-_PG.start()
-_REDIS.start()
-
-
-def _stop_containers() -> None:
-    for c in (_REDIS, _PG):
-        try:
-            c.stop()
-        except Exception:  # noqa: BLE001 — best-effort teardown
-            pass
+_REDIS_IMAGE = os.environ.get(
+    "TEST_REDIS_IMAGE",
+    "redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+)
+# CI sets this: a missing Docker daemon must fail the run there, not skip tests.
+_REQUIRE_DOCKER = os.environ.get("TEST_REQUIRE_DOCKER", "").lower() == "true"
+_docker_unavailable: list[str] = []  # skip reason, reported once in the summary
 
 
-atexit.register(_stop_containers)
+def _reserve_ports() -> tuple[int, int]:
+    """Two free host ports (released again before Docker binds them)."""
+    with socket.socket() as a, socket.socket() as b:
+        a.bind(("127.0.0.1", 0))
+        b.bind(("127.0.0.1", 0))
+        return a.getsockname()[1], b.getsockname()[1]
+
+
+# Fixed host ports: the app's engines are built from them at import, long before
+# the containers start (assumes a local Docker daemon: Docker Desktop, CI runner).
+_DB_HOST = "127.0.0.1"
+_PG_PORT, _REDIS_PORT = _reserve_ports()
 
 # ---------------------------------------------------------------------------
 # 2. Point app Settings at the containers + set test-friendly cookie/CSRF/limits.
 # ---------------------------------------------------------------------------
-_PG_HOST = _PG.get_container_host_ip()
-_PG_PORT = str(_PG.get_exposed_port(5432))
-_REDIS_HOST = _REDIS.get_container_host_ip()
-_REDIS_PORT = str(_REDIS.get_exposed_port(6379))
-
 os.environ.update(
     {
-        "POSTGRES_HOST": _PG_HOST,
-        "POSTGRES_PORT": _PG_PORT,
+        "POSTGRES_HOST": _DB_HOST,
+        "POSTGRES_PORT": str(_PG_PORT),
         "POSTGRES_USER": "whisperx",
         "POSTGRES_PASSWORD": "whisperx_test_pw",
         "POSTGRES_DB": "whisperx",
-        "REDIS_HOST": _REDIS_HOST,
-        "REDIS_PORT": _REDIS_PORT,
+        "REDIS_HOST": _DB_HOST,
+        "REDIS_PORT": str(_REDIS_PORT),
         "REDIS_PASSWORD": "",
         # Signing key for CSRF HMAC + session/TOTP crypto.
         "APP_SECRET_KEY": "test-app-secret-key-do-not-use-in-prod-0123456789",
@@ -115,9 +114,7 @@ def _run_migrations() -> None:
     command.upgrade(cfg, "head")
 
 
-_run_migrations()
-
-# Safe now that the environment is wired and the schema exists.
+# Safe now that the environment is wired (the schema follows in ``_infra``).
 from app.config import settings  # noqa: E402
 
 # Dedicated sync engine for test-side seeding + truncation (loop-independent).
@@ -125,7 +122,7 @@ _admin_engine = create_engine(settings.database_url_sync, future=True)
 
 import redis as _redis_sync  # noqa: E402
 
-_redis_flusher = _redis_sync.Redis(host=_REDIS_HOST, port=int(_REDIS_PORT), db=0)
+_redis_flusher = _redis_sync.Redis(host=_DB_HOST, port=_REDIS_PORT, db=0)
 
 _TABLES = "audit_events, transcript_artifacts, jobs, users"
 
@@ -155,13 +152,61 @@ def _hash_for(password: str) -> str:
     return _HASH_CACHE[password]
 
 
+def pytest_configure(config) -> None:
+    config.addinivalue_line("markers", "unit: pure-logic test, needs no Docker/Postgres/Redis")
+
+
+def pytest_terminal_summary(terminalreporter) -> None:
+    if _docker_unavailable:
+        terminalreporter.write_line(
+            f"Integration tests SKIPPED: Docker unavailable ({_docker_unavailable[0]}). "
+            "Only tests marked 'unit' ran; start Docker to run the full suite.",
+            yellow=True,
+        )
+
+
 # ---------------------------------------------------------------------------
-# Isolation: fresh DB + Redis before every test.
+# Infrastructure: started on first use, once per session; skipped without Docker.
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def _infra():
+    try:
+        # The Docker client connects here: the first point a missing daemon shows.
+        pg = PostgresContainer(
+            _PG_IMAGE,
+            username="whisperx",
+            password="whisperx_test_pw",  # noqa: S106 — throwaway container credential
+            dbname="whisperx",
+            driver="psycopg",  # psycopg3 (the app's driver); psycopg2 is not installed
+        ).with_bind_ports(5432, _PG_PORT)
+        redis = RedisContainer(_REDIS_IMAGE).with_bind_ports(6379, _REDIS_PORT)
+    except DockerException as exc:
+        if _REQUIRE_DOCKER:
+            raise
+        _docker_unavailable.append(str(exc))
+        pytest.skip(f"Docker unavailable: {exc}")
+    try:
+        pg.start()
+        redis.start()
+        _run_migrations()
+        yield
+    finally:
+        for c in (redis, pg):
+            try:
+                c.stop()
+            except Exception:  # noqa: BLE001 — best-effort teardown
+                pass
+
+
+# ---------------------------------------------------------------------------
+# Isolation: fresh DB + Redis before every test not marked ``unit``.
 # ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
-def _reset_state() -> None:
-    _truncate_all()
-    _redis_flusher.flushall()
+def _reset_state(request) -> None:
+    if request.node.get_closest_marker("unit") is None:
+        request.getfixturevalue("_infra")  # starts the containers on first use
+        _truncate_all()
+        _redis_flusher.flushall()
     yield
 
 

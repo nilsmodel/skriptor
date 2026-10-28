@@ -8,6 +8,8 @@ import pytest
 from app.models import JobStatus
 from app.transcription import tasks
 
+pytestmark = pytest.mark.unit
+
 
 def _run_failing(monkeypatch, exc: Exception) -> dict:
     seen: dict = {}

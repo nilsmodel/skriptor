@@ -11,6 +11,10 @@ import pathlib
 import re
 import tomllib
 
+import pytest
+
+pytestmark = pytest.mark.unit
+
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
 _LOCK = (_ROOT / "requirements.lock").read_text().splitlines()
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)")

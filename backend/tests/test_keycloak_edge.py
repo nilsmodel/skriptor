@@ -3,6 +3,10 @@
 import json
 import pathlib
 
+import pytest
+
+pytestmark = pytest.mark.unit
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 

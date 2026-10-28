@@ -6,6 +6,8 @@ from pydantic import ValidationError
 from app.jobs.schemas import JobCreateRequest
 from app.storage.minio_client import _safe_disposition_name
 
+pytestmark = pytest.mark.unit
+
 
 def test_job_defaults():
     j = JobCreateRequest(object_key="uploads/x/y/source.wav", model="tiny")

@@ -2,8 +2,12 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from app.config import settings
 from app.security import csrf
+
+pytestmark = pytest.mark.unit
 
 
 class _Headers(dict):

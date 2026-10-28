@@ -23,8 +23,10 @@ jobs:
     # tests bring up REAL Postgres 17 + Redis 7 via testcontainers-python (see
     # backend/tests/conftest.py) — the exact same path developers run locally.
     env:
-      # We reap the throwaway containers via our own atexit hook, so skip Ryuk.
+      # We reap the throwaway containers in the session teardown, so skip Ryuk.
       TESTCONTAINERS_RYUK_DISABLED: "true"
+      # Locally a missing Docker daemon skips the integration tests; here it must fail.
+      TEST_REQUIRE_DOCKER: "true"
     defaults:
       run:
         working-directory: backend

@@ -13,6 +13,8 @@ from app.config import settings
 from app.transcription import pipeline
 from app.transcription.validate import InvalidAudio
 
+pytestmark = pytest.mark.unit
+
 _BPS = 16000 * 2  # 16 kHz mono s16le
 
 

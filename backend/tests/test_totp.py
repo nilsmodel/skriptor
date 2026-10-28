@@ -3,9 +3,12 @@
 from urllib.parse import parse_qs, unquote, urlparse
 
 import pyotp
+import pytest
 
 from app.config import settings
 from app.security import totp
+
+pytestmark = pytest.mark.unit
 
 
 def test_generate_and_encrypt_roundtrip():

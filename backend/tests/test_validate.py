@@ -11,6 +11,8 @@ from app.config import settings
 from app.transcription import validate
 from app.transcription.validate import InvalidAudio, probe_duration
 
+pytestmark = pytest.mark.unit
+
 _AUDIO = [{"codec_type": "audio"}]
 
 

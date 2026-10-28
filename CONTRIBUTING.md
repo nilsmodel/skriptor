@@ -90,18 +90,24 @@ before pushing.
 ```bash
 ruff check app tests           # lint
 ruff format --check app tests  # formatting (use `ruff format app tests` to fix)
-pytest                         # unit + integration tests (backend/tests/; needs Docker)
+pytest                         # unit + integration tests (integration needs Docker)
 ```
 
-`pytest` needs a running Docker daemon: `tests/conftest.py` starts throwaway
-PostgreSQL 17 + Redis 7 containers via testcontainers, runs the Alembic
-migrations and drives the FastAPI app in-process (MinIO and the Celery broker
-are faked). Besides unit tests for the security-critical pure logic (password
+The integration tests need a running Docker daemon: on first use
+`tests/conftest.py` starts throwaway PostgreSQL 17 + Redis 7 containers (same
+images as `docker-compose.yml`) via testcontainers, runs the Alembic migrations and
+drives the FastAPI app in-process (MinIO and the Celery broker are faked).
+Besides unit tests for the security-critical pure logic (password
 hashing/policy, CSRF tokens, TOTP code verification, cookie/CORS derivation,
 schema validation, download-filename sanitization), the suite covers the HTTP
 API end to end: local login and lockout, CSRF/Origin enforcement, RBAC, tenant
 isolation (IDOR), admin guards, the jobs API and branding. Please add tests
 when you touch that logic.
+
+Without Docker the integration tests are skipped (one note at the end of the
+run) and only modules marked `pytestmark = pytest.mark.unit` run; CI sets
+`TEST_REQUIRE_DOCKER=true`, so a missing daemon fails there. Mark new pure-logic
+test modules `unit` so they keep running without Docker.
 
 **Frontend** (from `frontend/`):
 
