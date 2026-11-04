@@ -63,6 +63,30 @@ def test_patch_script_derives_deploy_realm(tmp_path, monkeypatch):
     assert secret.read_text() == first
 
 
+def test_patch_script_keeps_demo_users_on_request(tmp_path, monkeypatch):
+    out = tmp_path / "realm.local.json"
+    _run_script(
+        monkeypatch,
+        "--public-url",
+        "https://host.example/skriptor",
+        "--src",
+        str(REALM),
+        "--out",
+        str(out),
+        "--secret-file",
+        str(tmp_path / "oidc_client_secret"),
+        "--keep-demo-users",
+    )
+    users = {u["username"]: u for u in json.loads(out.read_text())["users"]}
+    assert set(users) == {"sso-admin", "sso-user"}
+    for user in users.values():
+        # The demo password (filled in at import) stays their SSO password: no forced
+        # change, and still no credential in the generated file.
+        assert not user.get("requiredActions")
+        assert all(c["value"] == "${SKRIPTOR_DEMO_PASSWORD}" for c in user["credentials"])
+        assert not any(c.get("temporary") for c in user["credentials"])
+
+
 def test_patch_script_rotates_published_dev_secret(tmp_path, monkeypatch):
     secret = tmp_path / "oidc_client_secret"
     secret.write_text("dev-whisperx-oidc-secret-please-change")

@@ -18,7 +18,8 @@ What it does (idempotent, stdlib only):
      placeholder, which the keycloak service fills from that file at import, so
      the generated realm itself contains no secret.
   3. Removes the demo users sso-admin / sso-user. --keep-demo-users keeps them
-     with the generated demo password, marked temporary (change on first login).
+     (e.g. for a test instance) with the generated demo password from
+     secrets/keycloak_demo_password; it is their SSO password, not a temporary one.
 """
 
 from __future__ import annotations
@@ -78,7 +79,7 @@ def main() -> None:
     ap.add_argument(
         "--keep-demo-users",
         action="store_true",
-        help="keep sso-admin/sso-user (temporary password from the demo secret)",
+        help="keep sso-admin/sso-user (password: secrets/keycloak_demo_password)",
     )
     args = ap.parse_args()
 
@@ -102,12 +103,8 @@ def main() -> None:
     client["secret"] = SECRET_PLACEHOLDER
     ensure_secret(args.secret_file)
 
-    users = realm.get("users", [])
-    if args.keep_demo_users:
-        for user in users:
-            for cred in user.get("credentials", []):
-                cred["temporary"] = True
-    else:
+    if not args.keep_demo_users:
+        users = realm.get("users", [])
         realm["users"] = [u for u in users if u.get("username") not in DEMO_USERS]
 
     args.out.write_text(json.dumps(realm, indent=2, ensure_ascii=False) + "\n")
