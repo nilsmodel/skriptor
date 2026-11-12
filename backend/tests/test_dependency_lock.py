@@ -56,3 +56,17 @@ def test_lock_holds_only_pins_hashes_and_comments():
 def test_api_image_installs_the_lock_with_hashes():
     dockerfile = (_ROOT / "Dockerfile").read_text()
     assert re.search(r"pip install --require-hashes .*-r requirements\.lock", dockerfile)
+
+
+def test_kombu_accepts_the_pinned_redis_client():
+    # kombu >= 5.7 rejects redis-py < 6.1 when the worker opens its broker channel
+    # (VersionMismatch: crash loop). The GPU image resolves the base deps from
+    # pyproject.toml without the lock, so kombu is pinned there; Celery is faked in
+    # the other tests, so only this test opens a real kombu redis channel.
+    from kombu import Connection
+    from kombu.exceptions import VersionMismatch
+
+    with Connection("redis://127.0.0.1:9/0") as conn:  # nothing listens: the ping fails
+        with pytest.raises(Exception) as exc:
+            conn.channel()
+    assert not isinstance(exc.value, VersionMismatch), exc.value
