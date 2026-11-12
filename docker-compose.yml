@@ -413,7 +413,7 @@ services:
   redis:
     <<: *hardened
     # 7.4 line: RSALv2/SSPLv1 as listed in CREDITS.md (Redis 8 changes the licence).
-    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: redis:7.4.11-alpine@sha256:d9436322172a5b482c187bf1f363d3c4fea086fcca6b9c8a94de8f0f39ed3193
     command: >
       sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
       --requirepass "$$(cat /run/secrets/redis_password)"'
