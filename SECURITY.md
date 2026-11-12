@@ -10,7 +10,8 @@ Security fixes are made for the latest release line only.
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| < 0.2 | No |
 
 Please check that the issue still exists on the latest release or on `main`
 before reporting it.

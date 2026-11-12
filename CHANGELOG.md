@@ -5,9 +5,329 @@ All notable changes to Skriptor are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] — 2026-07-26
+## [Unreleased]
 
-Initial public release of **Skriptor** (formerly "WhisperX WebUI"), a
+## [0.2.0] — YYYY-MM-DD
+
+Hardening release. It tightens client-IP trust behind proxies, the bundled
+Keycloak, OIDC roles and e-mail trust, upload, decoder and worker limits, adds
+per-user quotas, pins third-party and base images by digest and the backend
+base dependencies with hashes, and extends CI with dependency, image and
+secret scanning. There is **no application database
+migration**, but several defaults changed and `ENVIRONMENT=prod` now refuses
+to start with insecure settings that 0.1.0 accepted: read *Upgrading from
+0.1.0* before updating an existing installation.
+
+### Upgrading from 0.1.0
+
+1. **Back up first:** PostgreSQL, the MinIO volume and, with the `keycloak`
+   profile, the Keycloak database:
+
+   ```bash
+   docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
+   ```
+
+   Keycloak 26.8.0 migrates its database schema **irreversibly** on the first
+   start. Rolling back only the image does not work: Keycloak 26.0 starts on
+   the migrated schema but every login fails with HTTP 500. The way back is
+   restoring that dump (docs/OPERATIONS.md, "Image-Pinning").
+2. **Images:** third-party images are now pinned as `tag@digest`
+   (`minio/minio` and `minio/mc` stay pinned by digest only, unchanged since
+   0.1.0), and these were updated: PostgreSQL 17.2 → 17.11 (`postgres`,
+   `keycloak-db`, `pg-backup`; minor update in place, no dump/restore
+   needed), Redis 7.4 → 7.4.11, Caddy
+   2.8 → 2.11.7, Keycloak 26.0 → 26.8.0, Prometheus 2.55.1 → 3.13.4
+   (`observability` profile; configuration unchanged, it keeps no data). The
+   new Caddyfiles use options that Caddy < 2.11.6 rejects, so rolling Caddy
+   back needs the 0.1.0 Caddyfiles as well. Images pulled by digest are listed
+   as `<none>` by `docker images`; do not run `docker image prune` between
+   `docker compose pull` and `up`. An external Redis must be ≥ 7.0 (the
+   rate-limit counters use `EXPIRE … NX`).
+3. **Secrets:** run `make secrets` (or `scripts/gen-secrets.sh`) before
+   starting the `keycloak` profile. It only creates missing files, here the
+   new `secrets/keycloak_demo_password`, and never overwrites existing ones.
+   The `keycloak` service refuses to start while `secrets/oidc_client_secret`
+   or `secrets/keycloak_demo_password` is missing or empty. The script warns
+   if `secrets/oidc_client_secret` still holds the public dev value that
+   0.1.0 wrote.
+4. **Production guard:** with `ENVIRONMENT=prod`, `api`, `migrate`, the
+   workers and `python -m app.manage` refuse to start if `app_secret_key` is
+   shorter than 32 characters, the PostgreSQL, Redis or MinIO credentials are
+   empty or placeholders, `COOKIE_SECURE=false` is set, or `OIDC_ENABLED=true`
+   is combined with the public dev OIDC client secret. The error names the
+   settings, never their values. Check the new image before restarting:
+
+   ```bash
+   docker compose build api
+   docker compose run --rm --no-deps api python -c "import app.config; print('prod guard ok')"
+   ```
+
+   Do **not** regenerate `app_secret_key` on an existing instance: the key
+   that encrypts stored TOTP secrets and the CSRF token signatures are derived
+   from it, so stored 2FA secrets would become unreadable.
+5. **Bundled Keycloak set up with 0.1.0:** its realm was imported with a client
+   secret and demo-user passwords that are public (they are part of the 0.1.0
+   sources), and `--import-realm` never updates an existing realm, so none of
+   this release's realm changes reach it. Rotate the secret of the `skriptor`
+   client in Keycloak and write the new value to `secrets/oidc_client_secret`,
+   delete or disable the demo users `sso-admin` and `sso-user`, and enable
+   brute-force protection for the `skriptor` and `master` realms once with the
+   `kcadm.sh` block in docs/OPERATIONS.md ("Gebündelte Keycloak härten"). The
+   brute-force settings in `keycloak/realm-skriptor.json` only take effect on
+   a first import. For a new installation, generate a host-specific realm
+   with `python3 scripts/patch-keycloak-realm.py --public-url <APP_PUBLIC_URL>`
+   and set `KEYCLOAK_REALM_FILE` before the first start. The realm file only
+   covers the `skriptor` realm: run the `kcadm.sh` block for the `master`
+   realm (the admin login) on every installation, new ones included.
+6. **Keycloak admin console:** Caddy answers `/admin` and the `master` realm
+   with `403` unless the client IP is in `KC_ADMIN_ALLOW` (space-separated
+   CIDRs, default `private_ranges`), and Keycloak paths that contain `;` with
+   `400`. Add your admin or VPN network, or use `kcadm.sh` via
+   `docker compose exec keycloak`. The block relies on Caddy seeing the real
+   client IP: if clients appear with a private gateway address (Docker's
+   userland proxy, e.g. with IPv6 or Docker Desktop, or an outer proxy not
+   covered by `TRUSTED_PROXIES`), the default `private_ranges` lets everyone
+   through, so set `KC_ADMIN_ALLOW` to your concrete admin networks.
+7. **Subpath mode behind an outer proxy** (the contract is in
+   docs/OPERATIONS.md):
+   - the outer proxy must send `header_up Host <APP_HOSTNAME>` (without it the
+     inner Caddy answers with an empty `200`), set `tls_server_name` for SNI,
+     and overwrite the client IP with
+     `header_up X-Forwarded-For {remote_host}`;
+   - set `TRUSTED_PROXIES` to the outer proxy's network (default
+     `private_ranges`). The inner Caddy trusts `X-Forwarded-For` only from
+     there; otherwise all users share the proxy's IP for rate limiting and
+     the audit log;
+   - an outer Caddy ≥ 2.11.6 needs `read_body_idle 5m` and `write_idle 5m` in
+     its global `servers { timeouts { … } }` block, or large uploads fail with
+     `502` after a one-minute stall;
+   - set `CADDY_BIND_ADDRESS=127.0.0.1` so that the inner Caddy cannot be
+     reached around the outer proxy (Docker-published ports bypass host
+     firewalls such as ufw; before Docker Engine 28.0, hosts in the same L2
+     segment could still reach ports published on 127.0.0.1). A
+     containerised outer proxy that dials the host
+     port via the bridge gateway or `host.docker.internal` cannot reach
+     loopback; let it use the shared Docker network
+     (`https://<project>-caddy-1:443`) instead.
+8. **Proxy headers at the API:** uvicorn now trusts `X-Forwarded-*` only from
+   private address ranges (`FORWARDED_ALLOW_IPS`, set in the image) instead of
+   `*`. Override it in the container environment if your proxy reaches the API
+   from another address.
+9. **SSO accounts:** only realm roles and roles of the app's own client
+   (`OIDC_CLIENT_ID`) count for `OIDC_ADMIN_ROLES`; a same-named role of
+   another client no longer grants admin. Changing the role of an SSO account
+   in the admin UI returns `409`; manage it in the identity provider. An IdP
+   e-mail address is only used when the IdP marks it verified (new accounts
+   without one get the `<sub>@sso.local` placeholder), and `create-admin`
+   refuses SSO accounts.
+10. **New and changed defaults** (all can be set in `.env`):
+    - accent colour: blue (`#2563eb`, dark theme `#5b7cfa`) instead of red,
+      and the bundled default logos follow. To keep the 0.1.0 look, set
+      `BRAND_PRIMARY=#e2001a` and `BRAND_PRIMARY_DARK=#ff4d57` and point
+      `BRAND_LOGO_LIGHT`/`BRAND_LOGO_DARK` at your own logos;
+    - password login limits per client IP count failed attempts only and are
+      configurable: `LOGIN_RATE_PER_MINUTE` 5 → 10, `LOGIN_RATE_PER_HOUR`
+      20 → 100. New `OIDC_LOGIN_RATE_PER_MINUTE=60` caps every SSO login
+      start per IP, successful or not (`0` = off; excess starts are sent back
+      to the login page with an error). Lift a lockout with
+      `make unlock EMAIL=… | IP=… | ALL=1`;
+    - per-user quotas (admins are exempt, `0` disables a limit):
+      `MAX_ACTIVE_JOBS_PER_USER=5`, `UPLOAD_RATE_PER_HOUR=30` and
+      `JOB_RATE_PER_HOUR=30` answer excess requests with `429`; a requested
+      `batch_size` above `USER_MAX_BATCH_SIZE=16` is lowered to it, not
+      rejected;
+    - resource limits: `API_MEM_LIMIT=512M` (as before, now configurable),
+      new `API_PIDS_LIMIT=256`; the CPU worker, unlimited in 0.1.0, is capped
+      at `WORKER_MEM_LIMIT=8G` and `WORKER_PIDS_LIMIT=1024` (raise the memory
+      limit for many resident models or long audio); the GPU worker gets
+      `WORKER_PIDS_LIMIT` and an opt-in `WORKER_GPU_MEM_LIMIT` (default `0` =
+      off; on unified-memory GPUs measure first, see docs/OPERATIONS.md,
+      "Ressourcenlimits");
+    - `TRUSTED_PROXIES`, `CADDY_BIND_ADDRESS`, `KC_ADMIN_ALLOW` and
+      `KEYCLOAK_REALM_FILE`: see above.
+11. **API clients:** JSON endpoints reject a body without
+    `Content-Type: application/json` with `422` (strict content type of the
+    new FastAPI). The SPA always sends it; check your own scripts. In storage
+    proxy mode, `PUT /api/uploads/blob` only accepts object keys issued by
+    `POST /api/uploads` while the upload URL is valid, and an
+    `Idempotency-Key` longer than 255 characters is rejected with `422`.
+12. **Rebuild and restart** with `docker compose up -d --build`. Always build:
+    the `skriptor/*` images exist only locally, and without a build Compose
+    first tries to pull the new `:0.2.0` tags from a registry. The GPU worker
+    re-runs its Python dependency layers; the CTranslate2 build stays cached.
+    The 0.1.0 images keep their `:0.1.0` tags. To roll back, restore the
+    Keycloak dump from step 1 (with the `keycloak` profile), then run
+    `git checkout v0.1.0 && docker compose up -d` (or start your 0.1.0 copy)
+    **without** `--build`.
+
+### Security
+
+- **Client IP behind proxies:** in subpath mode the inner Caddy trusts
+  `X-Forwarded-For` only from `TRUSTED_PROXIES` and forwards exactly one
+  client IP to the API and Keycloak, so clients can no longer spoof the IP
+  used for rate limiting and the audit log. uvicorn trusts proxy headers only
+  from private address ranges instead of `*`. `CADDY_BIND_ADDRESS` publishes
+  Caddy's ports on one host address only (e.g. loopback behind an outer
+  proxy).
+- **Production guard:** `ENVIRONMENT=prod` fails fast on placeholder or weak
+  secrets, `COOKIE_SECURE=false` and the public dev OIDC client secret;
+  settings validation errors never echo input values.
+- **Bundled Keycloak:** the realm file no longer contains credentials. The
+  client secret and the demo-user password are placeholders that the
+  `keycloak` service fills from Docker secrets on the first import, and
+  `make secrets` generates random values for both.
+  `scripts/patch-keycloak-realm.py` derives a host-specific realm (redirect
+  URIs, random client secret, demo users removed). The admin console and the
+  `master` realm are restricted to `KC_ADMIN_ALLOW`, and `;` path parameters
+  are rejected so they cannot bypass that block on Keycloak versions that
+  ignore them. The shipped `skriptor` realm enables brute-force protection
+  (temporary lockout); the `master` realm needs a one-time `kcadm.sh` step
+  (Upgrading, step 5).
+- **OIDC and SSO:** admin roles come only from realm roles and the app's own
+  client; role changes of SSO accounts are refused; only IdP-verified e-mail
+  addresses are trusted; `create-admin` refuses to promote SSO accounts.
+- **Login throttling:** the per-IP budget counts failed attempts only, so
+  users behind one NAT no longer lock each other out, and unauthenticated
+  OIDC login starts are capped per IP.
+- **Uploads and jobs:** only object keys issued by `POST /api/uploads` are
+  accepted (strict format and ownership check), proxy-mode uploads are bound
+  to issued keys, the `Idempotency-Key` length is bounded, and per-user quotas
+  limit active jobs, hourly uploads and jobs, and `batch_size`. Job errors
+  shown to users are fixed messages; exception details stay in the worker
+  log.
+- **Audio decoding:** the worker bounds what ffmpeg decodes by duration,
+  output size and a timeout, independent of the container metadata.
+- **Containers:** configurable cgroup memory and PID limits for the API and
+  the workers; the API runtime image no longer contains pip.
+- **Dependencies:** fastapi 0.115.6 → 0.133.1 with starlette 1.3.1 (now a
+  pinned direct dependency), PyJWT 2.10.1 → 2.15.1 and python-multipart
+  0.0.20 → 0.0.32 fix the known advisories reported for the previous
+  versions, including PyJWT on the OIDC `id_token` validation path.
+  react-router-dom is raised to ≥ 6.30.6 (GHSA-jjmj-jmhj-qwj2).
+- **Supply chain:** the API image installs the backend base dependencies
+  from a hash-locked `backend/requirements.lock` (wheels only) and runs
+  `pip check`; the CPU worker builds on the same locked layer, but resolves
+  torch and the `[worker]` stack at build time without hashes or
+  `pip check`. The frontend image installs exactly `package-lock.json` with
+  `npm ci --ignore-scripts`. Third-party and base images are pinned as
+  `tag@digest` (`minio/minio` and `minio/mc`, already digest-pinned in 0.1.0,
+  by digest only; the BuildKit `# syntax` frontend is not digest-pinned).
+  Remaining gaps are listed in docs/SECURITY.md. CI uses a read-only token,
+  actions pinned to commit SHAs and no persisted credentials, and checks
+  that the CTranslate2 release tag still points to the audited commit.
+
+### Added
+
+- `python -m app.manage unlock --email … | --ip … | --all` and `make unlock`
+  to lift login lockouts and per-IP limits.
+- `make lock` to regenerate `backend/requirements.lock`.
+- `scripts/patch-keycloak-realm.py` (`--keep-demo-users` keeps the demo users
+  for a test instance, with the generated demo password as their SSO
+  password) and `scripts/test-kc-admin-block.sh`.
+- Configuration: `TRUSTED_PROXIES`, `CADDY_BIND_ADDRESS`, `KC_ADMIN_ALLOW`,
+  `KEYCLOAK_REALM_FILE`, `LOGIN_RATE_PER_MINUTE`, `LOGIN_RATE_PER_HOUR`,
+  `OIDC_LOGIN_RATE_PER_MINUTE`, `MAX_ACTIVE_JOBS_PER_USER`,
+  `UPLOAD_RATE_PER_HOUR`, `JOB_RATE_PER_HOUR`, `USER_MAX_BATCH_SIZE`,
+  `API_MEM_LIMIT`, `API_PIDS_LIMIT`, `WORKER_MEM_LIMIT`, `WORKER_PIDS_LIMIT`,
+  `WORKER_GPU_MEM_LIMIT`; Docker secret `keycloak_demo_password`.
+- Admin UI shows "Role via Keycloak" instead of a role toggle for SSO
+  accounts; the login page explains a rate-limited SSO sign-in.
+- CI: `pip-audit` and `npm audit`, Trivy scans of the API, CPU worker and
+  frontend images, gitleaks over the full history, lock and Caddyfile checks
+  (pinned and latest Caddy), a weekly scheduled run and manual dispatch;
+  Dependabot for pip, npm, Docker, Compose and GitHub Actions.
+- Tests for proxy-header trust, rate limiting and unlock, quotas, the
+  production guard, the Keycloak realm and Caddy rules, OIDC role filtering,
+  SSO provisioning, audio validation and bounded decoding, worker error
+  texts, the dependency lock, image pins and release version consistency.
+- Project files: `SECURITY.md` (private vulnerability reporting),
+  `CODE_OF_CONDUCT.md`, issue and pull request templates, `CODEOWNERS`,
+  `.editorconfig`.
+
+### Changed
+
+- Default accent colour is blue instead of red (`BRAND_PRIMARY`,
+  `BRAND_PRIMARY_DARK`); the default logos follow.
+- Login rate limits are configurable; defaults are 10 per minute and 100 per
+  hour per client IP, counting failed attempts only.
+- Audio whose duration `ffprobe` cannot determine (e.g. WebM recorded in a
+  browser) is still accepted, as in 0.1.0, but can no longer bypass
+  `MAX_AUDIO_SECONDS`: the worker bounds the decode itself and fails the job
+  if the audio runs past the limit (0.1.0 decoded such files without any
+  length limit).
+- JSON endpoints require `Content-Type: application/json`.
+- Blocking MinIO calls run in the thread pool, so large proxy uploads no
+  longer stall the event loop; downloads return their database connection to
+  the pool before streaming.
+- Images: Caddy 2.11.7, PostgreSQL 17.11, Redis 7.4.11, Keycloak 26.8.0,
+  Prometheus 3.13.4 (LTS), Python 3.13.16, Node.js 22.23.3 and Alpine 3.24.2
+  (3.20 is end of life).
+- Caddy: request and response bodies may idle for 5 minutes (Caddy ≥ 2.11.6
+  defaults to 1 minute), subpath mode accepts request headers up to 64 KiB,
+  and the `Via` header is stripped like `Server`.
+- `make secrets` generates a random OIDC client secret and demo password
+  instead of the fixed dev value.
+- `.env.subpath.example` defaults to an external OIDC provider; the bundled
+  Keycloak is the documented, hardened alternative.
+- Backend tests: unit tests run without Docker; the integration tests start
+  Postgres and Redis lazily with the images pinned in `docker-compose.yml`
+  and are skipped without Docker (CI requires it).
+
+### Fixed
+
+- Rate-limit and lockout counters are created atomically together with their
+  expiry; an interrupted request could leave a counter without expiry and
+  thus a permanent lock.
+- Keycloak healthcheck in subpath mode: health stays on `/health/*` of the
+  management port, so the container no longer stays unhealthy.
+- GPU worker build: removed the pip constraints file that made a from-scratch
+  build fail with `resolution-too-deep` (the smoke test now asserts that the
+  NGC torch survived instead); the smoke test no longer rejects a correctly
+  CUDA-linked CTranslate2 (it links the CUDA runtime statically); `kombu` is
+  pinned to 5.6.2 because 5.7 refuses redis-py 5.2.1 and made a rebuilt GPU
+  worker crash at start.
+
+### Removed
+
+- The fixed, public dev OIDC client secret from `make secrets`, and the
+  client secret and demo passwords from `keycloak/realm-skriptor.json`.
+- pip from the API runtime image.
+- Unused `frontend/src/labels.ts`.
+
+### Documentation
+
+- docs/OPERATIONS.md: the outer-proxy contract for subpath mode gains two
+  rules, an authoritative `X-Forwarded-For` (with `TRUSTED_PROXIES`) and
+  raised idle timeouts for Caddy ≥ 2.11.6, and its Caddyfile example is now
+  valid (multi-line blocks). New: `CADDY_BIND_ADDRESS`, the production guard,
+  hardening the bundled Keycloak, and resource limits including measurements
+  on unified-memory GPUs. The image-pinning section was rewritten (tag and
+  digest pins, refresh, Keycloak backup and rollback).
+- docs/OPERATIONS.md: the subpath example now sets `KC_HOSTNAME_URL` to the
+  full public URL including the path (`https://<host>/<prefix>/auth`). The
+  0.1.0 example used the origin only, which breaks Keycloak's resource and
+  redirect links behind a non-stripping proxy; check your `.env` if you
+  copied it.
+- docs/SECURITY.md was checked statement by statement against the code and
+  corrected. Secrets: the Hugging Face token belongs in `HF_TOKEN` in `.env`
+  (a token in `secrets/hf_token` had no effect), and `SMTP_USER`/
+  `SMTP_PASSWORD` are read from `.env` only (the 0.1.0 advice to store
+  `SMTP_PASSWORD` as a Docker secret had no effect either, because Compose
+  always sets the environment variable, which wins over a secret file). It
+  now states explicitly that there is no PostgreSQL row-level security and
+  that tenant isolation is enforced by the API's queries (a code comment had
+  claimed RLS). New sections on the supply chain (hash lock, CI checks) and
+  on known limitations; docs/GPU.md describes the manual CTranslate2 tag
+  check.
+- README notes that the detailed docs are in German and describes the CI;
+  CONTRIBUTING covers the real test and CI setup and the lock refresh;
+  CREDITS and NOTICE credit the NVIDIA NGC base image, and CREDITS marks
+  licences outside the SPDX list as `LicenseRef-*`; operator-specific details
+  were neutralised.
+
+## [0.1.0] — 2026-07-27
+
+Initial release of **Skriptor** (formerly "WhisperX WebUI"), a
 self-hosted, multi-user transcription and speaker-diarization web app.
 
 ### Added
@@ -98,9 +418,11 @@ using `large-v3`. Fixes that came out of that bring-up:
 
 ### Security reviews
 
-Two multi-agent adversarial security reviews (find → independent verification)
-were run before release: round 1 confirmed and fixed 12 findings; round 2 (after
-the subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
+Two adversarial security reviews (find → independent verification) were run
+before release: round 1 confirmed and fixed 12 findings; round 2 (after the
+subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
+[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nilsmodel/skriptor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nilsmodel/skriptor/releases/tag/v0.1.0

@@ -83,8 +83,8 @@ npm run dev                    # Vite dev server
 
 ## Running tests, lint, and type-checks
 
-These are exactly what CI runs (`.github/workflows/ci.yml`). Run them locally
-before pushing.
+These are what the `backend` and `frontend` CI jobs run
+(`.github/workflows/ci.yml`). Run them locally before pushing.
 
 **Backend** (from `backend/`):
 
@@ -171,8 +171,10 @@ enforces key parity) and keep technical jargon out of the UI.
 - **Open a PR against `main`.** In the description, explain the *what* and the
   *why*, link any related issue, and note security or migration impact. If you
   changed the data model, include the Alembic migration.
-- **CI must be green.** The three CI jobs (`backend`, `frontend`, `compose`)
-  must all pass. Maintainers review after that.
+- **CI must be green.** All CI jobs (`backend`, `frontend`, `compose`,
+  `audit`, `images`, `secrets`; see the README's Testing section) must pass;
+  the Trivy scan of the CPU worker image is report-only. Maintainers review
+  after that.
 
 ## Reporting security issues
 

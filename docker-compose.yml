@@ -124,7 +124,7 @@ services:
     build:
       context: ./backend
       target: api
-    image: skriptor/api:0.1.0
+    image: skriptor/api:0.2.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -228,7 +228,7 @@ services:
     build:
       context: ./backend
       target: api
-    image: skriptor/api:0.1.0
+    image: skriptor/api:0.2.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -258,7 +258,7 @@ services:
       args:
         TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
         TORCH_SPEC: "torch==2.8.0 torchaudio==2.8.0"
-    image: skriptor/worker-cpu:0.1.0
+    image: skriptor/worker-cpu:0.2.0
     depends_on:
       redis:
         condition: service_healthy
@@ -316,7 +316,7 @@ services:
         CUDA_ARCH_LIST: ${CUDA_ARCH_LIST:-9.0+PTX}
         # Must match the NGC torch ABI (NGC ships no torchaudio of its own).
         TORCHAUDIO_VERSION: ${TORCHAUDIO_VERSION:-2.9.1}
-    image: skriptor/worker-gpu:0.1.0
+    image: skriptor/worker-gpu:0.2.0
     depends_on:
       redis:
         condition: service_healthy
@@ -376,7 +376,7 @@ services:
       context: ./frontend
       args:
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
-    image: skriptor/frontend:0.1.0
+    image: skriptor/frontend:0.2.0
     command: ["sh", "-c", "rm -rf /srv/spa/* && cp -r /app/dist/. /srv/spa/"]
     volumes:
       - spa_dist:/srv/spa
