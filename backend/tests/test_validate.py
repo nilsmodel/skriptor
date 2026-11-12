@@ -1,4 +1,5 @@
-"""ffprobe validation — the duration cap must fail closed on missing metadata."""
+"""ffprobe validation — over-cap durations and files without an audio stream are
+rejected; an unknown duration is accepted and capped by the bounded decode."""
 
 from __future__ import annotations
 

@@ -1,74 +1,111 @@
 # Sicherheitskonzept
 
 Sicherheitskonzept für **Skriptor** (Stand der Technik, 2026). Diese Übersicht ordnet die
-Kontrollen der Implementierung zu.
+Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränkungen“.
 
 ## Authentifizierung & Sessions (BFF-Muster)
 
-- **Opake Server-Sessions** in Redis; der Browser hält nur ein `__Host-sid`-Cookie
-  (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, kein `Domain`). OIDC-Tokens liegen
-  **ausschließlich serverseitig** in der Session, nie im Browser/JS.
-  → `app/security/sessions.py`
+- **Opake Server-Sessions** in Redis; als Sitzungsnachweis hält der Browser nur eine zufällige
+  Session-ID (256 Bit) in `__Host-sid` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, kein
+  `Domain`), dazu das CSRF-Cookie und beim SSO-Login ein State-Cookie. Im Subpath-Modus
+  (`BASE_PATH`) ist `__Host-` nicht möglich: dort `wx_sid`, `wx_csrf`, `wx_oidc_state` mit
+  `Path=<BASE_PATH>`. Idle-Timeout 8 h (gleitend), absolut 24 h. OIDC-Access- und Refresh-Tokens
+  liegen **ausschließlich serverseitig**; das ID-Token erreicht den Browser nur beim Logout (als
+  `id_token_hint` in der Logout-URL des IdP). → `app/security/sessions.py`, `app/config.py`
 - **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparentes Rehashing beim Login.
   → `app/security/passwords.py`
-- **Keycloak-OIDC**: Authorization-Code-Flow + **PKCE (S256)**, confidential Client. ID-Token-
-  Validierung (Signatur via JWKS, `iss`/`aud`/`exp`/`nonce`). Front-/Backchannel-Trennung
-  (Browser → öffentlicher Issuer, Backend → interne URL). Serverseitiger Token-Refresh; die
-  App-Session ist an die Keycloak-Session gekoppelt. RP-initiated Logout.
-  → `app/auth/oidc.py`, `app/auth/oidc_routes.py`
-- **Kontenübernahme-Schutz**: OIDC-Identität über `(iss, sub)`, **nie nur E-Mail**; kein
-  Auto-Linking in bestehende (lokale) Konten. → `app/auth/provisioning.py`
-- **Session-Rotation** bei Login/Passwortänderung; **Invalidierung aller Sessions** bei
-  Passwortänderung, Rollen-/Statuswechsel. → `sessions.py`, `admin/routes.py`
+- **Keycloak-OIDC**: Authorization-Code-Flow + **PKCE (S256)**, confidential Client; `state`
+  (einmalig, 10 min, per HttpOnly-Cookie an den Browser gebunden), `nonce`, `return_to` nur als
+  relativer Pfad. ID-Token-Validierung (JWKS-Signatur, nur RS256, `iss`/`aud`/`exp`/`iat`/`nonce`).
+  Front-/Backchannel-Trennung (Browser → öffentlicher Issuer, Backend → interne URL).
+  Serverseitiger Token-Refresh kurz vor Ablauf des Access-Tokens; scheitert er (Keycloak-Session
+  beendet, Nutzer gesperrt), endet die App-Session. RP-initiated Logout.
+  → `app/auth/oidc.py`, `app/auth/oidc_routes.py`, `app/auth/deps.py`
+- **Kontenübernahme-Schutz**: OIDC-Identität über `(iss, sub)` (eindeutig in der DB), **nie nur
+  E-Mail**; kein Auto-Linking: Kollidiert die E-Mail eines neuen SSO-Kontos mit einem bestehenden
+  Konto, wird der Login abgelehnt. E-Mail-Adressen nur mit `email_verified` (sonst Platzhalter
+  `<sub>@sso.local`). SSO-Konten können sich nicht per Passwort anmelden; `create-admin` lehnt sie
+  ab. → `app/auth/provisioning.py`, `app/auth/routes.py`, `app/manage.py`
+- **Session-Rotation**: neue Session-ID bei jedem Login. **Invalidierung aller Sessions** bei
+  Passwortänderung, bei Rollenwechsel oder Deaktivierung durch einen Admin und beim Löschen eines
+  Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`
 - **First-Run-Admin** ohne hartkodiertes Passwort; Passwortwechsel beim ersten Login erzwungen;
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
-- **TOTP-2FA** (optional) für lokale Konten; Secret verschlüsselt at-rest (Fernet).
-  → `app/security/totp.py`
+- **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktiv erst nach Bestätigung
+  mit gültigem Code, Deaktivieren nur mit Passwort + Code; Fehlversuche beim Login zählen auf den
+  Account-Lockout. Secret verschlüsselt at-rest (Fernet, Schlüssel per SHA-256 aus
+  `app_secret_key`). → `app/security/totp.py`, `app/auth/routes.py`
 
 ## Autorisierung
 
-- **Default-Deny, least privilege.** Rollen (`user`/`admin`) immer serverseitig aus dem
-  Nutzerdatensatz, nie aus Client-Claims. DI-Guards `active_user` / `require_admin`.
-  → `app/auth/deps.py`
-- **Mandanten-Isolation**: jede Job-Abfrage ist per `user_id` gefiltert (Admins sehen alles),
-  Presigned-URLs erst nach Ownership-Prüfung. → `app/jobs/repository.py`, `app/jobs/routes.py`
-- Schutz gegen **Selbst-Aussperrung / letzten Admin** in der Nutzerverwaltung. → `app/admin/routes.py`
+- **Default-Deny, least privilege.** Jede geschützte Route deklariert ihren Guard (`active_user`,
+  `require_admin`; `active_user` sperrt auch bei ausstehender Passwortänderung). Rolle
+  (`user`/`admin`) und Status liest die App bei jedem Request aus dem Nutzerdatensatz, nie aus
+  Request-Daten. → `app/auth/deps.py`
+- **SSO-Rollen**: Bei jedem OIDC-Login übernimmt die App die Rolle aus dem Access-Token (Signatur,
+  `iss`, `exp` geprüft); für `OIDC_ADMIN_ROLES` zählen nur Realm-Rollen und Rollen des eigenen
+  Clients. Rollenänderungen an SSO-Konten lehnt die Admin-API mit `409` ab; Deaktivieren bleibt
+  möglich. → `app/auth/oidc.py`, `app/auth/provisioning.py`, `app/admin/routes.py`
+- **Mandanten-Isolation**: Jede Job-Abfrage ist per `user_id` gefiltert (fremde Jobs: `404`).
+  Admins können jeden Job lesen, herunterladen, abbrechen und löschen; alle Jobs listet die API nur
+  mit `scope=all`. Jobs nur aus Objekt-Keys im Schema von `POST /uploads` unter der eigenen
+  Nutzer-ID; Downloads erst nach Ownership-Prüfung. Die Trennung liegt allein in der Anwendung
+  (keine Postgres-Row-Level-Security). → `app/jobs/repository.py`, `app/jobs/routes.py`
+- **Admin-Schutzregeln**: Der letzte aktive Admin (SSO-Admins zählen mit) kann nicht herabgestuft,
+  deaktiviert oder gelöscht werden; Selbstlöschung ist gesperrt. Notzugang:
+  `python -m app.manage create-admin`. → `app/admin/routes.py`, `app/manage.py`
 
 ## CSRF / CORS / Header
 
-- **Signiertes Double-Submit-CSRF-Token** (`__Host-csrftoken`, HMAC über sid+Secret) + Origin-
-  Allowlist auf allen mutierenden Requests. → `app/security/csrf.py`, `deps.require_csrf`
+- **Signiertes Double-Submit-CSRF-Token** (`__Host-csrftoken`, Subpath `wx_csrf`; HMAC-SHA256 mit
+  `app_secret_key` über Session-ID und Pro-Session-Secret; Header `X-CSRF-Token`, Vergleich in
+  konstanter Zeit) + Origin-Allowlist (Origin aus `APP_PUBLIC_URL`; ohne `Origin`-Header entscheidet
+  das Token) auf allen mutierenden Requests einer Session. Ausgenommen ist nur `POST /auth/login`
+  (noch keine Session). → `app/security/csrf.py`, `deps.require_csrf`
 - **CORS** exakt auf die App-Origin gepinnt, `allow_credentials=True` (nie `*` + Credentials).
-- **Security-Header** am Edge (Caddy) und in der App: HSTS, CSP (`default-src 'self'`,
+- **Security-Header** am Edge (Caddy): HSTS (Multihost mit `preload`), CSP (`default-src 'self'`,
   `frame-ancestors 'none'`, `object-src 'none'`, …), `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`; `Cache-Control: no-store` auf API-Antworten.
-  → `caddy/Caddyfile`, `app/security/headers.py`
+  `Referrer-Policy`, `Permissions-Policy`; `Server` und `Via` entfernt. Im Multihost-Modus nur für
+  die App-Site, nicht für die Keycloak- und die S3-Site. Die App setzt zusätzlich
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` und auf `/api/`-Antworten
+  `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`, `app/security/headers.py`
 
 ## Brute-Force / Passwort-Policy
 
-- **Per-IP-Rate-Limit** auf Login (Minute/Stunde; nur Fehlversuche zählen — ein bewiesenes Passwort
-  wird zurückerstattet, damit sich Nutzer hinter einem gemeinsamen NAT/Proxy nicht gegenseitig sperren)
-  + **Per-Account-Lockout** (Redis-Zähler; INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0);
-  Per-IP-Limit auch auf den OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, 0 = aus).
+- **Per-IP-Rate-Limit** auf Login (Standard 10/min, 100/h; nur Fehlversuche zählen — ein bewiesenes
+  Passwort wird zurückerstattet, damit sich Nutzer hinter einem gemeinsamen NAT/Proxy nicht
+  gegenseitig sperren) + **Per-Account-Lockout** (10 Fehlversuche inkl. falscher 2FA-Codes sperren
+  die E-Mail-Adresse bis 15 min nach dem ersten, auch für unbekannte Adressen; Redis-Zähler,
+  INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0); Per-IP-Limit auch auf den
+  OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, Standard 60, 0 = aus).
   Entsperren: `python -m app.manage unlock --email … | --ip … | --all` (bzw. `make unlock …`).
   Generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration.
   → `app/security/ratelimit.py`, `app/auth/routes.py`, `app/manage.py`
-- Policy: min. 12 Zeichen, keine Composition-Regeln/Rotation (NIST 800-63B); optional
-  **HIBP-k-Anonymity-Screening** (`HIBP_CHECK_ENABLED`). → `app/security/passwords.py`, `hibp.py`
+- Policy: 12–128 Zeichen, keine Composition-Regeln/Rotation (NIST 800-63B); optional
+  **HIBP-k-Anonymity-Screening** (`HIBP_CHECK_ENABLED`); geprüft bei jeder Passwortänderung
+  (Start-Passwörter aus Bootstrap/`create-admin` sind beim ersten Login zu ändern).
+  → `app/security/passwords.py`, `hibp.py`
 
 ## Uploads / Daten
 
-- **Presigned Direct-Uploads** zu MinIO (API puffert keine großen Bodies); harte Größen-Caps am
-  Edge (Caddy) **und** Server-HEAD-Recheck vor Enqueue; strikte Format- und Ownership-Prüfung des
-  Objekt-Keys (nur das von `POST /uploads` ausgestellte Schema).
+- **Uploads**: Multihost per Presigned-PUT direkt zu MinIO (API puffert keine großen Bodies). Im
+  Storage-Proxy-Modus (`STORAGE_PROXY_MODE=true`, im Subpath-Modus nötig) zählt die API die Bytes
+  gegen `MAX_UPLOAD_BYTES` (sonst `413`), legt den Body auf dem Platten-Volume `apicache` ab und lädt
+  ihn nach MinIO; `PUT /api/uploads/blob` nur für Keys, die `POST /uploads` diesem Nutzer
+  ausgestellt hat. Harte Größen-Caps am Edge (Caddy) **und** Server-HEAD-Recheck vor Enqueue, dazu
+  ein Byte-Cap beim Download im Worker; strikte Format- und Ownership-Prüfung des Objekt-Keys.
+  Upload-URLs gelten 1 h. → `app/jobs/routes.py`, `app/storage/minio_client.py`
 - Job-Fehlertexte im UI sind feste deutsche Meldungen; Exception-Details nur im Worker-Log.
   → `app/transcription/tasks.py`
 - **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
-  wird nie vertraut. → `app/transcription/validate.py`
-- Kurzlebige Presigned-Downloads (15 min) erst nach Ownership-Check; Lifecycle-Retention in MinIO.
-- **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`),
-  Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`, `JOB_RATE_PER_HOUR`), `batch_size`-Cap
-  (`USER_MAX_BATCH_SIZE`); Proxy-Uploads nur auf von `POST /uploads` ausgestellte Keys.
+  wird nie vertraut. Zusätzlich ist das Dekodieren begrenzt (`ffmpeg -t`, `-fs`, Timeout), weil
+  Metadaten fehlen oder lügen können; Dateien ohne ermittelbare Dauer (z. B. WebM aus
+  Browser-Aufnahmen) werden erst dort gekappt. → `app/transcription/validate.py`, `pipeline.py`
+- Downloads erst nach Ownership-Check (Presigned-GET 15 min; im Proxy-Modus streamt die API).
+  Lifecycle in MinIO: Uploads 3, Transkripte 30 Tage (best-effort von `minio-init` gesetzt).
+- **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`,
+  schon bei `POST /uploads` geprüft), Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`,
+  `JOB_RATE_PER_HOUR`), `batch_size`-Cap (`USER_MAX_BATCH_SIZE`).
   → `app/jobs/routes.py`, `app/security/ratelimit.py`
 
 ## Job-Zuverlässigkeit
@@ -79,44 +116,152 @@ Kontrollen der Implementierung zu.
 
 ## Infrastruktur
 
-- **Netz-Segmentierung**: `public` (nur Caddy published 80/443) + `data` (`internal: true`, keine
-  Host-Ports für Postgres/Redis/MinIO/Keycloak).
-- **Container-Härtung**: non-root (uid 10001), `read_only`-Rootfs + tmpfs für API/Worker,
-  `cap_drop: ALL`, `no-new-privileges`, `init: true`, Healthchecks, Log-Rotation, Ressourcenlimits.
-- **Docker-Secrets** (`*_FILE`/Datei-Mounts), nichts Sensibles in Images oder `environment:`.
-  Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; Postgres scram-sha-256.
-- **Audit-Log** (strukturiert, eigene Transaktion) für Login/Logout/Lockout/Passwort-/Rollen-/2FA-/
-  Job-Ereignisse; nie Passwörter/Session-IDs/CSRF/TOTP im Log. → `app/audit.py`
-- **Metrics** nur intern (am Edge geblockt).
+- **Netz-Segmentierung**: `data` (`internal: true`, kein Internet) trägt Postgres, Redis, MinIO,
+  Keycloak und Prometheus. `public` ist ein normales Bridge-Netz mit ausgehendem Zugang für Caddy,
+  API und Worker (ACME, Modell-Downloads, IdP, HIBP, SMTP). Host-Ports veröffentlicht nur Caddy
+  (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, Default 80/443, ohne `CADDY_BIND_ADDRESS` auf allen
+  Schnittstellen); hinter einem äußeren Proxy `CADDY_BIND_ADDRESS=127.0.0.1` setzen (Docker-Ports
+  umgehen die Host-Firewall). Über Caddy erreichbar sind außerdem die gebündelte Keycloak in beiden
+  Modi (Multihost: eigene Site, Subpath: `/<BASE_SEG>/auth`) und die S3-API nur im Multihost-Modus.
+  → `docker-compose.yml`, `caddy/`
+- **Edge (Caddy)**: `admin off`; Body-Limits 10 MB für `/api/*`, `MAX_UPLOAD_SIZE` für die S3-Site
+  bzw. `/api/uploads/blob`; Body-Idle-Timeouts 5 min (Multi-GB-Uploads); im Subpath-Modus
+  Request-Header bis 64 KiB (geteilter Host). `/api/metrics` → `404`; die API prüft dort keine
+  Anmeldung, Prometheus scrapt sie im internen Netz.
+- **Gebündelte Keycloak** (Profil `keycloak`): Admin-Konsole/-API und Master-Realm → `403` außer für
+  `KC_ADMIN_ALLOW` (Default `private_ranges`), Pfade mit `;` → `400` (sonst Umgehung über
+  Pfadparameter); `scripts/test-kc-admin-block.sh` prüft das in der CI. Die Sperre braucht wie die
+  Per-IP-Login-Limits die echte Client-IP an Caddy. Erscheinen Clients mit einer privaten
+  Gateway-Adresse (äußerer Proxy ohne passendes `TRUSTED_PROXIES`, Dockers Userland-Proxy z. B. bei
+  IPv6 oder unter Docker Desktop), lässt der Default `private_ranges` alle durch; dann
+  `KC_ADMIN_ALLOW` auf die konkreten Admin-Netze setzen. Das Realm erlaubt keine
+  Selbstregistrierung und aktiviert den Brute-Force-Schutz (temporäre Sperre ab 10 Fehlversuchen,
+  1 bis 15 min); für `master` und bereits importierte Realms per `kcadm.sh` (OPERATIONS.md,
+  „Gebündelte Keycloak härten“).
+- **Container-Härtung**: alle Dauerdienste `no-new-privileges` + Log-Rotation. App-Container (api,
+  migrate, Worker): non-root (uid 10001), `cap_drop: ALL`; api und Worker `init: true`, `/tmp` als
+  tmpfs; `read_only`-Rootfs nur api und CPU-Worker. Healthchecks: Postgres, Keycloak-DB, Redis,
+  Keycloak, API (Liveness). Ressourcenlimits für api und Worker per `.env` (GPU-Speicher opt-in;
+  OPERATIONS.md, „Ressourcenlimits“). Die übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
+- **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
+  Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. **Ausnahme:** `HF_TOKEN`
+  und SMTP-Zugangsdaten kommen aus `.env` (siehe Restrisiken). Redis mit `requirepass` +
+  `protected-mode` + deaktivierten Destruktiv-Kommandos; Postgres scram-sha-256.
+- **Prod-Fail-Fast**: Mit `ENVIRONMENT=prod` starten api, migrate, Worker und `app.manage` nicht bei
+  `app_secret_key` < 32 Zeichen, leeren/Platzhalter-Passwörtern bzw. MinIO-Schlüsseln,
+  `COOKIE_SECURE=false` oder (mit `OIDC_ENABLED=true`) dem früher mitgelieferten, öffentlich
+  bekannten Dev-Client-Secret; die Meldung nennt nur Feldnamen. `/api/docs` und `/api/openapi.json`
+  sind dann aus.
+  → `app/config.py`, `app/main.py`
+- **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
+  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung, 2FA an/aus, SSO-Login und
+  -Provisionierung, Rollen-/Statuswechsel durch Admins und Job-Ereignisse; mit Client-IP, User-Agent
+  und z. B. E-Mail, nie Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte Einschränkungen“.
+  → `app/audit.py`
 
-## Bekannte, dokumentierte Punkte
+## Lieferkette
 
-- **Dev-Keycloak** nutzt `start-dev` + im Realm eingebettete Test-Passwörter — **nur für Dev**;
-  Produktion: externe Keycloak (siehe OPERATIONS.md).
-- **Dev-OIDC-Client-Secret** ist ein fixer Platzhalter (muss für Prod ersetzt werden).
-- **TOTP-Erzwingung** für Admins ist vorbereitet, aber nicht hart erzwungen (Enrollment-UX);
-  bei Bedarf aktivierbar.
-- **Image-Pinning**: Fremd- und Basis-Images sind als `name:tag@sha256:…` (Multi-Arch-Index-
-  Digest) gepinnt, `minio/minio` und `minio/mc` nur per Digest; die CI lehnt ungepinnte Images
-  ab. Aktualisieren und Rückweg: OPERATIONS.md, „Image-Pinning“.
-- **Python-Abhängigkeiten**: Vollständig gelockt und gehasht ist die Basis-Schicht
-  (`backend/requirements.lock`, nur Wheels, `pip --require-hashes`): das API-Image und die Basis
-  des CPU-Workers. Die CI lässt im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen
-  `pyproject.toml` und jeden Hash gegen PyPI und testet mit genau diesen Versionen; der API-Build
-  scheitert an einem veralteten Lock (`pip check`). **Nicht** gehasht, transitive Versionen werden
-  beim Build aufgelöst: torch und der `[worker]`-Stack im CPU-Worker sowie im GPU-Image alles unter
-  den direkten Pins, auch die Basis-Abhängigkeiten (`backend/Dockerfile.gpu`, bewusst unverändert);
-  den CTranslate2-Quell-Tag prüft die CI gegen den geprüften Commit. Weitere Restrisiken: Das
-  Build-Backend setuptools ist weder gepinnt noch gehasht, und Dependabot sowie GitHub-Alerts lesen
-  `requirements.lock` nicht — die transitiven Pins bewegen sich nur mit
-  `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md). Dafür auditiert die CI den Lock
-  (pip-audit) und die Frontend-Laufzeitabhängigkeiten (npm audit) bei jedem Push und wöchentlich,
-  scannt die api-, Worker- und Frontend-Images mit Trivy (api/Frontend blockierend, Worker nur
-  berichtend) und die gesamte Git-Historie mit gitleaks. Das API-Laufzeit-Image enthält kein pip.
+- **Images**: Fremd- und Basis-Images als `name:tag@sha256:…` (Multi-Arch-Index-Digest) in Compose
+  und `FROM`-Zeilen, `minio/minio` und `minio/mc` nur per Digest; die CI lehnt Fremd-Images ohne
+  Digest ab (ob Tag und Digest zusammenpassen, prüft sie nicht). Aktualisieren und Rückweg:
+  OPERATIONS.md, „Image-Pinning“.
+- **Python**: Die Basis-Schicht (API-Image, Basis des CPU-Workers) kommt aus
+  `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
+  im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen `pyproject.toml` und jeden Hash
+  gegen PyPI und testet mit genau diesen Versionen; der API-Build scheitert an einem veralteten
+  Lock (`pip check`). Das API-Laufzeit-Image enthält kein pip.
+- **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
+  `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
+- **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
+  Werte aus `.env.example`/`.env.subpath.example` gegen den geprüften Commit (der Build selbst nicht;
+  manuelle Prüfung: docs/GPU.md).
+- **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über den Lock, `npm audit`
+  über die Frontend-Laufzeitabhängigkeiten (ab `high`), Trivy über api-, CPU-Worker- und
+  Frontend-Image (HIGH/CRITICAL mit Fix; api/Frontend blockierend, Worker nur berichtend), gitleaks
+  über die gesamte Git-Historie. Die CI läuft mit `contents: read` und per SHA gepinnten Actions;
+  Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen).
+
+## Bekannte Einschränkungen
+
+- **Gebündelte Keycloak** läuft immer mit `start-dev`. Das mitgelieferte Realm ist ein Dev-Realm
+  (Callbacks auf `app.localhost`, Demo-Nutzer `sso-admin` mit Admin-Rolle und `sso-user`; Secret und
+  Demo-Passwort füllt Keycloak beim **ersten** Import aus `secrets/`). `scripts/patch-keycloak-realm.py`
+  erzeugt ein eigenes Realm (Callbacks ersetzt, Demo-Nutzer entfernt; `--keep-demo-users` behält sie
+  mit dem Demo-Passwort als SSO-Passwort). Importierte Realms werden nie aktualisiert. Für
+  Produktion: externe Keycloak (OPERATIONS.md).
+- **Früheres Dev-Client-Secret**: `keycloak/realm-skriptor.json` lieferte früher das
+  OIDC-Client-Secret `dev-whisperx-oidc-secret-please-change` mit; es ist öffentlich bekannt. Steht es noch in
+  `secrets/oidc_client_secret`, warnt `make secrets`, und `scripts/patch-keycloak-realm.py` schreibt
+  dort ein neues Zufalls-Secret hinein. Ein bereits importiertes Realm behält das alte Secret, bis es
+  am Client in Keycloak geändert wird (Admin-Konsole oder `kcadm.sh`). `ENVIRONMENT=prod` mit
+  `OIDC_ENABLED=true` startet mit dem alten Wert nicht.
+- **SSO-Rollen und -Sessions**: Die Rolle übernimmt die App nur beim SSO-Login, nicht beim Refresh;
+  wer im IdP die Admin-Rolle verliert, bleibt bis zum nächsten SSO-Login Admin (Session bis 24 h),
+  daher im IdP auch seine Sessions beenden. Logout oder Sperre im IdP beenden die App-Session erst
+  mit Ablauf des Access-Tokens (kein Backchannel-Logout).
+- **TOTP-2FA** wird auch für Admins nicht erzwungen (kein Schalter); keine Recovery-Codes, kein
+  Reset per UI oder CLI (bei Verlust des Faktors nur per Datenbank-Eingriff). Für SSO-Konten gilt
+  die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
+- **Ein Schlüssel für zwei Zwecke**: `app_secret_key` ist HMAC-Schlüssel der CSRF-Tokens und Basis
+  des TOTP-Schlüssels. Ein neuer Schlüssel macht gespeicherte 2FA-Secrets unlesbar (diese Konten
+  können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen.
+- **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security; API, Worker und
+  Migrationen nutzen ein gemeinsames DB-Konto (`POSTGRES_USER`, im Postgres-Image Superuser).
+- **Subpath-Modus = geteilte Origin**: Skriptor teilt sich die Origin mit allen Apps hinter demselben
+  äußeren Proxy-Host; `Path=`, Origin-Allowlist, CORS und `SameSite` trennen diese Apps nicht.
+  Skript-Code einer Nachbar-App (oder eine XSS darin) kann im Namen angemeldeter Nutzer handeln.
+  Nur vertrauenswürdige Apps auf dieselbe Origin legen, sonst Multihost-Modus.
+- **Gezielte Kontosperre**: Wer eine E-Mail-Adresse kennt, kann das lokale Konto mit 10
+  Fehlversuchen für 15 min sperren (Entsperren: `app.manage unlock --email …`).
+- **Passwort- und Code-Prüfungen in der Session**: Passwortänderung sowie 2FA aktivieren und
+  deaktivieren prüfen Passwort bzw. TOTP-Code ohne Rate-Limit und ohne Zählung auf den
+  Account-Lockout (Rateversuche setzen eine gültige Session samt CSRF-Token voraus).
+- **Audit-Lücken**: nicht auditiert werden Löschen von Nutzern, lokales Anlegen/Befördern
+  (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
+  SSO-Logins, Logins deaktivierter lokaler Konten (korrektes Passwort, Antwort `403`),
+  Per-IP-Limit-Treffer, falsche Passwörter und Codes bei Passwortänderung und 2FA an/aus sowie Up-
+  und Downloads. Für ein deaktiviertes SSO-Konto legt der Callback trotzdem eine Session an und
+  protokolliert `oidc_login`; abgelehnt wird die Session erst beim nächsten Request (`401`).
+  `audit_events` hat keine Aufbewahrungsfrist (Löschfristen legt der Betreiber fest).
+- **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
+  die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
+  per Signatur geschützt. Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar; parallele
+  Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die Stundenlimits).
+- **Container**: Als root im Container laufen Caddy (zudem ohne `cap_drop`), MinIO, `minio-init`,
+  der Backup-Sidecar `pg-backup` und der einmalige Kopierjob `frontend` (Images ohne `USER`; bei
+  MinIO, `minio-init` und `pg-backup` ersetzt `sh -c` den Entrypoint) sowie Redis: Sein
+  `sh -c`-Wrapper umgeht den Rechteabbau im Entrypoint des Images, der nur bei `redis-server` als
+  erstem Argument greift. Ohne root laufen api, migrate und Worker (`USER app`, uid 10001), Postgres und Keycloak-DB
+  (der Entrypoint wechselt zum Nutzer `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`).
+  Der GPU-Worker läuft ohne `read_only`-Rootfs (CUDA-Schreibpfade auf der Zielhardware nicht
+  validiert), sein Image enthält die Compiler-Toolchain (torch.compile/Triton), und die CI kann es
+  weder bauen noch scannen. Caddy, MinIO, Worker, Prometheus und Backup-Sidecar haben keinen
+  Healthcheck.
+- **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
+  cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `USER_MAX_BATCH_SIZE`, die Quoten und ein
+  Job pro Worker den Speicherbedarf.
+- **Ein Host, keine Hochverfügbarkeit**: Postgres, Redis und MinIO laufen je einmal ohne
+  Replikation. Backups (Profil `backup`) sichern nur die App-Datenbank, unverschlüsselt in
+  `./backups/` auf demselben Host (Zugriff selbst einschränken); nicht MinIO-Objekte, Keycloak-DB,
+  Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar).
+- **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch und der
+  `[worker]`-Stack im CPU-Worker (ohne Constraints gegen den Lock, ohne `pip check`), im GPU-Image
+  alles unter den direkten Pins (`backend/Dockerfile.gpu` bleibt beim auf der Zielhardware
+  verifizierten Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen
+  `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
+  (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
+  Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;
+  `minio/*`, das GPU-Basisimage, torch und der ML-Stack werden von Hand aktualisiert. Das
+  BuildKit-Frontend (`# syntax=docker/dockerfile:1.9` in `backend/Dockerfile`) ist nicht per Digest
+  gepinnt, und der CI-Pin-Check erfasst die Zeile nicht; er übersieht auch Image-Namen ohne Tag und
+  Registry-Pfad (z. B. `redis`), weil er sie wie Stage-Namen behandelt.
+- **react-router 6.30.x**: GHSA-wrjc-x8rr-h8h6 (Backslash-Redirect in `<Link>`/`useNavigate`) und
+  GHSA-337j-9hxr-rhxg (SSR-Hydration) sind erst in react-router 7 behoben; sie greifen hier nicht
+  (`BrowserRouter` ohne SSR, Navigationsziele konstant oder vom Server vergebene Job-IDs).
 
 ## Adversariale Reviews & Restrisiken
 
-Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifikation) wurden gefahren.
+Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikation) wurden gefahren.
 **Runde 1:** 12 bestätigte Findings — alle behoben. **Runde 2** (nach Subpath/Storage-Proxy/OIDC-State):
 6 bestätigte Findings — behoben:
 
@@ -124,17 +269,19 @@ Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifika
 - **X-Forwarded-For-Spoofing**: Edge-Caddy überschreibt XFF mit echter Client-IP; Subpath-Caddy übernimmt XFF
   nur von `TRUSTED_PROXIES` (Default `private_ranges`, im Betrieb auf das Netz des äußeren Proxys einengen) und
   reicht genau eine Client-IP (`{client_ip}`) an API/Keycloak weiter; der äußere Proxy überschreibt XFF.
-- **Upload-Größenlimit (TOCTOU)**: Worker kappt beim Download (Re-Stat + gestreamtes Byte-Limit).
-- **TOTP-Replay**: Codes sind einmalig (Redis-Timestep-Tracking).
+- **Upload-Größenlimit (TOCTOU)**: Worker lädt gestreamt mit Byte-Limit und bricht beim Überschreiten ab.
+- **TOTP-Replay**: Login-Codes sind einmalig (Redis-Timestep-Tracking).
 - **Poison-Pill**: Redelivery-Zähler bricht Endlos-Crash-Loops nach 3 Versuchen ab.
 - **GPU-Worker**: `cap_drop: ALL` ergänzt.
 
 **Bewusst akzeptierte Restrisiken (niedrig):**
-- **HF-Token via `.env`** statt Docker-Secret — auf ausdrücklichen Betreiberwunsch; nur intern (API/Worker),
-  nie exponiert. Für höhere Anforderungen in `secrets/hf_token` legen.
-- **SMTP-Zugangsdaten via `.env`** (`SMTP_PASSWORD`) — wie der HF-Token nur intern; für Produktion als
-  Docker-Secret hinterlegen. Der Mailversand ist best-effort und beeinflusst nie das Job-Ergebnis;
-  die E-Mails enthalten keine Transkripte, Zugangsdaten oder Session-Daten (`app/notifications.py`).
+- **HF-Token und SMTP-Zugangsdaten via `.env`** statt Docker-Secret — Compose reicht sie an api,
+  migrate und Worker weiter (sichtbar per `docker inspect`; `.env` mit `chmod 600` schützen).
+  `secrets/hf_token` ist keine Alternative: Compose setzt `HF_TOKEN` immer (notfalls leer), und die
+  Umgebungsvariable hat Vorrang vor der Secret-Datei. Für SMTP ist kein Secret vorgesehen; eines
+  griffe aus demselben Grund nicht. Der Mailversand ist best-effort und beeinflusst nie das
+  Job-Ergebnis; die E-Mails enthalten Dateiname, Status und Link, keine Transkripte, Zugangsdaten
+  oder Session-Daten (`app/notifications.py`).
 - **Redis `CONFIG` aktiviert** — Missbrauch erfordert bereits das Redis-Passwort (Secret, internes Netz).
   Für Prod `rename-command CONFIG ""` (Kommentar in `redis/redis.conf`).
 - **`FORWARDED_ALLOW_IPS`** (Default: private Bereiche statt `*`) — uvicorn übernimmt `X-Forwarded-*` nur von
@@ -143,11 +290,17 @@ Zwei mehragentige, adversariale Security-Reviews (Find → unabhängige Verifika
 
 ## Tests & CI
 
-Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik ab
-(Passwort-Hashing/-Policy, CSRF-Token, TOTP-Code-Prüfung, Cookie-Scoping/CORS-Ableitung, Schema-Validierung,
-Header-Sanitisierung) und prüfen die API zusätzlich als Integrationstests gegen echtes PostgreSQL 17 +
-Redis 7 (testcontainers): Login/Lockout, CSRF-/Origin-Durchsetzung, RBAC, Mandantentrennung (IDOR),
-Admin-Schutzregeln (letzter Admin, Selbstlöschung) und Jobs-API. CI (`.github/workflows/ci.yml`):
-ruff-Lint + Format, pytest (Unit + Integration), Frontend-Typecheck, Vitest, Frontend-Build,
-Compose-Validierung über alle Profile. Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell
-gegen einen laufenden Stack (nicht in CI).
+Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik als Unit-Tests ab
+(Passwort-Hashing/-Policy, CSRF-Token, TOTP, Cookie-Scoping/CORS-Ableitung, Prod-Fail-Fast,
+OIDC-Rollenfilter, Proxy-Header-Vertrauen, Schema-Validierung, Download-Dateinamen, `ffprobe` und
+begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und Image-Pins) und prüfen die API als
+Integrationstests gegen echtes PostgreSQL 17 + Redis 7 (testcontainers, gepinnte Compose-Images; MinIO
+und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, CSRF-/Origin-Durchsetzung,
+RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),
+SSO-Provisionierung, `create-admin`, Quoten und Jobs-API. CI (`.github/workflows/ci.yml`): ruff-Lint +
+Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
+Frontend-Build, Compose-Validierung über alle Profile, `caddy validate` beider Caddyfiles,
+`scripts/test-kc-admin-block.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“. Der
+Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht in CI).
+**Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak,
+MinIO/Presigned-URLs, die Worker-Pipeline und das GPU-Image.

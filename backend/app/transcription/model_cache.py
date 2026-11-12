@@ -64,7 +64,7 @@ def get_diarizer():
             token = settings.hf_token or None
             if not token:
                 raise RuntimeError(
-                    "Speaker-Diarization benötigt einen HuggingFace-Token (secrets/hf_token)."
+                    "Speaker-Diarization benötigt einen HuggingFace-Token (HF_TOKEN in .env)."
                 )
             model_name = settings.whisperx_diarization_model or None  # None => whisperx default
             log.info("loading_diarizer", model=model_name or "default(community-1)")

@@ -1,6 +1,8 @@
-"""TOTP (RFC 6238) helpers for optional/enforced 2FA on local admin accounts.
+"""TOTP (RFC 6238) helpers for optional 2FA on local accounts (any role; not enforced).
 
-The shared secret is encrypted at rest with a key derived from ``app_secret_key``.
+The shared secret is encrypted at rest with a Fernet key derived (SHA-256) from
+``app_secret_key`` — the same key that signs CSRF tokens, so changing it makes
+stored TOTP secrets unreadable.
 """
 
 from __future__ import annotations

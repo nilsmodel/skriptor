@@ -1,5 +1,6 @@
 """Tenant-scoped data access for jobs. Every query is filtered by user_id unless
-the caller is an admin (defense-in-depth complements Postgres RLS)."""
+the caller is an admin. This application-level filter is the only isolation layer:
+there is no Postgres row-level security (RLS)."""
 
 from __future__ import annotations
 

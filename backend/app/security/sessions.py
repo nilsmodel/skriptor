@@ -1,7 +1,10 @@
 """Opaque, server-side sessions backed by Redis (BFF pattern).
 
-The browser only ever holds an opaque ``__Host-sid`` cookie. All state — including
-OIDC tokens for Keycloak users — lives server-side in Redis and never reaches JS.
+As proof of the session the browser holds only an opaque cookie (``__Host-sid``;
+``wx_sid`` under a BASE_PATH, where the ``__Host-`` prefix is impossible), next to
+the CSRF cookie. All session state — including the OIDC tokens of Keycloak users —
+lives server-side in Redis. Access and refresh tokens never reach JS; the ID token
+reaches the SPA once, at logout, as ``id_token_hint`` in the RP-initiated logout URL.
 """
 
 from __future__ import annotations

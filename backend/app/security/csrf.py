@@ -1,10 +1,13 @@
 """Signed double-submit CSRF protection for the cookie session.
 
-The CSRF token is an HMAC over the session id + a per-session secret, so it is
-unforgeable and bound to exactly one session. It is delivered in a readable
-(non-HttpOnly) ``__Host-csrftoken`` cookie; the SPA echoes it back in the
-``X-CSRF-Token`` header on every mutating request. Combined with SameSite=Lax
-and an Origin allowlist, this defeats CSRF.
+The CSRF token is an HMAC (keyed with ``app_secret_key``) over the session id + a
+per-session secret, so it is unforgeable and bound to exactly one session. It is
+delivered in a readable (non-HttpOnly) ``__Host-csrftoken`` cookie (``wx_csrf``
+under a BASE_PATH); the SPA echoes it back in the ``X-CSRF-Token`` header on every
+mutating request. Combined with SameSite=Lax and an Origin allowlist, this defeats
+cross-site request forgery. It does not separate apps that share the origin
+(subpath mode, see docs/SECURITY.md), and the local login, which runs before a
+session exists, is not covered.
 """
 
 from __future__ import annotations

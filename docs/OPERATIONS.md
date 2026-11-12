@@ -236,8 +236,8 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
   bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
   öffentliche Dev-Client-Secret in `secrets/oidc_client_secret` steht. Die Meldung nennt nur
   Feldnamen, nie Werte. **Achtung:** `app_secret_key` einer bestehenden Instanz **nicht** neu
-  erzeugen — daraus werden der TOTP-Schlüssel (gespeicherte 2FA-Secrets würden unlesbar) sowie
-  Session-/CSRF-Signaturen abgeleitet.
+  erzeugen — daraus werden der TOTP-Schlüssel (gespeicherte 2FA-Secrets würden unlesbar, Konten mit
+  2FA könnten sich nicht mehr anmelden) und die CSRF-Signaturen abgeleitet.
 - Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
   `docker-compose.yml` auf externe Quellen umstellen.
 
@@ -318,7 +318,7 @@ Transkription fertig ist, die länger als `NOTIFY_MIN_SECONDS` (Default 120 s) l
 SMTP_HOST=              # leer = Benachrichtigungen aus
 SMTP_PORT=587
 SMTP_USER=
-SMTP_PASSWORD=          # für Prod besser als Docker-Secret hinterlegen
+SMTP_PASSWORD=          # nur per .env (kein Docker-Secret vorgesehen); .env schützen (chmod 600)
 SMTP_FROM=skriptor@example.com
 SMTP_STARTTLS=true
 SMTP_SSL=false

@@ -23,7 +23,7 @@ siehe [SECURITY.md](SECURITY.md).
 ```mermaid
 graph TB
   Browser["Browser (React SPA)"]
-  subgraph public["Netz: public (nur Caddy 80/443)"]
+  subgraph public["Netz: public (ausgehend; Host-Ports nur über Caddy)"]
     Caddy["Caddy 2 · TLS · Security-Header · Upload-Cap"]
   end
   subgraph data["Netz: data (internal:true, keine Host-Ports)"]
@@ -43,6 +43,9 @@ graph TB
   Worker -->|"Audio/Ergebnisse"| MinIO
   Worker -->|"Status/Progress"| PG
 ```
+
+API und Worker hängen an beiden Netzen (ausgehender Zugang für Modell-Downloads, IdP und SMTP);
+Host-Ports veröffentlicht nur Caddy.
 
 **Transkriptions-Fluss:** Browser holt Presigned-PUT von der API → lädt die Datei direkt zu MinIO →
 API validiert Größe (HEAD) und enqueued den Job → Worker lädt Audio, validiert (ffprobe),
@@ -72,8 +75,9 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 ## Auth-Design
 
 Siehe [SECURITY.md](SECURITY.md). Kern: FastAPI ist der einzige (confidential) OIDC-Client; der
-Browser erhält nur ein opakes Session-Cookie. Lokale Konten (Argon2id) und Keycloak-Konten teilen
-sich denselben Session-/RBAC-Mechanismus.
+Browser hält ein opakes Session-Cookie und ein CSRF-Cookie. OIDC-Access- und Refresh-Tokens bleiben
+serverseitig; das ID-Token erreicht den Browser nur beim Logout als `id_token_hint`. Lokale Konten
+(Argon2id) und Keycloak-Konten teilen sich denselben Session-/RBAC-Mechanismus.
 
 ## Frontend, Branding & i18n
 

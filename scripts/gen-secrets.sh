@@ -51,11 +51,13 @@ if [[ "$(cat secrets/oidc_client_secret)" == 'dev-whisperx-oidc-secret-please-ch
   echo "          (ENVIRONMENT=prod with OIDC_ENABLED=true refuses to start with it)"
 fi
 
-# HuggingFace token — optional, only needed for speaker diarization. Empty by default.
+# HuggingFace token (speaker diarization) — set HF_TOKEN in .env. secrets/hf_token
+# is only an empty placeholder for the Compose secret: Compose always sets HF_TOKEN
+# (empty if unset), and the environment variable takes precedence over the file.
 if [[ ! -f secrets/hf_token ]]; then
   : > secrets/hf_token
   chmod 644 secrets/hf_token
-  echo "  created secrets/hf_token (empty — set it to enable diarization)"
+  echo "  created secrets/hf_token (empty placeholder — set HF_TOKEN in .env for diarization)"
 else
   echo "  keep    secrets/hf_token"
 fi

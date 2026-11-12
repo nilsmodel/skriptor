@@ -35,11 +35,12 @@ Key characteristics:
   admins see everything and manage users.
 - **Two authentication modes side by side** — local Argon2id accounts **and**
   Keycloak OIDC single sign-on, sharing one server-side session and RBAC model
-  (a backend-for-frontend / BFF pattern; the browser only ever holds an opaque
-  session cookie).
+  (a backend-for-frontend / BFF pattern; the browser holds an opaque session
+  cookie and a CSRF cookie, OIDC access and refresh tokens stay server-side).
 - **Security-first** — CSRF protection, rate-limiting, account lockout, optional
   TOTP 2FA, strict security headers, network segmentation, Docker secrets, and
-  non-root, read-only containers. See [docs/SECURITY.md](docs/SECURITY.md).
+  non-root app containers (read-only root filesystem for the API and the CPU
+  worker). See [docs/SECURITY.md](docs/SECURITY.md).
 - **One stack, two compute profiles** — the same Compose project runs a CPU
   worker for development and a CUDA worker for the DGX Spark.
 
@@ -138,30 +139,28 @@ Diarization needs a pyannote model from HuggingFace:
 
 1. Create a HuggingFace account and accept the model conditions once
    (`pyannote/speaker-diarization-*` and its segmentation model).
-2. Create a read token and set it — either in `.env` (`HF_TOKEN=hf_…`) or, for
-   stronger isolation, as a Docker secret:
-   ```bash
-   printf '%s' 'hf_xxx...' > secrets/hf_token && chmod 644 secrets/hf_token
-   docker compose up -d --force-recreate worker
-   ```
-   `644` is deliberate: the containers run as a non-root user (uid 10001) and on
-   native Linux can only read a bind-mounted secret via the world-read bit. The
-   `secrets/` **directory** is `0700`, and that is what keeps other host users
-   out. Tightening the files to `600` makes the app fail at startup with
-   `SettingsError: error getting value for field ... from SecretsSettingsSource`.
+2. Create a read token, set it in `.env` (`HF_TOKEN=hf_…`) and run
+   `docker compose up -d` (recreates the API, which enables the checkbox, and the
+   worker, which uses the token). The token reaches the containers as an
+   environment variable (visible via `docker inspect`); keep `.env` private
+   (`chmod 600 .env`). `secrets/hf_token` is currently not an alternative:
+   Compose always sets `HF_TOKEN` (empty if unset), and an environment variable
+   takes precedence over the secret file.
 3. The "Speaker recognition" checkbox becomes active in the UI (with optional
    min/max speaker counts).
 
 ## Architecture
 
 FastAPI is the only (confidential) OIDC client; the browser holds just an opaque
-session cookie. Uploads go directly to object storage via presigned URLs (or
-through the API in proxy mode); a warm Celery worker runs the WhisperX pipeline.
+session cookie (plus a CSRF cookie). Uploads go directly to object storage via
+presigned URLs (or through the API in proxy mode); a warm Celery worker runs the
+WhisperX pipeline. API and workers are attached to both networks (outbound access
+for model downloads, the IdP and SMTP); only Caddy publishes host ports.
 
 ```mermaid
 graph TB
   Browser["Browser (React SPA)"]
-  subgraph public["Network: public (only Caddy 80/443)"]
+  subgraph public["Network: public (egress; only Caddy publishes ports)"]
     Caddy["Caddy 2 · TLS · security headers · upload cap"]
   end
   subgraph data["Network: data (internal:true, no host ports)"]
@@ -187,9 +186,13 @@ Full write-up, data model and pipeline stages:
 
 ## Configuration
 
-Non-secret configuration lives in `.env` (copy from `.env.example`). Secrets are
-generated into `./secrets/` by `make secrets` and mounted as Docker secrets —
-nothing sensitive is baked into images.
+Configuration lives in `.env` (copy from `.env.example`). Secrets are generated
+into `./secrets/` by `make secrets` and mounted as Docker secrets. Exceptions:
+`HF_TOKEN` and the SMTP credentials are set in `.env` (keep it private,
+`chmod 600 .env`); Compose always sets these variables (empty if unset), and an
+environment variable takes precedence over a secret file, so neither
+`secrets/hf_token` nor an SMTP Docker secret has any effect. Nothing sensitive is
+baked into images.
 
 ### Branding (white-label)
 
@@ -252,19 +255,27 @@ See `.env.example` for the complete, commented list.
 
 ## Security highlights
 
-- BFF pattern: OIDC tokens live **only** server-side; browser holds an opaque
-  `__Host-sid` cookie.
+- BFF pattern: OIDC access and refresh tokens live **only** server-side; the
+  browser holds an opaque session cookie (`__Host-sid`; `wx_sid`, scoped to
+  `BASE_PATH`, in subpath mode). The ID token reaches the browser only once, as
+  `id_token_hint` in the logout URL.
 - Argon2id password hashing; NIST-aligned password policy; optional HIBP
   k-anonymity screening.
 - Keycloak OIDC with Authorization Code + PKCE (S256), confidential client,
   identity keyed on `(iss, sub)` with no e-mail auto-linking.
-- Signed double-submit CSRF tokens + Origin allowlist on all mutating requests.
-- Presigned uploads with hard size caps at the edge **and** a server-side
-  re-check; `ffprobe` content validation (extension/MIME never trusted).
-- Network segmentation, non-root read-only containers, `cap_drop: ALL`, Docker
-  secrets, structured audit log.
+- Signed double-submit CSRF tokens + Origin allowlist on every mutating request
+  of a session (the local login runs before one exists).
+- Presigned uploads (or API proxy uploads in subpath mode) with hard size caps at
+  the edge, a server-side re-check and a byte cap in the worker; `ffprobe`
+  validation plus a bounded decode that enforces the duration cap even when
+  metadata is missing (extension/MIME never trusted).
+- Network segmentation; non-root app containers with `cap_drop: ALL` (read-only
+  root filesystem for the API and the CPU worker); Docker secrets (`HF_TOKEN`
+  and SMTP credentials come from `.env`); audit log of login, account, 2FA and
+  job events.
 
-Details and the adversarial-review history: [docs/SECURITY.md](docs/SECURITY.md).
+Details, known limitations and the adversarial-review history:
+[docs/SECURITY.md](docs/SECURITY.md).
 
 ## Testing
 

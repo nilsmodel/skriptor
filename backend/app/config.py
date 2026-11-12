@@ -1,9 +1,11 @@
 """Central application configuration.
 
-All secrets are read from Docker secret files under ``/run/secrets/<field_name>``
-(pydantic-settings ``secrets_dir``). Non-sensitive configuration comes from the
-process environment. Nothing sensitive is ever baked into an image or passed via
-plain ``environment:`` blocks.
+Secrets are read from Docker secret files under ``/run/secrets/<field_name>``
+(pydantic-settings ``secrets_dir``); non-sensitive configuration comes from the
+process environment. An environment variable takes precedence over a secret file
+of the same name, even when it is empty. Exceptions: ``HF_TOKEN`` and the SMTP
+credentials come from ``.env`` via ``environment:`` (see docs/SECURITY.md).
+Nothing sensitive is baked into an image.
 """
 
 from __future__ import annotations
@@ -13,8 +15,12 @@ from functools import lru_cache
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Publicly known values that must never run in prod (the dev OIDC secret ships in
-# keycloak/realm-skriptor.json and is what scripts/gen-secrets.sh writes).
+# Publicly known value that must never run in prod: the dev OIDC client secret
+# formerly shipped in keycloak/realm-skriptor.json (now a placeholder). If
+# secrets/oidc_client_secret still holds it, scripts/gen-secrets.sh warns and
+# scripts/patch-keycloak-realm.py writes a new random secret there; an already
+# imported realm keeps the old one until it is changed at the client in Keycloak
+# (admin console or kcadm.sh).
 _DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"
 _MIN_SECRET_KEY_LEN = 32
 
@@ -53,7 +59,8 @@ class Settings(BaseSettings):
     # in single-origin subpath mode where MinIO can't get its own presign host.
     storage_proxy_mode: bool = False
 
-    # Signing key for CSRF tokens and opaque-session HMAC. REQUIRED (secret file).
+    # HMAC key for CSRF tokens and (via SHA-256) the Fernet key for TOTP secrets.
+    # REQUIRED (secret file). Changing it makes stored TOTP secrets unreadable.
     app_secret_key: str = "change-me-in-secrets"
 
     # ---- PostgreSQL ------------------------------------------------------
