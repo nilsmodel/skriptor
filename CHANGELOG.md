@@ -93,8 +93,8 @@ using `large-v3`. Fixes that came out of that bring-up:
 - Subpath fixes: `redir` targets must be full URLs (a leading-slash argument is
   parsed as a path matcher), the SPA's raw logout redirect now honours the router
   base path, `KC_HOSTNAME` must include the sub-path or Keycloak emits `/resources`
-  links that 404, and the outer proxy must forward `Host:` (documented in
-  `deploy-spark/outer-caddy-snippet.caddyfile`).
+  links that 404, and the outer proxy must forward `Host:` (see the outer-proxy
+  contract in [docs/OPERATIONS.md](docs/OPERATIONS.md)).
 
 ### Security reviews
 
