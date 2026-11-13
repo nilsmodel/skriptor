@@ -1,6 +1,7 @@
 # Dependabot version updates: weekly, minor/patch bundled into one PR per
-# ecosystem, majors as single PRs (or ignored where noted). Security updates
-# and alerts are switched on in the repository settings, not here.
+# ecosystem; majors are ignored and done by hand, except GitHub Actions majors,
+# which come as single PRs. Security updates and alerts are switched on in the
+# repository settings, not here.
 # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 version: 2
 updates:
@@ -19,6 +20,15 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
     ignore:
+      # Majors need code changes and are done by hand.
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+      # celery 5.7 needs kombu 5.7, and kombu 5.7 refuses redis-py < 6.4 (a major
+      # bump): upgrade the three together by hand, or the worker crash-loops.
+      - dependency-name: celery
+        update-types: [version-update:semver-minor]
+      - dependency-name: kombu
+        update-types: [version-update:semver-minor]
       # Worker ML stack: Dockerfile.gpu mirrors these pins by hand and every
       # bump must be verified on the GPU target first (docs/GPU.md).
       - dependency-name: whisperx
@@ -42,6 +52,11 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # Majors (React, TypeScript, Vite/Vitest, …) need code changes and are
+      # done by hand.
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
 
   # Dockerfile FROM lines, pinned as tag@digest: Dependabot bumps both and
   # refreshes the digest when a tag is rebuilt. The ARG-templated NGC base in

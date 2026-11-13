@@ -240,7 +240,8 @@ to start with insecure settings that 0.1.0 accepted: read *Upgrading from
 - CI: `pip-audit` and `npm audit`, Trivy scans of the API, CPU worker and
   frontend images, gitleaks over the full history, lock and Caddyfile checks
   (pinned and latest Caddy), a weekly scheduled run and manual dispatch;
-  Dependabot for pip, npm, Docker, Compose and GitHub Actions.
+  Dependabot for pip, npm, Docker, Compose and GitHub Actions (minor and
+  patch updates grouped; majors by hand).
 - Tests for proxy-header trust, rate limiting and unlock, quotas, the
   production guard, the Keycloak realm and Caddy rules, OIDC role filtering,
   SSO provisioning, audio validation and bounded decoding, worker error
