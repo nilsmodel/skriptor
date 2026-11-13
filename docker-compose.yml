@@ -82,7 +82,7 @@ services:
     # Third-party images are pinned as tag@index-digest (docs/OPERATIONS.md,
     # "Image-Pinning"); Dependabot bumps both. Skip Caddy 2.11.6: its HTTP/2
     # regressions hit the h2 hop from an outer proxy (fixed in 2.11.7).
-    image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
     depends_on:
       api:
         condition: service_healthy
@@ -567,7 +567,7 @@ services:
     <<: *hardened
     profiles: [observability]
     # LTS line; Dependabot skips Prometheus minors (.github/dependabot.yml).
-    image: prom/prometheus:v3.13.4@sha256:87861b8cf91579109319ebc300f3f1060e6da9c05d6ae8ad15a20c879e84e32e
+    image: prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks: [data]
