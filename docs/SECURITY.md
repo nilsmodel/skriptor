@@ -251,6 +251,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
   (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
   Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;
+  `backend/Dockerfile` spielt beim Build die Debian-Sicherheitsupdates ein (`apt-get upgrade`), diese
+  Schicht hängt also vom Stand des Debian-Archivs ab und ist nicht bitgenau reproduzierbar;
   `minio/*`, das GPU-Basisimage, torch und der ML-Stack werden von Hand aktualisiert. Das
   BuildKit-Frontend (`# syntax=docker/dockerfile:1.9` in `backend/Dockerfile`) ist nicht per Digest
   gepinnt, und der CI-Pin-Check erfasst die Zeile nicht; er übersieht auch Image-Namen ohne Tag und

@@ -202,8 +202,13 @@ to start with insecure settings that 0.1.0 accepted: read *Upgrading from
 - **Dependencies:** fastapi 0.115.6 → 0.133.1 with starlette 1.3.1 (now a
   pinned direct dependency), PyJWT 2.10.1 → 2.15.1 and python-multipart
   0.0.20 → 0.0.32 fix the known advisories reported for the previous
-  versions, including PyJWT on the OIDC `id_token` validation path.
-  react-router-dom is raised to ≥ 6.30.6 (GHSA-jjmj-jmhj-qwj2).
+  versions, including PyJWT on the OIDC `id_token` validation path. certifi
+  is locked at 2026.10.23, which drops the compromised emSign root CAs
+  (GHSA-6q48-6c7w-9gw2). react-router-dom is raised to ≥ 6.30.6
+  (GHSA-jjmj-jmhj-qwj2). The backend image applies Debian security updates
+  at build time (`apt-get upgrade`, e.g. apt and zlib), so it does not wait
+  for a rebuilt upstream image; the frontend runs on Alpine 3.24.3 (musl,
+  zlib).
 - **Supply chain:** the API image installs the backend base dependencies
   from a hash-locked `backend/requirements.lock` (wheels only) and runs
   `pip check`; the CPU worker builds on the same locked layer, but resolves
@@ -260,7 +265,7 @@ to start with insecure settings that 0.1.0 accepted: read *Upgrading from
   longer stall the event loop; downloads return their database connection to
   the pool before streaming.
 - Images: Caddy 2.11.7, PostgreSQL 17.11, Redis 7.4.11, Keycloak 26.8.0,
-  Prometheus 3.13.4 (LTS), Python 3.13.16, Node.js 22.23.3 and Alpine 3.24.2
+  Prometheus 3.13.4 (LTS), Python 3.13.17, Node.js 22.23.4 and Alpine 3.24.3
   (3.20 is end of life).
 - Caddy: request and response bodies may idle for 5 minutes (Caddy ≥ 2.11.6
   defaults to 1 minute), subpath mode accepts request headers up to 64 KiB,

@@ -14,7 +14,12 @@
 # Base: virtualenv + base (non-ML) dependencies. Shared by api and worker.
 # --------------------------------------------------------------------------- #
 # Literal tag@digest (no ARG) so Dependabot can read and bump it.
-FROM python:3.13.16-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f AS base
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962 AS base
+
+# Debian security updates the upstream image has not been rebuilt with yet. The
+# digest pins the base; this layer only upgrades installed packages, nothing new.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

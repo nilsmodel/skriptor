@@ -193,7 +193,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The CPU worker image (torch + the WhisperX stack) does not fit next to the
+      # runner's preinstalled toolchains: free space before building it.
+      - name: Free disk space for the worker image
+        if: matrix.name == 'worker'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          docker image prune --all --force
+          df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # No cache export for the worker: its multi-GB layers would fill the runner
+      # disk and the repository's Actions cache.
       - name: Build ${{ matrix.name }} image (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -202,7 +214,7 @@ jobs:
           load: true
           tags: skriptor/${{ matrix.name }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-to: ${{ matrix.name != 'worker' && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
       # trivy-action >= 0.35.0 only (GHSA-69fq-xp46-6x23); the Trivy CLI version is
       # set explicitly rather than taken from the action's default.
       - name: Trivy scan ${{ matrix.name }} (HIGH/CRITICAL with a fix)
