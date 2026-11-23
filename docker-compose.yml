@@ -82,7 +82,7 @@ services:
     # Third-party images are pinned as tag@index-digest (docs/OPERATIONS.md,
     # "Image-Pinning"); Dependabot bumps both. Skip Caddy 2.11.6: its HTTP/2
     # regressions hit the h2 hop from an outer proxy (fixed in 2.11.7).
-    image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     depends_on:
       api:
         condition: service_healthy
@@ -413,7 +413,7 @@ services:
   redis:
     <<: *hardened
     # 7.4 line: RSALv2/SSPLv1 as listed in CREDITS.md (Redis 8 changes the licence).
-    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: >
       sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
       --requirepass "$$(cat /run/secrets/redis_password)"'
@@ -567,7 +567,7 @@ services:
     <<: *hardened
     profiles: [observability]
     # LTS line; Dependabot skips Prometheus minors (.github/dependabot.yml).
-    image: prom/prometheus:v3.13.4@sha256:87861b8cf91579109319ebc300f3f1060e6da9c05d6ae8ad15a20c879e84e32e
+    image: prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks: [data]
