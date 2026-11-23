@@ -1,7 +1,7 @@
 # Multi-stage build for the React/Vite SPA. The final stage is a tiny image whose
 # only job is to hold /app/dist; the compose `frontend` service copies it into the
 # spa_dist volume that Caddy serves.
-FROM node:22.23.4-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS build
+FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS build
 ARG VITE_BASE_PATH=/
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 WORKDIR /app
