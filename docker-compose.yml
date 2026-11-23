@@ -485,7 +485,7 @@ services:
     profiles: [keycloak]
     # A Keycloak upgrade migrates the keycloak-db schema irreversibly on first
     # start; going back needs a dump taken before (docs/OPERATIONS.md).
-    image: quay.io/keycloak/keycloak:26.8.0@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     depends_on:
       keycloak-db:
         condition: service_healthy
