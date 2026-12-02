@@ -292,6 +292,12 @@ to start with insecure settings that 0.1.0 accepted: read *Upgrading from
   CUDA-linked CTranslate2 (it links the CUDA runtime statically); `kombu` is
   pinned to 5.6.2 because 5.7 refuses redis-py 5.2.1 and made a rebuilt GPU
   worker crash at start.
+- GPU worker build: the ML layer is now installed from a hash-locked
+  `backend/requirements-gpu.lock` with `--no-deps`, at the versions verified on
+  the DGX Spark. Resolved freely, newer PyPI releases (torchcodec 0.17,
+  pyannote-core 6.1, …) made pip replace the NGC torch 2.9 with torch 2.15, and
+  torchaudio no longer loaded, so a rebuild failed its smoke test. Regenerate
+  the lock with `make lock-gpu`.
 
 ### Removed
 

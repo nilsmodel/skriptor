@@ -58,6 +58,50 @@ def test_api_image_installs_the_lock_with_hashes():
     assert re.search(r"pip install --require-hashes .*-r requirements\.lock", dockerfile)
 
 
+_GPU_LOCK = (_ROOT / "requirements-gpu.lock").read_text().splitlines()
+# Installed in their own Dockerfile.gpu steps (or part of the NGC base); listing
+# them in the --no-deps lock would undo exactly what the lock protects.
+_GPU_OWN_STEPS = {"torch", "torchaudio", "torchvision", "ctranslate2", "whisperx", "torchao"}
+
+
+def _gpu_locked() -> dict[str, str]:
+    return {_norm(m[1]): m[2] for line in _GPU_LOCK if (m := _PIN.match(line))}
+
+
+def test_gpu_lock_is_hashed_and_holds_only_pins_hashes_and_comments():
+    unexpected = [line for line in _GPU_LOCK if line and not _LOCK_LINE.fullmatch(line)]
+    assert not unexpected, f"unexpected lines in requirements-gpu.lock: {unexpected}"
+    for i, line in enumerate(_GPU_LOCK):
+        if _PIN.match(line):
+            assert _GPU_LOCK[i + 1].lstrip().startswith("--hash=sha256:"), f"{line!r} has no hash"
+
+
+def test_gpu_lock_leaves_the_torch_stack_to_its_own_steps():
+    assert not _gpu_locked().keys() & _GPU_OWN_STEPS
+
+
+def test_gpu_lock_matches_the_worker_extra():
+    # The CPU worker installs pyproject's [worker] extra, the GPU worker the lock:
+    # both must run the same ML versions. whisperx and ctranslate2 have own steps.
+    extra = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]["worker"]
+    gpu = _gpu_locked()
+    for dep in extra:
+        m = _PIN.match(dep)
+        assert m, f"{dep!r}: [worker] dependencies must be pinned with =="
+        if _norm(m[1]) in _GPU_OWN_STEPS:
+            continue
+        assert gpu.get(_norm(m[1])) == m[2], f"{dep} differs in requirements-gpu.lock"
+
+
+def test_gpu_image_installs_the_lock_without_resolving():
+    dockerfile = (_ROOT / "Dockerfile.gpu").read_text()
+    assert re.search(
+        r"pip install --no-deps --require-hashes -r requirements-gpu\.lock", dockerfile
+    )
+
+
 def test_kombu_accepts_the_pinned_redis_client():
     # kombu >= 5.7 rejects redis-py < 6.1 when the worker opens its broker channel
     # (VersionMismatch: crash loop). The GPU image resolves the base deps from

@@ -73,6 +73,11 @@ both files. Dependabot does not read the lock, so transitive pins only move when
 re-lock: run `make lock UV_ARGS=--upgrade` at least monthly. CI fails on a stale lock,
 and so does the API image build (`pip check`).
 
+The GPU worker's ML layer is pinned separately in `backend/requirements-gpu.lock`
+(installed with `--no-deps`, so nothing can replace the NGC torch). Change a pin there
+only together with `[worker]` in `pyproject.toml` (a test checks both agree), run
+`make lock-gpu`, and verify the build on the GPU target (CI does not build that image).
+
 ### Frontend (host toolchain)
 
 ```bash

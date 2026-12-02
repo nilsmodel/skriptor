@@ -78,33 +78,39 @@ COPY pyproject.toml ./
 RUN mkdir -p app && touch app/__init__.py && pip install .
 # --- ML stack -------------------------------------------------------------
 # The install order below is load-bearing and was established empirically on a
-# DGX Spark. Do NOT "simplify" it, in particular do not pin the torch stack via
-# a pip constraints file: constraining torch/torchaudio makes pip unable to
-# backtrack when torchaudio's and torchcodec's metadata disagree with the NGC
-# pre-release torch, and the resolve dies with `resolution-too-deep`.
+# DGX Spark. Do NOT "simplify" it.
 #
-# Nothing here can silently replace the NGC torch or our CUDA CTranslate2: both
-# are already installed and satisfy the loose lower bounds their dependents
-# declare (`torch>=2.8.0`, `ctranslate2<5,>=4.0`), so pip reports them as
-# "already satisfied". The assertion at the end of this stage enforces that.
+# requirements-gpu.lock pins every package this stage adds on top of the NGC base
+# to the set verified on a DGX Spark (GB10), with SHA-256 hashes: faster-whisper,
+# pyannote.audio, transformers, pandas, nltk, onnxruntime, omegaconf and their
+# whole dependency tree. It was taken from the working worker-gpu image
+# (`pip list --format=freeze`, minus the NGC base, the base deps from pyproject,
+# CTranslate2, torchaudio and whisperx, which have their own steps). After
+# editing a pin, run `make lock-gpu` and verify the build on the GPU target.
 #
-# whisperx must be --no-deps: it pins `torch~=2.8.0`, which the NGC torch 2.9
-# does not satisfy, so a normal install fails with ResolutionImpossible. Its
-# runtime dependencies are therefore installed explicitly on the next line —
-# including omegaconf, which --no-deps would otherwise drop ("No module named
-# 'omegaconf'"), installed WITH its deps because it needs antlr4-python3-runtime.
+# --no-deps is what protects the NGC torch: nothing is resolved, so no later PyPI
+# release can pull a different torch. Resolved freely, newer releases (torchcodec
+# 0.17, pyannote-core 6.1, …) made pip replace the NGC torch 2.9 with torch 2.15
+# from PyPI, and torchaudio no longer loaded (undefined symbol). Do not pin the
+# torch stack with a constraints file instead: pip cannot reconcile torchaudio's
+# and torchcodec's metadata with the NGC pre-release torch and the resolve dies
+# with `resolution-too-deep`. The assertion at the end of this stage checks that
+# the NGC torch survived.
+#
+# whisperx must be --no-deps too: it pins `torch~=2.8.0`, which the NGC torch 2.9
+# does not satisfy, so a normal install fails with ResolutionImpossible.
+COPY requirements-gpu.lock ./
 RUN pip install --no-deps whisperx==3.8.6 \
- && pip install faster-whisper==1.2.1 pyannote.audio==4.0.7 transformers==4.57.6 \
-      pandas==3.0.5 nltk==3.10.0 onnxruntime==1.28.0 omegaconf==2.3.1
+ && pip install --no-deps --require-hashes -r requirements-gpu.lock
 # Separate layer, and deliberately NOT `|| true`: appending it to the chain above
 # would swallow a pip resolution failure too (shell reads it as `((A && B) && C) || true`).
 RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab \
  && python -c "import nltk; nltk.data.find('tokenizers/punkt')"
-# NGC 25.10 ships NO torchaudio (NVIDIA dropped it upstream), so pyannote pulled
-# the newest PyPI build above — 2.11, compiled against torch 2.11, which cannot
-# load against NGC torch 2.9: "Could not load .../_torchaudio.abi3.so". Replace it
-# with the build matching torch 2.9's ABI. --no-deps so torchaudio's own
-# `torch==2.9.1` pin cannot displace the NGC torch.
+# NGC 25.10 ships NO torchaudio (NVIDIA dropped it upstream), but pyannote needs
+# it. Install the PyPI build matching torch 2.9's ABI (newer builds fail with
+# "Could not load .../libtorchaudio.so"). --no-deps so torchaudio's own
+# `torch==2.9.1` pin cannot displace the NGC torch; --force-reinstall keeps the
+# step idempotent.
 ARG TORCHAUDIO_VERSION=2.9.1
 RUN pip install --no-deps --force-reinstall "torchaudio==${TORCHAUDIO_VERSION}"
 

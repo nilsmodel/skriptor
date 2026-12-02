@@ -34,7 +34,13 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   (Version wie in `.env`):
   `v=$(sed -n 's/^CT2_VERSION=//p' .env); git ls-remote https://github.com/OpenNMT/CTranslate2.git "refs/heads/v${v:-4.8.1}" "refs/tags/v${v:-4.8.1}^{}"`
   muss genau eine Zeile `refs/tags/v…^{}` mit diesem Commit liefern.
-- Installiert WhisperX + die Skriptor-App, ohne torch/CTranslate2 zu überschreiben.
+- Installiert WhisperX + die Skriptor-App, ohne torch/CTranslate2 zu überschreiben: Die ML-Schicht
+  (faster-whisper, pyannote.audio, transformers … samt allen Unterabhängigkeiten) kommt gehasht und
+  mit `--no-deps` aus `backend/requirements-gpu.lock`, also exakt im auf der Spark verifizierten
+  Stand. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17, pyannote-core 6.1 …) das
+  NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr. Pins nur gemeinsam mit
+  `[worker]` in `pyproject.toml` ändern (ein Test prüft das), dann `make lock-gpu` und auf der Spark
+  verifizieren.
 - Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
   und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.
 

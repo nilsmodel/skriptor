@@ -247,8 +247,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar).
 - **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch und der
   `[worker]`-Stack im CPU-Worker (ohne Constraints gegen den Lock, ohne `pip check`), im GPU-Image
-  alles unter den direkten Pins (`backend/Dockerfile.gpu` bleibt beim auf der Zielhardware
-  verifizierten Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen
+  die Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und
+  ohne Auflösung aus `backend/requirements-gpu.lock`, auf dem auf der Zielhardware verifizierten
+  Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen
   `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
   (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
   Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;

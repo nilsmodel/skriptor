@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin unlock trust-ca fmt lock clean
+        create-admin unlock trust-ca fmt lock lock-gpu clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -61,6 +61,10 @@ fmt: ## Format/lint backend
 lock: ## Re-lock backend base deps after editing pyproject.toml (UV_ARGS=--upgrade: bump all)
 	cd backend && uv pip compile pyproject.toml --universal --python-version 3.13 \
 	  --generate-hashes --quiet $(UV_ARGS) -o requirements.lock
+
+lock-gpu: ## Re-hash backend/requirements-gpu.lock after editing a pin (then verify on the GPU)
+	cd backend && uv pip compile requirements-gpu.lock --no-deps --generate-hashes \
+	  --python-version 3.12 --python-platform aarch64-manylinux_2_28 --quiet -o requirements-gpu.lock
 
 clean: ## Stop and remove volumes (DESTROYS DATA)
 	$(COMPOSE) down -v
