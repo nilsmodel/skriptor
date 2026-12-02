@@ -253,15 +253,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
   (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
   Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;
-  `backend/Dockerfile` spielt beim Build die Debian-Sicherheitsupdates ein (`apt-get upgrade`), diese
-  Schicht hängt also vom Stand des Debian-Archivs ab und ist nicht bitgenau reproduzierbar;
+  `backend/Dockerfile` und `frontend/Dockerfile` spielen beim Build die Debian- bzw.
+  Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), diese Schichten hängen also vom
+  Stand der Paketquellen ab und sind nicht bitgenau reproduzierbar;
   `minio/*`, das GPU-Basisimage, torch und der ML-Stack werden von Hand aktualisiert. Das
   BuildKit-Frontend (`# syntax=docker/dockerfile:1.9` in `backend/Dockerfile`) ist nicht per Digest
   gepinnt, und der CI-Pin-Check erfasst die Zeile nicht; er übersieht auch Image-Namen ohne Tag und
   Registry-Pfad (z. B. `redis`), weil er sie wie Stage-Namen behandelt.
-- **react-router 6.30.x**: GHSA-wrjc-x8rr-h8h6 (Backslash-Redirect in `<Link>`/`useNavigate`) und
-  GHSA-337j-9hxr-rhxg (SSR-Hydration) sind erst in react-router 7 behoben; sie greifen hier nicht
-  (`BrowserRouter` ohne SSR, Navigationsziele konstant oder vom Server vergebene Job-IDs).
 
 ## Adversariale Reviews & Restrisiken
 

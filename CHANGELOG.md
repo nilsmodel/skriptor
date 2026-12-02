@@ -7,6 +7,23 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- react-router-dom 6.30.6 → 7.18.7: fixes GHSA-wrjc-x8rr-h8h6,
+  GHSA-337j-9hxr-rhxg, GHSA-7m2v-44vx-v55w and GHSA-x8j4-g9rr-8j87 (none was
+  exploitable with the declarative `BrowserRouter` the SPA uses). No code
+  changes were needed.
+- dnspython 2.9.0 → 2.9.2 in `backend/requirements.lock`
+  (GHSA-vvf4-9x63-8xvv; not reachable, email-validator runs without DNS
+  checks).
+- The frontend image applies Alpine security updates at build time
+  (`apk upgrade`), like the backend image does for Debian; it no longer waits
+  for a rebuilt upstream image (busybox, OpenSSL).
+
+### Changed
+
+- Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
+
 ## [0.2.0] — 2026-12-02
 
 Hardening release. It tightens client-IP trust behind proxies, the bundled
