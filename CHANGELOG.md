@@ -7,7 +7,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.0] — YYYY-MM-DD
+## [0.2.0] — 2026-12-02
 
 Hardening release. It tightens client-IP trust behind proxies, the bundled
 Keycloak, OIDC roles and e-mail trust, upload, decoder and worker limits, adds
