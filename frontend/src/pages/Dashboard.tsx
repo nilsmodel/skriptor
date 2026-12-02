@@ -281,7 +281,7 @@ export default function Dashboard() {
         ) : (
           <>
             <div className="table-wrap">
-              <table>
+              <table className="table-cards">
                 <thead>
                   <tr>
                     <th>{t("dashboard.col_file")}</th>
@@ -294,15 +294,17 @@ export default function Dashboard() {
                 <tbody>
                   {jobs.map((j) => (
                     <tr key={j.id} style={{ cursor: "pointer" }} onClick={() => nav(`/jobs/${j.id}`)}>
-                      <td>{j.original_filename ?? j.id.slice(0, 8)}</td>
-                      <td>
+                      <td data-label={t("dashboard.col_file")}>{j.original_filename ?? j.id.slice(0, 8)}</td>
+                      <td data-label={t("dashboard.col_status")}>
                         <span className={`badge ${j.status}`}>{t(`status.${j.status}`)}</span>
                       </td>
-                      <td className="small muted">
+                      <td data-label={t("dashboard.col_progress")} className="small muted">
                         {ACTIVE.includes(j.status) ? `${j.progress}% · ${j.stage ? t(`stage.${j.stage}`) : ""}` : "—"}
                       </td>
-                      <td>{j.detected_language ?? "—"}</td>
-                      <td className="small muted">{new Date(j.created_at).toLocaleString()}</td>
+                      <td data-label={t("dashboard.col_language")}>{j.detected_language ?? "—"}</td>
+                      <td data-label={t("dashboard.col_created")} className="small muted">
+                        {new Date(j.created_at).toLocaleString()}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

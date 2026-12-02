@@ -108,7 +108,24 @@ a:hover { text-decoration: underline; }
 .nav a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
 .nav a.active { color: var(--text); background: var(--surface-2); }
 .nav .spacer { flex: 1; }
-.nav .user { color: var(--muted); font-size: 0.88rem; display: flex; align-items: center; gap: 0.4rem; }
+.nav .user { color: var(--muted); font-size: 0.88rem; display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.nav .user-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Links, controls and logout; on small screens they collapse behind .nav-toggle. */
+.nav-menu { display: flex; align-items: center; gap: 0.35rem; flex: 1; min-width: 0; }
+.nav-toggle { display: none; }
+.nav-toggle-icon,
+.nav-toggle-icon::before,
+.nav-toggle-icon::after {
+  display: block; width: 18px; height: 2px; border-radius: 2px;
+  background: currentColor; transition: transform 0.15s, opacity 0.15s;
+}
+.nav-toggle-icon { position: relative; }
+.nav-toggle-icon::before, .nav-toggle-icon::after { content: ""; position: absolute; left: 0; }
+.nav-toggle-icon::before { top: -6px; }
+.nav-toggle-icon::after { top: 6px; }
+.nav.open .nav-toggle-icon { background: transparent; }
+.nav.open .nav-toggle-icon::before { transform: translateY(6px) rotate(45deg); }
+.nav.open .nav-toggle-icon::after { transform: translateY(-6px) rotate(-45deg); }
 
 .container { max-width: 940px; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
 .center-page { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
@@ -223,10 +240,61 @@ tbody tr:hover { background: var(--surface-2); }
 .spinner { border: 2.5px solid var(--border); border-top-color: var(--primary); border-radius: 50%; width: 20px; height: 20px; animation: spin 0.7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* The full navigation needs about 1170px (logo, three links, language and theme
+   controls, e-mail, logout); below that it collapses behind .nav-toggle. */
+@media (max-width: 1180px) {
+  .nav { flex-wrap: wrap; }
+  .nav .brand { margin-right: 0; flex: 1; min-width: 0; }
+  .nav .nav-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; color: var(--text);
+  }
+  /* Collapsed by default; .nav.open shows it as a full-width panel. */
+  .nav-menu {
+    display: none; flex-basis: 100%; flex-direction: column; align-items: stretch;
+    gap: 0.25rem; padding: 0.5rem 0 0.4rem; border-top: 1px solid var(--border); margin-top: 0.5rem;
+  }
+  .nav.open .nav-menu { display: flex; }
+  .nav-menu a { padding: 0.7rem 0.75rem; }
+  .nav-menu .spacer { display: none; }
+  .nav-menu .controls { flex-wrap: wrap; padding: 0.5rem 0.75rem 0.25rem; }
+  .nav-menu .seg button { padding: 0.5rem 0.85rem; font-size: 0.85rem; }
+  .nav-menu .lang-select { padding: 0.5rem 0.6rem; }
+  .nav-menu .user { padding: 0.25rem 0.75rem; flex-wrap: wrap; }
+  .nav-menu .user-email { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .nav-menu > button { margin: 0.35rem 0.75rem 0; padding: 0.6rem; align-self: stretch; }
+}
+
 @media (max-width: 640px) {
-  .nav { padding: 0.6rem 0.9rem; gap: 0.15rem; }
-  .nav .brand { margin-right: 0.3rem; }
-  .nav .user { display: none; }
+  .nav { padding: 0.5rem 0.9rem; }
+  .card .between { flex-wrap: wrap; }
+  .toolbar select { min-width: 0; flex: 1; }
+  .row > * { min-width: 100%; }
+
   .container { padding: 1.1rem 0.9rem 2.5rem; }
   .card { padding: 1.15rem; }
+
+  /* Tables marked .table-cards become one card per row; each cell shows its
+     column name from data-label. */
+  .table-cards thead { display: none; }
+  .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; width: 100%; }
+  .table-cards tr {
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 0.55rem 0.8rem; margin-bottom: 0.65rem; background: var(--surface);
+  }
+  .table-cards td {
+    border: none; padding: 0.3rem 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; text-align: right;
+  }
+  .table-cards td::before {
+    content: attr(data-label); color: var(--muted); font-size: 0.74rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.03em; text-align: left; flex-shrink: 0;
+  }
+  /* First cell (file name / e-mail) is the card's title. */
+  .table-cards td:first-child {
+    display: block; text-align: left; font-weight: 600; overflow-wrap: anywhere;
+    padding-bottom: 0.45rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--border);
+  }
+  .table-cards td:first-child::before { content: none; }
+  .table-cards td .tag-list { justify-content: flex-end; }
 }

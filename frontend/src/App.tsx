@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
 import { useBranding } from "./branding";
 import { useTheme } from "./theme";
@@ -17,25 +17,54 @@ function Nav() {
   const { branding, logoSrc } = useBranding();
   const { resolved } = useTheme();
   const { t } = useI18n();
+  const { pathname } = useLocation();
+  // Small screens: the menu collapses behind a toggle (CSS decides when).
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   return (
-    <nav className="nav">
+    <nav className={open ? "nav open" : "nav"}>
       <div className="brand">
         <img className="brand-logo" src={logoSrc(resolved)} alt={branding.org_short} />
         {branding.name}
       </div>
-      <NavLink to="/" end>
-        {t("nav.transcriptions")}
-      </NavLink>
-      <NavLink to="/account">{t("nav.account")}</NavLink>
-      {me?.role === "admin" && <NavLink to="/admin">{t("nav.admin")}</NavLink>}
-      <div className="spacer" />
-      <Controls />
-      <span className="user">
-        {me?.email} {me?.role === "admin" && <span className="badge role-admin">{t("nav.admin_badge")}</span>}
-      </span>
-      <button className="secondary small" onClick={logout}>
-        {t("nav.logout")}
+      <button
+        type="button"
+        className="nav-toggle ghost"
+        aria-expanded={open}
+        aria-controls="nav-menu"
+        aria-label={open ? t("nav.close_menu") : t("nav.open_menu")}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span aria-hidden="true" className="nav-toggle-icon" />
       </button>
+      <div
+        id="nav-menu"
+        className="nav-menu"
+        onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}
+      >
+        <NavLink to="/" end>
+          {t("nav.transcriptions")}
+        </NavLink>
+        <NavLink to="/account">{t("nav.account")}</NavLink>
+        {me?.role === "admin" && <NavLink to="/admin">{t("nav.admin")}</NavLink>}
+        <div className="spacer" />
+        <Controls />
+        <span className="user">
+          <span className="user-email" title={me?.email}>
+            {me?.email}
+          </span>
+          {me?.role === "admin" && <span className="badge role-admin">{t("nav.admin_badge")}</span>}
+        </span>
+        <button className="secondary small" onClick={logout}>
+          {t("nav.logout")}
+        </button>
+      </div>
     </nav>
   );
 }

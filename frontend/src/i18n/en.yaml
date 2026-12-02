@@ -23,6 +23,8 @@ nav:
   admin: Administration
   logout: Sign out
   admin_badge: Admin
+  open_menu: Open menu
+  close_menu: Close menu
 
 footer:
   tagline: Speech to text with speaker recognition

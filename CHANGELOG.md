@@ -23,6 +23,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
+- Responsive layout: below 1180px the navigation collapses behind a menu
+  button (links, language, theme, account and sign-out in one panel; closes on
+  navigation and Escape), long e-mail addresses are shortened in the full
+  navigation, and on phones (below 640px) the job list and the user
+  management show one card per row and form fields stack. The desktop layout
+  is unchanged.
 
 ## [0.2.0] — 2026-12-02
 

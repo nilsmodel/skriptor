@@ -23,6 +23,8 @@ nav:
   admin: Administration
   logout: Abmelden
   admin_badge: Admin
+  open_menu: Menü öffnen
+  close_menu: Menü schließen
 
 footer:
   tagline: Sprache zu Text mit Sprechererkennung
