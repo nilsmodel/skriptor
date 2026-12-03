@@ -72,6 +72,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   off 2FA for a local account whose authenticator is lost (audit event
   `totp_disabled` with `via: cli`); the user then signs in with the password
   and can set up 2FA again.
+- The SSO callback refuses accounts an admin disabled: no session is created,
+  role and e-mail are not synced from the IdP, the attempt is audited as
+  `login_failure` (reason `disabled`) instead of `oidc_login`, and the login
+  page explains the refusal (`/login?error=disabled`). Before, the callback
+  created a session that only the next request rejected with `401`.
 
 ### Changed
 

@@ -23,8 +23,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   relativer Pfad. ID-Token-Validierung (JWKS-Signatur, nur RS256, `iss`/`aud`/`exp`/`iat`/`nonce`).
   Front-/Backchannel-Trennung (Browser → öffentlicher Issuer, Backend → interne URL).
   Serverseitiger Token-Refresh kurz vor Ablauf des Access-Tokens; scheitert er (Keycloak-Session
-  beendet, Nutzer gesperrt), endet die App-Session. RP-initiated Logout.
-  → `app/auth/oidc.py`, `app/auth/oidc_routes.py`, `app/auth/deps.py`
+  beendet, Nutzer gesperrt), endet die App-Session. RP-initiated Logout. Ein in der App
+  deaktiviertes Konto weist schon der Callback ab: keine Session, keine Übernahme von Rolle oder
+  E-Mail, Audit `login_failure`, Rückkehr auf die Login-Seite mit Hinweis (`/login?error=disabled`).
+  → `app/auth/oidc.py`, `app/auth/oidc_routes.py`, `app/auth/provisioning.py`, `app/auth/deps.py`
 - **Kontenübernahme-Schutz**: OIDC-Identität über `(iss, sub)` (eindeutig in der DB), **nie nur
   E-Mail**; kein Auto-Linking: Kollidiert die E-Mail eines neuen SSO-Kontos mit einem bestehenden
   Konto, wird der Login abgelehnt. E-Mail-Adressen nur mit `email_verified` (sonst Platzhalter
@@ -251,10 +253,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
 - **Audit-Lücken**: nicht auditiert werden Löschen von Nutzern, lokales Anlegen/Befördern
   (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
-  SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Für ein deaktiviertes SSO-Konto legt
-  der Callback trotzdem eine Session an und protokolliert `oidc_login`; abgelehnt wird die Session
-  erst beim nächsten Request (`401`). `audit_events` hat keine Aufbewahrungsfrist (Löschfristen
-  legt der Betreiber fest).
+  SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Von den abgelehnten SSO-Logins
+  protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
+  keine Session. `audit_events` hat keine Aufbewahrungsfrist (Löschfristen legt der Betreiber fest).
 - **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
   die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
   per Signatur geschützt. Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar; parallele

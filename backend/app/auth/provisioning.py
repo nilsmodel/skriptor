@@ -7,6 +7,8 @@ email (especially local admins); that is refused and surfaced to the user.
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import OIDC_PROVISIONED, record_audit
@@ -20,6 +22,14 @@ log = get_logger(__name__)
 
 class AccountConflict(Exception):
     """Raised when an OIDC email collides with a different existing account."""
+
+
+class AccountDisabled(Exception):
+    """Raised when the OIDC identity belongs to an account an admin disabled."""
+
+    def __init__(self, user_id: uuid.UUID) -> None:
+        super().__init__(str(user_id))
+        self.user_id = user_id
 
 
 def _role_for(roles: list[str]) -> AppRole:
@@ -46,6 +56,10 @@ async def provision_user(
     user = await get_user_by_external(db, issuer, subject)
 
     if user is not None:
+        # A disabled account gets no session, and a refused login changes nothing
+        # (no role or e-mail sync); the caller audits the refusal.
+        if user.disabled:
+            raise AccountDisabled(user.id)
         # Sync authoritative attributes from the IdP on each login.
         user.app_role = app_role
         user.email_verified = email_verified

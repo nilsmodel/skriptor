@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import OIDC_LOGIN, record_audit
+from app.audit import LOGIN_FAILURE, OIDC_LOGIN, record_audit
 from app.auth import oidc
-from app.auth.provisioning import AccountConflict, provision_user
+from app.auth.provisioning import AccountConflict, AccountDisabled, provision_user
 from app.config import settings
 from app.db import get_db
 from app.logging_config import get_logger
@@ -102,6 +102,16 @@ async def oidc_callback(
         )
     except AccountConflict:
         return RedirectResponse(_spa("/login?error=email_conflict"), status_code=302)
+    except AccountDisabled as exc:
+        # Refuse before any session exists (current_user would only reject it on
+        # the next request, after an oidc_login entry).
+        await record_audit(
+            event_type=LOGIN_FAILURE,
+            actor_user_id=exc.user_id,
+            request=request,
+            detail={"reason": "disabled", "auth_method": "keycloak"},
+        )
+        return RedirectResponse(_spa("/login?error=disabled"), status_code=302)
 
     tokens = oidc.tokens_from_response(token_resp)
     response = RedirectResponse(_spa(stored.get("return_to", "/")), status_code=302)
