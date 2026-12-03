@@ -56,6 +56,22 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (refunded once the password or code is proven), every failure counts on the
   per-account lockout, a locked account gets `429`, and failures are audited
   as `reauth_failure`.
+- **TOTP codes are single-use on every path:** enabling and disabling 2FA now
+  spend the code like the login does, so a code used there can no longer be
+  replayed at login within its acceptance window (about 90 s), and vice versa.
+  The check-and-mark in Redis is a single atomic step, so parallel requests
+  with the same code can no longer both pass.
+- **Enabling 2FA requires the password:** `POST /api/auth/totp/enable` now
+  takes `password` in addition to `code` (disabling already did), so a
+  hijacked session alone cannot bind an attacker's authenticator. The account
+  page asks for it; reload open tabs after the update.
+
+### Added
+
+- `python -m app.manage reset-totp --email …` and `make reset-totp` switch
+  off 2FA for a local account whose authenticator is lost (audit event
+  `totp_disabled` with `via: cli`); the user then signs in with the password
+  and can set up 2FA again.
 
 ### Changed
 

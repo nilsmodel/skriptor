@@ -149,7 +149,8 @@ export const api = {
       body: JSON.stringify({ current_password, new_password }),
     }),
   totpSetup: () => req<{ secret: string; provisioning_uri: string }>("/auth/totp/setup", { method: "POST" }),
-  totpEnable: (code: string) => req<Me>("/auth/totp/enable", { method: "POST", body: JSON.stringify({ code }) }),
+  totpEnable: (password: string, code: string) =>
+    req<Me>("/auth/totp/enable", { method: "POST", body: JSON.stringify({ password, code }) }),
   totpDisable: (password: string, code: string) =>
     req<Me>("/auth/totp/disable", { method: "POST", body: JSON.stringify({ password, code }) }),
 

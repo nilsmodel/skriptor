@@ -76,19 +76,27 @@ def matched_timestep(secret: str, code: str) -> int | None:
     return None
 
 
+# Compare-and-set in one server-side step: parallel requests carrying the same code
+# cannot both read the old marker before either writes the new one.
+_CONSUME_LUA = """
+local last = redis.call('GET', KEYS[1])
+if last and tonumber(last) >= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return 1
+"""
+
+
 async def consume_code(user_id: str, secret: str, code: str) -> bool:
     """Verify a TOTP code AND enforce single use — a code (timestep) already used
-    for this user is rejected, defeating replay within the acceptance window."""
+    for this user is rejected, defeating replay within the acceptance window.
+    Every path that accepts a code (login, enable, disable) must go through here."""
     ts = matched_timestep(secret, code)
     if ts is None:
         return False
-    r = ratelimit_redis()
-    key = f"totp_used:{user_id}"
-    last = await r.get(key)
-    if last is not None and int(last) >= ts:
-        return False
-    await r.set(key, ts, ex=180)
-    return True
+    used = await ratelimit_redis().eval(_CONSUME_LUA, 1, f"totp_used:{user_id}", ts, 180)
+    return bool(used)
 
 
 def encrypt_secret(secret: str) -> bytes:

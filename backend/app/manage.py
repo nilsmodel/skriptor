@@ -4,6 +4,7 @@ Usage:
   python -m app.manage create-admin --email you@example.com [--password ...]
   python -m app.manage list-users
   python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
+  python -m app.manage reset-totp --email you@example.com
 """
 
 from __future__ import annotations
@@ -14,8 +15,9 @@ import sys
 
 from sqlalchemy import func, select
 
+from app.audit import TOTP_DISABLED
 from app.db import SyncSessionLocal
-from app.models import AppRole, IdentityProvider, User
+from app.models import AppRole, AuditEvent, IdentityProvider, User
 from app.security.passwords import hash_password
 
 
@@ -99,6 +101,34 @@ def _unlock(email: str | None, ip: str | None, everything: bool) -> int:
     return 0
 
 
+def _reset_totp(email: str) -> int:
+    """Lost authenticator: switch 2FA off so the user signs in with the password alone
+    and can enrol again on the account page. SSO accounts manage 2FA in the IdP."""
+    email = email.strip().lower()
+    with SyncSessionLocal() as db:
+        user = db.execute(select(User).where(func.lower(User.email) == email)).scalar_one_or_none()
+        if user is None:
+            print(f"No such user: {email}", file=sys.stderr)
+            return 1
+        if user.identity_provider != IdentityProvider.local:
+            print(
+                f"Refusing: {email} is an SSO account ({user.identity_provider.value}). "
+                "Its 2FA is managed in the identity provider.",
+                file=sys.stderr,
+            )
+            return 1
+        if not user.totp_enabled:
+            print(f"2FA is not enabled for {email}; nothing to reset")
+            return 0
+        user.totp_enabled = False
+        user.totp_secret_enc = None
+        # Same transaction as the change: no reset without its audit row.
+        db.add(AuditEvent(event_type=TOTP_DISABLED, detail={"target": str(user.id), "via": "cli"}))
+        db.commit()
+    print(f"2FA switched off for {email}; the user can now sign in with the password alone")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.manage")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -114,6 +144,9 @@ def main(argv: list[str] | None = None) -> int:
     ul.add_argument("--ip", default=None, help="Reset the per-IP login/OIDC counters")
     ul.add_argument("--all", action="store_true", dest="everything", help="Reset ALL counters")
 
+    rt = sub.add_parser("reset-totp", help="Switch off 2FA for a local user (lost authenticator)")
+    rt.add_argument("--email", required=True)
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
@@ -123,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         if not (args.email or args.ip or args.everything):
             ul.error("give --email, --ip and/or --all")
         return _unlock(args.email, args.ip, args.everything)
+    if args.cmd == "reset-totp":
+        return _reset_totp(args.email)
     return 1
 
 

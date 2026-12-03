@@ -36,12 +36,16 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`
 - **First-Run-Admin** ohne hartkodiertes Passwort; Passwortwechsel beim ersten Login erzwungen;
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
-- **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktiv erst nach Bestätigung
-  mit gültigem Code, Deaktivieren nur mit Passwort + Code; Fehlversuche beim Login, Aktivieren und
-  Deaktivieren zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen
-  HKDF-Subkey von `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte
-  Secrets (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt
-  sie um, ihr Downgrade zurück. → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`
+- **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktivieren (Bestätigung des
+  Setups) und Deaktivieren nur mit Passwort + gültigem Code. Jeder Code gilt nur einmal, egal ob er
+  beim Login, Aktivieren oder Deaktivieren verwendet wurde (zuletzt verbrauchter Zeitschritt je
+  Nutzer in Redis, atomar geprüft und gesetzt). Fehlversuche beim Login, Aktivieren und Deaktivieren
+  zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey
+  von `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte Secrets
+  (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt sie
+  um, ihr Downgrade zurück. Authenticator verloren: `python -m app.manage reset-totp --email …` (bzw.
+  `make reset-totp …`) schaltet die 2FA des lokalen Kontos ab, mit Audit-Eintrag.
+  → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`, `app/manage.py`
 
 ## Autorisierung
 
@@ -170,9 +174,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   → `app/config.py`, `app/main.py`
 - **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
   Fehlschlag mit Grund, Sperre), Logout, Passwortänderung und 2FA an/aus (auch falsche Passwörter
-  und Codes dabei: `reauth_failure`), SSO-Login und -Provisionierung, Rollen-/Statuswechsel durch
-  Admins und Job-Ereignisse; mit Client-IP, User-Agent und z. B. E-Mail, nie
-  Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte Einschränkungen“.
+  und Codes dabei: `reauth_failure`; auch per CLI `reset-totp`, dort ohne Logzeile), SSO-Login und
+  -Provisionierung, Rollen-/Statuswechsel durch Admins und Job-Ereignisse; mit Client-IP,
+  User-Agent und z. B. E-Mail, nie Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte
+  Einschränkungen“.
   → `app/audit.py`
 
 ## Lieferkette
@@ -216,9 +221,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   wer im IdP die Admin-Rolle verliert, bleibt bis zum nächsten SSO-Login Admin (Session bis 24 h),
   daher im IdP auch seine Sessions beenden. Logout oder Sperre im IdP beenden die App-Session erst
   mit Ablauf des Access-Tokens (kein Backchannel-Logout).
-- **TOTP-2FA** wird auch für Admins nicht erzwungen (kein Schalter); keine Recovery-Codes, kein
-  Reset per UI oder CLI (bei Verlust des Faktors nur per Datenbank-Eingriff). Für SSO-Konten gilt
-  die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
+- **TOTP-2FA** wird auch für Admins nicht erzwungen (kein Schalter); keine Recovery-Codes und kein
+  Reset per UI. Bei Verlust des Faktors schaltet nur jemand mit Shell-Zugriff auf den api-Container
+  die 2FA ab (`app.manage reset-totp`); bestehende Sessions des Kontos bleiben dabei gültig. Für
+  SSO-Konten gilt die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
 - **Keine Rotation von `app_secret_key`**: CSRF- und TOTP-Schlüssel sind getrennte HKDF-Subkeys
   desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte 2FA-Secrets unlesbar
   (diese Konten können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen. Der

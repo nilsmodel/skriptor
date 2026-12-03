@@ -85,13 +85,15 @@ export default function Account() {
               <a href={setup.provisioning_uri}>{t("account.twofa_open_app")}</a>
             </p>
             <div className="row">
+              <input type="password" placeholder={t("account.twofa_password")} value={pw} onChange={(e) => setPw(e.target.value)} />
               <input placeholder={t("account.twofa_code")} value={code} onChange={(e) => setCode(e.target.value)} />
               <button
                 onClick={() =>
                   run(async () => {
-                    const u = await api.totpEnable(code);
+                    const u = await api.totpEnable(pw, code);
                     setMe(u);
                     setSetup(null);
+                    setPw("");
                     setCode("");
                     setMsg(t("account.twofa_enabled_msg"));
                   })

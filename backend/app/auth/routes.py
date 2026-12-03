@@ -63,7 +63,6 @@ from app.security.totp import (
     encrypt_secret,
     generate_secret,
     provisioning_uri,
-    verify_code,
 )
 
 router = APIRouter(tags=["auth"])
@@ -363,8 +362,14 @@ async def totp_enable(
     if not user.totp_secret_enc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kein TOTP-Setup aktiv")
     await _reauth_guard(request, user, "totp_enable")
+    # Re-authenticate first (a hijacked session alone must not bind a second factor;
+    # a wrong password leaves the code unspent), then spend the code so it cannot be
+    # replayed at login within its window.
+    if not await verify_password_async(payload.password, user.password_hash):
+        await _reauth_failed(request, user, "totp_enable", "bad_password")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwort ist falsch")
     secret = decrypt_secret(user.totp_secret_enc)
-    if not verify_code(secret, payload.code):
+    if not await consume_code(str(user.id), secret, payload.code):
         await _reauth_failed(request, user, "totp_enable", "totp")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")
     await refund_login_rate(request)
@@ -390,7 +395,8 @@ async def totp_disable(
     # Password proven: give the per-IP hit back (code guessing stays under the lockout).
     await refund_login_rate(request)
     if not (
-        user.totp_secret_enc and verify_code(decrypt_secret(user.totp_secret_enc), payload.code)
+        user.totp_secret_enc
+        and await consume_code(str(user.id), decrypt_secret(user.totp_secret_enc), payload.code)
     ):
         await _reauth_failed(request, user, "totp_disable", "totp")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")

@@ -155,7 +155,7 @@ account:
   twofa_password: Password
   twofa_code: 6-digit code
   twofa_disable: Disable
-  twofa_setup_intro: "Add this key to an authenticator app (e.g. Google Authenticator, Microsoft Authenticator) and then confirm with the 6-digit code shown:"
+  twofa_setup_intro: "Add this key to an authenticator app (e.g. Google Authenticator, Microsoft Authenticator) and then confirm with your password and the 6-digit code shown:"
   twofa_open_app: Open directly in the app on a mobile device
   twofa_activate: Activate
   twofa_setup_button: Set up two-factor authentication

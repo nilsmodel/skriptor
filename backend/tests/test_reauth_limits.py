@@ -192,13 +192,15 @@ async def test_locked_account_cannot_toggle_2fa(client, create_user, login, csrf
 
     _lock(user.email)
     for code in (pyotp.TOTP(secret).now(), _wrong_code(secret)):
-        r = await _post("/api/auth/totp/enable", {"code": code})
+        r = await _post("/api/auth/totp/enable", {"password": user.password, "code": code})
         assert r.status_code == 429
         assert r.json()["detail"] == LOCKED
     assert (await client.get("/api/auth/me")).json()["totp_enabled"] is False
 
     _rl().delete(f"lockout:{user.email}")  # unlock, turn 2FA on, lock again
-    r = await _post("/api/auth/totp/enable", {"code": pyotp.TOTP(secret).now()})
+    r = await _post(
+        "/api/auth/totp/enable", {"password": user.password, "code": pyotp.TOTP(secret).now()}
+    )
     assert r.status_code == 200, r.text
     _lock(user.email)
     for password in (user.password, "wrong-password-here"):

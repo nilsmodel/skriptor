@@ -2,6 +2,8 @@
 
 import base64
 import hashlib
+import time
+from types import SimpleNamespace
 from urllib.parse import parse_qs, unquote, urlparse
 
 import pyotp
@@ -12,6 +14,12 @@ from app.config import settings
 from app.security import totp
 
 pytestmark = pytest.mark.unit
+
+# Fixed secret + clock: the codes for the steps -3..+3 around _NOW are all distinct,
+# so no assertion below depends on luck.
+_SECRET = "JBSWY3DPEHPK3PXP"
+_NOW = 1_700_000_010
+_STEP = 30
 
 
 def test_generate_and_encrypt_roundtrip():
@@ -60,18 +68,28 @@ def test_provisioning_uri_issuer_follows_branding():
     assert label == f"{settings.brand_name}:user@example.com"
 
 
-def test_matched_timestep_valid_and_invalid():
-    secret = totp.generate_secret()
-    code = pyotp.TOTP(secret).now()
-    ts = totp.matched_timestep(secret, code)
-    assert ts is not None
-    assert (
-        totp.matched_timestep(secret, "000000") in (None, ts) or True
-    )  # wrong code -> None (unless coincidence)
-    assert totp.matched_timestep(secret, "") is None
+def test_matched_timestep_valid_and_invalid(monkeypatch):
+    # Pin only the clock app.security.totp reads.
+    monkeypatch.setattr(totp, "time", SimpleNamespace(time=lambda: _NOW))
+    gen = pyotp.TOTP(_SECRET)
+    assert totp.matched_timestep(_SECRET, gen.at(_NOW)) == _NOW // _STEP
+    # One step of clock skew either way is accepted, and the code's own step is returned.
+    assert totp.matched_timestep(_SECRET, gen.at(_NOW - _STEP)) == _NOW // _STEP - 1
+    assert totp.matched_timestep(_SECRET, gen.at(_NOW + _STEP)) == _NOW // _STEP + 1
+    # Codes from outside the window, and empty input, match nothing.
+    assert totp.matched_timestep(_SECRET, gen.at(_NOW - 2 * _STEP)) is None
+    assert totp.matched_timestep(_SECRET, gen.at(_NOW + 2 * _STEP)) is None
+    assert totp.matched_timestep(_SECRET, "") is None
 
 
 def test_verify_code():
     secret = totp.generate_secret()
-    assert totp.verify_code(secret, pyotp.TOTP(secret).now()) is True
-    assert totp.verify_code(secret, "000000") in (False, True)  # almost always False
+    gen = pyotp.TOTP(secret)
+    assert totp.verify_code(secret, gen.now()) is True
+    # A code valid for no step near "now" (+-2 steps also covers a step change mid-test).
+    near = {gen.at(time.time() + k * _STEP) for k in range(-2, 3)}
+    wrong = next(
+        c for c in ("000000", "111111", "222222", "333333", "444444", "555555") if c not in near
+    )
+    assert totp.verify_code(secret, wrong) is False
+    assert totp.verify_code(secret, "") is False

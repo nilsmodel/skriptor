@@ -155,7 +155,7 @@ account:
   twofa_password: Passwort
   twofa_code: 6-stelliger Code
   twofa_disable: Deaktivieren
-  twofa_setup_intro: "Trage diesen Schlüssel in einer Authenticator-App ein (z. B. Google Authenticator, Microsoft Authenticator) und bestätige anschließend mit dem angezeigten 6-stelligen Code:"
+  twofa_setup_intro: "Trage diesen Schlüssel in einer Authenticator-App ein (z. B. Google Authenticator, Microsoft Authenticator) und bestätige anschließend mit deinem Passwort und dem angezeigten 6-stelligen Code:"
   twofa_open_app: Auf Mobilgerät direkt in der App öffnen
   twofa_activate: Aktivieren
   twofa_setup_button: Zwei-Faktor-Anmeldung einrichten

@@ -392,3 +392,10 @@ Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0
 `docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
 TOTP-Secrets auf den alten Schlüssel zurück; ohne diesen Schritt startet `migrate` des alten
 Images nicht (unbekannte Revision).
+
+**Authenticator verloren** (lokales Konto mit 2FA): `make reset-totp EMAIL=…` (bzw.
+`docker compose exec api python -m app.manage reset-totp --email …`) schaltet die 2FA des Kontos ab
+und schreibt den Audit-Eintrag `totp_disabled` (`via: cli`). Danach meldet sich der Nutzer nur mit
+dem Passwort an und richtet die 2FA im Konto neu ein. Ist das Konto nach Fehlversuchen gesperrt,
+zusätzlich `make unlock EMAIL=…`. Bestehende Sessions bleiben gültig; bei Verdacht auf Missbrauch
+das Konto in der Admin-Oberfläche deaktivieren (beendet alle Sessions) und neu aktivieren.

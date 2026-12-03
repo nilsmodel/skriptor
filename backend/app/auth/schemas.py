@@ -27,6 +27,8 @@ class ChangePasswordRequest(BaseModel):
 
 
 class TOTPEnableRequest(BaseModel):
+    # Re-authentication: a hijacked session alone must not bind a second factor.
+    password: str = Field(min_length=1, max_length=1024)
     code: str = Field(min_length=6, max_length=10)
 
 
