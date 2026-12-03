@@ -13,6 +13,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   liegen **ausschließlich serverseitig**; das ID-Token erreicht den Browser nur beim Logout (als
   `id_token_hint` in der Logout-URL des IdP). → `app/security/sessions.py`, `app/config.py`
 - **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparentes Rehashing beim Login.
+  In Requests (Login, Passwortwechsel, 2FA-Deaktivierung) läuft Argon2 in Worker-Threads,
+  höchstens 2 gleichzeitig: Der Event-Loop bedient währenddessen andere Requests, und das
+  Hashing belegt höchstens 128 MiB, weit unter dem Speicherlimit der API (`API_MEM_LIMIT`).
   → `app/security/passwords.py`
 - **Keycloak-OIDC**: Authorization-Code-Flow + **PKCE (S256)**, confidential Client; `state`
   (einmalig, 10 min, per HttpOnly-Cookie an den Browser gebunden), `nonce`, `return_to` nur als

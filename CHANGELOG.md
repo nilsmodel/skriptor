@@ -19,6 +19,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 - The frontend image applies Alpine security updates at build time
   (`apk upgrade`), like the backend image does for Debian; it no longer waits
   for a rebuilt upstream image (busybox, OpenSSL).
+- Argon2id hashing and verification in requests (login, password change,
+  disabling 2FA) runs in a worker thread, at most two at a time. A burst of
+  logins no longer stalls every other request on the API's single event loop
+  (each run used to block it for 0.1-0.3 s), and hashing memory stays bounded
+  at 128 MiB. The unknown-account login path still pays the same cost.
 
 ### Changed
 

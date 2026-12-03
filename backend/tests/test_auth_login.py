@@ -57,6 +57,27 @@ async def test_login_unknown_user_401_generic(client):
     assert r.json()["detail"] == "E-Mail oder Passwort ungültig"
 
 
+async def test_login_unknown_user_still_verifies_dummy_hash(client, monkeypatch):
+    # Timing equalisation: the unknown-account path pays the same threaded Argon2 cost.
+    from app.auth import routes
+
+    seen: list[str | None] = []
+    real_verify = routes.verify_password_async
+
+    async def spy(password: str, password_hash: str | None) -> tuple[bool, str | None]:
+        seen.append(password_hash)
+        return await real_verify(password, password_hash)
+
+    monkeypatch.setattr(routes, "verify_password_async", spy)
+    r = await client.post(
+        "/api/auth/login",
+        json={"email": "nobody-here@example.com", "password": "some-password-1234"},
+        headers={"Origin": ORIGIN},
+    )
+    assert r.status_code == 401
+    assert seen == [routes._DUMMY_HASH]
+
+
 async def test_login_disabled_account_403(client, create_user):
     user = create_user(disabled=True)
     r = await client.post(

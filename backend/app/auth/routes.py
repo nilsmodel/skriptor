@@ -37,8 +37,9 @@ from app.models import IdentityProvider, User
 from app.security import csrf
 from app.security.passwords import (
     hash_password,
+    hash_password_async,
     validate_password_policy,
-    verify_password,
+    verify_password_async,
 )
 from app.security.ratelimit import (
     enforce_login_rate,
@@ -65,6 +66,8 @@ from app.security.totp import (
 router = APIRouter(tags=["auth"])
 
 # Precomputed hash to equalize timing when an account does not exist (anti-enumeration).
+# Hashed once at import (before serving), then verified through verify_password_async
+# like a real hash, so CPU cost and limiter queueing match the known-user path.
 _DUMMY_HASH = hash_password("timing-equalizer-not-a-real-password")
 
 _INVALID_CREDS = HTTPException(
@@ -130,7 +133,7 @@ async def local_login(
 
     # Reject (with equalized timing) unknown accounts and non-local identities.
     if user is None or user.identity_provider != IdentityProvider.local or not user.password_hash:
-        verify_password(payload.password, _DUMMY_HASH)
+        await verify_password_async(payload.password, _DUMMY_HASH)
         await record_failed_login(email)
         await record_audit(
             event_type=LOGIN_FAILURE,
@@ -139,7 +142,7 @@ async def local_login(
         )
         raise _INVALID_CREDS
 
-    valid, new_hash = verify_password(payload.password, user.password_hash)
+    valid, new_hash = await verify_password_async(payload.password, user.password_hash)
     if not valid:
         await record_failed_login(email)
         await record_audit(
@@ -233,7 +236,7 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Passwortänderung nur für lokale Konten möglich",
         )
-    valid, _ = verify_password(payload.current_password, user.password_hash)
+    valid, _ = await verify_password_async(payload.current_password, user.password_hash)
     if not valid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Aktuelles Passwort ist falsch"
@@ -253,7 +256,7 @@ async def change_password(
                 ],
             )
 
-    user.password_hash = hash_password(payload.new_password)
+    user.password_hash = await hash_password_async(payload.new_password)
     user.must_change_password = False
     await db.commit()
 
@@ -326,7 +329,7 @@ async def totp_disable(
     db: AsyncSession = Depends(get_db),
 ) -> MeResponse:
     _require_local(user)
-    valid, _ = verify_password(payload.password, user.password_hash)
+    valid, _ = await verify_password_async(payload.password, user.password_hash)
     if not valid:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwort ist falsch")
     if not (
