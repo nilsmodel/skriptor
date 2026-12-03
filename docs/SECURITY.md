@@ -12,7 +12,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `Path=<BASE_PATH>`. Idle-Timeout 8 h (gleitend), absolut 24 h. OIDC-Access- und Refresh-Tokens
   liegen **ausschließlich serverseitig**; das ID-Token erreicht den Browser nur beim Logout (als
   `id_token_hint` in der Logout-URL des IdP). → `app/security/sessions.py`, `app/config.py`
-- **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparentes Rehashing beim Login.
+- **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparentes Rehashing beim Login (erst nach
+  allen Prüfungen, damit eine spätere Ablehnung keinen zweiten Hash-Lauf kostet).
   In Requests (Login, Passwortwechsel, 2FA-Deaktivierung) läuft Argon2 in Worker-Threads,
   höchstens 2 gleichzeitig: Der Event-Loop bedient währenddessen andere Requests, und das
   Hashing belegt höchstens 128 MiB, weit unter dem Speicherlimit der API (`API_MEM_LIMIT`).
@@ -29,17 +30,18 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Konto, wird der Login abgelehnt. E-Mail-Adressen nur mit `email_verified` (sonst Platzhalter
   `<sub>@sso.local`). SSO-Konten können sich nicht per Passwort anmelden; `create-admin` lehnt sie
   ab. → `app/auth/provisioning.py`, `app/auth/routes.py`, `app/manage.py`
-- **Session-Rotation**: neue Session-ID bei jedem Login. **Invalidierung aller Sessions** bei
+- **Session-Rotation**: neue Session-ID bei jedem Login; eine vom Browser mitgeschickte ältere
+  Session verwirft die App dabei serverseitig (lokal und SSO). **Invalidierung aller Sessions** bei
   Passwortänderung, bei Rollenwechsel oder Deaktivierung durch einen Admin und beim Löschen eines
   Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`
 - **First-Run-Admin** ohne hartkodiertes Passwort; Passwortwechsel beim ersten Login erzwungen;
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
 - **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktiv erst nach Bestätigung
-  mit gültigem Code, Deaktivieren nur mit Passwort + Code; Fehlversuche beim Login zählen auf den
-  Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey von
-  `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte Secrets
-  (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt sie
-  um, ihr Downgrade zurück. → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`
+  mit gültigem Code, Deaktivieren nur mit Passwort + Code; Fehlversuche beim Login, Aktivieren und
+  Deaktivieren zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen
+  HKDF-Subkey von `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte
+  Secrets (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt
+  sie um, ihr Downgrade zurück. → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`
 
 ## Autorisierung
 
@@ -86,8 +88,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   die E-Mail-Adresse bis 15 min nach dem ersten, auch für unbekannte Adressen; Redis-Zähler,
   INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0); Per-IP-Limit auch auf den
   OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, Standard 60, 0 = aus).
+  Dieselben Grenzen gelten für Passwort- und Code-Prüfungen in einer Session (Passwortänderung,
+  2FA an/aus): Sie verbrauchen das Per-IP-Budget (Erstattung nach bewiesenem Passwort bzw. Code),
+  jeder Fehlversuch zählt auf den Account-Lockout, ein gesperrtes Konto erhält `429`. Ein Erfolg
+  in der Session setzt den Zähler nicht zurück (das tut nur ein vollständiger Login).
   Entsperren: `python -m app.manage unlock --email … | --ip … | --all` (bzw. `make unlock …`).
-  Generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration.
+  Generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration; ein deaktiviertes Konto
+  antwortet auch mit korrektem Passwort wie bei einem falschen (Grund nur im Audit-Log).
   → `app/security/ratelimit.py`, `app/auth/routes.py`, `app/manage.py`
 - Policy: 12–128 Zeichen, keine Composition-Regeln/Rotation (NIST 800-63B); optional
   **HIBP-k-Anonymity-Screening** (`HIBP_CHECK_ENABLED`); geprüft bei jeder Passwortänderung
@@ -162,9 +169,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   sind dann aus.
   → `app/config.py`, `app/main.py`
 - **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
-  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung, 2FA an/aus, SSO-Login und
-  -Provisionierung, Rollen-/Statuswechsel durch Admins und Job-Ereignisse; mit Client-IP, User-Agent
-  und z. B. E-Mail, nie Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte Einschränkungen“.
+  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung und 2FA an/aus (auch falsche Passwörter
+  und Codes dabei: `reauth_failure`), SSO-Login und -Provisionierung, Rollen-/Statuswechsel durch
+  Admins und Job-Ereignisse; mit Client-IP, User-Agent und z. B. E-Mail, nie
+  Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte Einschränkungen“.
   → `app/audit.py`
 
 ## Lieferkette
@@ -222,17 +230,18 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Skript-Code einer Nachbar-App (oder eine XSS darin) kann im Namen angemeldeter Nutzer handeln.
   Nur vertrauenswürdige Apps auf dieselbe Origin legen, sonst Multihost-Modus.
 - **Gezielte Kontosperre**: Wer eine E-Mail-Adresse kennt, kann das lokale Konto mit 10
-  Fehlversuchen für 15 min sperren (Entsperren: `app.manage unlock --email …`).
-- **Passwort- und Code-Prüfungen in der Session**: Passwortänderung sowie 2FA aktivieren und
-  deaktivieren prüfen Passwort bzw. TOTP-Code ohne Rate-Limit und ohne Zählung auf den
-  Account-Lockout (Rateversuche setzen eine gültige Session samt CSRF-Token voraus).
+  Fehlversuchen für 15 min sperren (Entsperren: `app.manage unlock --email …`). Die Sperre gilt
+  auch für Passwortänderung und 2FA an/aus in laufenden Sessions; diese bleiben aber gültig.
+- **Lockout bei parallelen Versuchen**: Der Sperrstatus wird vor der Passwort- bzw. Code-Prüfung
+  gelesen, ein Fehlversuch erst danach gezählt (Login wie Prüfungen in der Session). Versuche, die
+  beim Erreichen der Schwelle schon laufen, werden noch entschieden; wer parallel aus vielen
+  IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
 - **Audit-Lücken**: nicht auditiert werden Löschen von Nutzern, lokales Anlegen/Befördern
   (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
-  SSO-Logins, Logins deaktivierter lokaler Konten (korrektes Passwort, Antwort `403`),
-  Per-IP-Limit-Treffer, falsche Passwörter und Codes bei Passwortänderung und 2FA an/aus sowie Up-
-  und Downloads. Für ein deaktiviertes SSO-Konto legt der Callback trotzdem eine Session an und
-  protokolliert `oidc_login`; abgelehnt wird die Session erst beim nächsten Request (`401`).
-  `audit_events` hat keine Aufbewahrungsfrist (Löschfristen legt der Betreiber fest).
+  SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Für ein deaktiviertes SSO-Konto legt
+  der Callback trotzdem eine Session an und protokolliert `oidc_login`; abgelehnt wird die Session
+  erst beim nächsten Request (`401`). `audit_events` hat keine Aufbewahrungsfrist (Löschfristen
+  legt der Betreiber fest).
 - **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
   die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
   per Signatur geschützt. Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar; parallele

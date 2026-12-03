@@ -1,7 +1,9 @@
 """Password hashing with Argon2id (OWASP 2026 recommendation).
 
-Parameters meet/exceed the OWASP floor (m=19456, t=2). ``verify_password``
-transparently rehashes when parameters change (``verify_and_update``).
+Parameters meet/exceed the OWASP floor (m=19456, t=2). ``verify_password`` only
+verifies; callers upgrade a hash with outdated parameters via ``needs_rehash`` once
+the whole login has succeeded, so a check costs the same for a right and a wrong
+password (no rehash before a later rejection, e.g. of a disabled account).
 
 Request handlers must use the ``*_async`` variants, which run Argon2 in a bounded
 worker thread; the sync functions stay for the CLI (``app.manage``), the startup
@@ -42,15 +44,17 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
-def verify_password(password: str, password_hash: str | None) -> tuple[bool, str | None]:
-    """Return (is_valid, updated_hash_or_None).
-
-    ``updated_hash`` is non-None when the stored hash used weaker parameters and
-    should be replaced with the returned value.
-    """
+def verify_password(password: str, password_hash: str | None) -> bool:
+    """Check ``password`` against ``password_hash``; never rehashes (see module doc)."""
     if not password_hash:
-        return False, None
-    return _hasher.verify_and_update(password, password_hash)
+        return False
+    return _hasher.verify(password, password_hash)
+
+
+def needs_rehash(password_hash: str) -> bool:
+    """True when a (verified) hash uses weaker parameters than ``_hasher``'s current
+    ones; the caller then stores ``hash_password(password)`` instead."""
+    return _hasher.current_hasher.check_needs_rehash(password_hash)
 
 
 async def hash_password_async(password: str) -> str:
@@ -58,9 +62,7 @@ async def hash_password_async(password: str) -> str:
     return await to_thread.run_sync(hash_password, password, limiter=_HASH_LIMITER)
 
 
-async def verify_password_async(
-    password: str, password_hash: str | None
-) -> tuple[bool, str | None]:
+async def verify_password_async(password: str, password_hash: str | None) -> bool:
     """``verify_password`` in a bounded worker thread (keeps the event loop free).
 
     The thread is not abandoned when anyio cancels the caller (``abandon_on_cancel``

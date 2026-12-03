@@ -76,5 +76,9 @@ def validate(request: Request, sid: str, csrf_secret: str, version: int = CSRF_K
     expected = make_token(sid, csrf_secret, version)
     if not header or not cookie:
         return False
-    # Constant-time comparisons; header must equal both the cookie and the HMAC.
-    return hmac.compare_digest(header, cookie) and hmac.compare_digest(header, expected)
+    # Constant-time comparisons on bytes (on str, compare_digest raises TypeError for
+    # non-ASCII input, a 500); header must equal both the cookie and the HMAC.
+    given = header.encode()
+    return hmac.compare_digest(given, cookie.encode()) and hmac.compare_digest(
+        given, expected.encode()
+    )

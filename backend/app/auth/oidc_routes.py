@@ -17,7 +17,7 @@ from app.logging_config import get_logger
 from app.redis_client import session_redis
 from app.security import csrf
 from app.security.ratelimit import oidc_login_rate_exceeded
-from app.security.sessions import create_session
+from app.security.sessions import create_session, revoke_presented_session
 
 router = APIRouter(tags=["auth-oidc"])
 log = get_logger(__name__)
@@ -73,8 +73,9 @@ async def oidc_callback(
         return RedirectResponse(_spa("/login?error=oidc"), status_code=302)
 
     # The state must match the cookie set on the browser that started the login.
+    # Compare bytes: on str, compare_digest raises TypeError for non-ASCII (a 500).
     cookie_state = request.cookies.get(_state_cookie_name())
-    if not cookie_state or not secrets.compare_digest(cookie_state, state):
+    if not cookie_state or not secrets.compare_digest(cookie_state.encode(), state.encode()):
         return RedirectResponse(_spa("/login?error=state"), status_code=302)
 
     stored = await oidc.pop_state(session_redis(), state)
@@ -104,6 +105,7 @@ async def oidc_callback(
 
     tokens = oidc.tokens_from_response(token_resp)
     response = RedirectResponse(_spa(stored.get("return_to", "/")), status_code=302)
+    await revoke_presented_session(request)  # an older sid must not outlive this login
     sid, data = await create_session(
         response,
         user_id=str(user.id),

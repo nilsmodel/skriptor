@@ -35,6 +35,27 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (at most 24 hours): nobody has to sign in or set up 2FA again. To roll back,
   run `docker compose run --rm migrate alembic downgrade 0001` with the new
   image first; sessions created after the update then need a new sign-in.
+- Login: a disabled local account answers even the correct password like a
+  wrong one (`401` "E-Mail oder Passwort ungültig", counted on the lockout, no
+  per-IP refund, no 2FA prompt) instead of `403` "Konto deaktiviert", so the
+  response no longer confirms the password; the audit log records
+  `reason: disabled`. A hash with outdated Argon2 parameters is upgraded only
+  after a complete login, so a later rejection never pays for a second hash.
+- Failed logins no longer stay in memory: the login raised one shared `401`
+  exception object, whose traceback collected the frames of every failed
+  attempt (request body with the entered password included) for the lifetime
+  of the process; each rejection now raises a fresh exception.
+- A successful login (local or SSO) revokes the session whose cookie the
+  browser sent along, so an older or leaked copy of that session id stops
+  working.
+- CSRF token, OIDC `state` and TOTP code are compared as bytes: non-ASCII
+  input is now rejected (`403`, `/login?error=state`, `401`) instead of failing
+  with HTTP 500. Login TOTP codes are NFKC-normalised like pyotp's `verify()`.
+- Password and TOTP checks inside a session (change password, enable and
+  disable 2FA) obey the login limits: they use the per-IP login budget
+  (refunded once the password or code is proven), every failure counts on the
+  per-account lockout, a locked account gets `429`, and failures are audited
+  as `reauth_failure`.
 
 ### Changed
 

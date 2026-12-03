@@ -16,6 +16,7 @@ from app.audit import (
     LOGIN_SUCCESS,
     LOGOUT,
     PASSWORD_CHANGED,
+    REAUTH_FAILURE,
     TOTP_DISABLED,
     TOTP_ENABLED,
     record_audit,
@@ -38,6 +39,7 @@ from app.security import csrf
 from app.security.passwords import (
     hash_password,
     hash_password_async,
+    needs_rehash,
     validate_password_policy,
     verify_password_async,
 )
@@ -53,6 +55,7 @@ from app.security.sessions import (
     create_session,
     destroy_all_user_sessions,
     destroy_session_by_sid,
+    revoke_presented_session,
 )
 from app.security.totp import (
     consume_code,
@@ -70,9 +73,20 @@ router = APIRouter(tags=["auth"])
 # like a real hash, so CPU cost and limiter queueing match the known-user path.
 _DUMMY_HASH = hash_password("timing-equalizer-not-a-real-password")
 
-_INVALID_CREDS = HTTPException(
-    status_code=status.HTTP_401_UNAUTHORIZED, detail="E-Mail oder Passwort ungültig"
-)
+
+# Factories, not shared instances: re-raising one exception object chains every
+# request's frames (and the passwords in their locals) onto its __traceback__.
+def _invalid_creds() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED, detail="E-Mail oder Passwort ungültig"
+    )
+
+
+def _account_locked() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Konto vorübergehend gesperrt. Bitte später erneut versuchen.",
+    )
 
 
 def _me(user: User, auth_method: str) -> MeResponse:
@@ -127,10 +141,7 @@ async def local_login(
 
     if await is_account_locked(email):
         await record_audit(event_type=LOGIN_LOCKED, request=request, detail={"email": email})
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Konto vorübergehend gesperrt. Bitte später erneut versuchen.",
-        )
+        raise _account_locked()
 
     user = await get_user_by_email(db, email)
 
@@ -143,25 +154,26 @@ async def local_login(
             request=request,
             detail={"email": email, "reason": "no_local_user"},
         )
-        raise _INVALID_CREDS
+        raise _invalid_creds()
 
-    valid, new_hash = await verify_password_async(payload.password, user.password_hash)
-    if not valid:
+    valid = await verify_password_async(payload.password, user.password_hash)
+    # A disabled account answers exactly like a wrong password (same 401, lockout
+    # count, no per-IP refund, same cost: a rehash only runs after a full login), so
+    # the response never confirms a correct password; only the audit log keeps the
+    # real reason.
+    if not valid or user.disabled:
         await record_failed_login(email)
         await record_audit(
             event_type=LOGIN_FAILURE,
             actor_user_id=user.id,
             request=request,
-            detail={"email": email, "reason": "bad_password"},
+            detail={"email": email, "reason": "disabled" if valid else "bad_password"},
         )
-        raise _INVALID_CREDS
+        raise _invalid_creds()
 
     # Password proven: give the per-IP hit back, so only failed guesses use up the
     # budget shared behind a NAT/proxy (TOTP guessing stays under the account lockout).
     await refund_login_rate(request)
-
-    if user.disabled:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Konto deaktiviert")
 
     amr = ["pwd"]
     if user.totp_enabled:
@@ -182,12 +194,15 @@ async def local_login(
         amr.append("otp")
 
     # Success — rehash if parameters changed, reset lockout, stamp login.
-    if new_hash:
-        user.password_hash = new_hash
+    if needs_rehash(user.password_hash):
+        user.password_hash = await hash_password_async(payload.password)
     user.last_login_at = datetime.now(UTC)
     await db.commit()
     await reset_failed_login(email)
 
+    # A sid this browser held before (another account's, or a leaked copy) must not
+    # outlive a fresh login: revoke it server-side before issuing the new one.
+    await revoke_presented_session(request)
     sid, data = await create_session(response, user_id=str(user.id), auth_method="local", amr=amr)
     _issue_csrf(response, sid, data.csrf_secret)
     await record_audit(event_type=LOGIN_SUCCESS, actor_user_id=user.id, request=request)
@@ -225,6 +240,37 @@ async def logout(
     return {"logout_url": logout_url}
 
 
+# ---- Password / TOTP checks inside a session ------------------------------
+# They obey the login limits, so a hijacked session is no unthrottled guessing
+# oracle: the per-IP budget counts each attempt up front (refunded once the secret
+# is proven), a locked account is refused before any check, and every failure
+# counts on the account lockout shared with the login. As in the login, the lock is
+# read before the check and a failure counted after it, so attempts already in
+# flight when the threshold is reached can each still be decided (accepted race).
+async def _reauth_guard(request: Request, user: User, action: str) -> None:
+    await enforce_login_rate(request)
+    if await is_account_locked(user.email):
+        await record_audit(
+            event_type=LOGIN_LOCKED,
+            actor_user_id=user.id,
+            request=request,
+            detail={"email": user.email, "action": action},
+        )
+        raise _account_locked()
+
+
+async def _reauth_failed(request: Request, user: User, action: str, reason: str) -> None:
+    # A success inside the session does not reset the counter (only a full login
+    # does): 2FA activation is passable with the secret the session just obtained.
+    await record_failed_login(user.email)
+    await record_audit(
+        event_type=REAUTH_FAILURE,
+        actor_user_id=user.id,
+        request=request,
+        detail={"email": user.email, "action": action, "reason": reason},
+    )
+
+
 @router.post("/auth/change-password", response_model=MeResponse)
 async def change_password(
     request: Request,
@@ -239,11 +285,13 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Passwortänderung nur für lokale Konten möglich",
         )
-    valid, _ = await verify_password_async(payload.current_password, user.password_hash)
-    if not valid:
+    await _reauth_guard(request, user, "change_password")
+    if not await verify_password_async(payload.current_password, user.password_hash):
+        await _reauth_failed(request, user, "change_password", "bad_password")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Aktuelles Passwort ist falsch"
         )
+    await refund_login_rate(request)
     errors = validate_password_policy(payload.new_password)
     if errors:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=errors)
@@ -314,9 +362,12 @@ async def totp_enable(
     _require_local(user)
     if not user.totp_secret_enc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kein TOTP-Setup aktiv")
+    await _reauth_guard(request, user, "totp_enable")
     secret = decrypt_secret(user.totp_secret_enc)
     if not verify_code(secret, payload.code):
+        await _reauth_failed(request, user, "totp_enable", "totp")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")
+    await refund_login_rate(request)
     user.totp_enabled = True
     await db.commit()
     await record_audit(event_type=TOTP_ENABLED, actor_user_id=user.id, request=request)
@@ -332,12 +383,16 @@ async def totp_disable(
     db: AsyncSession = Depends(get_db),
 ) -> MeResponse:
     _require_local(user)
-    valid, _ = await verify_password_async(payload.password, user.password_hash)
-    if not valid:
+    await _reauth_guard(request, user, "totp_disable")
+    if not await verify_password_async(payload.password, user.password_hash):
+        await _reauth_failed(request, user, "totp_disable", "bad_password")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwort ist falsch")
+    # Password proven: give the per-IP hit back (code guessing stays under the lockout).
+    await refund_login_rate(request)
     if not (
         user.totp_secret_enc and verify_code(decrypt_secret(user.totp_secret_enc), payload.code)
     ):
+        await _reauth_failed(request, user, "totp_disable", "totp")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")
     user.totp_enabled = False
     user.totp_secret_enc = None

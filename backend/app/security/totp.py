@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import time
+import unicodedata
 
 import pyotp
 from cryptography.fernet import Fernet, MultiFernet
@@ -63,9 +64,14 @@ def matched_timestep(secret: str, code: str) -> int | None:
         return None
     totp = pyotp.TOTP(secret)
     now = int(time.time())
+    # NFKC like pyotp's verify(), then compare bytes: on str, compare_digest raises
+    # TypeError for non-ASCII input (a 500 instead of a rejection). surrogatepass is a
+    # safeguard for direct callers: over HTTP, request validation already rejects a
+    # lone surrogate (which strict UTF-8 cannot encode) before it gets here.
+    given = unicodedata.normalize("NFKC", str(code)).encode("utf-8", "surrogatepass")
     for offset in range(-_WINDOW, _WINDOW + 1):
         t = now + offset * totp.interval
-        if hmac.compare_digest(totp.at(t), str(code)):
+        if hmac.compare_digest(totp.at(t).encode(), given):
             return t // totp.interval
     return None
 

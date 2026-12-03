@@ -59,3 +59,16 @@ async def test_wrong_csrf_token_value_403(client, create_user, login):
         headers={"Origin": ORIGIN, "X-CSRF-Token": "forged-token-value"},
     )
     assert r.status_code == 403
+
+
+async def test_non_ascii_csrf_header_403_not_500(client, create_user, login):
+    user = create_user()
+    await login(client, user)
+    r = await client.post(
+        "/api/uploads",
+        json={"filename": "audio.wav"},
+        # httpx sends bytes verbatim (str values must be ASCII); Starlette decodes latin-1.
+        headers={"Origin": ORIGIN, "X-CSRF-Token": "tök".encode("latin-1")},
+    )
+    assert r.status_code == 403
+    assert r.json()["detail"] == "CSRF-Prüfung fehlgeschlagen"

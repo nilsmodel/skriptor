@@ -22,6 +22,7 @@ log = get_logger("audit")
 LOGIN_SUCCESS = "login_success"
 LOGIN_FAILURE = "login_failure"
 LOGIN_LOCKED = "login_locked"
+REAUTH_FAILURE = "reauth_failure"  # wrong password/TOTP code inside a session
 LOGOUT = "logout"
 PASSWORD_CHANGED = "password_changed"  # noqa: S105 — audit event type, not a secret
 ROLE_CHANGED = "role_changed"
