@@ -65,6 +65,14 @@ def _create_admin(email: str, password: str | None) -> int:
 
     if generated:
         print(f"Temporary password (change on first login): {password}")
+
+    from app.config import settings
+
+    if not settings.local_login_active:
+        print(
+            "Note: local login is switched off (LOCAL_LOGIN_ENABLED=false). This admin can "
+            "sign in only after setting LOCAL_LOGIN_ENABLED=true and restarting the api."
+        )
     return 0
 
 

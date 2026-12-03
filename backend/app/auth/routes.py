@@ -113,7 +113,7 @@ async def auth_config() -> AuthConfig:
     return AuthConfig(
         oidc_enabled=settings.oidc_enabled,
         oidc_display_name=settings.oidc_display_name,
-        local_login_enabled=True,
+        local_login_enabled=settings.local_login_active,
     )
 
 
@@ -136,6 +136,11 @@ async def local_login(
     db: AsyncSession = Depends(get_db),
     _rate: None = Depends(enforce_login_rate),
 ) -> MeResponse:
+    # SSO-only operation (LOCAL_LOGIN_ENABLED=false): no password is checked at all.
+    if not settings.local_login_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Lokale Anmeldung ist deaktiviert"
+        )
     email = normalize_email(payload.email)
 
     if await is_account_locked(email):

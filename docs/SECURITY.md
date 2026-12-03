@@ -64,7 +64,14 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   (keine Postgres-Row-Level-Security). → `app/jobs/repository.py`, `app/jobs/routes.py`
 - **Admin-Schutzregeln**: Der letzte aktive Admin (SSO-Admins zählen mit) kann nicht herabgestuft,
   deaktiviert oder gelöscht werden; Selbstlöschung ist gesperrt. Notzugang:
-  `python -m app.manage create-admin`. → `app/admin/routes.py`, `app/manage.py`
+  `python -m app.manage create-admin` (im Nur-SSO-Betrieb vorher `LOCAL_LOGIN_ENABLED=true`).
+  → `app/admin/routes.py`, `app/manage.py`
+- **Nur-SSO-Betrieb** (optional, `LOCAL_LOGIN_ENABLED=false`): Die API lehnt `POST /auth/login`
+  ohne Passwortprüfung mit `403` ab, beendet offene Passwort-Sitzungen beim nächsten Request, und
+  `GET /auth/config` meldet `local_login_enabled: false`, sodass die Anmeldeseite nur SSO anbietet.
+  Ohne `OIDC_ENABLED=true` bleibt die lokale Anmeldung an (kein Aussperren). Bootstrap-Admin und
+  `create-admin` legen lokale Konten weiter an; anmelden können sie sich erst nach dem
+  Zurückschalten. → `app/config.py`, `app/auth/routes.py`, `app/auth/deps.py`
 
 ## CSRF / CORS / Header
 

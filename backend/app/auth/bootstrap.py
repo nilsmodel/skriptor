@@ -3,7 +3,9 @@
 Creates the initial local admin ONLY when the users table is empty and both
 ``BOOTSTRAP_ADMIN_EMAIL`` and the ``bootstrap_admin_password`` secret are set.
 The account is forced to change its password on first login. Once any user
-exists, this path is a no-op.
+exists, this path is a no-op. In SSO-only operation (LOCAL_LOGIN_ENABLED=false)
+the account is still created, but it can sign in only after local login is
+switched on again.
 """
 
 from __future__ import annotations
@@ -40,3 +42,5 @@ async def bootstrap_admin() -> None:
         db.add(user)
         await db.commit()
         log.info("bootstrap_admin_created", email=user.email)
+        if not settings.local_login_active:
+            log.warning("bootstrap_admin_cannot_sign_in", reason="local_login_disabled")

@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     # count; same-named roles of other clients are ignored.
     oidc_admin_roles: str = "skriptor-admin"
     oidc_display_name: str = "Single Sign-On"
+    # false = SSO only: the login page hides the password form, POST /auth/login is
+    # refused and existing password sessions end. Ignored while OIDC is disabled
+    # (see local_login_active), so the switch can never lock everybody out.
+    local_login_enabled: bool = True
 
     # ---- Sessions & cookies ---------------------------------------------
     cookie_name: str = "__Host-sid"
@@ -247,6 +251,11 @@ class Settings(BaseSettings):
     @property
     def oidc_admin_roles_list(self) -> list[str]:
         return [r.strip() for r in self.oidc_admin_roles.split(",") if r.strip()]
+
+    @property
+    def local_login_active(self) -> bool:
+        # Fail-safe: without OIDC the password login is the only way in and stays on.
+        return self.local_login_enabled or not self.oidc_enabled
 
     @property
     def allowed_models_list(self) -> list[str]:

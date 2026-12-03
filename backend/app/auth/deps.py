@@ -12,10 +12,16 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.service import get_user_by_id
+from app.config import settings
 from app.db import get_db
 from app.models import AppRole, User
 from app.security import csrf
-from app.security.sessions import SessionData, get_session, touch_session
+from app.security.sessions import (
+    SessionData,
+    destroy_session_by_sid,
+    get_session,
+    touch_session,
+)
 
 _UNAUTH = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nicht angemeldet")
 _FORBIDDEN = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Keine Berechtigung")
@@ -33,11 +39,16 @@ async def current_session(request: Request) -> tuple[str, SessionData]:
         raise _UNAUTH
     sid, data = result
 
+    # SSO-only operation: password sessions issued before LOCAL_LOGIN_ENABLED was
+    # switched off end on their next request instead of running out their TTL.
+    if data.auth_method == "local" and not settings.local_login_active:
+        await destroy_session_by_sid(sid, data.user_id)
+        raise _UNAUTH
+
     # Tie the app session to the Keycloak session: if tokens can no longer be
     # refreshed, force re-authentication.
     if data.auth_method == "keycloak":
         from app.auth.oidc import ensure_valid_oidc
-        from app.security.sessions import destroy_session_by_sid
 
         if not await ensure_valid_oidc(sid, data):
             await destroy_session_by_sid(sid, data.user_id)

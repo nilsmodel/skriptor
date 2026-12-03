@@ -20,6 +20,11 @@ export default function Login() {
   const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The password form is hidden only when the server explicitly switches it off
+  // (SSO-only operation); if /auth/config failed it stays (the API enforces anyway).
+  // It appears once loading is done, so SSO-only pages never flash it.
+  const localLoginAllowed = config?.local_login_enabled !== false;
+  const localLogin = !loading && localLoginAllowed;
 
   useEffect(() => {
     if (!loading && me) nav("/", { replace: true });
@@ -70,52 +75,54 @@ export default function Login() {
 
           {error && <div className="alert error">{error}</div>}
 
-          <form onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="email">{t("login.email")}</label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pw">{t("login.password")}</label>
-              <input
-                id="pw"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            {needTotp && (
+          {localLogin && (
+            <form onSubmit={submit}>
               <div className="field">
-                <label htmlFor="totp">{t("login.totp_label")}</label>
+                <label htmlFor="email">{t("login.email")}</label>
                 <input
-                  id="totp"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={totp}
-                  onChange={(e) => setTotp(e.target.value)}
-                  placeholder={t("login.totp_placeholder")}
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
                 />
               </div>
-            )}
-            <button className="btn-block" disabled={busy}>
-              {busy ? t("login.submitting") : t("login.submit")}
-            </button>
-          </form>
+              <div className="field">
+                <label htmlFor="pw">{t("login.password")}</label>
+                <input
+                  id="pw"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              {needTotp && (
+                <div className="field">
+                  <label htmlFor="totp">{t("login.totp_label")}</label>
+                  <input
+                    id="totp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={totp}
+                    onChange={(e) => setTotp(e.target.value)}
+                    placeholder={t("login.totp_placeholder")}
+                  />
+                </div>
+              )}
+              <button className="btn-block" disabled={busy}>
+                {busy ? t("login.submitting") : t("login.submit")}
+              </button>
+            </form>
+          )}
 
           {config?.oidc_enabled && (
             <>
-              <div className="divider">{t("login.or")}</div>
+              {localLogin && <div className="divider">{t("login.or")}</div>}
               <a href={`${API_BASE}/auth/oidc/login?return_to=/`}>
-                <button type="button" className="secondary btn-block">
+                <button type="button" className={localLoginAllowed ? "secondary btn-block" : "btn-block"}>
                   {t("login.sso_button", { provider: config.oidc_display_name })}
                 </button>
               </a>

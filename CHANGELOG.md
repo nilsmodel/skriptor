@@ -83,6 +83,16 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   management show one card per row and form fields stack. The desktop layout
   is unchanged.
 
+### Added
+
+- `LOCAL_LOGIN_ENABLED` (default `true`) for SSO-only operation. Set to
+  `false`, the API refuses `POST /api/auth/login` with `403`, ends open
+  password sessions on their next request, and `GET /api/auth/config` reports
+  `local_login_enabled: false`, so the login page shows only the SSO button.
+  The setting is ignored while `OIDC_ENABLED=false`, so nobody is locked out.
+  The bootstrap admin and `create-admin` still create local accounts; they can
+  sign in once local login is switched on again (see docs/OPERATIONS.md).
+
 ## [0.2.0] — 2026-12-02
 
 Hardening release. It tightens client-IP trust behind proxies, the bundled

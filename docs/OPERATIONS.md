@@ -41,6 +41,19 @@ Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, extern
      **des Clients `OIDC_CLIENT_ID`**; gleichnamige Rollen anderer Clients werden ignoriert).
      Die Rolle von SSO-Konten wird bei jeder Anmeldung aus Keycloak übernommen und ist in der
      Admin-Oberfläche nicht änderbar.
+5. **Optional: nur SSO** mit `LOCAL_LOGIN_ENABLED=false` in `.env`, danach
+   `docker compose up -d api`. Die Anmeldeseite zeigt dann nur den SSO-Button,
+   `POST /api/auth/login` antwortet mit `403`, und offene Passwort-Sitzungen enden beim nächsten
+   Request. Vorher muss sich ein SSO-Konto mit Admin-Rolle einmal angemeldet haben
+   (`docker compose exec api python -m app.manage list-users` zeigt es als `admin keycloak`).
+   Ohne `OIDC_ENABLED=true` bleibt die lokale Anmeldung trotzdem an, damit sich niemand aussperrt
+   (Warnung `local_login_kept_on` im api-Log).
+   Bootstrap-Admin und `make create-admin` arbeiten unverändert; die so angelegten lokalen Konten
+   können sich aber erst wieder anmelden, wenn die lokale Anmeldung an ist. Notzugang:
+   `LOCAL_LOGIN_ENABLED=true` setzen, `docker compose up -d api`, dann
+   `make create-admin EMAIL=…`. Die E-Mail eines lokalen Kontos (auch `BOOTSTRAP_ADMIN_EMAIL`)
+   darf nicht die verifizierte Adresse eines SSO-Kontos sein, sonst lehnt Skriptor dessen ersten
+   SSO-Login ab.
 
 ## Subpath-Deployment hinter einem externen Caddy (your-host.example/skriptor/)
 

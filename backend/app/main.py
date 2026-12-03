@@ -24,7 +24,15 @@ log = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
-    log.info("startup", environment=settings.environment, oidc_enabled=settings.oidc_enabled)
+    log.info(
+        "startup",
+        environment=settings.environment,
+        oidc_enabled=settings.oidc_enabled,
+        local_login=settings.local_login_active,
+    )
+    if not settings.local_login_enabled and not settings.oidc_enabled:
+        # LOCAL_LOGIN_ENABLED=false needs SSO; without it nobody could sign in.
+        log.warning("local_login_kept_on", reason="oidc_disabled")
     try:
         from app.auth.bootstrap import bootstrap_admin
 

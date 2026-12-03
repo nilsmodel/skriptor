@@ -170,6 +170,8 @@ services:
       OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
       OIDC_ADMIN_ROLES: ${OIDC_ADMIN_ROLES:-skriptor-admin}
       OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-Single Sign-On}
+      # false = SSO only (no password login); ignored while OIDC_ENABLED=false.
+      LOCAL_LOGIN_ENABLED: ${LOCAL_LOGIN_ENABLED:-true}
       WHISPERX_DEFAULT_MODEL: ${WHISPERX_DEFAULT_MODEL:-large-v3}
       WHISPERX_ALLOWED_MODELS: ${WHISPERX_ALLOWED_MODELS:-tiny,base,small,medium,large-v3}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5368709120}
