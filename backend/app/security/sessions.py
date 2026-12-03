@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.redis_client import session_redis
+from app.security.csrf import CSRF_KEY_VERSION
 
 SESSION_PREFIX = "sess:"
 USER_INDEX_PREFIX = "usess:"
@@ -37,6 +38,9 @@ class SessionData(BaseModel):
     last_seen: float
     amr: list[str] = Field(default_factory=list)  # e.g. ["pwd", "otp"]
     oidc: OIDCTokens | None = None
+    # CSRF HMAC key version (app.security.csrf). Sessions stored by a release before
+    # the key separation lack the field and load as 1 until they expire.
+    csrf_key_version: int = 1
 
     @property
     def absolute_expiry(self) -> float:
@@ -81,6 +85,7 @@ async def create_session(
         last_seen=now,
         amr=amr or [],
         oidc=oidc,
+        csrf_key_version=CSRF_KEY_VERSION,
     )
     await _store(sid, data)
     set_session_cookie(response, sid)

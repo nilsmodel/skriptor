@@ -1,7 +1,8 @@
 """Signed double-submit CSRF protection for the cookie session.
 
-The CSRF token is an HMAC (keyed with ``app_secret_key``) over the session id + a
-per-session secret, so it is unforgeable and bound to exactly one session. It is
+The CSRF token is an HMAC (keyed with an HKDF subkey of ``app_secret_key``, see
+app.security.keys) over the session id + a per-session secret, so it is
+unforgeable and bound to exactly one session. It is
 delivered in a readable (non-HttpOnly) ``__Host-csrftoken`` cookie (``wx_csrf``
 under a BASE_PATH); the SPA echoes it back in the ``X-CSRF-Token`` header on every
 mutating request. Combined with SameSite=Lax and an Origin allowlist, this defeats
@@ -18,14 +19,25 @@ import hmac
 from fastapi import Request, Response
 
 from app.config import settings
+from app.security.keys import CSRF_HMAC, subkey
 
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+# HMAC key version, stored per session (SessionData.csrf_key_version): 2 = HKDF
+# subkey. 1 = app_secret_key itself, only for sessions created by a release before
+# the key separation; their cookie token stays valid until the session expires.
+CSRF_KEY_VERSION = 2
 
 
-def make_token(sid: str, csrf_secret: str) -> str:
+def _hmac_key(version: int) -> bytes:
+    if version == 1:
+        return settings.app_secret_key.encode()
+    return subkey(CSRF_HMAC)
+
+
+def make_token(sid: str, csrf_secret: str, version: int = CSRF_KEY_VERSION) -> str:
     msg = f"{sid}:{csrf_secret}".encode()
-    return hmac.new(settings.app_secret_key.encode(), msg, hashlib.sha256).hexdigest()
+    return hmac.new(_hmac_key(version), msg, hashlib.sha256).hexdigest()
 
 
 def set_csrf_cookie(response: Response, token: str) -> None:
@@ -56,12 +68,12 @@ def _origin_allowed(request: Request) -> bool:
     return origin.rstrip("/") in {o.rstrip("/") for o in settings.cors_origins}
 
 
-def validate(request: Request, sid: str, csrf_secret: str) -> bool:
+def validate(request: Request, sid: str, csrf_secret: str, version: int = CSRF_KEY_VERSION) -> bool:
     if not _origin_allowed(request):
         return False
     header = request.headers.get(CSRF_HEADER)
     cookie = request.cookies.get(settings.effective_csrf_cookie_name)
-    expected = make_token(sid, csrf_secret)
+    expected = make_token(sid, csrf_secret, version)
     if not header or not cookie:
         return False
     # Constant-time comparisons; header must equal both the cookie and the HMAC.

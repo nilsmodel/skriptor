@@ -87,8 +87,10 @@ def _me(user: User, auth_method: str) -> MeResponse:
     )
 
 
-def _issue_csrf(response: Response, sid: str, csrf_secret: str) -> str:
-    token = csrf.make_token(sid, csrf_secret)
+def _issue_csrf(
+    response: Response, sid: str, csrf_secret: str, version: int = csrf.CSRF_KEY_VERSION
+) -> str:
+    token = csrf.make_token(sid, csrf_secret, version)
     csrf.set_csrf_cookie(response, token)
     return token
 
@@ -108,7 +110,8 @@ async def get_csrf(
     session: tuple[str, object] = Depends(current_session),
 ) -> dict[str, str]:
     sid, data = session
-    token = _issue_csrf(response, sid, data.csrf_secret)  # type: ignore[attr-defined]
+    # The token must match the key version of this session (see csrf.CSRF_KEY_VERSION).
+    token = _issue_csrf(response, sid, data.csrf_secret, data.csrf_key_version)  # type: ignore[attr-defined]
     return {"csrf_token": token}
 
 

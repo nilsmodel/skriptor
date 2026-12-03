@@ -59,7 +59,8 @@ class Settings(BaseSettings):
     # in single-origin subpath mode where MinIO can't get its own presign host.
     storage_proxy_mode: bool = False
 
-    # HMAC key for CSRF tokens and (via SHA-256) the Fernet key for TOTP secrets.
+    # Master secret: the CSRF HMAC key and the Fernet key for TOTP secrets are
+    # separate HKDF subkeys of it (app.security.keys).
     # REQUIRED (secret file). Changing it makes stored TOTP secrets unreadable.
     app_secret_key: str = "change-me-in-secrets"
 

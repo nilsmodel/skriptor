@@ -24,6 +24,17 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   logins no longer stalls every other request on the API's single event loop
   (each run used to block it for 0.1-0.3 s), and hashing memory stays bounded
   at 128 MiB. The unknown-account login path still pays the same cost.
+- Key separation: the CSRF token HMAC and the encryption of stored TOTP
+  secrets now use separate keys, derived from `app_secret_key` with
+  HKDF-SHA256 (`app/security/keys.py`). Before, the CSRF HMAC used
+  `app_secret_key` itself and the TOTP key was its SHA-256 hash; HMAC hashes
+  keys longer than 64 bytes, so with such a key both used the same key
+  material. Database migration `0002` re-encrypts the stored TOTP secrets (data
+  only, no schema change), and the app still reads secrets under the old key.
+  Sessions created before the update keep their CSRF token until they expire
+  (at most 24 hours): nobody has to sign in or set up 2FA again. To roll back,
+  run `docker compose run --rm migrate alembic downgrade 0001` with the new
+  image first; sessions created after the update then need a new sign-in.
 
 ### Changed
 

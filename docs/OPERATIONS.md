@@ -236,8 +236,8 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
   bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
   öffentliche Dev-Client-Secret in `secrets/oidc_client_secret` steht. Die Meldung nennt nur
   Feldnamen, nie Werte. **Achtung:** `app_secret_key` einer bestehenden Instanz **nicht** neu
-  erzeugen — daraus werden der TOTP-Schlüssel (gespeicherte 2FA-Secrets würden unlesbar, Konten mit
-  2FA könnten sich nicht mehr anmelden) und die CSRF-Signaturen abgeleitet.
+  erzeugen — daraus werden per HKDF getrennte Schlüssel für TOTP (gespeicherte 2FA-Secrets würden
+  unlesbar, Konten mit 2FA könnten sich nicht mehr anmelden) und CSRF-Signaturen abgeleitet.
 - Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
   `docker-compose.yml` auf externe Quellen umstellen.
 
@@ -387,3 +387,8 @@ make logs S=worker                   # Worker-Logs (Pipeline-Ereignisse)
 ```
 
 Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.
+Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Image auf dessen
+Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0.2.0:
+`docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
+TOTP-Secrets auf den alten Schlüssel zurück; ohne diesen Schritt startet `migrate` des alten
+Images nicht (unbekannte Revision).

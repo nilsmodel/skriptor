@@ -36,8 +36,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
 - **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktiv erst nach Bestätigung
   mit gültigem Code, Deaktivieren nur mit Passwort + Code; Fehlversuche beim Login zählen auf den
-  Account-Lockout. Secret verschlüsselt at-rest (Fernet, Schlüssel per SHA-256 aus
-  `app_secret_key`). → `app/security/totp.py`, `app/auth/routes.py`
+  Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey von
+  `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte Secrets
+  (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt sie
+  um, ihr Downgrade zurück. → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`
 
 ## Autorisierung
 
@@ -61,10 +63,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 ## CSRF / CORS / Header
 
 - **Signiertes Double-Submit-CSRF-Token** (`__Host-csrftoken`, Subpath `wx_csrf`; HMAC-SHA256 mit
-  `app_secret_key` über Session-ID und Pro-Session-Secret; Header `X-CSRF-Token`, Vergleich in
-  konstanter Zeit) + Origin-Allowlist (Origin aus `APP_PUBLIC_URL`; ohne `Origin`-Header entscheidet
-  das Token) auf allen mutierenden Requests einer Session. Ausgenommen ist nur `POST /auth/login`
-  (noch keine Session). → `app/security/csrf.py`, `deps.require_csrf`
+  einem eigenen HKDF-Subkey von `app_secret_key` über Session-ID und Pro-Session-Secret; Header
+  `X-CSRF-Token`, Vergleich in konstanter Zeit) + Origin-Allowlist (Origin aus `APP_PUBLIC_URL`;
+  ohne `Origin`-Header entscheidet das Token) auf allen mutierenden Requests einer Session.
+  Ausgenommen ist nur `POST /auth/login` (noch keine Session). Die Session speichert die
+  Schlüsselversion ihres Tokens: Sessions aus einem Release vor der Schlüsseltrennung behalten ihr
+  Token bis zum Ablauf (höchstens 24 h), neue Sessions akzeptieren nur Tokens unter dem Subkey.
+  → `app/security/csrf.py`, `app/security/keys.py`, `deps.require_csrf`
 - **CORS** exakt auf die App-Origin gepinnt, `allow_credentials=True` (nie `*` + Credentials).
 - **Security-Header** am Edge (Caddy): HSTS (Multihost mit `preload`), CSP (`default-src 'self'`,
   `frame-ancestors 'none'`, `object-src 'none'`, …), `X-Content-Type-Options`, `X-Frame-Options`,
@@ -206,9 +211,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **TOTP-2FA** wird auch für Admins nicht erzwungen (kein Schalter); keine Recovery-Codes, kein
   Reset per UI oder CLI (bei Verlust des Faktors nur per Datenbank-Eingriff). Für SSO-Konten gilt
   die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
-- **Ein Schlüssel für zwei Zwecke**: `app_secret_key` ist HMAC-Schlüssel der CSRF-Tokens und Basis
-  des TOTP-Schlüssels. Ein neuer Schlüssel macht gespeicherte 2FA-Secrets unlesbar (diese Konten
-  können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen.
+- **Keine Rotation von `app_secret_key`**: CSRF- und TOTP-Schlüssel sind getrennte HKDF-Subkeys
+  desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte 2FA-Secrets unlesbar
+  (diese Konten können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen. Der
+  Lese-Fallback für TOTP-Secrets vor der Schlüsseltrennung bleibt im Code.
 - **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security; API, Worker und
   Migrationen nutzen ein gemeinsames DB-Konto (`POSTGRES_USER`, im Postgres-Image Superuser).
 - **Subpath-Modus = geteilte Origin**: Skriptor teilt sich die Origin mit allen Apps hinter demselben

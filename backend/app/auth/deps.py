@@ -84,5 +84,5 @@ async def require_csrf(
     if request.method in csrf.SAFE_METHODS:
         return
     sid, data = session
-    if not csrf.validate(request, sid, data.csrf_secret):
+    if not csrf.validate(request, sid, data.csrf_secret, data.csrf_key_version):
         raise _CSRF

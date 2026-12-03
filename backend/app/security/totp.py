@@ -1,8 +1,10 @@
 """TOTP (RFC 6238) helpers for optional 2FA on local accounts (any role; not enforced).
 
-The shared secret is encrypted at rest with a Fernet key derived (SHA-256) from
-``app_secret_key`` — the same key that signs CSRF tokens, so changing it makes
-stored TOTP secrets unreadable.
+The shared secret is encrypted at rest (Fernet) with its own HKDF subkey of
+``app_secret_key`` (app.security.keys), separate from the CSRF key. Secrets written
+before that separation (key sha256(app_secret_key)) stay readable; alembic revision
+0002 re-encrypts them. Changing ``app_secret_key`` makes stored TOTP secrets
+unreadable.
 """
 
 from __future__ import annotations
@@ -13,17 +15,28 @@ import hmac
 import time
 
 import pyotp
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 
 from app.config import settings
 from app.redis_client import ratelimit_redis
+from app.security.keys import TOTP_FERNET, subkey
 
 _WINDOW = 1  # ±1 step for clock skew
 
 
-def _fernet() -> Fernet:
+def _current_fernet() -> Fernet:
+    return Fernet(base64.urlsafe_b64encode(subkey(TOTP_FERNET)))
+
+
+def _legacy_fernet() -> Fernet:
+    # Key before the separation; decrypt-only fallback for older blobs.
     digest = hashlib.sha256(settings.app_secret_key.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _fernet() -> MultiFernet:
+    # Encrypts with the first key, decrypts with whichever key matches.
+    return MultiFernet([_current_fernet(), _legacy_fernet()])
 
 
 def generate_secret() -> str:
@@ -77,4 +90,5 @@ def encrypt_secret(secret: str) -> bytes:
 
 
 def decrypt_secret(blob: bytes) -> str:
+    """Raises cryptography.fernet.InvalidToken if neither key decrypts ``blob``."""
     return _fernet().decrypt(blob).decode()
