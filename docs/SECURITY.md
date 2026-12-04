@@ -153,6 +153,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   der nächste Start. → `app/transcription/tasks.py`, `app/privacy/retention.py`, `app/tempfiles.py`
 - Job-Fehlertexte im UI sind feste deutsche Meldungen; Exception-Details nur im Worker-Log.
   → `app/transcription/tasks.py`
+- Validierungsfehler (`422`) nennen je Fehler nur `type`, `loc` und `msg`; `input` (der
+  eingereichte Wert, bei fehlendem Feld der ganze JSON-Body) und `ctx` aus FastAPIs
+  Standardantwort entfallen. Einzelne Surrogates in JSON-Strings (`"\ud800"`) ergeben `422` statt
+  HTTP 500. → `app/errors.py`
 - **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
   wird nie vertraut. Zusätzlich ist das Dekodieren begrenzt (`ffmpeg -t`, `-fs`, Timeout), weil
   Metadaten fehlen oder lügen können; Dateien ohne ermittelbare Dauer (z. B. WebM aus

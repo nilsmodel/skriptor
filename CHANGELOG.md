@@ -100,6 +100,13 @@ installation.
 - CSRF token, OIDC `state` and TOTP code are compared as bytes: non-ASCII
   input is now rejected (`403`, `/login?error=state`, `401`) instead of failing
   with HTTP 500. Login TOTP codes are NFKC-normalised like pyotp's `verify()`.
+- Request validation errors (`422`) no longer return the submitted input: each
+  error lists only `type`, `loc` and `msg`. FastAPI's default also sent
+  `input` and `ctx`, and for a missing field `input` was the whole JSON body,
+  password included. A JSON string with a lone surrogate (`"\ud800"`) now gets
+  `422` instead of HTTP 500 (the default response could not be encoded as
+  UTF-8). The message for unknown `output_formats` names the allowed formats
+  instead of repeating the submitted ones.
 - Password and TOTP checks inside a session (change password, enable and
   disable 2FA) obey the login limits: they use the per-IP login budget
   (refunded once the password or code is proven), every failure counts on the

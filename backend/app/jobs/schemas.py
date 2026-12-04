@@ -46,9 +46,10 @@ class JobCreateRequest(BaseModel):
     @field_validator("output_formats")
     @classmethod
     def _formats_valid(cls, v: list[str]) -> list[str]:
-        invalid = [f for f in v if f not in VALID_FORMATS]
-        if invalid:
-            raise ValueError(f"Ungültige Formate: {invalid}")
+        # The message names the allowed formats, never the submitted ones (it is
+        # returned in the 422 response).
+        if any(f not in VALID_FORMATS for f in v):
+            raise ValueError(f"Ungültige Formate. Erlaubt: {list(VALID_FORMATS)}")
         return v or list(VALID_FORMATS)
 
 

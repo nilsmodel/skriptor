@@ -100,9 +100,19 @@ def create_app() -> FastAPI:
             content={"status": "ok" if healthy else "degraded", "checks": checks},
         )
 
+    _register_exception_handlers(app)
     _register_middleware(app)
     _register_routers(app)
     return app
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    from fastapi.exceptions import RequestValidationError
+
+    from app.errors import validation_exception_handler
+
+    # 422 without the submitted input; renders even for lone surrogates in JSON.
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
 
 
 def _register_routers(app: FastAPI) -> None:
