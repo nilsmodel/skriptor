@@ -277,10 +277,12 @@ describe("RetentionSettings: runs", () => {
 });
 
 describe("RetentionSettings: backups (decision D14)", () => {
-  it("states how long the dumps and the erasure journal keep deletions", async () => {
+  it("states how long the backups and the erasure journal keep deletions", async () => {
     renderCard();
     expect(await screen.findByText("Datenbank-Sicherungen")).toBeInTheDocument();
-    expect(screen.getByText(/die letzten 14 Dumps auf, also bis zu 14 Tage/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/die letzten 14 Sicherungen auf, also in der Regel bis zu 14 Tage/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/jede Löschung 21 Tage/)).toBeInTheDocument();
     // 90 audit days outlive a 14-day backup window: no warning.
     expect(screen.queryByText(/länger als das Audit-Protokoll/)).toBeNull();

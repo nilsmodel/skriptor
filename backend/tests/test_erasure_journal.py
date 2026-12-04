@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import pathlib
 import re
-import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -124,72 +122,20 @@ def test_backup_and_privacy_settings_reach_the_app_with_the_code_default(name):
 
 
 @pytest.mark.unit
-def test_pg_backup_keeps_backup_keep_dumps_and_copies_the_journal():
+def test_pg_backup_keeps_backup_keep_and_copies_the_journal():
+    # The backup service (backup/skriptor-backup.sh) rotates by BACKUP_KEEP and copies
+    # the journal file next to the backups; its behaviour: tests/test_backup.py.
     compose = _compose()
     svc = compose["services"]["pg-backup"]
-    script = "\n".join(svc["command"])
-    # Compose interpolates ${…} itself: the shell's arithmetic must be escaped as $$.
-    assert "tail -n +$$((BACKUP_KEEP + 1))" in script
-    assert "+15" not in script
+    script = (_ROOT / "backup" / "skriptor-backup.sh").read_text()
     assert svc["environment"]["BACKUP_KEEP"] == "${BACKUP_KEEP:-14}"
+    assert svc["environment"]["BACKUP_INTERVAL_SECONDS"] == "${BACKUP_INTERVAL_SECONDS:-86400}"
     assert "erasurejournal:/journal:ro" in svc["volumes"]
     assert "./backups:/backups" in svc["volumes"]
-    assert "/backups/erasure-journal.jsonl" in script
+    assert "KEEP=${BACKUP_KEEP:-14}" in script
+    assert "JOURNAL=${BACKUP_JOURNAL_FILE:-/journal/erasure-journal.jsonl}" in script
+    assert '"$BACKUP_DIR/erasure-journal.jsonl"' in script
     assert "erasurejournal" in compose["volumes"]
-
-
-def _shell(script: str) -> str:
-    """The script as the container's shell gets it: $$ unescaped, compose defaults
-    filled in."""
-    script = re.sub(r"\$\{(\w+):-([^}]*)\}", lambda m: m.group(2), script)
-    return script.replace("$$", "$")
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("keep", ["3", "1"])
-def test_pg_backup_rotation_keeps_exactly_backup_keep(tmp_path, keep):
-    script = _shell("\n".join(_compose()["services"]["pg-backup"]["command"]))
-    rotate = next(line.strip() for line in script.splitlines() if "tail -n +" in line)
-    for i in range(6):
-        dump = tmp_path / f"whisperx-2026120{i}-000000.dump"
-        dump.write_text("x")
-        os.utime(dump, (1_700_000_000 + i, 1_700_000_000 + i))
-    subprocess.run(  # noqa: S603 — fixed shell, the repo's own script line
-        ["/bin/sh", "-c", rotate.replace("/backups", str(tmp_path))],
-        env={**os.environ, "BACKUP_KEEP": keep},
-        check=True,
-    )
-    left = sorted(p.name for p in tmp_path.iterdir())
-    assert len(left) == int(keep)
-    assert left[-1] == "whisperx-20261205-000000.dump"  # the newest stays
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("keep", ["0", "", "abc", "-1", "00", "010", "08"])
-def test_pg_backup_refuses_an_invalid_backup_keep(keep):
-    script = _shell("\n".join(_compose()["services"]["pg-backup"]["command"]))
-    check = script[script.index('case "$BACKUP_KEEP"') : script.index("esac") + 4]
-    out = subprocess.run(  # noqa: S603
-        ["/bin/sh", "-c", check + "\necho ok"],
-        env={**os.environ, "BACKUP_KEEP": keep},
-        capture_output=True,
-        text=True,
-    )
-    assert out.returncode == 1 and "ok" not in out.stdout
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("keep", ["14", "1", "100"])
-def test_pg_backup_accepts_a_valid_backup_keep(keep):
-    script = _shell("\n".join(_compose()["services"]["pg-backup"]["command"]))
-    check = script[script.index('case "$BACKUP_KEEP"') : script.index("esac") + 4]
-    out = subprocess.run(  # noqa: S603
-        ["/bin/sh", "-c", check + "\necho ok"],
-        env={**os.environ, "BACKUP_KEEP": keep},
-        capture_output=True,
-        text=True,
-    )
-    assert out.returncode == 0 and out.stdout.strip() == "ok"
 
 
 @pytest.mark.unit

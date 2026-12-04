@@ -50,7 +50,7 @@ Standardwerte aus `.env.example`.
 | Zähler und Marker: Login-Limits je IP-Adresse (1 min, 1 h), Kontosperre unter `lockout:<email_ref>` (15 min), Stundenzähler je Konto, verbrauchte 2FA-Codes, Upload-Marker (1 h), Abbruch-Flags, Export-Token (60 s, nur als Hash) | Redis | Schutz vor Missbrauch, Ablauf | läuft von selbst ab; Kontolöschung entfernt die kontobezogenen | – |
 | Warteschlange: Auftrags-ID | Redis (Celery) | Verarbeitung | nach der Verarbeitung; Ergebnis-Einträge nach 1 h | – |
 | Container-Logs von API, Worker und Wartungsdienst: je Anfrage Methode, Routen-Vorlage, Status, Dauer; Audit-Zeilen ohne IP-Adresse und User-Agent; Fehlermeldungen. Caddy: je Anfrage Client-IP nur als Netz (`/24` bzw. `/48`), Host, Pfad ohne Query (mit Konto- und Auftrags-UUIDs), Status, Dauer, keine Header; Fehlerzeilen ebenso. Logs von Keycloak, PostgreSQL und MinIO nach deren eigenen Regeln | Docker (`json-file`, 10 MB × 5 je Dienst) | Betrieb, Fehlersuche | nur nach Größe rotiert, keine Frist | `CADDY_LOG_IPV4_PREFIX`, `CADDY_LOG_IPV6_PREFIX` |
-| Datenbank-Sicherungen (alle Tabellen oben) | `./backups/*.dump` (Profil `backup`) | Wiederherstellung | die neuesten `BACKUP_KEEP` (14) Dumps, einer je `BACKUP_INTERVAL_SECONDS` (1 Tag) | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS` |
+| Sicherungen: App-Datenbank (alle Tabellen oben), Bucket `transcripts`, mit `BACKUP_KEYCLOAK_DB=true` die Keycloak-Datenbank | `./backups/*.age` (Profil `backup`, mit age verschlüsselt) | Wiederherstellung | von jeder Art die neuesten `BACKUP_KEEP` (14) Dateien, ein Satz je `BACKUP_INTERVAL_SECONDS` (1 Tag); fallen Teile aus, zusätzlich die `BACKUP_KEEP` neuesten vollständigen Sätze | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_KEYCLOAK_DB` |
 | E-Mails: Empfängeradresse, Status, Link; Dateiname nur mit `NOTIFY_INCLUDE_FILENAME=true`; an Admins nur die Zahl offener Freigaben | SMTP-Relay, Postfächer | Fertig-Meldung, Pilotmodus | außerhalb von Skriptor | `SMTP_*`, `NOTIFY_*` |
 | Browser: Cookies (Sitzung, CSRF, SSO-Anmeldestatus für 10 min), `localStorage` (`skriptor.theme`, `skriptor.locale`) | Endgerät | Anmeldung, gewählte Darstellung und Sprache | Abmeldung bzw. Ablauf; Einstellungen bis der Nutzer sie löscht | – |
 | Konto beim Identitätsanbieter | Keycloak-Datenbank (`kcdata`) oder externer IdP | Single Sign-on | außerhalb von Skriptor, auch nach einer Kontolöschung in Skriptor | – |
@@ -98,10 +98,13 @@ wenn ein Admin die Aufbewahrung aktiviert hat.
 genannte Bedingung eintritt. Diese Zeiträume gehören in das Löschkonzept und, wo nötig, in die
 Datenschutzhinweise:
 
-- **Datenbank-Sicherungen** (`./backups`): bis der letzte Dump vor der Löschung rotiert, also bis zu
-  `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (14 Tage). Die Admin-Oberfläche zeigt das Fenster und
-  warnt, wenn es länger ist als das Audit-Protokoll. Kopien der Dumps an anderen Orten (Offsite) hält
-  der Betreiber selbst nach. MinIO-Objekte sichert das Profil nicht.
+- **Sicherungen** (`./backups`, App-Datenbank und Transkripte, optional die Keycloak-Datenbank):
+  bis der letzte Satz vor der Löschung rotiert, in der Regel nach `BACKUP_KEEP` ×
+  `BACKUP_INTERVAL_SECONDS` (14 Tage). Fällt ein Teil der Sätze über mehrere Läufe aus (etwa MinIO),
+  bleiben ältere vollständige Sätze länger. Die Admin-Oberfläche zeigt das Fenster und warnt, wenn
+  es länger ist als das Audit-Protokoll. Kopien an anderen Orten (Offsite) hält der Betreiber selbst
+  nach. Originalaufnahmen (Bucket `uploads`) sichert das Profil nicht. Während eines Laufs liegt
+  eine unverschlüsselte Kopie der Transkripte im Arbeitsspeicher des Backup-Containers.
 - **Nach einem Restore** sind gelöschte Konten und Aufträge wieder da. Das Löschjournal hält fest,
   was seit dem Dump gelöscht wurde; `make erasure-replay` löscht es erneut. Das geschieht bewusst
   nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Umgekehrt entfernt der
@@ -179,15 +182,17 @@ Skriptor bringt diese Maßnahmen mit (Details und Grenzen in [SECURITY.md](SECUR
 
 Nicht enthalten und vom Betreiber zu regeln:
 
-- **Verschlüsselung ruhender Daten**: Nur das 2FA-Geheimnis ist in der Datenbank verschlüsselt.
-  Datenbank, MinIO, Redis, Logs und `./backups` liegen unverschlüsselt auf dem Host;
-  Datenträgerverschlüsselung (z. B. LUKS) und verschlüsselte Sicherungen richtet der Betreiber ein.
+- **Verschlüsselung ruhender Daten**: Nur das 2FA-Geheimnis ist in der Datenbank verschlüsselt,
+  und die Sätze in `./backups` sind mit age verschlüsselt (außer der Kopie des Löschjournals, nur
+  UUIDs). Datenbank, MinIO, Redis und Logs liegen unverschlüsselt auf dem Host;
+  Datenträgerverschlüsselung (z. B. LUKS) richtet der Betreiber ein.
 - **Zugriff auf den Host**: Wer Docker oder root auf dem Host bedienen kann, kann alle Daten lesen
   (Volumes, `./secrets`, `.env`). Den Kreis klein halten und protokollieren.
-- **Sicherungen**: Profil `backup` sichert nur die App-Datenbank, unverschlüsselt und auf demselben
-  Host. MinIO, Keycloak-Datenbank und `./secrets` sichert es nicht; ohne `app_secret_key` sind die
-  2FA-Geheimnisse einer eingespielten Sicherung unlesbar. Zugriff, Verschlüsselung und Ablage
-  außerhalb des Hosts regelt der Betreiber.
+- **Sicherungen**: Profil `backup` sichert App-Datenbank, Transkripte und optional die
+  Keycloak-Datenbank, mit age verschlüsselt, auf demselben Host. Originalaufnahmen, Redis und
+  `./secrets` sichert es nicht; ohne `app_secret_key` sind die 2FA-Geheimnisse einer eingespielten
+  Sicherung unlesbar. Die Verwahrung des privaten age-Schlüssels (nicht auf dem Server), die Ablage
+  außerhalb des Hosts und deren Aufbewahrung regelt der Betreiber.
 - **Verfügbarkeit**: ein Host, keine Replikation.
 - **Updates**: Images und Abhängigkeiten aktuell halten ([OPERATIONS.md](OPERATIONS.md),
   „Image-Pinning“).
@@ -232,8 +237,9 @@ Die folgenden Punkte sind vor dem Produktivbetrieb **zu prüfen**; die Liste ist
     Audit-Protokoll und `make audit-ref` helfen bei der Aufklärung.
 13. **Betroffenenanfragen**: Ablauf für Auskunft, Löschung und Berichtigung festlegen
     (Abschnitt 5), auch für Personen ohne Konto.
-14. **Sicherungen und Restore**: Aufbewahrung der Dumps, Ablage außerhalb des Hosts, Verschlüsselung
-    und den Restore-Ablauf mit `make erasure-export`/`make erasure-replay` festlegen und üben.
+14. **Sicherungen und Restore**: Aufbewahrung der Sätze, Ablage außerhalb des Hosts, Verwahrung des
+    privaten age-Schlüssels und den Restore-Ablauf (`make restore-probe`, `make erasure-export`,
+    `make erasure-replay`) festlegen und üben.
 15. **Pilotmodus und Rollen beim IdP**: Wer darf sich anmelden? `PILOT_MODE` und
     `OIDC_REQUIRED_ROLES` begrenzen den Kreis ([OPERATIONS.md](OPERATIONS.md)).
 
@@ -251,8 +257,8 @@ abwählbar und nur verfügbar, wenn ein Hugging-Face-Token hinterlegt ist (`HF_T
 
 - Skriptor erzeugt keine Datenschutzhinweise und keine anderen Rechtstexte und holt keine
   Einwilligungen ein; es verlinkt die Texte des Betreibers.
-- Keine Verschlüsselung ruhender Daten außer dem 2FA-Geheimnis; keine Sicherung von MinIO,
-  Keycloak und Redis.
+- Keine Verschlüsselung ruhender Daten außer dem 2FA-Geheimnis und den Sicherungen; keine Sicherung
+  der Originalaufnahmen und von Redis, der Keycloak-Datenbank nur mit `BACKUP_KEYCLOAK_DB=true`.
 - Keine Anonymisierung: Das Audit-Protokoll wird bei einer Kontolöschung pseudonymisiert.
 - Keine Löschung beim Identitätsanbieter, in Postfächern oder in Container-Logs.
 - Kein automatisches Wiederholen von Löschungen nach einem Restore (bewusst; siehe Abschnitt 4).

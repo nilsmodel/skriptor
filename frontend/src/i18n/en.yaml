@@ -404,7 +404,7 @@ retention:
   lifecycle_hint_off: "While retention is not active, the buckets have no lifecycle rule: nothing disappears by itself."
   lifecycle_unknown: Status unknown.
   backup_title: Database backups
-  backup_hint: "The \"backup\" profile keeps the last {keep} dumps, that is up to {window} days. Deleted accounts, jobs and audit entries stay in the backups that long. The erasure journal remembers every deletion for {journal} days so it can be repeated after a restore (make erasure-replay, docs/OPERATIONS.md \"Backups\"). Without the profile there are no dumps."
+  backup_hint: "The \"backup\" profile keeps the last {keep} backups of the database and of the transcripts, usually up to {window} days. Deleted accounts, jobs, transcripts and audit entries stay in the backups that long. The erasure journal remembers every deletion for {journal} days so it can be repeated after a restore (make erasure-replay, docs/OPERATIONS.md \"Backups\"). Without the profile there are no backups."
   backup_warning: "The database backups reach back up to {window} days (BACKUP_KEEP = {keep}), longer than the audit log is kept ({audit} days). Deleted entries stay in the backups that long. Either lower BACKUP_KEEP or state the longer period in the privacy notice."
   results_deleted: Results deleted
   deleted_from: "deleted from {date}"

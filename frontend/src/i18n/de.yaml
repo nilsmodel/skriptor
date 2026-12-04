@@ -404,7 +404,7 @@ retention:
   lifecycle_hint_off: "Solange die Aufbewahrung nicht aktiv ist, haben die Buckets keine Lifecycle-Regel: Nichts verschwindet von selbst."
   lifecycle_unknown: Zustand unbekannt.
   backup_title: Datenbank-Sicherungen
-  backup_hint: "Das Profil „backup“ bewahrt die letzten {keep} Dumps auf, also bis zu {window} Tage. Gelöschte Konten, Aufträge und Audit-Einträge stehen so lange noch in den Sicherungen. Das Löschjournal merkt sich jede Löschung {journal} Tage, damit sie nach einem Restore wiederholt werden kann (make erasure-replay, docs/OPERATIONS.md „Backups“). Läuft das Profil nicht, gibt es keine Dumps."
+  backup_hint: "Das Profil „backup“ bewahrt von Datenbank und Transkripten je die letzten {keep} Sicherungen auf, also in der Regel bis zu {window} Tage. Gelöschte Konten, Aufträge, Transkripte und Audit-Einträge stehen so lange noch in den Sicherungen. Das Löschjournal merkt sich jede Löschung {journal} Tage, damit sie nach einem Restore wiederholt werden kann (make erasure-replay, docs/OPERATIONS.md „Backups“). Läuft das Profil nicht, gibt es keine Sicherungen."
   backup_warning: "Die Datenbank-Sicherungen reichen bis zu {window} Tage zurück (BACKUP_KEEP = {keep}), länger als das Audit-Protokoll aufbewahrt wird ({audit} Tage). Gelöschte Einträge bleiben so lange in den Sicherungen. Entweder BACKUP_KEEP senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen."
   results_deleted: Ergebnisse gelöscht
   deleted_from: "gelöscht ab {date}"

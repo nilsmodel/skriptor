@@ -115,7 +115,7 @@ export interface RetentionSettings {
   run_requested_at: string | null;
 }
 
-// The database dumps of the backup sidecar as configured (BACKUP_KEEP x interval),
+// The backups of the backup service as configured (BACKUP_KEEP x interval),
 // and how long the erasure journal remembers a deletion.
 export interface BackupInfo {
   keep: number;

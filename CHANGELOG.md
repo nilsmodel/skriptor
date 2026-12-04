@@ -564,6 +564,27 @@ installation.
   grants after every `alembic upgrade` (`app/db_roles.py`), also on existing
   volumes. `make secrets` now creates `secrets/postgres_app_password`.
   Without the variable nothing changes (docs/OPERATIONS.md).
+- **Encrypted backups of all persistent data** (profile `backup`): each run
+  writes one set into `./backups/` — the app database, the bundled Keycloak's
+  database (`BACKUP_KEYCLOAK_DB=true`) and the `transcripts` bucket — and
+  every file is encrypted with age to the public key(s) in
+  `BACKUP_AGE_RECIPIENTS` while it is written, so no plaintext reaches the
+  disk and the server never holds the private key. The `BACKUP_KEEP` (default
+  14) newest files of each kind are kept, plus every file of the `BACKUP_KEEP`
+  newest complete sets, so a part that keeps failing cannot rotate the last
+  complete set out. The bucket is staged on a tmpfs (`/tmp`, memory) in the
+  container for the run and removed after it, when the run is stopped, and
+  with the container's stop after a hard kill. The copy of the erasure
+  journal next to the sets (unencrypted, UUIDs only) is refreshed every 5
+  minutes between runs and after each app-database dump.
+  `skriptor-backup once` (via `docker compose exec pg-backup`) writes a set
+  on demand, and the container turns `unhealthy` at the next health check
+  after a failed run or when no run completed for two intervals (within an
+  hour of its start Docker shows `starting` instead).
+- `restore-probe` (`make restore-probe KEY=…`) decrypts a backup set and
+  restores it into a throwaway PostgreSQL inside the backup container, then
+  reports the Alembic revision, row counts, Keycloak realms and transcript
+  files missing from the archive; the running stack is not touched.
 
 ### Changed
 
@@ -701,6 +722,23 @@ installation.
   credentials valid, both buckets present), with 2 s timeouts, no retries and
   at most two probe threads. Monitoring that polls it now gets `503` when
   MinIO is down or a bucket is missing (`"minio": "error: BucketMissing"`).
+- **Backup profile upgrade:** `pg-backup` now runs the locally built image
+  `skriptor/backup` (`backup/Dockerfile`: the pinned PostgreSQL image plus
+  age and the MinIO client from Alpine) and refuses to start without
+  `BACKUP_AGE_RECIPIENTS`: until it is set, the service restarts in a loop
+  and writes no backups at all. Create a key pair with `age-keygen` on an
+  admin machine, put the public key into `.env`, then build and start only
+  this service: `docker compose build pg-backup` and
+  `docker compose up -d pg-backup` (docs/OPERATIONS.md, "Backups").
+  Remove compose overrides that set `image`, `entrypoint` or `command` of
+  `pg-backup`; they would replace the new image or its command.
+  Unencrypted `whisperx-<ts>.dump` files of older versions are no longer
+  rotated (the service warns about them): delete them once the first
+  encrypted set exists. A failed `pg_dump` no longer leaves a partial dump
+  that counted towards the `BACKUP_KEEP` kept, which let a series of failed
+  runs rotate out every good dump. `BACKUP_KEEP` and the erasure-journal copy
+  work as before. The backup service uses the bucket-scoped MinIO service
+  user to read the transcripts bucket, never the root credentials.
 
 ### Added
 

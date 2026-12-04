@@ -256,7 +256,8 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set; the filename only with `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Store only the network of client IPs in the audit log (default: full address, removed after the retention period). |
 | `RETENTION_*` | Seed values of the retention periods admins change at runtime (`RETENTION_LOCKED=true` keeps the `.env` values authoritative). |
-| `BACKUP_KEEP` / `BACKUP_INTERVAL_SECONDS` | Dumps kept by the `backup` profile and the interval between them; the erasure journal remembers deletions for that window plus 7 days (`ERASURE_JOURNAL_DAYS` overrides). |
+| `BACKUP_*` | Profile `backup`: encrypted backups of the databases and transcripts; `BACKUP_AGE_RECIPIENTS` (age public key) is required, `BACKUP_KEEP` files of each kind are kept, one set every `BACKUP_INTERVAL_SECONDS`. See [docs/OPERATIONS.md](docs/OPERATIONS.md#backups). |
+| `ERASURE_JOURNAL_DAYS` | The erasure journal remembers deletions for the backup window plus 7 days; set it higher when backups are kept longer elsewhere. |
 
 See `.env.example` for the complete, commented list.
 
@@ -344,14 +345,15 @@ does today:
   switched off per user.
 - **Speaker labels only.** Diarization stores speaker labels (`SPEAKER_00` …),
   no speaker embeddings.
-- **Backups and restores.** The backup window is configurable (`BACKUP_KEEP`);
-  an erasure journal lets the operator delete again, after a restore, what the
-  dump brought back.
+- **Backups and restores.** Backups are encrypted with age to the operator's
+  public key, the backup window is configurable (`BACKUP_KEEP`), and an erasure
+  journal lets the operator delete again, after a restore, what the backup
+  brought back.
 - **Transparency links.** `PRIVACY_URL` and `IMPRINT_URL` link the operator's
   own privacy notice and imprint; Skriptor writes no legal text.
 
 Not claimed: compliance or certification, encryption at rest (only TOTP secrets
-are encrypted), anonymisation (deleted accounts' audit entries are
+and backups are encrypted), anonymisation (deleted accounts' audit entries are
 pseudonymised), or deletion beyond Skriptor itself (backups until they rotate,
 the identity provider, mailboxes, container logs). The operator guide
 [docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) (German) has the data map, the

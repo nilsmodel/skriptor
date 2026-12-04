@@ -194,7 +194,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Fristen) schreibt in derselben Transaktion die UUID in `erasure_journal` (nie E-Mail-Adresse
   oder Dateiname, nie best-effort). Der Wartungsdienst spiegelt neue Einträge alle 30 s in eine
   Datei auf dem eigenen Volume `erasurejournal` (außerhalb von `pgdata`, Dateirechte `0640`), der
-  Backup-Sidecar kopiert sie alle 5 min neben die Dumps (Volume nur lesend eingebunden). Nach einem
+  Backup-Dienst kopiert sie nach jedem Dump der App-Datenbank und zwischen den Läufen alle 5 min
+  neben die Sätze (Volume nur lesend eingebunden). Nach einem
   Restore löscht `erasure-journal replay` jedes journalisierte Konto bzw. jeden Auftrag, die wieder
   existieren (Audit `erasure_replayed`); automatisch geschieht das nicht. Einträge verfallen nach
   dem Backup-Fenster plus 7 Tage (`ERASURE_JOURNAL_DAYS`). → `app/privacy/journal.py`,
@@ -442,33 +443,42 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   24 h); parallele Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die
   Stundenlimits).
 - **Container**: Als root im Container, aber ohne Capabilities außer den in OPERATIONS.md
-  („Container-Härtung“) genannten, laufen Caddy, MinIO, `minio-init`, der Backup-Sidecar
-  `pg-backup` (liest das Volume `erasurejournal` nur lesend) und der einmalige Kopierjob `frontend`
-  (Images ohne `USER`; bei MinIO, `minio-init` und `pg-backup` ersetzt `sh -c` den Entrypoint).
+  („Container-Härtung“) genannten, laufen Caddy, MinIO, `minio-init`, der Backup-Dienst
+  `pg-backup` (liest das Volume `erasurejournal` nur lesend; `restore-probe` bekommt in seinem
+  einmaligen Container zusätzlich `CHOWN`, `SETUID` und `SETGID`) und der einmalige Kopierjob
+  `frontend` (Images ohne `USER`; bei MinIO und `minio-init` ersetzt `sh -c` den Entrypoint).
   Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Redis (der
   Entrypoint wechselt zu uid 999), Postgres und Keycloak-DB (der Entrypoint wechselt zum Nutzer
   `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`). Keycloak hat kein `read_only`-Rootfs
   (`start-dev` baut bei jedem Start neu). Den read-only-Betrieb des GPU-Workers kann die CI nicht
   prüfen (Rückfall `WORKER_GPU_READ_ONLY=false`); sein Image enthält die Compiler-Toolchain
   (torch.compile/Triton), und die CI kann es weder bauen noch scannen. Postgres, Redis, MinIO und
-  Keycloak haben kein Speicherlimit. Prometheus und Backup-Sidecar haben keinen Healthcheck; ein
+  Keycloak haben kein Speicherlimit. Prometheus hat keinen Healthcheck; ein
   `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie `/api/healthz`
   ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
 - **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
   cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `USER_MAX_BATCH_SIZE`, die Quoten und ein
   Job pro Worker den Speicherbedarf.
 - **Ein Host, keine Hochverfügbarkeit**: Postgres, Redis und MinIO laufen je einmal ohne
-  Replikation. Backups (Profil `backup`) sichern nur die App-Datenbank, unverschlüsselt in
-  `./backups/` auf demselben Host (Zugriff selbst einschränken); nicht MinIO-Objekte, Keycloak-DB,
-  Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar).
-  Gelöschte Daten bleiben bis zu `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` in den Dumps (Standard
-  14 Tage; die Admin-Oberfläche zeigt das Fenster und warnt, wenn es das Audit-Protokoll
-  überdauert). Geht das Volume `erasurejournal` zusammen mit `pgdata` verloren, enthält die Kopie
-  des Löschjournals in `./backups` (nur mit Profil `backup`) alle Löschungen bis auf die der
-  letzten 5 Minuten.
-- **Verschlüsselung ruhender Daten**: nur das TOTP-Secret (Fernet). Postgres, MinIO, Redis, Logs und
-  Dumps liegen im Klartext auf dem Host; Datenträgerverschlüsselung ist Sache des Betreibers
-  ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 6).
+  Replikation. Backups (Profil `backup`) sichern App-Datenbank, Bucket `transcripts` und
+  optional die Keycloak-DB, mit age verschlüsselt, nach `./backups/` auf **demselben Host**; eine
+  Kopie außer Haus richtet der Betreiber selbst ein. Nicht gesichert werden der Bucket `uploads`,
+  Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar). Der
+  Backup-Dienst liest den Bucket mit dem MinIO-Service-User der App (dessen Rechte auch Schreiben
+  und Löschen in beiden Buckets umfassen); wer den privaten age-Schlüssel hat, kann alle Backups
+  lesen. Während eines Laufs liegt die Kopie des Buckets unverschlüsselt im Container, auf einem
+  tmpfs (Arbeitsspeicher), nach einem harten Abbruch bis zum Stopp des Containers.
+  Gelöschte Daten bleiben in der Regel bis zu `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` in den
+  Sätzen (Standard 14 Tage; die Admin-Oberfläche zeigt das Fenster und warnt, wenn es das
+  Audit-Protokoll überdauert), bei andauernd ausfallenden Teilen eines Satzes länger (die
+  `BACKUP_KEEP` neuesten vollständigen Sätze bleiben). Geht das Volume `erasurejournal` zusammen
+  mit `pgdata` verloren, enthält die unverschlüsselte Kopie des Löschjournals in `./backups` (nur
+  mit Profil `backup`) alle Löschungen bis auf die der letzten 5 Minuten (während eines
+  Backup-Laufs bis zu dessen Dump der App-Datenbank).
+- **Verschlüsselung ruhender Daten**: nur das TOTP-Secret (Fernet) und die Sätze des Profils
+  `backup` (age). Postgres, MinIO, Redis und Logs liegen im Klartext auf dem Host;
+  Datenträgerverschlüsselung ist Sache des Betreibers ([DATENSCHUTZ.md](DATENSCHUTZ.md),
+  Abschnitt 6).
 - **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch und der
   `[worker]`-Stack im CPU-Worker (ohne Constraints gegen den Lock, ohne `pip check`), im GPU-Image
   die Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und
@@ -477,8 +487,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
   (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
   Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;
-  `backend/Dockerfile` und `frontend/Dockerfile` spielen beim Build die Debian- bzw.
-  Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), diese Schichten hängen also vom
+  `backend/Dockerfile`, `frontend/Dockerfile` und `backup/Dockerfile` spielen beim Build die
+  Debian- bzw. Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), `backup/Dockerfile`
+  installiert zudem `age` und den MinIO-Client aus Alpine; diese Schichten hängen also vom
   Stand der Paketquellen ab und sind nicht bitgenau reproduzierbar;
   `minio/*`, das GPU-Basisimage, torch und der ML-Stack werden von Hand aktualisiert. Das
   BuildKit-Frontend (`# syntax=docker/dockerfile:1.9` in `backend/Dockerfile`) ist nicht per Digest
@@ -535,7 +546,9 @@ Phasen, laufende Jobs, Speicherfehler, Audit-Pseudonymisierung, Redis-Reste; die
 Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client), das
 Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der Datei, Wiederholen nach einem Restore,
 Migration `0007`), die Rechte der eingeschränkten DB-Rolle (`POSTGRES_APP_USER`) und die Rotation
-des Backup-Sidecars (`BACKUP_KEEP`, als Shell-Test). CI (`.github/workflows/ci.yml`): ruff-Lint +
+des Backup-Dienstes (`skriptor-backup` und `restore-probe` gegen Stubs: Verschlüsselung jeder
+Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des Löschjournals, Abbruch
+ohne Klartext-Reste, Healthcheck). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
 `caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,

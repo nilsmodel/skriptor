@@ -5,7 +5,8 @@ COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
         create-admin approve unlock reset-totp audit-ref finish-erasures retention-preview \
-        retention-run erasure-export erasure-replay erasure-forget trust-ca fmt lock lock-gpu clean
+        retention-run erasure-export erasure-replay erasure-forget restore-probe trust-ca fmt \
+        lock lock-gpu clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -78,6 +79,14 @@ erasure-replay: ## After a DB restore: delete again what was deleted since (FILE
 
 erasure-forget: ## Restore that undoes a deletion: take ID=<uuid> out of the erasure journal (maintenance stopped)
 	$(COMPOSE) run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id "$(ID)"
+
+# The probe's throwaway PostgreSQL runs as user postgres: its one-off container gets
+# the rights to hand it a directory and switch to it (the service itself has neither).
+PROBE_CAPS := --cap-add CHOWN --cap-add SETUID --cap-add SETGID
+
+restore-probe: ## Test-restore a backup set into a scratch DB: make restore-probe KEY=/path/key.txt [TS=...]
+	@[ -f "$(KEY)" ] || { echo "usage: make restore-probe KEY=<age identity file> [TS=<timestamp>]"; exit 2; }
+	$(COMPOSE) run --rm --no-deps -T $(PROBE_CAPS) pg-backup restore-probe $(TS) < "$(KEY)"
 
 trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.localhost
 	$(COMPOSE) cp caddy:/data/caddy/pki/authorities/local/root.crt caddy/root.crt

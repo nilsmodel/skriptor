@@ -198,7 +198,7 @@ export default function RetentionSettings() {
   const lastRun = runs?.runs[0];
   const requestedAt = runs?.run_requested_at ?? null;
   const requestStale = requestedAt !== null && Date.now() - new Date(requestedAt).getTime() > RUN_REQUEST_STALE_MS;
-  // Decision D14: dumps of the backup sidecar keep deleted data for their whole
+  // Decision D14: the backup service's sets keep deleted data for their whole
   // window; warn when that is longer than the audit log is kept.
   const backup = settings.backup;
   const auditDays = fromDraft(draft)?.audit_days ?? r.policy.audit_days;

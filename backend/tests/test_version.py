@@ -47,7 +47,7 @@ def test_compose_images_are_tagged_with_the_version():
         _read("docker-compose.yml"),
         re.M,
     )
-    assert {name for name, _ in images} == {"api", "worker-cpu", "worker-gpu", "frontend"}
+    assert {name for name, _ in images} == {"api", "worker-cpu", "worker-gpu", "frontend", "backup"}
     assert {tag for _, tag in images} == {VERSION}
 
 

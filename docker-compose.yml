@@ -6,7 +6,7 @@
 #   gpu            -> CUDA worker (prod / DGX Spark)     [mutually exclusive with cpu]
 #   keycloak       -> bundled dev Keycloak + its Postgres
 #   observability  -> Prometheus (internal scrapes)
-#   backup         -> periodic pg_dump sidecar
+#   backup         -> periodic encrypted backups (databases + transcripts bucket)
 #
 # Core services (proxy, api, maintenance, postgres, redis, minio) have no profile and
 # always run.
@@ -620,7 +620,7 @@ services:
   # ------------------------------------------------------------------ #
   postgres:
     <<: *hardened
-    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
+    # Keep the three postgres pins (postgres, keycloak-db, backup/Dockerfile) identical.
     image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-whisperx}
@@ -895,7 +895,7 @@ services:
   keycloak-db:
     <<: *hardened
     profiles: [keycloak]
-    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
+    # Keep the three postgres pins (postgres, keycloak-db, backup/Dockerfile) identical.
     image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     environment:
       POSTGRES_DB: keycloak
@@ -942,56 +942,74 @@ services:
           pids: 512
 
   # ------------------------------------------------------------------ #
-  # Postgres backup sidecar (periodic pg_dump) — profile: backup
+  # Backups — profile: backup (docs/OPERATIONS.md "Backups"). Every
+  # BACKUP_INTERVAL_SECONDS one set into ./backups: app DB, Keycloak DB
+  # (BACKUP_KEYCLOAK_DB=true) and the transcripts bucket, each encrypted
+  # with age to BACKUP_AGE_RECIPIENTS. Kept: the BACKUP_KEEP newest of each
+  # kind and every file of the BACKUP_KEEP newest complete sets. Between
+  # runs it copies the erasure journal next to them every 5 minutes.
+  # Test-restore: make restore-probe KEY=<age identity file>
   # ------------------------------------------------------------------ #
   pg-backup:
     <<: *hardened
     profiles: [backup]
-    # Keep the three postgres pins (postgres, keycloak-db, pg-backup) identical.
-    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    build:
+      context: ./backup
+    image: skriptor/backup:0.2.0
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        export PGPASSWORD="$$(cat /run/secrets/postgres_password)"
-        # A leading zero is refused too: "00" would make the rotation below delete
-        # every dump, and sh arithmetic reads "010" as octal.
-        case "$$BACKUP_KEEP" in
-          ''|*[!0-9]*|0*) echo "BACKUP_KEEP must be a whole number >= 1 without leading zeros" >&2; exit 1 ;;
-        esac
-        # A copy of the erasure journal next to the dumps, refreshed every 5 minutes:
-        # after restoring a dump, the deletions made since are replayed from it
-        # (docs/OPERATIONS.md, "Backups").
-        ( while true; do
-            if [ -f /journal/erasure-journal.jsonl ]; then
-              cp /journal/erasure-journal.jsonl /backups/.erasure-journal.tmp &&
-                mv /backups/.erasure-journal.tmp /backups/erasure-journal.jsonl
-            fi
-            sleep 300
-          done ) &
-        while true; do
-          ts=$$(date +%Y%m%d-%H%M%S)
-          echo "backup $$ts"
-          pg_dump -h postgres -U ${POSTGRES_USER:-whisperx} -d ${POSTGRES_DB:-whisperx} \
-            -F c -f /backups/whisperx-$$ts.dump || echo "backup failed"
-          ls -1t /backups/*.dump 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f
-          sleep ${BACKUP_INTERVAL_SECONDS:-86400}
-        done
+      minio-init:
+        condition: service_completed_successfully
     environment:
-      # Dumps kept (the newest); the app reads the same value (backend_env above).
+      POSTGRES_DB: ${POSTGRES_DB:-whisperx}
+      # The owner, also with POSTGRES_APP_USER set: the dump needs every table.
+      POSTGRES_USER: ${POSTGRES_USER:-whisperx}
+      MINIO_BUCKET_TRANSCRIPTS: ${MINIO_BUCKET_TRANSCRIPTS:-transcripts}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      # Files kept per kind (and complete sets protected); the app reads the same
+      # value (backend_env above).
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # age public key(s), age1...; required. The private key stays off this host.
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
+      # true with the bundled keycloak profile (an external IdP is backed up elsewhere).
+      BACKUP_KEYCLOAK_DB: ${BACKUP_KEYCLOAK_DB:-false}
     secrets:
       - postgres_password
+      - kc_db_password
+      # The bucket-scoped service user (reads the transcripts bucket) under the file
+      # names the script reads; never the MinIO root credentials.
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
     volumes:
       - ./backups:/backups
+      # The maintenance service's erasure journal, copied next to the sets.
       - erasurejournal:/journal:ro
-    # Runs as root (entrypoint replaced). DAC_OVERRIDE keeps ./backups writable
-    # when the host directory belongs to the operator rather than root, and lets
-    # it read the erasure journal (uid 10001, mode 0640).
+    # Runs as root. DAC_OVERRIDE keeps ./backups writable when the host directory
+    # belongs to the operator rather than root, and lets it read the erasure
+    # journal (uid 10001, mode 0640). restore-probe gets more for its one-off
+    # container only (Makefile).
     cap_add: [DAC_OVERRIDE]
     read_only: true
+    # The staged bucket copy (plaintext, removed after each run) and the run status
+    # live in memory: gone with the container's stop, even after a hard kill. Plan
+    # free RAM for the size of the transcripts bucket.
+    tmpfs:
+      - /tmp
+      - /var/tmp
+    # A stop during a run lets the running step (dump or bucket copy) finish and then
+    # removes the staged plaintext objects; what is still running after this is killed.
+    stop_grace_period: 1m
+    healthcheck:
+      # Unhealthy at the next check after a failed run, or when no run completed for
+      # 2 intervals + 1 h. Within start_period Docker shows "starting" instead.
+      test: ["CMD", "skriptor-backup", "health"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 1h
     networks: [data]
     deploy:
       resources:

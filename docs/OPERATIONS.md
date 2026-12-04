@@ -10,7 +10,7 @@
 | `gpu` | CUDA-Worker (DGX Spark) — siehe [GPU.md](GPU.md) |
 | `keycloak` | gebündelte Dev-Keycloak (+ eigene Postgres) |
 | `observability` | Prometheus (interne Scrapes) |
-| `backup` | periodischer `pg_dump`-Sidecar (`BACKUP_KEEP`, siehe „Backups“) |
+| `backup` | verschlüsselte Backups: App-DB, Keycloak-DB, Bucket `transcripts` (siehe „Backups“) |
 
 Kernservices (Proxy, API, Wartungsdienst `maintenance`, Postgres, Redis, MinIO) laufen immer.
 
@@ -375,7 +375,8 @@ docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
 ## Image-Pinning
 
 Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
-`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile` und `frontend/Dockerfile`.
+`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile` und
+`backup/Dockerfile`.
 Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
 Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
 Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
@@ -897,28 +898,90 @@ Nur Dateien `tmp*` direkt im Verzeichnis, nie Unterverzeichnisse (Caches der ML-
 
 ## Backups
 
-Das Profil `backup` startet den Sidecar `pg-backup`: alle `BACKUP_INTERVAL_SECONDS` (Standard
-86400, also täglich) ein `pg_dump` der App-Datenbank nach `./backups/whisperx-<Zeit>.dump`; die
-neuesten `BACKUP_KEEP` Dumps bleiben (Standard 14), ältere löscht er. Ein `BACKUP_KEEP`, das keine
-ganze Zahl ab 1 ist (auch mit führender Null, etwa `00` oder `014`), lässt den Sidecar mit einer
-Fehlermeldung beenden, statt Dumps zu löschen.
+Das Profil `backup` startet den Dienst `pg-backup` (Image `skriptor/backup`, gebaut aus
+`backup/`). Er schreibt beim Start und danach alle `BACKUP_INTERVAL_SECONDS` (Standard 86400, also
+täglich) einen **Satz** nach `./backups/`. Alle Dateien eines Satzes tragen denselben Zeitstempel
+(UTC):
+
+| Datei | Inhalt |
+|---|---|
+| `whisperx-<ts>.dump.age` | App-Datenbank (`pg_dump -Fc`) |
+| `keycloak-<ts>.dump.age` | Datenbank der gebündelten Keycloak, nur mit `BACKUP_KEYCLOAK_DB=true` |
+| `minio-transcripts-<ts>.tar.zst.age` | Bucket `transcripts` (die Transkripte), tar + zstd |
+
+Daneben liegt `erasure-journal.jsonl`, die Kopie des Löschjournals (siehe „Löschjournal“).
+
+**Aufbewahrung:** Von jeder Art bleiben die neuesten `BACKUP_KEEP` Dateien (Standard 14), dazu
+alle Dateien der `BACKUP_KEEP` neuesten **vollständigen** Sätze. Scheitert ein Teil über viele
+Läufe (z. B. MinIO nicht erreichbar), rotieren die übrigen Teile so nicht den letzten vollständigen
+Satz heraus; `./backups` wächst in dieser Zeit bis auf das Doppelte. Ein `BACKUP_KEEP` oder
+`BACKUP_INTERVAL_SECONDS`, das keine ganze Zahl ab 1 ist (auch mit führender Null, etwa `00` oder
+`014`), lässt den Dienst mit einer Fehlermeldung beenden, statt Sicherungen zu löschen.
+
+**Nicht gesichert:** der Bucket `uploads` (Originalaufnahmen, nur bis zum Ende des Auftrags
+gebraucht), Redis (Sessions, Rate-Limits, Queue), Modell-Cache, Caddy-Zertifikate und das Volume
+`erasurejournal` (nur seine Kopie, s. o.). `secrets/` und `.env` getrennt und sicher aufbewahren:
+Ohne das **ursprüngliche** `secrets/app_secret_key` sind die TOTP-Secrets eines Restores unlesbar
+(siehe [Secrets](#secrets)).
+
+**Verschlüsselung:** Jede Datei eines Satzes wird schon beim Schreiben mit
+[age](https://age-encryption.org) für die öffentlichen Schlüssel in `BACKUP_AGE_RECIPIENTS`
+verschlüsselt (X25519, ChaCha20-Poly1305); Klartext landet nie in `./backups/` (Ausnahme: die
+Kopie des Löschjournals, nur UUIDs und Zeitpunkte). Der Server braucht nur den öffentlichen
+Schlüssel. Den **privaten Schlüssel nicht auf dem Server** lagern: Wer ihn hat, kann alle Backups
+lesen; ohne ihn lässt sich keines mehr einspielen. Mehrere Empfänger sind möglich (z. B. Admin
+und Kopie im Tresor, durch Leerzeichen getrennt). Ohne gültiges `BACKUP_AGE_RECIPIENTS` startet
+der Dienst nicht (Neustart-Schleife mit Meldung im Log); unverschlüsselt sichert er nie. Den Bucket
+liest er mit dem MinIO-Service-User der App, nicht mit den Root-Zugangsdaten. Für das
+Bucket-Archiv kopiert er die Objekte zuerst unverschlüsselt in ein Arbeitsverzeichnis **im
+Container** (`/tmp/bucket.*`, mit der Konfiguration des MinIO-Clients samt den Schlüsseln des
+Service-Users) und löscht es nach diesem Teil und bei einem Abbruch. `/tmp` ist ein tmpfs: Die
+Kopie liegt nur im Arbeitsspeicher und ist spätestens mit dem Stopp des Containers weg.
+Arbeitsspeicher in der Größe des Buckets einplanen.
 
 ```bash
-COMPOSE_PROFILES=cpu,backup docker compose up -d      # bzw. backup in COMPOSE_PROFILES der .env
+# 1. Schlüsselpaar auf einem Admin-Rechner erzeugen (Paket "age"):
+age-keygen -o skriptor-backup-key.txt      # gibt "Public key: age1…" aus
+#    Ohne lokales age geht es mit dem Image; die Datei danach vom Server holen und dort löschen:
+#    docker compose build pg-backup && docker compose run --rm --no-deps -T pg-backup age-keygen > skriptor-backup-key.txt
+# 2. In .env: "backup" zu COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, mit der gebündelten
+#    Keycloak zusätzlich BACKUP_KEYCLOAK_DB=true. Dann nur diesen Dienst bauen und starten:
+docker compose build pg-backup && docker compose up -d pg-backup
+docker compose ps pg-backup                        # nach dem ersten Lauf "(healthy)"
+docker compose logs pg-backup | grep -E 'backup ok|BACKUP FAILED'
+docker compose exec pg-backup skriptor-backup once # sofort einen Satz schreiben, z. B. vor Updates
 ```
 
-MinIO-Objekte (`uploads/`, `transcripts/`), die Keycloak-Datenbank, Redis und `./secrets` sichert
-das Profil nicht; bei Bedarf extern sichern, MinIO mit denselben Fristen wie die Aufbewahrung. Die
-Dumps sind unverschlüsselt und liegen auf demselben Host: Zugriff beschränken, für eine Ablage
-außerhalb verschlüsseln.
+- **Fehler sind sichtbar:** `BACKUP FAILED: <Teil>` im Log. Nach einem fehlgeschlagenen Lauf, oder
+  wenn 2 Intervalle + 1 h lang kein Lauf vollständig war, wird der Container beim nächsten
+  Healthcheck (alle 5 min) `unhealthy`. In der ersten Stunde nach dem Start zeigt Docker
+  stattdessen `starting`; ein fehlgeschlagener erster Lauf fällt dort also erst danach auf, im Log
+  sofort. Das ist nur ein Signal: Ein Monitoring muss es abfragen (z. B.
+  `docker ps --filter health=unhealthy`). Jede Datei entsteht als `.part` und wird erst nach
+  Erfolg umbenannt; ein fehlgeschlagener Teil hinterlässt so keine Datei, die als Backup zählt.
+- **Stoppen während eines Laufs** (`docker compose stop`, Updates): Der gerade laufende Schritt
+  (ein Dump oder die Bucket-Kopie) läuft zu Ende, der Rest des Laufs entfällt, das
+  Arbeitsverzeichnis wird gelöscht. Dauert der Schritt länger als 1 min (`stop_grace_period`),
+  beendet Docker den Dienst hart; das Arbeitsverzeichnis verschwindet dann mit dem tmpfs, die
+  `.part`-Dateien in `./backups` räumt der nächste Start auf.
+- **Gleicher Host:** `./backups` liegt neben den Daten. Gegen Plattendefekt, Host-Verlust oder
+  Ransomware hilft erst eine Kopie außer Haus. Da die Sätze verschlüsselt sind, kann `./backups`
+  unverändert z. B. per Cron und `rsync`/`rclone` auf ein NAS oder einen S3-Speicher gehen. Dort
+  gilt dessen eigene Aufbewahrungsdauer (siehe unten, `ERASURE_JOURNAL_DAYS`).
+- **Ältere Versionen** schrieben unverschlüsselte `whisperx-<ts>.dump`. Sie werden nicht mehr
+  rotiert, der Dienst warnt bei jedem Lauf. Nach dem ersten verschlüsselten Satz löschen
+  (`sudo rm backups/*.dump`).
 
-**Gelöschte Daten in Sicherungen.** Ein Dump enthält alles, was zu seinem Zeitpunkt in der Datenbank
-stand, auch Konten, Aufträge und Audit-Einträge, die danach gelöscht wurden, bis er rotiert:
-höchstens `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (Standard 14 Tage). Die App liest beide Werte
-(sie stehen in `backend_env` wie im Sidecar) und zeigt das Fenster in der Admin-Oberfläche unter
-„Aufbewahrung & Löschung“ → „Datenbank-Sicherungen“; ist es länger als das Audit-Protokoll
-(`audit_days`), warnt die Karte. Dann `BACKUP_KEEP` senken oder den längeren Zeitraum in den
-Datenschutzhinweisen nennen ([DATENSCHUTZ.md](DATENSCHUTZ.md)).
+**Gelöschte Daten in Sicherungen.** Ein Satz enthält alles, was zu seinem Zeitpunkt in der
+App-Datenbank und im Bucket `transcripts` stand (mit `BACKUP_KEYCLOAK_DB=true` auch die
+Keycloak-Konten), auch Konten, Aufträge, Transkripte und Audit-Einträge, die danach gelöscht wurden,
+bis er rotiert: in der Regel nach `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (Standard 14 Tage). Fällt
+ein Teil über mehrere Läufe aus, bleiben ältere vollständige Sätze entsprechend länger liegen
+(„Aufbewahrung“); den Ausfall dann beheben. Die App liest beide Werte (sie stehen in `backend_env`
+wie im Dienst `pg-backup`) und zeigt das Fenster in der Admin-Oberfläche unter „Aufbewahrung &
+Löschung“ → „Datenbank-Sicherungen“; ist es länger als das Audit-Protokoll (`audit_days`), warnt
+die Karte. Dann `BACKUP_KEEP` senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen
+([DATENSCHUTZ.md](DATENSCHUTZ.md)).
 
 ### Löschjournal
 
@@ -932,52 +995,135 @@ Damit ein Restore gelöschte Konten und Aufträge nicht dauerhaft zurückbringt,
   Audit-Frist löscht es also nicht;
 - in der Datei `erasure-journal.jsonl` außerhalb der Datenbank: Der Wartungsdienst hängt neue
   Einträge bei jeder Abfrage (alle 30 s) an die Datei im Volume `erasurejournal` an
-  (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). Läuft das Profil `backup`, kopiert der
-  Sidecar sie alle 5 Minuten nach `./backups/erasure-journal.jsonl`, also neben die Dumps.
+  (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). Läuft das Profil `backup`, kopiert
+  `pg-backup` sie nach jedem Dump der App-Datenbank und zwischen den Läufen alle 5 Minuten nach
+  `./backups/erasure-journal.jsonl`, also neben die Sätze (unverschlüsselt, nur UUIDs).
 
-Ein Eintrag bleibt so lange, wie ein Dump von vor der Löschung noch eingespielt werden kann: das
-Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Wer Dumps zusätzlich an anderer
-Stelle länger aufbewahrt, setzt `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch) entsprechend höher.
+Ein Eintrag bleibt so lange, wie ein Satz von vor der Löschung noch eingespielt werden kann: das
+Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Wer Sätze zusätzlich an anderer
+Stelle länger aufbewahrt (Kopie außer Haus), setzt `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch)
+entsprechend höher.
 Migration `0007` legt die Tabelle an und übernimmt die Löschungen, die das Audit-Protokoll noch
 verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr bestehen).
 
+### Restore-Probe
+
+`restore-probe` entschlüsselt einen Satz und spielt ihn in eine Wegwerf-PostgreSQL **im
+Container** ein; der laufende Stack bleibt unberührt. Der private Schlüssel kommt über stdin und
+liegt nur für die Dauer der Probe im Container (im tmpfs).
+
+```bash
+make restore-probe KEY=/pfad/skriptor-backup-key.txt                   # neuester vollständiger Satz
+make restore-probe KEY=/pfad/skriptor-backup-key.txt TS=20260101-030000 # bestimmter Satz
+# ohne make (die Wegwerf-PostgreSQL läuft als Nutzer postgres; dafür braucht der einmalige
+# Container drei Capabilities, die der Dienst selbst nicht hat):
+docker compose run --rm --no-deps -T --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+  pg-backup restore-probe < /pfad/skriptor-backup-key.txt
+```
+
+```
+Restore probe of backup set 20260101-030000 in /backups
+  app database           OK  revision 0007; 12 users, 340 jobs, 1210 artifacts, 5230 audit events
+  Keycloak database      OK  2 realms, 14 users
+  bucket transcripts     OK  1180 objects; 30 of 1210 artifact files missing
+RESTORE PROBE OK: set 20260101-030000
+```
+
+Geprüft werden: Entschlüsselung und Integrität (age, zstd), das vollständige Einspielen jeder
+Datenbank in **einer** Transaktion (Abbruch beim ersten Fehler), Alembic-Revision und Zeilenzahlen,
+Keycloak-Realms und welche in der App-DB verzeichneten Transkriptdateien im Archiv fehlen. Fehlende
+Dateien sind normal, wenn die Lifecycle-Regel des Buckets sie schon gelöscht hat, die Zeilen aber
+noch bestehen, und für Aufträge, die während des Laufs gelöscht wurden (solche Objekte überspringt
+die Bucket-Kopie); springt die Zahl plötzlich, nachsehen. Jeder Fehler endet mit
+`RESTORE PROBE FAILED: …` und Exit-Code 1. Ohne `TS` nimmt die Probe den neuesten
+**vollständigen** Satz und nennt übersprungene neuere. Empfehlung: nach der Einrichtung und dann
+regelmäßig (z. B. quartalsweise) mit dem Schlüssel aus der sicheren Ablage; das beweist auch, dass
+dieser Schlüssel noch passt. Auf einem anderen Host: `backup/` und `./backups` dorthin kopieren,
+`docker build -t skriptor/backup:probe backup/` und
+`docker run --rm -i -v "$PWD/backups:/backups:ro" skriptor/backup:probe restore-probe < key.txt`.
+
 ### Restore
+
+Nur im Wartungsfenster und erst nach einer erfolgreichen Restore-Probe des Satzes. App-DB,
+Keycloak-DB und Bucket aus **demselben Satz** nehmen: SSO-Konten hängen an Issuer und `sub` der
+Keycloak. Nur in dieselbe oder eine neuere Skriptor-Version einspielen (`migrate` hebt das Schema
+an, ein Downgrade gibt es nicht). Die Befehle lesen Datenbank, Rolle und Bucket aus der Umgebung
+der Container (`POSTGRES_DB`, `POSTGRES_USER`, `MINIO_BUCKET_TRANSCRIPTS`).
 
 **Nach einem Verlust von `pgdata`** (Volume neu angelegt, Postgres neu initialisiert, falsche
 `POSTGRES_DB`): den Dienst `maintenance` angehalten lassen (`docker compose stop maintenance`), bis
-der richtige Dump eingespielt ist. Seine Läufe halten verwaiste Objekte zwar zurück, solange die
-Datenbank kein Konto oder keinen Auftrag hat (siehe „Wartungsdienst & Löschläufe“), aber MinIO steht
-in keiner Sicherung: Was er dort löscht, ist endgültig weg.
+der richtige Satz eingespielt ist. Seine Läufe halten verwaiste Objekte zwar zurück, solange die
+Datenbank kein Konto oder keinen Auftrag hat (siehe „Wartungsdienst & Löschläufe“), aber der
+Bucket `uploads` und alle Objekte, die nach dem Satz entstanden sind, stehen in keiner Sicherung:
+Was er dort löscht, ist endgültig weg.
 
-1. **Vorher**, solange die Datenbank noch lesbar ist, das Journal sichern:
+1. **Vorher**, solange die Datenbank noch lesbar ist, das Journal und den aktuellen Stand sichern:
    `make erasure-export` (schreibt `backups/erasure-export-<Zeit>.jsonl`; oder
-   `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`).
-   Ist die Datenbank schon verloren, reichen die Journaldatei im Volume und ihre Kopie in
-   `./backups`.
+   `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`) und
+   `docker compose exec pg-backup skriptor-backup once` (Rückweg). Ist die Datenbank schon
+   verloren, reichen die Journaldatei im Volume und ihre Kopie in `./backups`.
 2. Dienste anhalten, die schreiben oder löschen:
-   `docker compose stop api maintenance worker worker-gpu`.
-3. Dump in eine **leere** Datenbank einspielen und auf den aktuellen Stand bringen:
+   `docker compose stop caddy api maintenance worker worker-gpu keycloak pg-backup`.
+3. App-DB neu anlegen, den Dump in einer Transaktion einspielen und auf den aktuellen Stand
+   bringen:
 
    ```bash
-   docker compose exec -T postgres psql -U whisperx -d postgres -v ON_ERROR_STOP=1 \
-     -c 'DROP DATABASE whisperx WITH (FORCE)' -c 'CREATE DATABASE whisperx OWNER whisperx'
-   docker compose exec -T postgres pg_restore -U whisperx -d whisperx --exit-on-error < backups/<datei>.dump
+   TS=20260101-030000; KEY=/pfad/skriptor-backup-key.txt
+   docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
+     cat > /tmp/key; export PGHOST=postgres PGUSER="$POSTGRES_USER" PGPASSWORD="$(cat /run/secrets/postgres_password)"
+     dropdb --force "$POSTGRES_DB"; createdb -T template0 "$POSTGRES_DB"
+     age -d -i /tmp/key /backups/whisperx-$TS.dump.age |
+       pg_restore -d "$POSTGRES_DB" --exit-on-error --single-transaction
+   ' < "$KEY"
    docker compose run --rm migrate
    ```
 
    Mit eingeschränkter DB-Rolle (`POSTGRES_APP_USER`) `pg_restore` zusätzlich `--no-privileges`
-   geben, `migrate` vergibt ihre Rechte danach neu („Eingeschränkte DB-Rolle“).
-   `pg_restore --clean` reicht nicht: Es entfernt nur, was im Dump steht. Stammt der Dump von vor
+   geben, `migrate` vergibt ihre Rechte danach neu („Eingeschränkte DB-Rolle“). Die Datenbank wird
+   neu angelegt, weil `pg_restore --clean` nur entfernt, was im Dump steht: Stammt der Dump von vor
    einem Update, blieben die Tabellen der neueren Migrationen stehen, und `migrate` bräche ab (API
    und Wartungsdienst starten dann nicht). `migrate` hebt einen älteren Dump auf den aktuellen
    Stand: Ein Dump von vor dem Update auf diese Version kommt mit „Vorschau ausstehend“ zurück
    (`0003`, es wird nichts nach Fristen gelöscht, bis ein Admin aktiviert), und `0007` übernimmt die
-   Löschungen, die sein Audit-Protokoll verzeichnet, ins Journal.
-4. Aufbewahrung prüfen, ohne den Dienst zu starten: Die eingespielte Datenbank bringt ihre eigenen
+   Löschungen, die sein Audit-Protokoll verzeichnet, ins Journal. Schlägt das Einspielen nach
+   `dropdb` fehl, den Schritt mit dem in Schritt 1 geschriebenen Satz wiederholen.
+4. Keycloak-DB (nur gebündelte Keycloak), analog:
+
+   ```bash
+   docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
+     cat > /tmp/key; export PGHOST=keycloak-db PGUSER=keycloak PGPASSWORD="$(cat /run/secrets/kc_db_password)"
+     dropdb --force keycloak; createdb -T template0 keycloak
+     age -d -i /tmp/key /backups/keycloak-$TS.dump.age | pg_restore -d keycloak --exit-on-error --single-transaction
+   ' < "$KEY"
+   ```
+
+5. Transkripte zurückspielen (ergänzt und überschreibt, löscht nichts im Bucket):
+
+   ```bash
+   docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
+     cat > /tmp/key; mkdir /tmp/r; B=$MINIO_BUCKET_TRANSCRIPTS
+     age -d -i /tmp/key /backups/minio-$B-$TS.tar.zst.age | zstd -dc | tar --no-same-owner -C /tmp/r -xf -
+     printf "%s\n%s\n" "$(cat /run/secrets/minio_access_key)" "$(cat /run/secrets/minio_secret_key)" |
+       mcli --config-dir /tmp/.mcli alias set local http://minio:9000 --api S3v4 >/dev/null
+     mcli --config-dir /tmp/.mcli mirror --overwrite --quiet "/tmp/r/$B" "local/$B"
+   ' < "$KEY"
+   ```
+
+6. Aufträge, die beim Backup offen waren, stehen in keiner Queue mehr; als fehlgeschlagen markieren:
+
+   ```bash
+   docker compose exec -T postgres sh -c \
+     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"' sh "UPDATE jobs
+     SET status = 'failed', stage = 'failed', finished_at = now(), updated_at = now(),
+         error = 'Durch eine Datenwiederherstellung abgebrochen. Bitte erneut starten.'
+     WHERE status IN ('pending', 'queued', 'running')"
+   ```
+
+7. Aufbewahrung prüfen, ohne den Dienst zu starten: Die eingespielte Datenbank bringt ihre eigenen
    Einstellungen mit (etwa den Modus Vorschau oder andere Fristen).
    `docker compose run --rm --no-deps maintenance python -m app.manage retention preview` zeigt
    Modus und Anzahlen.
-5. Löschungen wiederholen, erst zählen, dann ausführen:
+8. Löschungen wiederholen, erst zählen, dann ausführen:
 
    ```bash
    make erasure-replay DRY_RUN=1
@@ -988,24 +1134,29 @@ in keiner Sicherung: Was er dort löscht, ist endgültig weg.
    Export (eine Kopie aus `./backups` ebenso). Er übernimmt fehlende Einträge in die Tabelle und
    löscht jedes Konto und jeden Auftrag aus dem Journal, die es wieder gibt: Konten über die
    normale zweiphasige Löschung (`deletion_requested_by: restore`, Audit `user_deletion_requested`
-   und `user_deleted` mit `by: restore`), Aufträge mit ihren Objekten. Protokolliert wird
-   `erasure_replayed` mit Anzahlen. Endcode 1, wenn etwas offen blieb: ein Konto mit laufendem
-   Auftrag (der Wartungsdienst schließt es ab) oder der letzte aktive Admin (erst einen weiteren
-   Admin anlegen, dann erneut ausführen).
-6. **Erst jetzt** alle Dienste starten: `docker compose up -d`. Der erste Lauf des Wartungsdienstes
-   folgt sofort. Er entfernt die MinIO-Objekte aller Aufträge, die **nach dem Dump** entstanden sind:
-   Die Datenbank kennt sie nicht mehr, niemand kann sie abrufen, und auch ein später eingespielter
-   neuerer Dump bekäme sie nicht zurück. Sind es mehr als 20 % der Objekte eines Buckets (und
-   mindestens 20), hält er sie zurück und meldet „held back“ im Lauf-Verlauf; dann prüfen, ob der
-   richtige Dump eingespielt ist, und erst danach `make retention-run FORCE_ORPHANS=1`.
+   und `user_deleted` mit `by: restore`), Aufträge mit ihren Objekten, also auch den in Schritt 5
+   zurückgespielten Transkripten. Protokolliert wird `erasure_replayed` mit Anzahlen. Endcode 1,
+   wenn etwas offen blieb: ein Konto mit laufendem Auftrag (der Wartungsdienst schließt es ab) oder
+   der letzte aktive Admin (erst einen weiteren Admin anlegen, dann erneut ausführen).
+9. **Erst jetzt** alle Dienste starten: `docker compose up -d`. Der erste Lauf des Wartungsdienstes
+   folgt sofort. Er entfernt die MinIO-Objekte aller Aufträge, die **nach dem Satz** entstanden
+   sind: Die Datenbank kennt sie nicht mehr, niemand kann sie abrufen, und auch ein später
+   eingespielter neuerer Satz bekäme sie nicht zurück. Sind es mehr als 20 % der Objekte eines
+   Buckets (und mindestens 20), hält er sie zurück und meldet „held back“ im Lauf-Verlauf; dann
+   prüfen, ob der richtige Satz eingespielt ist, und erst danach `make retention-run FORCE_ORPHANS=1`.
 
-Die Wiederholung läuft nie von selbst: Wer eine Sicherung gerade einspielt, um eine versehentliche
-Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 5 (Wartungsdienst
+Danach prüfen: lokale Anmeldung mit TOTP (beweist das passende `app_secret_key`), SSO-Anmeldung
+eines bestehenden Kontos, Auftragsliste und ein Transkript laden. Zurückgespielte Transkripte löscht
+der Wartungsdienst nach den Fristen ihrer Aufträge; die Lifecycle-Regel des Buckets (Rückfallebene)
+zählt für sie ab dem Zurückspielen neu.
+
+Die Wiederholung läuft nie von selbst: Wer einen Satz gerade einspielt, um eine versehentliche
+Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 8 (Wartungsdienst
 noch angehalten, er schreibt dieselbe Datei) aus dem Journal: `make erasure-forget ID=<UUID>` (bzw.
 `docker compose run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id …`)
-entfernt den Eintrag aus Tabelle und Datei; aus einem Export in `./backups` die Zeile von Hand
-löschen. Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
-`docker compose exec postgres psql -U whisperx -d whisperx -c "SELECT id FROM users WHERE email = '…'"`.
+entfernt den Eintrag aus Tabelle und Datei; aus einem Export oder der Kopie in `./backups` die Zeile
+von Hand löschen. Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
+`docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "SELECT id FROM users WHERE email = '…'"`.
 Findet der Wartungsdienst beim Start (und danach täglich)
 Konten oder Aufträge, die laut Journal gelöscht sind, schreibt er die Warnung
 `erasure_journal_replay_needed` mit ihrer Anzahl ins Log (`docker compose logs maintenance`).
@@ -1218,7 +1369,7 @@ Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix f
 | minio-init | root | – | read-only | `/tmp` | – (Einmaljob) |
 | keycloak | uid 1000 | – | beschreibbar | – | 1024 |
 | prometheus | `nobody` | – | read-only | – | 512 |
-| pg-backup | root | `DAC_OVERRIDE` | read-only | – | 128 |
+| pg-backup | root | `DAC_OVERRIDE` | read-only | `/tmp`, `/var/tmp` | 128 |
 
 - **Capabilities:** Die von Postgres und Redis braucht nur der Entrypoint, solange er als root
   läuft. Er prüft bzw. übernimmt das Datenverzeichnis (`find … -exec chown`; ab dem zweiten Start
@@ -1227,7 +1378,8 @@ Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix f
   `cap_net_bind_service`; ohne sie scheitert schon der Start (`operation not permitted`).
   `pg-backup` behält `DAC_OVERRIDE`, damit `./backups` auch dann beschreibbar bleibt, wenn das
   Verzeichnis dem Betreiber statt root gehört, und damit es das Löschjournal (uid 10001, `0640`)
-  lesen kann.
+  lesen kann. `make restore-probe` gibt nur dem einmaligen Container der Probe zusätzlich `CHOWN`,
+  `SETUID` und `SETGID` (die Wegwerf-PostgreSQL läuft als Nutzer `postgres`; „Backups“).
 - **Dateirechte:** Ohne `DAC_OVERRIDE` liest root nur, was ihm gehört oder world-readable ist. Die
   Secret-Dateien müssen deshalb wie dokumentiert `0644` sein (Abschnitt „Secrets“), und
   `redis/redis.conf` muss world-readable sein, weil Redis sie als uid 999 liest. MinIO startet bei

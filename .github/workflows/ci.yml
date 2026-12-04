@@ -128,7 +128,8 @@ jobs:
           # Third-party images (compose + Dockerfile FROM) must be digest-pinned;
           # skriptor/* are built here, FROM <stage> has neither ':' nor '/'.
           unpinned="$( { COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --images
-            grep -hE '^FROM ' backend/Dockerfile backend/Dockerfile.gpu frontend/Dockerfile | awk '{print $2}'; } \
+            grep -hE '^FROM ' backend/Dockerfile backend/Dockerfile.gpu frontend/Dockerfile backup/Dockerfile \
+              | awk '{print $2}'; } \
             | grep -E '[:/]' | grep -v -e '^skriptor/' -e '@' || true)"
           if [ -n "$unpinned" ]; then echo "::error::not digest-pinned: $unpinned"; exit 1; fi
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
@@ -167,7 +168,9 @@ jobs:
           assert (m["POSTGRES_USER"], m["POSTGRES_APP_USER"]) == ("whisperx", app), "migrate"
           pw = sorted(x["source"] for x in s["migrate"]["secrets"] if x["source"].startswith("postgres"))
           assert pw == ["postgres_app_password", "postgres_password"], "migrate"
-          assert [x["source"] for x in s["pg-backup"]["secrets"]] == ["postgres_password"]' "$app_user" \
+          pw = [x["source"] for x in s["pg-backup"]["secrets"] if x["source"].startswith("postgres")]
+          assert pw == ["postgres_password"], "pg-backup"
+          assert s["pg-backup"]["environment"]["POSTGRES_USER"] == "whisperx", "pg-backup"' "$app_user" \
               || { echo "::error::POSTGRES_APP_USER='$app_user' wired wrongly"; exit 1; }
           done
       - name: Validate Caddyfiles (pinned + latest Caddy)
@@ -259,6 +262,7 @@ jobs:
           # only after verification on the GPU target.
           - { name: worker, context: backend, target: worker, gate: "0" }
           - { name: frontend, context: frontend, target: "", gate: "1" }
+          - { name: backup, context: backup, target: "", gate: "1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

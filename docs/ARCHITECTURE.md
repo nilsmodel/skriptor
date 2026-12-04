@@ -59,8 +59,8 @@ abgleichen. Ein Postgres-Advisory-Lock hält Läufe von Dienst und CLI auseinand
 
 **Löschjournal:** Jede Löschung eines Kontos oder Auftrags landet als UUID in `erasure_journal`
 (gleiche Transaktion). Der Wartungsdienst spiegelt die Einträge in eine Datei auf seinem Volume
-`erasurejournal` (außerhalb von `pgdata`), der Backup-Sidecar kopiert sie neben die Dumps. Nach dem
-Einspielen eines Dumps löscht `python -m app.manage erasure-journal replay` erneut, was der Dump
+`erasurejournal` (außerhalb von `pgdata`), der Backup-Dienst kopiert sie neben die Sicherungen. Nach
+dem Einspielen eines Dumps löscht `python -m app.manage erasure-journal replay` erneut, was der Dump
 zurückgebracht hat (`app/privacy/journal.py`; OPERATIONS.md, „Backups“). Welche Daten wo liegen und
 wann sie gelöscht werden: [DATENSCHUTZ.md](DATENSCHUTZ.md).
 

@@ -62,7 +62,7 @@ updates:
   # refreshes the digest when a tag is rebuilt. The ARG-templated NGC base in
   # Dockerfile.gpu is not parsed by Dependabot.
   - package-ecosystem: docker
-    directories: [/backend, /frontend]
+    directories: [/backend, /frontend, /backup]
     schedule:
       interval: weekly
     cooldown:
