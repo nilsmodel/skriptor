@@ -65,16 +65,23 @@ pip install ".[dev]"          # base + dev tools (ruff, pytest, testcontainers)
 ```
 
 For the ML/worker stack (heavy), install it the way the CPU worker image does
-(the worker stage of `backend/Dockerfile`): the torch stack of `TORCH_SPEC`, the
-rest of the `[worker]` extra, and whisperx without its own dependencies:
+(the worker stage of `backend/Dockerfile`): only the wheels of `TORCH_SPEC` from the
+PyTorch index, then the rest of the `[worker]` extra from PyPI with `TORCH_SPEC` as
+constraints (torch's own dependencies come from PyPI too: the index's copies lag
+behind, e.g. its setuptools 78.1.0 has known vulnerabilities), and whisperx without
+its own dependencies:
 
 ```bash
-pip install --index-url https://download.pytorch.org/whl/cpu \
-  torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0          # = TORCH_SPEC
+printf '%s\n' torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0 > torch.txt  # = TORCH_SPEC
+pip install --no-deps --index-url https://download.pytorch.org/whl/cpu -r torch.txt
 python -c "import tomllib; w = tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['worker']; print(*(d for d in w if not d.startswith('whisperx==')), sep='\n')" > worker.txt
-pip install -r worker.txt && rm worker.txt
+pip install -r worker.txt -c torch.txt
 pip install --no-deps whisperx==3.8.7rc1
+rm worker.txt torch.txt
 ```
+
+The constraints make a dependency that wants another torch fail instead of
+replacing the CPU build with a PyPI one.
 
 A plain `pip install ".[worker]"` still installs, but it resolves the torch pins that
 whisperx 3.8.7rc1 declares (torch 2.8, which has known vulnerabilities, torchvision
