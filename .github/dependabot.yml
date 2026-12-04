@@ -20,15 +20,11 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
     ignore:
-      # Majors need code changes and are done by hand.
+      # Majors need code changes and are done by hand. If a celery/kombu minor ever
+      # needs a redis-py major again, the group PR does not resolve (`make lock`, CI's
+      # lock check): move the three together by hand (backend/pyproject.toml).
       - dependency-name: "*"
         update-types: [version-update:semver-major]
-      # celery 5.7 needs kombu 5.7, and kombu 5.7 refuses redis-py < 6.4 (a major
-      # bump): upgrade the three together by hand, or the worker crash-loops.
-      - dependency-name: celery
-        update-types: [version-update:semver-minor]
-      - dependency-name: kombu
-        update-types: [version-update:semver-minor]
       # Worker ML stack: Dockerfile.gpu mirrors these pins by hand and every
       # bump must be verified on the GPU target first (docs/GPU.md).
       - dependency-name: whisperx

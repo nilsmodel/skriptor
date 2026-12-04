@@ -384,7 +384,7 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Frontend-Image (HIGH/CRITICAL mit Fix; api/Frontend blockierend, Worker nur berichtend), gitleaks
   über die gesamte Git-Historie. Die CI läuft mit `contents: read` und per SHA gepinnten Actions;
   Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen, Minor/Patch je
-  Ökosystem gebündelt); Majors sowie celery/kombu (hängen an einem redis-py-Major) bleiben Handarbeit.
+  Ökosystem gebündelt); Majors bleiben Handarbeit.
 
 ## Bekannte Einschränkungen
 
