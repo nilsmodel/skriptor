@@ -938,6 +938,20 @@ sie):
   (`PATCH /api/account/preferences`, `notify_on_completion`). Der Schalter erscheint nur, wenn SMTP
   eingerichtet ist.
 
+**TLS:** `SMTP_STARTTLS=true` (Submission, meist Port 587) oder `SMTP_SSL=true` (implizites TLS,
+meist Port 465; hat Vorrang vor `SMTP_STARTTLS`). In beiden Fällen prüfen Worker und API
+(Freigabe-Mails im Pilotmodus) das Zertifikat des Relays gegen die System-CAs des Images (Paket
+`ca-certificates`) und den Hostnamen gegen `SMTP_HOST`; erlaubt ist TLS ab 1.2. `SMTP_HOST` muss
+deshalb so im Zertifikat stehen (Subject Alternative Name); eine IP-Adresse oder ein interner
+Alias, die dort fehlen, scheitern. Selbstsignierte Zertifikate und Zertifikate einer privaten CA
+werden abgelehnt. Bietet der Server trotz `SMTP_STARTTLS=true` kein STARTTLS an, bricht der
+Versand ab, statt unverschlüsselt weiterzumachen. Anmeldung (`SMTP_USER`/`SMTP_PASSWORD`) und Mail
+laufen erst über die geprüfte Verbindung. Abgelehnte Verbindungen stehen als `notification_failed`
+im Worker-Log bzw. `approval_notification_failed` im API-Log, mit dem Fehlertyp
+(`SSLCertVerificationError` bei fremder CA oder falschem Hostnamen, `SMTPNotSupportedError` ohne
+STARTTLS-Angebot). Mit `SMTP_STARTTLS=false` und `SMTP_SSL=false` geht alles unverschlüsselt über
+das Netz, auch die Zugangsdaten; das nur für ein Relay im selben vertrauenswürdigen Netz nutzen.
+
 ## Observability
 
 `observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt

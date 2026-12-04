@@ -275,6 +275,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Selbstregistrierung und aktiviert den Brute-Force-Schutz (temporäre Sperre ab 10 Fehlversuchen,
   1 bis 15 min); für `master` und bereits importierte Realms per `kcadm.sh` (OPERATIONS.md,
   „Gebündelte Keycloak härten“).
+- **SMTP-TLS** (optionale Benachrichtigungen: Fertig-Mails des Workers, Freigabe-Mails der API):
+  STARTTLS und implizites TLS mit `ssl.create_default_context()`, also Zertifikatskette gegen die
+  System-CAs des Images, Hostname gegen `SMTP_HOST`, TLS ab 1.2. smtplibs eigener Default prüft
+  weder das eine noch das andere. Ohne STARTTLS-Angebot des Servers bricht der Versand ab;
+  Zugangsdaten gehen nur über die geprüfte Verbindung. → `app/notifications.py`, OPERATIONS.md
+  („E-Mail-Benachrichtigungen“)
 - **Container-Härtung**: alle Dauerdienste `no-new-privileges` + Log-Rotation. App-Container (api,
   migrate, maintenance, Worker): non-root (uid 10001), `cap_drop: ALL`; api, maintenance und Worker
   `init: true`, `/tmp` als tmpfs; `read_only`-Rootfs nur api, maintenance und CPU-Worker.
@@ -471,7 +477,8 @@ Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikat
 Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik als Unit-Tests ab
 (Passwort-Hashing/-Policy, CSRF-Token, TOTP, Cookie-Scoping/CORS-Ableitung, Prod-Fail-Fast,
 OIDC-Rollenfilter, Proxy-Header-Vertrauen, Schema-Validierung, Download-Dateinamen, `ffprobe` und
-begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und Image-Pins) und prüfen die API als
+begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und Image-Pins, TLS-Prüfung beim
+Mailversand gegen ein lokales Test-Relay) und prüfen die API als
 Integrationstests gegen echtes PostgreSQL 17 + Redis 7 (testcontainers, gepinnte Compose-Images; MinIO
 und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, CSRF-/Origin-Durchsetzung,
 RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),

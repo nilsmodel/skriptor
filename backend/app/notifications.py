@@ -15,12 +15,15 @@ relays and mailboxes keep it):
   (app/auth/approval.py): the number of open requests and a link, never who
   asked.
 
-Log lines name the job or a count, never a recipient.
+TLS to the relay (STARTTLS or ``SMTP_SSL``) verifies the certificate chain and
+that it was issued for ``SMTP_HOST``. Log lines name the job or a count, never a
+recipient.
 """
 
 from __future__ import annotations
 
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from app.config import settings
@@ -119,14 +122,23 @@ def send_approval_request_emails(recipients: list[str], *, pending: int) -> int:
 
 
 def _send(messages: list[EmailMessage]) -> None:
+    tls = _tls_context()
     if settings.smtp_ssl:
-        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as s:
+        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15, context=tls) as s:
             _login_and_send(s, messages)
     else:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as s:
             if settings.smtp_starttls:
-                s.starttls()
+                # Raises if the server does not offer STARTTLS: no plaintext fallback.
+                s.starttls(context=tls)
             _login_and_send(s, messages)
+
+
+def _tls_context() -> ssl.SSLContext:
+    # smtplib's own default (context=None) is ssl._create_stdlib_context(), which checks
+    # neither the certificate nor the hostname. This one requires a certificate chain to
+    # a CA in the system store, matches it against SMTP_HOST and allows TLS 1.2+ only.
+    return ssl.create_default_context()
 
 
 def _login_and_send(server: smtplib.SMTP, messages: list[EmailMessage]) -> None:

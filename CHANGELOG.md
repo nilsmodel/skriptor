@@ -141,6 +141,18 @@ installation.
   start (step 2 of "Upgrading from 0.2.0"); rebuild the images together with
   the new `docker-compose.yml`, since an older API image does not know
   `DIARIZATION_ENABLED` and would hide diarization.
+- **E-mail notifications verify the SMTP relay's certificate:** STARTTLS and
+  implicit TLS (`SMTP_SSL=true`) now use `ssl.create_default_context()`
+  (certificate chain to a CA in the image's system store, hostname checked
+  against `SMTP_HOST`, TLS 1.2 or newer), for the completion mails of the
+  workers and the approval mails of the API alike. Before, smtplib's default
+  context checked neither, so anyone on the network path could intercept the
+  connection and read `SMTP_USER`/`SMTP_PASSWORD` and the e-mails. A relay
+  with a self-signed or private-CA certificate, or an `SMTP_HOST` that is not
+  in its certificate (an IP address, an internal alias), is now refused: the
+  worker logs `notification_failed` (the API `approval_notification_failed`)
+  and the job or sign-in is unaffected (see docs/OPERATIONS.md,
+  "E-Mail-Benachrichtigungen").
 
 - **Fewer personal data in the audit log and in Redis.** Failed and locked
   logins, re-authentication failures and SSO provisioning record the e-mail
