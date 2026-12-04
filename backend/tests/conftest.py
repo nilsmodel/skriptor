@@ -39,11 +39,11 @@ from testcontainers.community.redis import RedisContainer  # noqa: E402
 # Same image references as docker-compose.yml (guarded by tests/test_image_pins.py).
 _PG_IMAGE = os.environ.get(
     "TEST_POSTGRES_IMAGE",
-    "postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24",
+    "postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
 )
 _REDIS_IMAGE = os.environ.get(
     "TEST_REDIS_IMAGE",
-    "redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+    "redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
 )
 # CI sets this: a missing Docker daemon must fail the run there, not skip tests.
 _REQUIRE_DOCKER = os.environ.get("TEST_REQUIRE_DOCKER", "").lower() == "true"

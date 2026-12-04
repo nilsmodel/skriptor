@@ -467,8 +467,8 @@ Folgen:
 Von Hand erneuern (Tag und Digest immer gemeinsam ändern, die drei `postgres`-Pins gleich halten):
 
 ```bash
-docker buildx imagetools inspect postgres:17.11-alpine          # linux/amd64 und linux/arm64?
-docker buildx imagetools inspect postgres:17.11-alpine --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect postgres:17.12-alpine          # linux/amd64 und linux/arm64?
+docker buildx imagetools inspect postgres:17.12-alpine --format '{{.Manifest.Digest}}'
 ```
 
 Per Digest geladene Images erscheinen in `docker images` ohne Tag (`<none>`): zwischen

@@ -81,6 +81,15 @@ installation.
   checks).
 - pytest 8.3.4 → 9.2.0 (GHSA-6w46-j5rx-g56g). A backend dev dependency:
   it runs the tests and is in no image.
+- Images with security fixes: PostgreSQL 17.12 (CVE-2026-6460,
+  CVE-2026-116306 and further server and `pg_restore` fixes), Prometheus
+  3.13.5 (Go `net/http`, `crypto/tls` and HTTP/2 fixes; distrusts the
+  compromised eMudhra/Comodo roots), Caddy 2.11.9 (among the 2.11.8 and
+  2.11.9 fixes: hosts with dot segments or slashes are rejected, the `file`
+  matcher behind the SPA's `try_files` no longer resolves `/x/./` to the file
+  `x`, and hop-by-hop headers are stripped from 1xx responses; most of the
+  rest concerns the FastCGI transport, which Skriptor does not use) and Redis
+  7.4.12 (a cluster-bus overflow; Skriptor runs a single node).
 - The frontend image applies Alpine security updates at build time
   (`apk upgrade`), like the backend image does for Debian; it no longer waits
   for a rebuilt upstream image (busybox, OpenSSL).
@@ -741,6 +750,15 @@ installation.
   now skips the `keycloak` service. `scripts/test-keycloak-prod.sh` (CI)
   builds and starts it for multihost and subpath.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
+- Images: Caddy 2.11.7 → 2.11.9, PostgreSQL 17.11 → 17.12 (`postgres`,
+  `keycloak-db` and the `pg-backup` image), Redis 7.4.11 → 7.4.12 and
+  Prometheus 3.13.4 → 3.13.5 (LTS line), all in place without dump/restore.
+  Caddy 2.11.8 answers `413` as soon as a request's `Content-Length` exceeds
+  its `request_body` limit (before, only once that much body had been read)
+  and `400` for an invalid `Host`. PostgreSQL 17.12 asks to `REINDEX` btree
+  indexes on `char(n)` columns, `gist_trgm_ops` indexes and GIN indexes
+  suspected of corruption; neither the Skriptor nor the Keycloak schema has
+  such indexes, so nothing needs reindexing.
 - After signing in, the app returns to the page that asked for it (for SSO
   through `return_to`), e.g. the admins' mail link `/admin?approval=pending`.
 - Responsive layout: below 1180px the navigation collapses behind a menu
