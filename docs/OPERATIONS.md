@@ -1174,8 +1174,8 @@ die Angaben daraus aber nicht aus.
 
 Dieselben Werte setzt der Worker-Code als Vorgabe, falls ein Worker ohne Compose startet; ein
 ausdrücklich gesetzter Wert hat Vorrang. Geprüft am Quelltext von pyannote.audio 4.0.7 und
-opentelemetry-sdk 1.45.2 (die Versionen aus den Locks). Modell-Downloads vom Hugging Face Hub
-bleiben ausgehende Verbindungen.
+opentelemetry-sdk 1.45.3 (die Versionen des GPU-Locks; der CPU-Worker löst sie beim Build auf).
+Modell-Downloads vom Hugging Face Hub bleiben ausgehende Verbindungen.
 
 **Temporäre Dateien.** Kopien von Aufnahmen, die ein hart beendeter Prozess hinterlassen hat
 (OOM-Kill, hartes Zeitlimit, Container-Stopp), entfernt:

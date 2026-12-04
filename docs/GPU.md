@@ -39,6 +39,10 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   nicht oder zu alt mitbringt) kommt gehasht und mit `--no-deps` aus `backend/requirements-gpu.lock`,
   also in genau den Versionen des Locks. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17,
   pyannote-core 6.1 …) das NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr.
+  Der Lock ersetzt auch NGC-Pakete, die die Basis-Installation (`pip install .`) behält, weil sie
+  deren offene Anforderungen erfüllen: solche, die für transformers 5 zu alt sind (numpy, regex,
+  safetensors, idna), und solche mit bekannten Schwachstellen (urllib3, certifi, anyio, filelock,
+  fsspec, requests, protobuf, Pillow).
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
   whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
   pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
@@ -107,7 +111,10 @@ durch einen echten Fehlschlag motiviert — wer sie entfernt, bricht den GPU-Wor
 Unkritisch und ignorierbar: pip-Warnungen „whisperx requires torchaudio~=2.8.0 … incompatible" (reine
 Metadaten-Pins, zur Laufzeit unproblematisch) sowie eine `libtorchcodec_core4.so`-Ladewarnung
 (torchaudio fällt auf ffmpeg zurück). `triton` wirkt in naiven Dep-Checks als fehlend — NGC liefert es
-als **`pytorch-triton`**; PyPI-`triton` bitte **nicht** nachinstallieren.
+als **`pytorch-triton`**; PyPI-`triton` bitte **nicht** nachinstallieren. Erwartet sind in einem
+`pip check` außerdem `numba … requires numpy<2.4` und `nvidia-dali-cuda130 … requires
+packaging<=25.0` (kombu 5.7 pinnt mit `[redis]` `packaging==26.3`); beide Pakete bringt das
+NGC-Image mit, der Worker nutzt sie nicht.
 
 ## Alternativen (nicht nötig — nur zur Einordnung)
 

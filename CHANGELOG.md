@@ -100,10 +100,26 @@ installation.
   workers run no aiohttp server), lightning and pytorch-lightning 2.6.5 →
   2.6.6 (GHSA-qqmf-gpg7-g8gw: code execution when loading a crafted
   checkpoint), multidict 6.7.1 → 6.9.1 (GHSA-54p9-h82j-f925) and
-  OpenTelemetry 1.44.0 → 1.45.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg:
+  OpenTelemetry 1.44.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg:
   ReDoS in the trace-context header parsers; the SDK is switched off in the
   workers), with yarl 1.25.1 for aiohttp. pip-audit reports no known
   vulnerability in the GPU lock any more.
+- GPU worker: the lock now also replaces packages of the NGC 25.10 base that
+  have known vulnerabilities and that the base install (`pip install .`)
+  kept, because they still satisfy its open-ended requirements: urllib3
+  2.5.0 → 2.8.0 (six advisories, e.g. GHSA-8988-9cw3-xx77; minio-py sends all
+  of the worker's S3 traffic through it), certifi 2025.10.5 → 2026.11.20
+  (GHSA-6q48-6c7w-9gw2: removes the emSign roots whose intermediate keys
+  were compromised), anyio 4.11.0 → 4.16.0, filelock 3.20.0 → 4.3.2
+  (GHSA-69hj-f68j-2879 and three more; the Hugging Face hub locks its cache
+  with it), fsspec 2025.9.0 → 2026.9.0, requests 2.32.5 → 2.34.2, protobuf
+  6.33.0 → 6.33.6 (GHSA-7gcm-g887-7qv7) and Pillow 12.0.0 → 13.0.0 (62
+  advisories in image decoders the worker does not use). These are the
+  versions the CPU worker resolves, except protobuf, which stays on the 6.x
+  line of the NGC base. idna and OpenTelemetry now match
+  `backend/requirements.lock` (3.21, 1.45.3); the GPU lock used to downgrade
+  what the base install had put in. NGC packages the worker never imports
+  keep their versions (docs/SECURITY.md, "Bekannte Einschränkungen").
 - CPU worker: torch 2.8.0 → 2.15.0 (see Changed), which whisperx's own
   `torch~=2.8.0` pin had held back. Fixes GHSA-63cw-57p8-fm3p
   (CVE-2026-24747: code execution when loading a crafted checkpoint),
@@ -1014,9 +1030,15 @@ installation.
     the internet only through a proxy fails at the punkt download (GPU image)
     or builds an image without the data (CPU image, whose download step is
     allowed to fail).
-  - **GPU worker: not yet verified on the DGX Spark.** The lock is resolved
-    against the package list of the NGC 25.10 image (no new conflict with
-    it) and every wheel downloads for linux/aarch64 cp312 with its hash.
+  - **GPU worker: not yet verified on the DGX Spark.** The lock is checked
+    against the package list of the NGC 25.10 image, and every wheel
+    downloads for linux/aarch64 cp312 with its hash. A simulated `pip check`
+    over the NGC packages, the base install and the lock finds one new
+    metadata conflict: kombu 5.7's `[redis]` extra pins `packaging==26.3`, so
+    the base install upgrades NGC's packaging 25.0, while NVIDIA DALI
+    (`nvidia-dali-cuda130` 1.51.2, not used by the worker) declares
+    `packaging<=25.0`. The other entries are the known ones: whisperx's torch
+    pins and numba's `numpy<2.4` (docs/GPU.md).
     Build the image on the target and run a job with alignment and
     diarization before relying on it (docs/GPU.md); to go back, rebuild the
     GPU worker from the previous version.

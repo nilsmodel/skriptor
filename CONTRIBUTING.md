@@ -94,6 +94,9 @@ The GPU worker's ML layer is pinned separately in `backend/requirements-gpu.lock
 (installed with `--no-deps`, so nothing can replace the NGC torch). Change a pin there
 only together with `[worker]` in `pyproject.toml` (a test checks both agree), run
 `make lock-gpu`, and verify the build on the GPU target (CI does not build that image).
+The lock also replaces packages of the NGC base that are too old for the stack or have
+known vulnerabilities ([docs/GPU.md](docs/GPU.md)); add such a pin by hand, then run
+`make lock-gpu`.
 
 ### Frontend (host toolchain)
 
