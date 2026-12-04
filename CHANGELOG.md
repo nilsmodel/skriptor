@@ -996,7 +996,11 @@ installation.
     punkt/punkt_tab at build time and the worker user (uid 10001) loads them.
     nltk now refuses data that is not owned by root or the current user or
     that is group- or world-writable; the images keep the data root-owned
-    with mode 755/644.
+    with mode 755/644. It also refuses to download through an HTTP(S) proxy
+    unless `NLTK_ALLOW_PROXIED_URLOPEN=1` is set: a build host that reaches
+    the internet only through a proxy fails at the punkt download (GPU image)
+    or builds an image without the data (CPU image, whose download step is
+    allowed to fail).
   - **GPU worker: not yet verified on the DGX Spark.** The lock is resolved
     against the package list of the NGC 25.10 image (no new conflict with
     it) and every wheel downloads for linux/aarch64 cp312 with its hash.
