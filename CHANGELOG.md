@@ -398,8 +398,9 @@ installation.
   `skriptor/*` name.
 - CI: actions/setup-python 7.0.0 → 7.1.0, actions/setup-node 7.0.0 → 7.1.0
   and astral-sh/setup-uv 10.3.0 → 10.4.0 (pinned by commit SHA), uv 0.13.0 →
-  0.13.9 (a version whose checksum setup-uv 10.4.0 verifies) and the Trivy CLI
-  of the image scan 0.76.0 → 0.76.2 (rebuilt on fixed Alpine, Go module
+  0.13.10 (GHSA-vjvj-3m3f-fgmm, a ZIP parsing differential; its checksum is
+  passed explicitly, as setup-uv 10.4.0 predates the release) and the Trivy
+  CLI of the image scan 0.76.0 → 0.76.2 (rebuilt on fixed Alpine, Go module
   fixes). Releases younger than the 7-day Dependabot cooldown are not taken
   yet.
 - CI audits the GPU worker's lock as well: pip-audit runs on
