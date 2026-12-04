@@ -28,9 +28,10 @@ installation.
    Compose does not rebuild an existing tag without `--build`: a plain
    `docker compose up -d` would start `maintenance` from the old API image (it
    restarts with `No module named app.maintenance`) and leave the database at
-   `0002`. `migrate` runs `0003` to `0007`;
-   `maintenance` and, with the `backup` profile, `pg-backup` are (re)created
-   with the new volume.
+   `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with the
+   `backup` profile, `pg-backup` are (re)created with the new volume. If a
+   job is running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
+   old containers still get Docker's 10-second stop timeout.
 3. **What happens at once:** an installation that already has accounts starts
    in preview (`0003`): nothing is deleted by period until an admin activates
    retention, also with `RETENTION_MODE=on` and `RETENTION_LOCKED=true`. The
@@ -648,6 +649,26 @@ installation.
   domain on the preload list needs it) or
   `HSTS_VALUE="max-age=31536000; includeSubDomains"` (subpath) and run
   `docker compose up -d caddy`.
+- Deploys no longer kill running jobs after 10 seconds. `docker compose up -d`,
+  `stop`, `restart` and `down` now give the workers up to
+  `WORKER_STOP_GRACE_PERIOD` (default `30m`) to finish the running job (Celery's
+  warm shutdown; an idle worker stops at once), and the api 75 s. uvicorn lets
+  in-flight requests such as proxy uploads run for up to 60 s
+  (`UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` in the api image), then cancels them, and
+  the api now waits for their cleanup before it exits, so a partial upload file
+  is deleted at once instead of staying on the `apicache` volume until a later
+  start removes it.
+  **Drain the worker before every update:** `docker compose up -d` starts the
+  containers it recreates only after all old ones have stopped. An update
+  (`make up`) while a job runs recreates api and worker, so the api, and any
+  other recreated service such as Caddy, stays down until that job has
+  finished, for up to `WORKER_STOP_GRACE_PERIOD` (30 minutes by default; before
+  this change about 10 seconds). docs/OPERATIONS.md ("Drain") lists the steps:
+  stop the worker taking new jobs, wait while the api keeps serving, then
+  update. Drain also before a host reboot (Docker stops all containers at once,
+  databases included) and before the first update to this version (containers
+  keep the timeout they were created with). `docker compose down` can likewise
+  take that long while a job runs; `-t 5` stops at once.
 
 ### Added
 

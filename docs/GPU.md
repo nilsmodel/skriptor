@@ -62,6 +62,9 @@ Starten:
 COMPOSE_PROFILES=gpu docker compose up -d --build       # + ggf. externe Keycloak, siehe OPERATIONS.md
 ```
 
+Spätere Updates erst nach einem Drain des Workers einspielen (OPERATIONS.md, „Updates und Neustarts
+ohne Jobverlust“), sonst bleibt die API bis zum Ende des laufenden Jobs aus.
+
 Voraussetzungen auf dem Host: aktueller NVIDIA-Treiber (CUDA 13, z. B. 580.x) und das
 **NVIDIA Container Toolkit** (`nvidia-ctk runtime configure`). Das Compose-Profil `gpu` reserviert
 die GPU über `deploy.resources.reservations.devices`.

@@ -332,6 +332,11 @@ services:
       - /tmp
     cap_drop: [ALL]
     init: true
+    # SIGTERM: uvicorn lets in-flight requests (proxy uploads) run for up to
+    # UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN (60 s, backend/Dockerfile), then cancels them;
+    # the app waits up to 10 s for their cleanup (app/main.py). Keep this longer than
+    # both together, or Docker's SIGKILL skips that cleanup.
+    stop_grace_period: 75s
     networks: [public, data]
     deploy:
       resources:
@@ -462,6 +467,12 @@ services:
       - /tmp
     cap_drop: [ALL]
     init: true
+    # docker stop / compose up|down send SIGTERM: Celery's warm shutdown takes no new
+    # job and finishes the running one. Docker SIGKILLs after this period (default
+    # 10 s); a killed job waits for redelivery. compose up starts the other recreated
+    # containers (api!) only once this one has stopped: drain the worker before an
+    # update (docs/OPERATIONS.md, "Drain").
+    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-30m}
     networks: [public, data]
     deploy:
       resources:
@@ -531,6 +542,8 @@ services:
     # already point at the writable models volume. GPU device access uses the NVIDIA
     # runtime (cgroup device rules), which does not require Linux capabilities.
     init: true
+    # Time for Celery's warm shutdown to finish the running job (see worker).
+    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-30m}
     networks: [public, data]
     deploy:
       resources:

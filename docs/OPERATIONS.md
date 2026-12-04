@@ -1150,6 +1150,78 @@ Job sowie einen kurzen Job in einer zweiten Sprache wiederholen. Erwartet werden
 `oom_kill 0` in `memory.events` und `docker inspect -f '{{.State.OOMKilled}}' "$C"` = `false`.
 Zurücksetzen mit `WORKER_GPU_MEM_LIMIT=0`.
 
+## Updates und Neustarts ohne Jobverlust (Drain)
+
+`docker compose up -d` (bei geändertem Image oder geänderter Konfiguration), `stop`, `restart` und
+`down` schicken den betroffenen Containern `SIGTERM` und warten höchstens deren `stop_grace_period`.
+Danach folgt `SIGKILL` (Docker-Default: 10 s).
+
+| Dienst | Wartezeit | Verhalten bei `SIGTERM` |
+|---|---|---|
+| `worker`, `worker-gpu` | `WORKER_STOP_GRACE_PERIOD` (Default `30m`, Format wie `90s`, `1h`) | Celery fährt warm herunter: Es nimmt keinen neuen Job mehr an, rechnet den laufenden zu Ende und beendet sich. Ohne laufenden Job endet der Worker sofort. Solange er wartet, startet `up -d` keinen der neu erstellten Container, auch nicht die API: **Ausfall, bis der Job endet, höchstens für die Wartezeit (Default 30 Minuten)** (siehe unten). |
+| `api` | 75 s | uvicorn nimmt keine neuen Verbindungen mehr an. Laufende Anfragen (v. a. Uploads im Proxy-Modus) dürfen noch 60 s weiterlaufen (`UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN`). Danach bricht uvicorn sie ab, und die API löscht vor dem Beenden die halb geschriebene Upload-Datei (bis zu 10 s). Ab dem Stopp bis zum Start der neuen API antwortet Caddy mit `502`. |
+| `maintenance` | 60 s | Ein laufender Löschlauf endet nach dem aktuellen Eintrag und hält sich im Lauf-Protokoll fest; der nächste Lauf nach dem Start macht weiter. |
+
+**Ausfall bei Updates ohne Drain:** `docker compose up -d` stoppt zuerst alle Container, die es neu
+erstellt, und startet die neuen erst, wenn der letzte alte gestoppt ist. `api` und Worker entstehen
+aus denselben Backend-Quellen, ein Backend-Update (`make up`, `docker compose up -d --build`) erstellt
+also beide neu. Läuft dabei ein Job, bleibt die API bis zu dessen Ende aus, höchstens
+`WORKER_STOP_GRACE_PERIOD`, und Caddy antwortet so lange mit `502`. Jeder andere Dienst, den derselbe
+Aufruf neu erstellt (etwa Caddy mit neuem Image oder Dienste mit geänderten Ressourcenlimits), bleibt
+ebenso lange aus.
+
+Wird der Worker-Container per `SIGKILL` beendet (Job länger als die Wartezeit, `docker kill`,
+Absturz des Hosts), bleibt sein Job auf „läuft“, bis Redis ihn nach dem `visibility_timeout`
+(hartes Zeitlimit plus 1 h, Default rund 7 h 40 min ab Zustellung) erneut zustellt und er von vorn
+beginnt, oder bis der Wartungsdienst ihn als hängend beendet (siehe „Hängende Jobs“). Jeder solche
+Abbruch verbraucht einen der drei Zustellversuche („Job wiederholt abgebrochen“). Nach einem
+Update ohne Drain daher `docker compose exec api python -m app.manage stuck-jobs` prüfen.
+
+Den Worker daher **vor jedem Update, das ihn neu erstellt, drainen** (Schritte 1 und 2 vor `up -d`).
+Währenddessen bleibt die API erreichbar, neue Jobs warten in der Queue. Der leere Worker stoppt danach
+sofort, und die API fehlt nur für den Wechsel der Container. Ebenso drainen:
+
+- vor einem Neustart des Hosts: Beim Herunterfahren stoppt Docker alle Container gleichzeitig und
+  ignoriert `depends_on`. Postgres, Redis und MinIO enden also, während der Job noch läuft, und der
+  Job scheitert trotz Wartezeit. Außerdem beendet systemd den Docker-Dienst nach seinem eigenen
+  Stop-Timeout (oft 90 s).
+- beim ersten Update von Version 0.2.0 oder älter: Ein bestehender Container behält die Wartezeit,
+  mit der er erstellt wurde, dort 10 s.
+
+```bash
+W=worker-gpu                                   # CPU-Profil: W=worker
+# Funktion statt Variable, damit es in bash und zsh (macOS) gleich funktioniert:
+cel() { docker compose exec "$W" celery -A app.transcription.celery_app.celery_app "$@"; }
+# 1. Keine neuen Jobs mehr annehmen (gilt für alle Worker am Broker). Neue Jobs bleiben in der Queue:
+cel control cancel_consumer transcription
+# 2. Wiederholen, bis kein Job mehr läuft (Ausgabe "- empty -"). Die API bleibt so lange erreichbar:
+cel inspect active
+# 3. Update bzw. Neustart wie gewohnt; ein neu erstellter Worker liest die Queue beim Start wieder:
+docker compose up -d --build
+# 4. Prüfen, dass der Worker die Queue "transcription" wieder liest:
+cel inspect active_queues
+#    Fehlt sie (der Worker wurde in Schritt 3 nicht neu erstellt), wieder aufnehmen:
+cel control add_consumer transcription
+```
+
+Die API nicht vorab mit `docker compose up -d --build api` aktualisieren, um den Ausfall zu umgehen:
+Über die Abhängigkeit `migrate` laufen dabei neue Migrationen, während der alte Worker noch rechnet.
+
+Uploads im Proxy-Modus (`STORAGE_PROXY_MODE=true`) laufen durch die API. Ein laufender Upload
+verzögert den Stopp der alten API um bis zu 60 s und wird danach abgebrochen. Ob gerade einer läuft,
+zeigt vor Schritt 3 `docker compose exec api find /var/cache/wx -type f -ls` (leere Ausgabe: keiner).
+Auch eine Datei, die sich nicht mehr ändert, kann zu einem laufenden Upload gehören: Die API überträgt
+sie gerade an MinIO, oder der Client stockt. Reste früher hart beendeter API-Prozesse (`SIGKILL`,
+Absturz) erkennt man am weit zurückliegenden Zeitstempel. Die API löscht sie bei ihrem nächsten
+Start, sobald sie älter als 6 h sind („Temporäre Dateien“ unter „Datensparsamkeit: Logs,
+Audit-Protokoll, Telemetrie“); vorher lassen sie sich mit
+`docker compose exec api rm /var/cache/wx/<datei>` löschen (sie enthalten hochgeladenes Audio).
+
+Bewusst sofort abbrechen, etwa in der Entwicklung: `docker compose down -t 5` bzw. `stop -t 5`, oder
+`WORKER_STOP_GRACE_PERIOD=30s` in `.env`. Mehr Zeit für API-Uploads: in einer
+`docker-compose.override.yml` beim Dienst `api` `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` (Sekunden) und
+`stop_grace_period` gemeinsam erhöhen, `stop_grace_period` mindestens 15 s größer.
+
 ## Health / Betrieb
 
 ```bash

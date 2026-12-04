@@ -6,6 +6,7 @@ can construct isolated instances.
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -19,6 +20,25 @@ from app.logging_config import configure_logging, get_logger
 from app.redis_client import session_redis
 
 log = get_logger(__name__)
+
+# Upper bound for the cleanup of cancelled requests at shutdown. Together with
+# UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN (backend/Dockerfile) it must stay below the api's
+# stop_grace_period in docker-compose.yml.
+_CANCELLED_REQUEST_CLEANUP_SECONDS = 10
+
+
+async def _await_cancelled_requests() -> None:
+    """Let the requests uvicorn just cancelled finish their cleanup.
+
+    On SIGTERM uvicorn cancels requests that outlive UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN
+    (e.g. a stalled proxy upload), runs the lifespan shutdown and then re-raises the
+    signal, which ends the process at once. Without this wait, a cancelled upload
+    never reaches its ``finally`` and its staging file stays on the volume.
+    """
+    current = asyncio.current_task()
+    cancelled = [t for t in asyncio.all_tasks() if t is not current and t.cancelling()]
+    if cancelled:
+        await asyncio.wait(cancelled, timeout=_CANCELLED_REQUEST_CLEANUP_SECONDS)
 
 
 @asynccontextmanager
@@ -44,6 +64,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001 — never block startup on bootstrap
         log.warning("bootstrap_admin_skipped", error=str(exc))
     yield
+    await _await_cancelled_requests()
     await async_engine.dispose()
     log.info("shutdown")
 
