@@ -538,25 +538,29 @@ Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikat
 
 Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik als Unit-Tests ab
 (Passwort-Hashing/-Policy, CSRF-Token, TOTP, Cookie-Scoping/CORS-Ableitung, Prod-Fail-Fast,
-OIDC-Rollenfilter, Proxy-Header-Vertrauen, Schema-Validierung, Download-Dateinamen, `ffprobe` und
-begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und Image-Pins, TLS-Prüfung beim
-Mailversand gegen ein lokales Test-Relay) und prüfen die API als
+OIDC-Rollenfilter, OIDC-Token-Prüfung (Signatur und Algorithmus, `iss`/`aud`/`exp`, Nonce) gegen einen
+Test-IdP, Security-Header der App, CSP in den Caddyfiles, Proxy-Header-Vertrauen, Schema-Validierung,
+Download-Dateinamen, `ffprobe` und begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und
+Image-Pins, TLS-Prüfung beim Mailversand gegen ein lokales Test-Relay) und prüfen die API als
 Integrationstests gegen echtes PostgreSQL 17 + Redis 7 (testcontainers, gepinnte Compose-Images; MinIO
 und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, CSRF-/Origin-Durchsetzung,
 RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),
-SSO-Provisionierung, `create-admin`, Quoten, Jobs-API und das Löschen von Jobs und Konten (zwei
-Phasen, laufende Jobs, Speicherfehler, Audit-Pseudonymisierung, Redis-Reste; die strikten
-Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client), das
-Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der Datei, Wiederholen nach einem Restore,
-Migration `0007`), die Rechte der eingeschränkten DB-Rolle (`POSTGRES_APP_USER`) und die Rotation
-des Backup-Dienstes (`skriptor-backup` und `restore-probe` gegen Stubs: Verschlüsselung jeder
-Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des Löschjournals, Abbruch
-ohne Klartext-Reste, Healthcheck). CI (`.github/workflows/ci.yml`): ruff-Lint +
+SSO-Provisionierung, SSO-Login von Start bis Logout gegen den Test-IdP (State an den Browser gebunden
+und einmalig, PKCE, abgewiesene Tokens, E-Mail-Kollision, Rücksprungpfad, Token-Refresh),
+`create-admin`, Quoten, Jobs-API, der Speicher-Proxy (Upload und Download über die API, auch im
+Subpfad-Modus) und das Löschen von Jobs und Konten (zwei Phasen, laufende Jobs, Speicherfehler,
+Audit-Pseudonymisierung, Redis-Reste; die strikten Löschfunktionen des Speichers als Unit-Tests gegen
+einen nachgebildeten MinIO-Client), das Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der
+Datei, Wiederholen nach einem Restore, Migration `0007`), die Rechte der eingeschränkten DB-Rolle
+(`POSTGRES_APP_USER`) und den Backup-Dienst (`skriptor-backup` und `restore-probe` gegen Stubs:
+Verschlüsselung jeder Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des
+Löschjournals, Abbruch ohne Klartext-Reste, Healthcheck). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
 `caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,
 `scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“.
 Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht
 in CI).
-**Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak,
-MinIO/Presigned-URLs, die Worker-Pipeline und das GPU-Image.
+**Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak
+(der Test-IdP stellt echte RS256-Tokens aus, ersetzt aber Keycloak selbst), MinIO/Presigned-URLs, die
+Worker-Pipeline und das GPU-Image.

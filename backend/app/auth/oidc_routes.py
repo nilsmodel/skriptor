@@ -163,6 +163,14 @@ async def oidc_callback(
         auth_time=auth_time,
     )
     csrf.set_csrf_cookie(response, csrf.make_token(sid, data.csrf_secret))
-    response.delete_cookie(_state_cookie_name(), path=settings.cookie_path)
+    # Clear it with the attributes it was set with: browsers ignore a __Host- cookie
+    # without Secure, so the deletion would silently fail in multi-host mode.
+    response.delete_cookie(
+        _state_cookie_name(),
+        path=settings.cookie_path,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+    )
     await record_audit(event_type=OIDC_LOGIN, actor_user_id=user.id, request=request)
     return response
