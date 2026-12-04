@@ -189,6 +189,7 @@ button.small { padding: 0.4rem 0.75rem; font-size: 0.86rem; }
 .alert.error { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
 .alert.info { background: color-mix(in srgb, var(--primary) 9%, transparent); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 22%, transparent); }
 .alert.success { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 26%, transparent); }
+.card.danger-zone { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
 
 /* ---- Tables & toolbar ------------------------------------------------- */
 .toolbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

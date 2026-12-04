@@ -50,6 +50,9 @@ login:
     generic: Anmeldung fehlgeschlagen.
     totp_required: Bitte gib den Code aus deiner Authenticator-App ein.
     unexpected: Unerwarteter Fehler.
+  notices:
+    account_deleted: Dein Konto und deine Daten wurden gelöscht.
+    account_deletion_pending: Dein Konto ist gesperrt. Es wird mit allen Daten gelöscht, sobald laufende Aufträge abgebrochen sind.
 
 dashboard:
   new_title: Neue Transkription
@@ -173,6 +176,24 @@ account:
   retention_audit_network: "IP-Adressen darin {days}"
   retention_account: Konto
   retention_hint: Gelöscht wird beim ersten Lauf nach Ablauf der Frist. Transkriptionen kannst du jederzeit selbst früher löschen.
+  data_title: Meine Daten
+  data_desc: "Lade eine Kopie deiner Daten als ZIP-Archiv herunter: Kontodaten, Aufträge, die noch gespeicherten Transkripte und die Einträge im Sicherheitsprotokoll, die dein Konto ausgelöst hat (JSON- und Textdateien). Originalaufnahmen sind nicht enthalten."
+  export_button: Daten exportieren
+  export_busy: Export wird vorbereitet …
+  export_started: Der Download wurde gestartet.
+  delete_title: Konto löschen
+  delete_desc: Löscht dein Konto mit allen Aufträgen, hochgeladenen Dateien und Transkripten endgültig. Das Konto wird sofort gesperrt; laufende Aufträge werden abgebrochen und danach mitgelöscht. Das lässt sich nicht rückgängig machen.
+  delete_open: Konto löschen …
+  delete_export_hint: Möchtest du deine Daten behalten? Exportiere sie vorher, danach sind sie nicht mehr abrufbar.
+  delete_sso_note: "Dein Konto bei {provider} bleibt bestehen. Meldest du dich dort erneut an, entsteht hier ein neues, leeres Konto."
+  delete_email_label: "Gib zur Bestätigung deine E-Mail-Adresse ein ({email})"
+  delete_password: Passwort
+  delete_code: 2FA-Code
+  delete_confirm: Konto endgültig löschen
+  delete_busy: Wird gelöscht …
+  delete_reauth_needed: "Zur Bestätigung meldest du dich erneut bei {provider} an. Danach hast du 15 Minuten Zeit, die Löschung abzuschließen."
+  delete_reauth_button: "Bei {provider} erneut anmelden"
+  delete_reauth_failed: Die erneute Anmeldung wurde nicht bestätigt. Bitte melde dich noch einmal an.
 
 changepw:
   title: Passwort ändern
@@ -209,6 +230,9 @@ admin:
   deactivate: Deaktivieren
   delete: Löschen
   delete_retry: Löschung erneut versuchen
+  export: Daten exportieren
+  export_hint: Alle Daten dieses Kontos als ZIP-Archiv herunterladen, z. B. für eine Auskunftsanfrage
+  export_started: "Der Export für {email} wird heruntergeladen."
   delete_confirm: "Nutzer {email} wirklich löschen? Das Konto wird mit allen Aufträgen, hochgeladenen Dateien und Transkripten endgültig gelöscht; laufende Aufträge werden abgebrochen. Das lässt sich nicht rückgängig machen."
   delete_confirm_sso: "Hinweis: Das Konto beim Identitätsanbieter bleibt bestehen. Meldet sich die Person erneut per SSO an, entsteht ein neues, leeres Konto. Um den Zugang zu sperren, das Konto beim Identitätsanbieter sperren oder hier „Deaktivieren“ statt „Löschen“ wählen."
   delete_pending_jobs: "{email} ist gesperrt; laufende Aufträge werden abgebrochen. Die Löschung wird abgeschlossen, sobald sie beendet sind."

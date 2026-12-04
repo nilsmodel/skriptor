@@ -37,14 +37,19 @@ def _spa(path: str) -> str:
 
 
 @router.get("/auth/oidc/login")
-async def oidc_login(request: Request, return_to: str = "/") -> RedirectResponse:
+async def oidc_login(
+    request: Request, return_to: str = "/", reauth: bool = False
+) -> RedirectResponse:
+    """Start an SSO sign-in. ``reauth=1``: ask the IdP for a new authentication
+    even with a live IdP session, e.g. before the account is deleted
+    (app/auth/reauth.py)."""
     # Unauthenticated and writes Redis state: cap starts per client IP.
     if await oidc_login_rate_exceeded(request):
         return RedirectResponse(_spa("/login?error=rate"), status_code=302)
     # Only allow relative return paths (open-redirect protection).
     if not return_to.startswith("/") or return_to.startswith("//"):
         return_to = "/"
-    url, state = await oidc.start_login(session_redis(), return_to=return_to)
+    url, state = await oidc.start_login(session_redis(), return_to=return_to, reauth=reauth)
     response = RedirectResponse(url, status_code=302)
     response.set_cookie(
         _state_cookie_name(),
@@ -114,6 +119,14 @@ async def oidc_callback(
         return RedirectResponse(_spa("/login?error=disabled"), status_code=302)
 
     tokens = oidc.tokens_from_response(token_resp)
+    auth_time = oidc.auth_time_from_claims(id_claims)
+    if stored.get("reauth") and (
+        auth_time is None or auth_time < float(stored.get("started_at", 0)) - 60
+    ):
+        # The IdP ignored prompt=login/max_age=0 (e.g. reused its session). A normal
+        # sign-in all the same; the session's auth_time stays old, so the action that
+        # asked for the re-authentication is still refused.
+        log.warning("oidc_reauth_not_confirmed", has_auth_time=auth_time is not None)
     response = RedirectResponse(_spa(stored.get("return_to", "/")), status_code=302)
     await revoke_presented_session(request)  # an older sid must not outlive this login
     sid, data = await create_session(
@@ -122,6 +135,7 @@ async def oidc_callback(
         auth_method="keycloak",
         amr=["oidc"],
         oidc=tokens,
+        auth_time=auth_time,
     )
     csrf.set_csrf_cookie(response, csrf.make_token(sid, data.csrf_secret))
     response.delete_cookie(_state_cookie_name(), path=settings.cookie_path)

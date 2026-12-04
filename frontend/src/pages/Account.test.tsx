@@ -103,3 +103,24 @@ describe("Account: retention of my data", () => {
     expect(screen.getByText(`ohne Anmeldung bis dahin ab ${date} gelöscht`)).toBeInTheDocument();
   });
 });
+
+describe("Account: my data and deletion", () => {
+  it("offers the export and the deletion", async () => {
+    renderAccount();
+    expect(await screen.findByRole("heading", { name: "Meine Daten" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Daten exportieren" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Konto löschen …" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Konto endgültig löschen" })).toBeNull();
+  });
+
+  it("opens the deletion form when coming back from the re-authentication", async () => {
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/account?delete=1"]}>
+          <Account />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Konto endgültig löschen" })).toBeInTheDocument();
+  });
+});

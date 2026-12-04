@@ -38,6 +38,10 @@ class SessionData(BaseModel):
     last_seen: float
     amr: list[str] = Field(default_factory=list)  # e.g. ["pwd", "otp"]
     oidc: OIDCTokens | None = None
+    # SSO only: when the person last authenticated at the identity provider (the ID
+    # token's auth_time, epoch seconds), for re-authentication (app/auth/reauth.py).
+    # None when the IdP did not say, and in sessions stored before the field existed.
+    auth_time: float | None = None
     # CSRF HMAC key version (app.security.csrf). Sessions stored by a release before
     # the key separation lack the field and load as 1 until they expire.
     csrf_key_version: int = 1
@@ -74,6 +78,7 @@ async def create_session(
     auth_method: str,
     amr: list[str] | None = None,
     oidc: OIDCTokens | None = None,
+    auth_time: float | None = None,
 ) -> tuple[str, SessionData]:
     now = time.time()
     sid = _new_sid()
@@ -85,6 +90,7 @@ async def create_session(
         last_seen=now,
         amr=amr or [],
         oidc=oidc,
+        auth_time=auth_time,
         csrf_key_version=CSRF_KEY_VERSION,
     )
     await _store(sid, data)

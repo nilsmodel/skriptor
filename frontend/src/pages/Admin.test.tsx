@@ -18,6 +18,8 @@ const { me } = vi.hoisted(() => ({
 }));
 
 vi.mock("../auth", () => ({ useAuth: () => ({ me, setMe: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ goTo: vi.fn(), startDownload: vi.fn() }));
+vi.mock("../navigation", () => nav);
 
 function user(over: Partial<AdminUser>): AdminUser {
   return {
@@ -63,6 +65,7 @@ beforeEach(() => {
       const method = (init.method || "GET").toUpperCase();
       calls.push({ method, path });
       if (method === "DELETE") return deleteResponse;
+      if (path.endsWith("/export")) return json({ url: `/api${path}/tok`, expires_in: 60 });
       if (path === "/admin/settings") return json(adminSettings());
       if (path.startsWith("/admin/settings/retention/runs")) return json(NO_RUNS);
       if (path === "/admin/settings/retention/lifecycle") return json(NO_RULES);
@@ -142,5 +145,19 @@ describe("Admin: retention", () => {
     const date = new Date("2027-02-01T10:00:00Z").toLocaleDateString();
     expect(within(row).getByText(`Löschung ab ${date} ohne Anmeldung`)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Aufbewahrung & Löschung" })).toBeInTheDocument();
+  });
+});
+
+describe("Admin: data export", () => {
+  it("downloads the export of any account, also one being deleted", async () => {
+    nav.startDownload.mockReset();
+    renderAdmin();
+    const row = (await screen.findByText("leaving@example.com")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Daten exportieren" }));
+    await waitFor(() =>
+      expect(nav.startDownload).toHaveBeenCalledWith("/api/admin/users/u-pending/export/tok"),
+    );
+    expect(calls).toContainEqual({ method: "POST", path: "/admin/users/u-pending/export" });
+    expect(screen.getByText("Der Export für leaving@example.com wird heruntergeladen.")).toBeInTheDocument();
   });
 });

@@ -108,7 +108,7 @@ async def test_oidc_login_start_is_rate_limited(client, monkeypatch):
 
     from app.auth import oidc, oidc_routes
 
-    async def _fake_start(_redis, return_to=None):
+    async def _fake_start(_redis, return_to=None, reauth=False):
         return "https://idp.example.com/auth?state=s", "s"
 
     monkeypatch.setattr(oidc, "start_login", _fake_start)

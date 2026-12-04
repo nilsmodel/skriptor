@@ -5,19 +5,22 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import ROLE_CHANGED, USER_DISABLED, audit_meta, record_audit
+from app.audit import DATA_EXPORTED, ROLE_CHANGED, USER_DISABLED, audit_meta, record_audit
 from app.auth.deps import require_admin, require_csrf
+from app.config import settings
 from app.db import get_db
 from app.models import AppRole, IdentityProvider, User
-from app.privacy import erasure, policy
+from app.privacy import erasure, export, policy
+from app.privacy.account_routes import ExportLink
 from app.runtime_settings import get_effective_retention
+from app.security.ratelimit import enforce_user_rate
 from app.security.sessions import destroy_all_user_sessions
 
 router = APIRouter(tags=["admin"], prefix="/admin")
@@ -232,3 +235,66 @@ async def delete_user(
         status_code=status.HTTP_202_ACCEPTED,
         content=DeletionPendingResponse(reason=result.reason).model_dump(),
     )
+
+
+# ---- Data export of an account (Art. 15/20 requests that reach the operator) --------
+# Also for disabled accounts and accounts being erased, which cannot sign in to
+# export themselves. Same two steps as the account's own export (app/privacy/export.py).
+def _parse_user_id(user_id: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden"
+        ) from None
+
+
+@router.post("/users/{user_id}/export", response_model=ExportLink)
+async def request_user_export(
+    user_id: str,
+    admin: User = Depends(require_admin),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+) -> ExportLink:
+    uid = _parse_user_id(user_id)
+    if await db.get(User, uid) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
+    await enforce_user_rate(
+        "admin-export",
+        admin.id,
+        export.ADMIN_EXPORT_RATE_PER_HOUR,
+        detail=export.EXPORT_RATE_DETAIL,
+    )
+    token = await export.issue_token(requester=admin.id, subject=uid)
+    return ExportLink(
+        url=f"{settings.base_path}/api/admin/users/{uid}/export/{token}",
+        expires_in=export.EXPORT_TOKEN_TTL,
+    )
+
+
+@router.get("/users/{user_id}/export/{token}", response_class=StreamingResponse)
+async def download_user_export(
+    request: Request,
+    user_id: str,
+    token: str = Path(max_length=128),
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    uid = _parse_user_id(user_id)
+    grant = await export.redeem_token(token)
+    if grant is None or grant.requester != str(admin.id) or grant.subject != str(uid):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Der Export-Link ist abgelaufen oder ungültig. Bitte erneut anfordern.",
+        )
+    bundle = await export.collect(db, uid)
+    if bundle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
+    await record_audit(
+        event_type=DATA_EXPORTED,
+        actor_user_id=admin.id,
+        request=request,
+        detail={"target": str(uid), "by": "admin", **bundle.counts},
+    )
+    await db.close()
+    return export.response(bundle)

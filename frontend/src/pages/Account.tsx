@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, type Me, type PrivacyPolicy } from "../api";
 import { useAuth } from "../auth";
+import { DataExportCard, DeleteAccountCard } from "../components/AccountPrivacy";
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 
@@ -75,6 +76,9 @@ function RetentionSummary({ me }: { me: Me | null }) {
 export default function Account() {
   const { me, setMe } = useAuth();
   const { t } = useI18n();
+  // Back from the SSO re-authentication for the deletion (DELETE_RETURN_PATH).
+  const [params] = useSearchParams();
+  const deleteRequested = params.get("delete") === "1";
   const [setup, setSetup] = useState<{ secret: string; provisioning_uri: string } | null>(null);
   const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
@@ -179,6 +183,8 @@ export default function Account() {
       </div>
 
       <RetentionSummary me={me} />
+      <DataExportCard />
+      <DeleteAccountCard openInitially={deleteRequested} />
     </>
   );
 }

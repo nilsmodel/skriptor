@@ -19,11 +19,11 @@ vi.mock("../branding", () => ({
 vi.mock("../theme", () => ({ useTheme: () => ({ resolved: "light" }) }));
 vi.mock("../components/Controls", () => ({ Controls: () => null }));
 
-function renderLogin(config: AuthConfig | null, loading = false) {
+function renderLogin(config: AuthConfig | null, loading = false, path = "/login") {
   auth.state = { config, loading };
   render(
     <I18nProvider>
-      <MemoryRouter initialEntries={["/login"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Login />
       </MemoryRouter>
     </I18nProvider>,
@@ -57,6 +57,16 @@ describe("Login page", () => {
     renderLogin(null);
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
     expect(screen.queryByText("or")).not.toBeInTheDocument();
+  });
+
+  it("confirms a deleted account, and ignores unknown notices", () => {
+    renderLogin(null, false, "/login?notice=account_deleted");
+    expect(screen.getByText("Your account and your data have been deleted.")).toBeInTheDocument();
+  });
+
+  it("shows no text for an unknown notice", () => {
+    renderLogin(null, false, "/login?notice=<b>hi</b>");
+    expect(document.querySelector(".alert")).toBeNull();
   });
 
   it("renders no password form while the auth config is still loading", () => {

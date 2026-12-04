@@ -50,6 +50,9 @@ login:
     generic: Sign-in failed.
     totp_required: Please enter the code from your authenticator app.
     unexpected: Unexpected error.
+  notices:
+    account_deleted: Your account and your data have been deleted.
+    account_deletion_pending: Your account is locked. It will be deleted with all its data as soon as running jobs have been canceled.
 
 dashboard:
   new_title: New transcription
@@ -173,6 +176,24 @@ account:
   retention_audit_network: "IP addresses in it {days}"
   retention_account: Account
   retention_hint: Deletion happens at the first run after the period has passed. You can delete transcriptions yourself earlier at any time.
+  data_title: My data
+  data_desc: "Download a copy of your data as a ZIP archive: account details, jobs, the transcripts still stored and the security log entries your account caused (JSON and text files). Source recordings are not included."
+  export_button: Export my data
+  export_busy: Preparing export …
+  export_started: The download has started.
+  delete_title: Delete account
+  delete_desc: Deletes your account with all jobs, uploaded files and transcripts permanently. The account is locked at once; running jobs are canceled and deleted afterwards. This cannot be undone.
+  delete_open: Delete account …
+  delete_export_hint: Want to keep your data? Export it first; afterwards it can no longer be retrieved.
+  delete_sso_note: "Your account at {provider} remains. If you sign in there again, a new, empty account is created here."
+  delete_email_label: "Enter your email address to confirm ({email})"
+  delete_password: Password
+  delete_code: 2FA code
+  delete_confirm: Delete account permanently
+  delete_busy: Deleting …
+  delete_reauth_needed: "To confirm, sign in at {provider} again. You then have 15 minutes to complete the deletion."
+  delete_reauth_button: "Sign in at {provider} again"
+  delete_reauth_failed: The new sign-in was not confirmed. Please sign in once more.
 
 changepw:
   title: Change password
@@ -209,6 +230,9 @@ admin:
   deactivate: Deactivate
   delete: Delete
   delete_retry: Retry deletion
+  export: Export data
+  export_hint: Download all data of this account as a ZIP archive, e.g. for an access request
+  export_started: "The export for {email} is being downloaded."
   delete_confirm: "Really delete user {email}? The account is deleted for good together with all its jobs, uploaded files and transcripts; running jobs are canceled. This cannot be undone."
   delete_confirm_sso: "Note: the account at the identity provider remains. If the person signs in with SSO again, a new, empty account is created. To block access, lock the account at the identity provider or choose “Deactivate” here instead of “Delete”."
   delete_pending_jobs: "{email} is locked; running jobs are being canceled. The deletion completes once they have ended."

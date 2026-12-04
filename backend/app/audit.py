@@ -51,6 +51,9 @@ USER_DELETED = "user_deleted"
 RETENTION_RUN = "retention_run"
 # An admin asked the maintenance service for a run now ("Jetzt ausführen").
 RETENTION_RUN_REQUESTED = "retention_run_requested"
+# A data export (Art. 15/20; app/privacy/export.py) was handed out: by the account
+# itself or, with ``target``, by an admin. Counts only.
+DATA_EXPORTED = "data_exported"
 
 
 @dataclass(frozen=True)

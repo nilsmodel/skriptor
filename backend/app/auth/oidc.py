@@ -78,11 +78,17 @@ def _challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-async def start_login(redis, return_to: str | None = None) -> tuple[str, str]:
+async def start_login(
+    redis, return_to: str | None = None, *, reauth: bool = False
+) -> tuple[str, str]:
     """Create PKCE/state, persist them, return (authorization URL, state).
 
     The caller must bind ``state`` to the initiating browser (HttpOnly cookie) and
     re-check it in the callback to prevent login-CSRF / session fixation.
+
+    ``reauth``: the person must authenticate at the IdP again, even with a live
+    IdP session (``prompt=login``, ``max_age=0``; app/auth/reauth.py). The ID
+    token then has to carry a fresh ``auth_time``.
     """
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
@@ -90,11 +96,10 @@ async def start_login(redis, return_to: str | None = None) -> tuple[str, str]:
 
     import json
 
-    await redis.set(
-        f"{_STATE_PREFIX}{state}",
-        json.dumps({"nonce": nonce, "verifier": verifier, "return_to": return_to or "/"}),
-        ex=_STATE_TTL,
-    )
+    stored = {"nonce": nonce, "verifier": verifier, "return_to": return_to or "/"}
+    if reauth:
+        stored.update(reauth=True, started_at=time.time())
+    await redis.set(f"{_STATE_PREFIX}{state}", json.dumps(stored), ex=_STATE_TTL)
 
     params = {
         "client_id": settings.oidc_client_id,
@@ -106,6 +111,8 @@ async def start_login(redis, return_to: str | None = None) -> tuple[str, str]:
         "code_challenge": _challenge(verifier),
         "code_challenge_method": "S256",
     }
+    if reauth:
+        params.update(prompt="login", max_age="0")
     return f"{endpoints().authorize}?{urlencode(params)}", state
 
 
@@ -156,6 +163,17 @@ def validate_id_token(id_token: str, expected_nonce: str) -> dict:
     if claims.get("nonce") != expected_nonce:
         raise OIDCError("nonce mismatch")
     return claims
+
+
+def auth_time_from_claims(claims: dict) -> float | None:
+    """The ID token's ``auth_time`` (when the person authenticated at the IdP), or
+    None when it is missing, not a number or in the future (beyond the leeway)."""
+    value = claims.get("auth_time")
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if value > time.time() + _LEEWAY:
+        return None
+    return float(value)
 
 
 def roles_from_claims(claims: dict) -> list[str]:

@@ -203,6 +203,42 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   carries `inactive_deletion_at`; the new public `GET /api/privacy/policy`
   returns the effective periods (`active` is true only in mode `on`) and
   whether completion e-mails are configured.
+- **Users can delete their own account** on the account page ("Konto
+  löschen", `DELETE /api/account`; decision D9). Final and without a grace
+  period, through the same two-phase erasure as the admin deletion (`deletion_requested_by:
+  self`). It asks for the account's e-mail address as confirmation and a new
+  authentication: local accounts give the password and, with 2FA on, a code
+  (single-use, counted on the lockout and the per-IP login budget like the
+  login; failures are audited as `reauth_failure`). SSO accounts need a sign-in
+  at the identity provider at most 15 minutes old, judged by the ID token's
+  `auth_time`, not by the age of the app session; otherwise the API answers
+  `403` with `X-Reason: reauth-required` and the page sends the person through
+  `GET /api/auth/oidc/login?reauth=1`, which asks the IdP for a new login
+  (`prompt=login`, `max_age=0`). An IdP that silently reuses its session
+  returns the old `auth_time`, so that does not count. The last enabled admin
+  gets `409`. The answer is `200` (`status: deleted`) or `202` (`status:
+  pending`, a job is still running); both end every session, clear the
+  cookies and, for SSO, carry the IdP logout URL. The dialog suggests
+  exporting first and, for SSO accounts, says that the IdP account remains.
+  SSO sessions now store the ID token's `auth_time`; `GET /api/auth/me`
+  carries `reauth_until`.
+- **Data export (Art. 15/20)** on the account page ("Daten exportieren") and,
+  for admins, per account in the user management (also for disabled accounts
+  and accounts being deleted, which cannot sign in). A ZIP archive with
+  `account.json`, `jobs.json`, the stored transcripts, `audit_events.json`
+  (the audit rows the account caused, with IP address and user agent),
+  `account_events.json` (admin actions on the account, without the admin's
+  identity) and a German/English `README.txt`. It never contains the password
+  hash, the TOTP secret, source media or other accounts' data. Failed sign-ins
+  and lockouts are exported without IP address and user agent
+  (`network_data_withheld`), since whoever typed the e-mail address may have
+  been someone else. Missing or unreadable transcripts are listed instead of
+  failing the export. The archive is built while it is sent (no temporary
+  file). Two steps, so a link on another site cannot trigger an export: `POST
+  /api/account/export` (or `POST /api/admin/users/{id}/export`; session and
+  CSRF token) issues a single-use link valid for 60 seconds, which the browser
+  then downloads. Limits: 5 exports per hour per account, 30 per admin.
+  Audited as `data_exported` with counts (and `target` for admins).
 
 ### Changed
 

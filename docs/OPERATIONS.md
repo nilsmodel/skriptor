@@ -472,8 +472,9 @@ haben. Vor dem Aktivieren mit „Vorschau berechnen“ in der Admin-Oberfläche 
 ## Konten löschen
 
 „Löschen“ in der Nutzerverwaltung (`DELETE /api/admin/users/{id}`) löscht ein Konto mit allen
-Aufträgen, hochgeladenen Dateien und Transkripten. Es läuft in zwei Phasen, damit kein Worker
-mitten in einem Auftrag die Daten verliert:
+Aufträgen, hochgeladenen Dateien und Transkripten. Nutzer können ihr Konto auf der Kontoseite
+selbst löschen („Konto löschen“, `DELETE /api/account`, siehe unten). Beides läuft in zwei
+Phasen, damit kein Worker mitten in einem Auftrag die Daten verliert:
 
 1. **Sperren:** Das Konto wird deaktiviert und als „Löschung läuft“ markiert. Es kann sich nicht
    mehr anmelden (Passwort und SSO), offene Sitzungen enden, und es lässt sich nicht wieder
@@ -519,6 +520,59 @@ bestehen.
 
 Migration `0004` ergänzt `users.deletion_requested_by` (wer die Löschung angestoßen hat);
 `alembic downgrade 0003` entfernt die Spalte wieder.
+
+### Selbst löschen (Kontoseite)
+
+Die Kontoseite bietet „Konto löschen“: endgültig, ohne Wartefrist und ohne Rückgängig (das
+Konto ist sofort gesperrt, gelöscht wird wie oben, sobald kein Auftrag mehr läuft). Der Dialog weist darauf hin, die Daten vorher zu exportieren, und bei SSO-Konten,
+dass das Konto beim Identitätsanbieter bestehen bleibt. Zur Bestätigung tippt die Person ihre
+E-Mail-Adresse und meldet sich erneut an:
+
+- **Lokale Konten:** Passwort, bei aktiver 2FA zusätzlich ein Code. Fehlversuche zählen wie beim
+  Login auf die Kontosperre.
+- **SSO-Konten:** eine Anmeldung beim Identitätsanbieter, die höchstens 15 Minuten zurückliegt
+  (Claim `auth_time` im ID-Token). Sonst schickt die Seite die Person über „Erneut anmelden“ zum
+  IdP, mit `prompt=login` und `max_age=0`, und danach zurück in den Dialog. Keycloak unterstützt
+  beides und liefert `auth_time`. Ein externer IdP, der `prompt=login` ignoriert oder kein
+  `auth_time` liefert, verhindert die Selbstlöschung (die Seite meldet „nicht bestätigt“); dann
+  löscht ein Admin das Konto.
+
+Der letzte aktive Admin kann sich nicht selbst löschen (`409`); zuerst einen weiteren Admin
+ernennen. Antwort `200` (`status: deleted`) oder, während ein Auftrag noch läuft, `202`
+(`status: pending`, wie oben); in beiden Fällen enden alle Sitzungen des Kontos, und die Seite
+wechselt zur Anmeldung bzw. zur Abmeldung beim IdP. Protokolliert wird
+`user_deletion_requested`/`user_deleted` mit `by: self`.
+
+## Auskunft und Datenexport
+
+„Daten exportieren“ auf der Kontoseite lädt ein ZIP-Archiv mit allem, was Skriptor über das
+Konto speichert (Art. 15/20 DSGVO):
+
+| Datei | Inhalt |
+|---|---|
+| `account.json` | Kontodaten: E-Mail, Rolle, Anmeldeart, SSO-Kennung, Zeitpunkte (Anlage, letzte Anmeldung/Aktivität), 2FA an/aus, Benachrichtigungen, Sperr- und Löschstatus |
+| `jobs.json` | alle Aufträge mit Dateiname, Status, Einstellungen, Sprache, Fehlermeldung, Zeitpunkten, Löschdaten und Transkriptliste |
+| `transcripts/<Auftrag>/result.<Format>` | die noch gespeicherten Transkripte |
+| `audit_events.json` | Audit-Einträge, die das Konto selbst ausgelöst hat, mit IP-Adresse und User-Agent, soweit noch gespeichert |
+| `account_events.json` | Aktionen von Admins am Konto (Ereignis, Zeit, Details), ohne Admin-Identität und Netzdaten |
+| `README.txt` | Beschreibung auf Deutsch und Englisch, fehlende Transkripte |
+
+Nicht enthalten: Originalaufnahmen, Passwort-Hash und 2FA-Secret, sowie IP-Adresse und User-Agent
+bei fehlgeschlagenen Anmeldungen und Sperren (`network_data_withheld: true`). Diese können von
+Dritten stammen, die die E-Mail-Adresse des Kontos eingegeben haben; ob und wie sie beauskunftet
+werden, entscheidet der Betreiber im Einzelfall (direkt in `audit_events`). Ein Transkript, das
+im Objektspeicher fehlt oder nicht lesbar ist, steht in `jobs.json` unter `unavailable` und in
+`README.txt`.
+
+Für Admins hat jede Zeile der Nutzerverwaltung „Daten exportieren“
+(`POST /api/admin/users/{id}/export`). Das ist der Weg für Auskunftsanfragen, die beim Betreiber
+eingehen, und für Konten, die sich nicht selbst anmelden können (deaktiviert, in Löschung).
+
+Technik: `POST` (Session + CSRF) gibt einen einmal gültigen Link für 60 s aus, den der Browser
+sofort lädt; ein Link aus einer fremden Seite löst so keinen Export aus. Limit: 5 Exporte pro
+Stunde und Konto, 30 pro Stunde und Admin. Das Archiv entsteht beim Senden, ohne Temp-Datei auf
+dem `apicache`-Volume. Jeder Export wird als `data_exported` protokolliert (Anzahl Aufträge und
+Transkripte; beim Admin-Export mit `target`).
 
 ## Backups
 

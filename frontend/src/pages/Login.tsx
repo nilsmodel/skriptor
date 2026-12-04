@@ -7,6 +7,8 @@ import { useTheme } from "../theme";
 import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
 
+const NOTICES = ["account_deleted", "account_deletion_pending"];
+
 export default function Login() {
   const { me, config, setMe, loading } = useAuth();
   const { branding, logoSrc } = useBranding();
@@ -20,6 +22,9 @@ export default function Login() {
   const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // After the account deleted itself (?notice=…); only known notices are shown.
+  const notice = params.get("notice");
+  const noticeText = notice && NOTICES.includes(notice) ? t(`login.notices.${notice}`) : null;
   // The password form is hidden only when the server explicitly switches it off
   // (SSO-only operation); if /auth/config failed it stays (the API enforces anyway).
   // It appears once loading is done, so SSO-only pages never flash it.
@@ -73,6 +78,7 @@ export default function Login() {
           <h1>{t("login.title")}</h1>
           <p className="sub">{t("login.subtitle")}</p>
 
+          {noticeText && !error && <div className="alert success">{noticeText}</div>}
           {error && <div className="alert error">{error}</div>}
 
           {localLogin && (

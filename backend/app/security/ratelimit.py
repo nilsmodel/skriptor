@@ -58,12 +58,16 @@ async def enforce_login_rate(request: Request) -> None:
         )
 
 
-async def enforce_user_rate(action: str, user_id: object, limit: int) -> None:
-    """Per-user hourly limit for expensive actions (upload/job creation); 0 disables."""
+async def enforce_user_rate(
+    action: str, user_id: object, limit: int, *, detail: str | None = None
+) -> None:
+    """Per-user hourly limit for expensive actions (upload/job creation, data
+    export); 0 disables. ``detail``: the 429 message, if not about transcriptions."""
     if limit > 0 and await _hit(f"rl:{action}:hour:{user_id}", limit, 3600):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Stündliches Limit für neue Transkriptionen erreicht. Bitte später erneut "
+            detail=detail
+            or "Stündliches Limit für neue Transkriptionen erreicht. Bitte später erneut "
             "versuchen.",
         )
 

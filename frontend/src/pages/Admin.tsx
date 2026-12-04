@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import RetentionSettings from "../components/RetentionSettings";
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
+import { startDownload } from "../navigation";
 
 export default function Admin() {
   const { me } = useAuth();
@@ -53,6 +54,20 @@ export default function Admin() {
         setInfo(t(key, { email: u.email }));
       }
       await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+    }
+  }
+
+  // Data export of an account (access requests that reach the operator; also for
+  // disabled accounts, which cannot sign in to export themselves).
+  async function exportUser(u: AdminUser) {
+    setError(null);
+    setInfo(null);
+    try {
+      const { url } = await api.adminExportUser(u.id);
+      startDownload(url);
+      setInfo(t("admin.export_started", { email: u.email }));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("account.err_generic"));
     }
@@ -134,6 +149,13 @@ export default function Admin() {
                           {u.disabled ? t("admin.activate") : t("admin.deactivate")}
                         </button>
                       )}
+                      <button
+                        className="secondary small"
+                        title={t("admin.export_hint")}
+                        onClick={() => exportUser(u)}
+                      >
+                        {t("admin.export")}
+                      </button>
                       {u.id !== me?.id && (
                         <button className="danger small" onClick={() => remove(u)}>
                           {u.deletion_pending ? t("admin.delete_retry") : t("admin.delete")}

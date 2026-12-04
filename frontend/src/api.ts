@@ -14,6 +14,9 @@ export interface Me {
   notify_on_completion?: boolean;
   // Without a sign-in until then, retention erases the account (null: nothing scheduled).
   inactive_deletion_after?: string | null;
+  // SSO: until when the last sign-in at the identity provider is recent enough to
+  // delete the account (null: sign in again first; always null for local accounts).
+  reauth_until?: string | null;
 }
 
 export interface AuthConfig {
@@ -148,6 +151,20 @@ export interface DeletionPending {
   reason: "active_jobs" | "storage" | "last_admin" | "busy" | null;
 }
 
+// DELETE /account: 200 "deleted" or 202 "pending" (locked out, finished later).
+export interface AccountDeleted {
+  status: "deleted" | "pending";
+  reason: DeletionPending["reason"];
+  // SSO: end the session at the identity provider too.
+  logout_url: string | null;
+}
+
+// Single-use link to a data export (ZIP); follow it within expires_in seconds.
+export interface ExportLink {
+  url: string;
+  expires_in: number;
+}
+
 export interface Capabilities {
   models: string[];
   default_model: string;
@@ -243,6 +260,11 @@ export const api = {
   totpDisable: (password: string, code: string) =>
     req<Me>("/auth/totp/disable", { method: "POST", body: JSON.stringify({ password, code }) }),
 
+  // Own data (Art. 15/20): POST issues the link, the browser downloads from it.
+  exportMyData: () => req<ExportLink>("/account/export", { method: "POST" }),
+  deleteAccount: (body: { email: string; password?: string; totp_code?: string }) =>
+    req<AccountDeleted>("/account", { method: "DELETE", body: JSON.stringify(body) }),
+
   capabilities: () => req<Capabilities>("/jobs/capabilities"),
   createUpload: (filename: string) =>
     req<{ upload_url: string; object_key: string; expires_in: number; proxy: boolean }>("/uploads", {
@@ -271,6 +293,7 @@ export const api = {
   // undefined (204) when the account is erased, DeletionPending (202) otherwise.
   adminDeleteUser: (id: string) =>
     req<DeletionPending | undefined>(`/admin/users/${id}`, { method: "DELETE" }),
+  adminExportUser: (id: string) => req<ExportLink>(`/admin/users/${id}/export`, { method: "POST" }),
 
   adminSettings: () => req<AdminSettings>("/admin/settings"),
   saveRetention: (retention: RetentionPolicy) =>
@@ -292,6 +315,12 @@ export const api = {
 
   privacyPolicy: () => req<PrivacyPolicy>("/privacy/policy"),
 };
+
+// Where the SPA sends the browser for an SSO re-authentication (fresh IdP login).
+export function reauthLoginUrl(returnTo: string): string {
+  const p = new URLSearchParams({ reauth: "1", return_to: returnTo });
+  return `${API_BASE}/auth/oidc/login?${p.toString()}`;
+}
 
 // A readable message for an API error: FastAPI validation errors (422) carry a
 // list of {msg}; the retention rules put their German text there.

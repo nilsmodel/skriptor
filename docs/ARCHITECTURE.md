@@ -96,6 +96,10 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
   `GET /api/privacy/policy` (`app/privacy/routes.py`); Aufträge und `GET /api/auth/me` tragen die
   daraus berechneten Löschdaten.
 
+Betroffenenrechte: Datenexport (`app/privacy/export.py`, ZIP beim Senden erzeugt) und
+Selbstlöschung (`app/privacy/account_routes.py`, `/api/account`; Admin-Export in
+`app/admin/routes.py`); die Löschung selbst übernimmt `app/privacy/erasure.py`.
+
 ## Auth-Design
 
 Siehe [SECURITY.md](SECURITY.md). Kern: FastAPI ist der einzige (confidential) OIDC-Client; der

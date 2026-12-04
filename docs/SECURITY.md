@@ -40,9 +40,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
 - **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktivieren (Bestätigung des
   Setups) und Deaktivieren nur mit Passwort + gültigem Code. Jeder Code gilt nur einmal, egal ob er
-  beim Login, Aktivieren oder Deaktivieren verwendet wurde (zuletzt verbrauchter Zeitschritt je
-  Nutzer in Redis, atomar geprüft und gesetzt). Fehlversuche beim Login, Aktivieren und Deaktivieren
-  zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey
+  beim Login, Aktivieren, Deaktivieren oder beim Löschen des Kontos verwendet wurde (zuletzt verbrauchter Zeitschritt je
+  Nutzer in Redis, atomar geprüft und gesetzt). Fehlversuche beim Login, Aktivieren, Deaktivieren
+  und Kontolöschen zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey
   von `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte Secrets
   (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt sie
   um, ihr Downgrade zurück. Authenticator verloren: `python -m app.manage reset-totp --email …` (bzw.
@@ -65,7 +65,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Nutzer-ID; Downloads erst nach Ownership-Prüfung. Die Trennung liegt allein in der Anwendung
   (keine Postgres-Row-Level-Security). → `app/jobs/repository.py`, `app/jobs/routes.py`
 - **Admin-Schutzregeln**: Der letzte aktive Admin (SSO-Admins zählen mit) kann nicht herabgestuft,
-  deaktiviert oder gelöscht werden; Selbstlöschung ist gesperrt. Notzugang:
+  deaktiviert oder gelöscht werden, auch nicht über die Kontoseite; in der Nutzerverwaltung ist
+  Selbstlöschung gesperrt (das eigene Konto löscht man auf der Kontoseite). Notzugang:
   `python -m app.manage create-admin` (im Nur-SSO-Betrieb vorher `LOCAL_LOGIN_ENABLED=true`).
   → `app/admin/routes.py`, `app/manage.py`
 - **Nur-SSO-Betrieb** (optional, `LOCAL_LOGIN_ENABLED=false`): Die API lehnt `POST /auth/login`
@@ -165,6 +166,32 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   laufen unabhängig vom Aufbewahrungsmodus. Der letzte aktive Admin kann nicht gelöscht werden
   (auch nicht durch zwei Admins, die sich gleichzeitig gegenseitig löschen).
   → `app/privacy/erasure.py`, `app/admin/routes.py`
+- **Konto selbst löschen** (Kontoseite, `DELETE /api/account`, Session + CSRF): endgültig und
+  ohne Wartefrist über dieselben zwei Phasen (`deletion_requested_by: self`). Verlangt die E-Mail-Adresse
+  als Bestätigung und eine erneute Anmeldung: lokale Konten das Passwort und bei aktiver 2FA einen
+  (einmal gültigen) Code, mit den Login-Limits (Per-IP-Budget, Account-Lockout, `reauth_failure`);
+  SSO-Konten eine Anmeldung beim IdP, die höchstens 15 Minuten zurückliegt. Maßgeblich ist das
+  `auth_time` des ID-Tokens (wann die Person sich beim IdP angemeldet hat), nicht das Alter der
+  App-Session; die SPA holt eine neue Anmeldung mit `/api/auth/oidc/login?reauth=1`
+  (`prompt=login`, `max_age=0`). Ein IdP, der das ignoriert und still seine Sitzung weiterverwendet,
+  liefert das alte `auth_time`; die Löschung bleibt dann abgelehnt (`403`, `X-Reason:
+  reauth-required`). Der letzte aktive Admin bekommt `409`. Danach enden alle Sessions, die Cookies
+  werden gelöscht, SSO-Sitzungen erhalten die Logout-URL des IdP. Deaktivierte Konten und Konten in
+  Löschung können sich nicht anmelden; für sie exportiert oder löscht ein Admin.
+  → `app/privacy/account_routes.py`, `app/auth/reauth.py`, `app/auth/oidc.py`
+- **Datenexport** (Art. 15/20; Kontoseite, für Admins pro Konto in der Nutzerverwaltung): ZIP mit
+  Kontodaten, Aufträgen, noch gespeicherten Transkripten und den Audit-Einträgen, die das Konto
+  ausgelöst hat, plus den Admin-Aktionen am Konto ohne Admin-Identität. Nie enthalten:
+  Passwort-Hash, TOTP-Secret, Originalaufnahmen, Daten anderer Konten. Bei fehlgeschlagenen
+  Anmeldungen und Sperren fehlen IP-Adresse und User-Agent (`network_data_withheld`), weil sie von
+  Dritten stammen können, die die E-Mail-Adresse eingegeben haben. Zwei Schritte, damit ein
+  fremder Link keinen Export auslöst (das Session-Cookie reist bei `SameSite=Lax` mit): `POST`
+  (Session + CSRF) zählt das Stundenlimit (5 je Konto, 30 je Admin) und gibt ein zufälliges,
+  einmaliges Token für 60 s aus (Redis speichert nur dessen SHA-256); `GET` mit diesem Token und
+  derselben Anmeldung liefert das Archiv (`Cache-Control: no-store`). Das Archiv entsteht beim
+  Senden (kein Temp-File, höchstens ein Transkript im Speicher; Transkripte über 256 MiB werden
+  nur aufgelistet). Audit `data_exported` mit Anzahlen (Admin: mit `target`).
+  → `app/privacy/export.py`, `app/privacy/account_routes.py`, `app/admin/routes.py`
 - **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`,
   schon bei `POST /uploads` geprüft), Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`,
   `JOB_RATE_PER_HOUR`), `batch_size`-Cap (`USER_MAX_BATCH_SIZE`).
@@ -220,9 +247,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   sind dann aus.
   → `app/config.py`, `app/main.py`
 - **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
-  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung und 2FA an/aus (auch falsche Passwörter
-  und Codes dabei: `reauth_failure`; auch per CLI `reset-totp`, dort ohne Logzeile), SSO-Login und
-  -Provisionierung, Rollen-/Statuswechsel durch Admins und Job-Ereignisse; mit Client-IP,
+  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung, 2FA an/aus und Kontolöschung (auch
+  falsche Passwörter und Codes dabei: `reauth_failure`; 2FA auch per CLI `reset-totp`, dort ohne
+  Logzeile), SSO-Login und -Provisionierung, Rollen-/Statuswechsel durch Admins, Datenexporte
+  (`data_exported`) und Job-Ereignisse; mit Client-IP,
   User-Agent und z. B. E-Mail, nie Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte
   Einschränkungen“.
   → `app/audit.py`

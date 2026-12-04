@@ -108,11 +108,13 @@ def _register_routers(app: FastAPI) -> None:
     from app.auth.routes import router as auth_router
     from app.jobs.routes import router as jobs_router
     from app.meta import router as meta_router
+    from app.privacy.account_routes import router as account_router
     from app.privacy.routes import router as privacy_router
 
     app.include_router(meta_router, prefix="/api")
     app.include_router(privacy_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(account_router, prefix="/api")
     app.include_router(jobs_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(admin_settings_router, prefix="/api")

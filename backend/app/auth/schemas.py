@@ -52,6 +52,10 @@ class MeResponse(BaseModel):
     # Without a sign-in until then, retention erases the account (lower bound);
     # null while nothing is scheduled (app/privacy/policy.py, inactive_deletion_date).
     inactive_deletion_after: datetime | None = None
+    # SSO sessions: until when the last sign-in at the identity provider counts as
+    # recent enough to delete the account (app/auth/reauth.py); null for local
+    # accounts (they confirm with the password) and when unknown.
+    reauth_until: datetime | None = None
 
 
 class TOTPSetupResponse(BaseModel):
