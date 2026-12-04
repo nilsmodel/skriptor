@@ -52,6 +52,23 @@ async def test_capabilities_lists_allowed_models(client, create_user, login):
     assert "srt" in body["formats"]
 
 
+@pytest.mark.parametrize(
+    ("hf_token", "enabled", "expected"),
+    [("", False, False), ("", True, True), ("hf_local", False, True)],
+)
+async def test_capabilities_diarization_available(
+    client, create_user, login, monkeypatch, hf_token, enabled, expected
+):
+    # In Compose the API never sees the token, only DIARIZATION_ENABLED.
+    monkeypatch.setattr(settings, "hf_token", hf_token)
+    monkeypatch.setattr(settings, "diarization_enabled", enabled)
+    user = create_user()
+    await login(client, user)
+    r = await client.get("/api/jobs/capabilities")
+    assert r.status_code == 200
+    assert r.json()["diarization_available"] is expected
+
+
 # ---- create job ---------------------------------------------------------
 async def test_create_job_happy_path_enqueues(
     client, create_user, login, csrf_headers, fake_minio, fake_celery

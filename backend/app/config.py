@@ -2,10 +2,13 @@
 
 Secrets are read from Docker secret files under ``/run/secrets/<field_name>``
 (pydantic-settings ``secrets_dir``); non-sensitive configuration comes from the
-process environment. An environment variable takes precedence over a secret file
-of the same name, even when it is empty. Exceptions: ``HF_TOKEN`` and the SMTP
-credentials come from ``.env`` via ``environment:`` (see docs/SECURITY.md).
-Nothing sensitive is baked into an image.
+process environment. A non-empty environment variable takes precedence over a
+secret file of the same name; an empty one counts as unset (``env_ignore_empty``),
+because Compose renders an unset optional variable as "" (``${HF_TOKEN:-}``).
+``HF_TOKEN`` and ``SMTP_PASSWORD`` may therefore come from ``.env`` or from
+``secrets/hf_token`` / ``secrets/smtp_password``; Compose passes the token to the
+workers only and the SMTP password to the workers and the API (see
+docs/SECURITY.md). Nothing sensitive is baked into an image.
 """
 
 from __future__ import annotations
@@ -56,6 +59,9 @@ class Settings(BaseSettings):
         case_sensitive=False,
         # Never echo the merged input (it holds the secret values) in validation errors.
         hide_input_in_errors=True,
+        # Compose renders unset optional vars as "" (HF_TOKEN: ${HF_TOKEN:-}); treat
+        # them as absent so the secret file in /run/secrets (or the default) applies.
+        env_ignore_empty=True,
     )
 
     # ---- General ---------------------------------------------------------
@@ -178,6 +184,10 @@ class Settings(BaseSettings):
     whisperx_batch_size: int = 8
     whisperx_model_cache_dir: str = "/models"
     hf_token: str = ""  # HuggingFace token; required only for diarization
+    # The token reaches only the workers, so the API learns from this switch whether
+    # to offer diarization. Compose derives it from HF_TOKEN in .env; set it to true
+    # when the token is in secrets/hf_token instead (or false to hide the option).
+    diarization_enabled: bool = False
     # Diarization pipeline. Empty => WhisperX default (pyannote/speaker-diarization-community-1,
     # the best open-source model as of 2026). Override to pin/upgrade without code changes.
     whisperx_diarization_model: str = ""
@@ -192,7 +202,7 @@ class Settings(BaseSettings):
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
-    smtp_password: str = ""
+    smtp_password: str = ""  # SMTP_PASSWORD in .env or secrets/smtp_password
     smtp_from: str = ""
     smtp_starttls: bool = True
     smtp_ssl: bool = False
@@ -397,6 +407,12 @@ class Settings(BaseSettings):
     @property
     def allowed_models_list(self) -> list[str]:
         return [m.strip() for m in self.whisperx_allowed_models.split(",") if m.strip()]
+
+    @property
+    def diarization_available(self) -> bool:
+        # hf_token is only set where the process sees the token (workers, or a
+        # local run outside Compose); the API container relies on the switch.
+        return self.diarization_enabled or bool(self.hf_token)
 
     @property
     def notifications_enabled(self) -> bool:

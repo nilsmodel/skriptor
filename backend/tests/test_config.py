@@ -1,6 +1,9 @@
 """Config derivations — cookie scoping, CORS origin, URLs (deploy-mode critical)."""
 
+import pathlib
+
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from app.config import Settings
@@ -167,3 +170,61 @@ def test_links_are_empty_by_default():
 def test_links_refuse_backslashes_anywhere():
     with pytest.raises(ValidationError):
         Settings(privacy_url="https://example.com\\@evil.example/")
+
+
+# ---- Empty env vars vs. secret files ---------------------------------------
+@pytest.mark.parametrize(
+    ("var", "field"), [("HF_TOKEN", "hf_token"), ("SMTP_PASSWORD", "smtp_password")]
+)
+def test_empty_env_var_does_not_shadow_secret_file(tmp_path, monkeypatch, var, field):
+    # Compose renders an unset optional var as "" (${HF_TOKEN:-}); the file must apply.
+    (tmp_path / field).write_text("from-file\n")
+    monkeypatch.setenv(var, "")
+    assert getattr(Settings(_secrets_dir=tmp_path), field) == "from-file"
+    # A non-empty .env value keeps precedence over the file.
+    monkeypatch.setenv(var, "from-env")
+    assert getattr(Settings(_secrets_dir=tmp_path), field) == "from-env"
+
+
+def test_empty_env_var_without_secret_file_keeps_default(tmp_path, monkeypatch):
+    # DIARIZATION_ENABLED: ${DIARIZATION_ENABLED:-${HF_TOKEN:+true}} renders "" without
+    # a token; a bool/int field must fall back to its default instead of failing.
+    monkeypatch.setenv("DIARIZATION_ENABLED", "")
+    monkeypatch.setenv("SMTP_PORT", "")
+    s = Settings(_secrets_dir=tmp_path)
+    assert s.diarization_enabled is False
+    assert s.smtp_port == 587
+
+
+@pytest.mark.parametrize(
+    ("hf_token", "enabled", "expected"),
+    [("", False, False), ("", True, True), ("hf_x", False, True), ("hf_x", True, True)],
+)
+def test_diarization_available(hf_token, enabled, expected):
+    # The API container has no token; DIARIZATION_ENABLED alone decides there.
+    s = Settings(hf_token=hf_token, diarization_enabled=enabled)
+    assert s.diarization_available is expected
+
+
+def test_compose_hands_hf_token_and_smtp_password_only_to_their_users():
+    compose = pathlib.Path(__file__).resolve().parents[2] / "docker-compose.yml"
+    services = yaml.safe_load(compose.read_text())["services"]
+
+    def env(name: str) -> dict:
+        return services[name]["environment"]
+
+    def secrets(name: str) -> set:
+        return set(services[name].get("secrets", []))
+
+    for name in ("migrate", "maintenance"):
+        assert not {"HF_TOKEN", "SMTP_PASSWORD"} & env(name).keys(), name
+        assert not {"hf_token", "smtp_password"} & secrets(name), name
+    # The API mails the admins in pilot mode, but never sees the HF token.
+    assert "HF_TOKEN" not in env("api") and "hf_token" not in secrets("api")
+    assert env("api")["SMTP_PASSWORD"] == "${SMTP_PASSWORD:-}"
+    assert "smtp_password" in secrets("api")
+    assert env("api")["DIARIZATION_ENABLED"] == "${DIARIZATION_ENABLED:-${HF_TOKEN:+true}}"
+    for name in ("worker", "worker-gpu"):
+        assert env(name)["HF_TOKEN"] == "${HF_TOKEN:-}", name
+        assert env(name)["SMTP_PASSWORD"] == "${SMTP_PASSWORD:-}", name
+        assert {"hf_token", "smtp_password"} <= secrets(name), name

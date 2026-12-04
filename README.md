@@ -148,13 +148,19 @@ Diarization needs a pyannote model from HuggingFace:
 
 1. Create a HuggingFace account and accept the model conditions once
    (`pyannote/speaker-diarization-*` and its segmentation model).
-2. Create a read token, set it in `.env` (`HF_TOKEN=hf_…`) and run
-   `docker compose up -d` (recreates the API, which enables the checkbox, and the
-   worker, which uses the token). The token reaches the containers as an
-   environment variable (visible via `docker inspect`); keep `.env` private
-   (`chmod 600 .env`). `secrets/hf_token` is currently not an alternative:
-   Compose always sets `HF_TOKEN` (empty if unset), and an environment variable
-   takes precedence over the secret file.
+2. Create a read token and hand it to the workers, in one of two ways:
+   - In `.env` (`HF_TOKEN=hf_…`), then run `docker compose up -d` (recreates the
+     API, which enables the checkbox, and the worker, which uses the token). The
+     token reaches the workers as an environment variable (visible via
+     `docker inspect`); keep `.env` private (`chmod 600 .env`).
+   - As a Docker secret: leave `HF_TOKEN` in `.env` empty, write the token to
+     `secrets/hf_token` (`printf '%s' 'hf_…' > secrets/hf_token`, the file
+     `make secrets` created), set `DIARIZATION_ENABLED=true` in `.env` and run
+     `docker compose up -d --force-recreate api worker` (`gpu` profile:
+     `api worker-gpu`).
+
+   Either way the API never receives the token, only the switch
+   `DIARIZATION_ENABLED`.
 3. The "Speaker recognition" checkbox becomes active in the UI (with optional
    min/max speaker counts).
 
@@ -196,12 +202,13 @@ Full write-up, data model and pipeline stages:
 ## Configuration
 
 Configuration lives in `.env` (copy from `.env.example`). Secrets are generated
-into `./secrets/` by `make secrets` and mounted as Docker secrets. Exceptions:
-`HF_TOKEN` and the SMTP credentials are set in `.env` (keep it private,
-`chmod 600 .env`); Compose always sets these variables (empty if unset), and an
-environment variable takes precedence over a secret file, so neither
-`secrets/hf_token` nor an SMTP Docker secret has any effect. Nothing sensitive is
-baked into images.
+into `./secrets/` by `make secrets` and mounted as Docker secrets. The optional
+`HF_TOKEN` and `SMTP_PASSWORD` go either into `.env` (keep it private,
+`chmod 600 .env`) or into `secrets/hf_token` and `secrets/smtp_password`
+(created empty). A non-empty value in `.env` wins; an empty one counts as unset,
+so the secret file applies. The token reaches only the workers, the SMTP
+password the workers and the API (approval mails in pilot mode). Nothing
+sensitive is baked into images.
 
 ### Branding (white-label)
 
@@ -240,7 +247,8 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
-| `HF_TOKEN` | HuggingFace token — enables diarization. |
+| `HF_TOKEN` | HuggingFace token — enables diarization (alternatively `secrets/hf_token`). |
+| `DIARIZATION_ENABLED` | Offers diarization in the UI. Follows `HF_TOKEN`; set `true` when the token is in `secrets/hf_token`. |
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Upload and duration caps (keep the byte/human values in sync). |
 | `OIDC_*` | Keycloak issuer, client, admin-role mapping, optional required role (`OIDC_REQUIRED_ROLES`). |
 | `PILOT_MODE` | Initial value of the pilot-mode switch in the admin area (new SSO accounts wait for approval). |
@@ -285,8 +293,8 @@ See `.env.example` for the complete, commented list.
   metadata is missing (extension/MIME never trusted).
 - Network segmentation; non-root app containers with `cap_drop: ALL` (read-only
   root filesystem for the API and the CPU worker); Docker secrets (`HF_TOKEN`
-  and SMTP credentials come from `.env`); audit log of login, account, 2FA and
-  job events.
+  and `SMTP_PASSWORD` may come from `.env` instead and then reach only the
+  services that use them); audit log of login, account, 2FA and job events.
 
 Details, known limitations and the adversarial-review history:
 [docs/SECURITY.md](docs/SECURITY.md).

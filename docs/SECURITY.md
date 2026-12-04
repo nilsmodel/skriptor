@@ -282,9 +282,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Ressourcenlimits für api, maintenance und Worker per `.env` (GPU-Speicher opt-in;
   OPERATIONS.md, „Ressourcenlimits“). Die übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
 - **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
-  Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. **Ausnahme:** `HF_TOKEN`
-  und SMTP-Zugangsdaten kommen aus `.env` (siehe Restrisiken). Redis mit `requirepass` +
-  `protected-mode` + deaktivierten Destruktiv-Kommandos; Postgres scram-sha-256.
+  Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. `HF_TOKEN` und
+  `SMTP_PASSWORD` wahlweise als Secret-Datei (`secrets/hf_token`, `secrets/smtp_password`) oder aus
+  `.env` (siehe Restrisiken); der Token erreicht nur die Worker, das SMTP-Passwort Worker und API.
+  Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; Postgres
+  scram-sha-256.
 - **Prod-Fail-Fast**: Mit `ENVIRONMENT=prod` starten api, migrate, Worker und `app.manage` nicht bei
   `app_secret_key` < 32 Zeichen, leeren/Platzhalter-Passwörtern bzw. MinIO-Schlüsseln,
   `COOKIE_SECURE=false` oder (mit `OIDC_ENABLED=true`) dem früher mitgelieferten, öffentlich
@@ -445,11 +447,16 @@ Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikat
 - **GPU-Worker**: `cap_drop: ALL` ergänzt.
 
 **Bewusst akzeptierte Restrisiken (niedrig):**
-- **HF-Token und SMTP-Zugangsdaten via `.env`** statt Docker-Secret — Compose reicht sie an api,
-  migrate und Worker weiter (sichtbar per `docker inspect`; `.env` mit `chmod 600` schützen).
-  `secrets/hf_token` ist keine Alternative: Compose setzt `HF_TOKEN` immer (notfalls leer), und die
-  Umgebungsvariable hat Vorrang vor der Secret-Datei. Für SMTP ist kein Secret vorgesehen; eines
-  griffe aus demselben Grund nicht. Der Mailversand ist best-effort und beeinflusst nie das
+- **HF-Token und SMTP-Passwort wahlweise via `.env`** statt Docker-Secret — Compose reicht sie
+  dann als Umgebungsvariable nur dorthin weiter, wo sie gebraucht werden (sichtbar per
+  `docker inspect`; `.env` mit `chmod 600` schützen): den HF-Token an die Worker, das
+  SMTP-Passwort an die Worker und die API (Freigabe-Mails im Pilotmodus). migrate und maintenance
+  erhalten keines von beiden, die API statt des Tokens nur den Schalter `DIARIZATION_ENABLED`. Ohne
+  diese Sichtbarkeit: Werte in `secrets/hf_token` bzw. `secrets/smtp_password` ablegen und die
+  Variablen in `.env` leer lassen. Eine leere Umgebungsvariable gilt als nicht gesetzt
+  (`env_ignore_empty`), eine nicht-leere hat Vorrang vor der Datei. Mit dem Token in der Datei
+  `DIARIZATION_ENABLED=true` setzen, sonst bietet die Oberfläche keine Sprechererkennung an.
+  `SMTP_USER` bleibt in `.env`. Der Mailversand ist best-effort und beeinflusst nie das
   Job-Ergebnis; die E-Mails enthalten Status und Link (den Dateinamen nur mit
   `NOTIFY_INCLUDE_FILENAME=true`), keine Transkripte, Zugangsdaten oder Session-Daten, und gehen nur
   an bestätigte Adressen von Konten, die sie nicht abgeschaltet haben (`app/notifications.py`).

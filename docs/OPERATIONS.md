@@ -245,6 +245,17 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
   (uid 10001) und können bind-gemountete Secrets auf nativem Linux sonst nicht lesen
   (`SettingsError … from SecretsSettingsSource`). Geschützt wird durch das `0700`-Verzeichnis.
 - **Vor Produktion neu erzeugen** und `secrets/oidc_client_secret` auf das echte Client-Secret setzen.
+- **Optionale Secrets** `secrets/hf_token` (Sprechererkennung) und `secrets/smtp_password`
+  (SMTP-Relay mit Anmeldung) legt `make secrets` leer an. Compose bindet `hf_token` nur in die
+  Worker ein, `smtp_password` in die Worker und die API (Freigabe-Mails im Pilotmodus); migrate und
+  maintenance bekommen keines. Alternativ stehen die Werte als `HF_TOKEN` bzw. `SMTP_PASSWORD` in
+  `.env`: ein nicht-leerer Wert dort hat Vorrang, ein leerer gilt als nicht gesetzt. Mit dem Token
+  in der Datei zusätzlich `DIARIZATION_ENABLED=true` in `.env` setzen (die API sieht den Token
+  nicht). Nach dem Ändern einer Datei die Dienste neu erzeugen, die sie nutzen
+  (`docker compose up -d --force-recreate api worker`, GPU: `api worker-gpu`).
+  **Beim Update** auf diese Version muss `secrets/smtp_password` existieren, sonst starten API und
+  Worker nicht: `make secrets` ergänzt fehlende Dateien und überschreibt keine (es gibt danach die
+  Initial-Passwörter aus), oder `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
 - **Prod-Fail-Fast:** Mit `ENVIRONMENT=prod` verweigern api, migrate und Worker den Start, wenn
   `app_secret_key` kürzer als 32 Zeichen ist, `postgres_password`/`redis_password`/MinIO-Keys leer
   bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
@@ -904,7 +915,7 @@ Transkription fertig ist, die länger als `NOTIFY_MIN_SECONDS` (Default 120 s) l
 SMTP_HOST=              # leer = Benachrichtigungen aus
 SMTP_PORT=587
 SMTP_USER=
-SMTP_PASSWORD=          # nur per .env (kein Docker-Secret vorgesehen); .env schützen (chmod 600)
+SMTP_PASSWORD=          # leer = secrets/smtp_password (Docker-Secret); sonst .env schützen (chmod 600)
 SMTP_FROM=skriptor@example.com
 SMTP_STARTTLS=true
 SMTP_SSL=false

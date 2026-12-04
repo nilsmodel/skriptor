@@ -341,7 +341,7 @@ def test_compose_passes_every_setting_with_the_code_default():
     compose_file = pathlib.Path(__file__).resolve().parents[2] / "docker-compose.yml"
     services = yaml.safe_load(compose_file.read_text())["services"]
     names = [*policy.ENV_NAMES.values(), "RETENTION_LOCKED", "PILOT_MODE"]
-    # api, migrate and maintenance share the anchor; the workers merge it into theirs.
+    # migrate holds the shared anchor; api, maintenance and the workers merge it.
     for service in ("api", "migrate", "maintenance", "worker", "worker-gpu"):
         env = services[service]["environment"]
         for name in names:

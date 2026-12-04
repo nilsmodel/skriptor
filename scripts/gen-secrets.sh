@@ -51,16 +51,23 @@ if [[ "$(cat secrets/oidc_client_secret)" == 'dev-whisperx-oidc-secret-please-ch
   echo "          (ENVIRONMENT=prod with OIDC_ENABLED=true refuses to start with it)"
 fi
 
-# HuggingFace token (speaker diarization) — set HF_TOKEN in .env. secrets/hf_token
-# is only an empty placeholder for the Compose secret: Compose always sets HF_TOKEN
-# (empty if unset), and the environment variable takes precedence over the file.
-if [[ ! -f secrets/hf_token ]]; then
-  : > secrets/hf_token
-  chmod 644 secrets/hf_token
-  echo "  created secrets/hf_token (empty placeholder — set HF_TOKEN in .env for diarization)"
-else
-  echo "  keep    secrets/hf_token"
-fi
+# Optional secrets, created empty: the HuggingFace token (speaker diarization) and
+# the SMTP relay password. Each can be set here or in .env (HF_TOKEN, SMTP_PASSWORD);
+# a non-empty .env value wins. Compose mounts the token into the workers only (with
+# the token in this file the API needs DIARIZATION_ENABLED=true in .env) and the
+# SMTP password into the workers and the API.
+opt() {  # opt <name> <hint>
+  local path="secrets/$1"
+  if [[ -f "${path}" ]]; then
+    echo "  keep    ${path}"
+  else
+    : > "${path}"
+    chmod 644 "${path}"
+    echo "  created ${path} (empty — $2)"
+  fi
+}
+opt hf_token      "diarization: HF_TOKEN in .env, or the token here + DIARIZATION_ENABLED=true"
+opt smtp_password "only for an SMTP relay with login (SMTP_USER)"
 
 echo
 echo "Done. Initial credentials (also stored in ./secrets/):"

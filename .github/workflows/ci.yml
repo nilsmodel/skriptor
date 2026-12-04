@@ -110,7 +110,7 @@ jobs:
           # secrets/.env only need to exist for interpolation, not be real.
           cp .env.example .env
           mkdir -p secrets && for s in app_secret_key postgres_password redis_password \
-            minio_access_key minio_secret_key oidc_client_secret hf_token \
+            minio_access_key minio_secret_key oidc_client_secret hf_token smtp_password \
             bootstrap_admin_password keycloak_admin_password kc_db_password keycloak_demo_password; do echo x > "secrets/$s"; done
           COMPOSE_PROFILES=cpu,keycloak,observability,backup docker compose config >/dev/null
           COMPOSE_PROFILES=gpu,keycloak docker compose config >/dev/null
@@ -127,6 +127,23 @@ jobs:
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
           if docker compose config | grep 'host_ip:' >/dev/null; then echo "caddy must publish on all interfaces by default"; exit 1; fi
           CADDY_BIND_ADDRESS=127.0.0.1 docker compose config | grep 'host_ip: 127.0.0.1' >/dev/null || { echo "CADDY_BIND_ADDRESS not applied"; exit 1; }
+          # The HF token reaches only the workers (the API gets a boolean), the SMTP
+          # password the workers and the API (pilot-mode approval mails).
+          HF_TOKEN=hf_ci SMTP_PASSWORD=pw_ci COMPOSE_PROFILES=cpu,gpu docker compose config --format json | python3 -c '
+          import json, sys
+          s = json.load(sys.stdin)["services"]
+          env = lambda n: s[n]["environment"]
+          sec = lambda n: {x["source"] for x in s[n].get("secrets", [])}
+          for n in ("migrate", "maintenance"):
+              assert not {"HF_TOKEN", "SMTP_PASSWORD"} & env(n).keys(), n
+              assert not {"hf_token", "smtp_password"} & sec(n), n
+          assert "HF_TOKEN" not in env("api") and "hf_token" not in sec("api"), "api"
+          assert env("api")["SMTP_PASSWORD"] == "pw_ci" and "smtp_password" in sec("api"), "api"
+          assert env("api")["DIARIZATION_ENABLED"] == "true"
+          for n in ("worker", "worker-gpu"):
+              assert env(n)["HF_TOKEN"] == "hf_ci" and env(n)["SMTP_PASSWORD"] == "pw_ci", n
+              assert {"hf_token", "smtp_password"} <= sec(n), n
+          ' || { echo "::error::HF_TOKEN/SMTP_PASSWORD reach a service that does not use them"; exit 1; }
       - name: Validate Caddyfiles (pinned + latest Caddy)
         run: |
           # The pinned image comes from docker-compose.yml, so CI and compose cannot drift.

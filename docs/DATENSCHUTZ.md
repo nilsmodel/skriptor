@@ -242,7 +242,8 @@ entstehen im Arbeitsspeicher des Workers Stimmmerkmale (Embeddings); gespeichert
 Sprecherbezeichnungen (`SPEAKER_00`, `SPEAKER_01`, …) an den Textsegmenten, keine Embeddings und kein
 Abgleich mit bekannten Personen über Aufnahmen hinweg. Ob und wann das eine Verarbeitung
 biometrischer Daten im Sinne von Art. 9 DSGVO ist, ist zu prüfen. Die Funktion ist pro Auftrag
-abwählbar und nur verfügbar, wenn ein `HF_TOKEN` gesetzt ist.
+abwählbar und nur verfügbar, wenn ein Hugging-Face-Token hinterlegt ist (`HF_TOKEN` oder
+`secrets/hf_token` mit `DIARIZATION_ENABLED=true`).
 
 ## 9. Was Skriptor nicht tut
 

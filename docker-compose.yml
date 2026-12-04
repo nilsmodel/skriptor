@@ -66,8 +66,12 @@ secrets:
     file: ./secrets/minio_secret_key
   oidc_client_secret:
     file: ./secrets/oidc_client_secret
+  # Optional, empty by default (make secrets): hf_token only in the workers,
+  # smtp_password in the workers and the API.
   hf_token:
     file: ./secrets/hf_token
+  smtp_password:
+    file: ./secrets/smtp_password
   bootstrap_admin_password:
     file: ./secrets/bootstrap_admin_password
   keycloak_admin_password:
@@ -121,9 +125,12 @@ services:
     networks: [public, data]
 
   # ------------------------------------------------------------------ #
-  # FastAPI backend (BFF)
+  # One-shot DB migration (Alembic) — gates api/worker startup. Listed
+  # first because its environment is the shared backend configuration
+  # (&backend_env): api, maintenance and the workers merge it and add only
+  # what they need themselves (SMTP_PASSWORD, HF_TOKEN, ...).
   # ------------------------------------------------------------------ #
-  api:
+  migrate:
     <<: *hardened
     build:
       context: ./backend
@@ -132,12 +139,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
-      migrate:
-        condition: service_completed_successfully
+    command: ["alembic", "upgrade", "head"]
     environment: &backend_env
       ENVIRONMENT: ${ENVIRONMENT:-dev}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -192,18 +194,21 @@ services:
       JOB_RATE_PER_HOUR: ${JOB_RATE_PER_HOUR:-30}
       USER_MAX_BATCH_SIZE: ${USER_MAX_BATCH_SIZE:-16}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      # HF token via .env (enables diarization). Overrides the (empty) secret file.
-      HF_TOKEN: ${HF_TOKEN:-}
+      # Diarization switch for the API: on when HF_TOKEN is set in .env. The token
+      # itself reaches only the workers (worker_env); with secrets/hf_token instead,
+      # set DIARIZATION_ENABLED=true in .env.
+      DIARIZATION_ENABLED: ${DIARIZATION_ENABLED:-${HF_TOKEN:+true}}
       HIBP_CHECK_ENABLED: ${HIBP_CHECK_ENABLED:-false}
       # Brute-force limits per client IP (only failed logins count); 0 = OIDC cap off.
       LOGIN_RATE_PER_MINUTE: ${LOGIN_RATE_PER_MINUTE:-10}
       LOGIN_RATE_PER_HOUR: ${LOGIN_RATE_PER_HOUR:-100}
       OIDC_LOGIN_RATE_PER_MINUTE: ${OIDC_LOGIN_RATE_PER_MINUTE:-60}
-      # E-Mail notifications (optional; worker emails the owner when a job finishes).
+      # E-Mail notifications (optional; worker emails the owner when a job finishes,
+      # the API the admins in pilot mode). SMTP_PASSWORD is not shared here: only
+      # api and the workers set it.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       SMTP_SSL: ${SMTP_SSL:-false}
@@ -245,6 +250,42 @@ services:
       - minio_secret_key
       - oidc_client_secret
       - bootstrap_admin_password
+    restart: "no"
+    cap_drop: [ALL]
+    networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # FastAPI backend (BFF)
+  # ------------------------------------------------------------------ #
+  api:
+    <<: *hardened
+    build:
+      context: ./backend
+      target: api
+    image: skriptor/api:0.2.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *backend_env
+      # Pilot mode mails the admins from the API (app/auth/approval.py). Empty in
+      # .env = secrets/smtp_password applies (an empty variable counts as unset).
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+      - oidc_client_secret
+      - bootstrap_admin_password
+      - smtp_password
     volumes:
       # Disk-backed staging for proxy-mode uploads (avoids buffering in RAM/tmpfs).
       - apicache:/var/cache/wx
@@ -260,32 +301,6 @@ services:
           memory: ${API_MEM_LIMIT:-512M}
           # Counts threads too (anyio pool 40 + asyncio executor); -1 = unlimited.
           pids: ${API_PIDS_LIMIT:-256}
-
-  # ------------------------------------------------------------------ #
-  # One-shot DB migration (Alembic) — gates api/worker startup.
-  # ------------------------------------------------------------------ #
-  migrate:
-    <<: *hardened
-    build:
-      context: ./backend
-      target: api
-    image: skriptor/api:0.2.0
-    depends_on:
-      postgres:
-        condition: service_healthy
-    command: ["alembic", "upgrade", "head"]
-    environment: *backend_env
-    secrets:
-      - app_secret_key
-      - postgres_password
-      - redis_password
-      - minio_access_key
-      - minio_secret_key
-      - oidc_client_secret
-      - bootstrap_admin_password
-    restart: "no"
-    cap_drop: [ALL]
-    networks: [data]
 
   # ------------------------------------------------------------------ #
   # Maintenance — retention runs, pending erasures, stuck jobs, orphaned
@@ -364,6 +379,10 @@ services:
         condition: service_completed_successfully
     environment: &worker_env
       <<: *backend_env
+      # The HF token only the workers use; SMTP_PASSWORD as in api. Empty in .env =
+      # secrets/hf_token and secrets/smtp_password apply (empty counts as unset).
+      HF_TOKEN: ${HF_TOKEN:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       WHISPERX_DEVICE: cpu
       WHISPERX_COMPUTE_TYPE: int8
       WHISPERX_BATCH_SIZE: ${WHISPERX_BATCH_SIZE:-4}
@@ -384,6 +403,7 @@ services:
       - minio_access_key
       - minio_secret_key
       - hf_token
+      - smtp_password
     volumes:
       - modelcache:/models
     read_only: true
@@ -446,6 +466,7 @@ services:
       - minio_access_key
       - minio_secret_key
       - hf_token
+      - smtp_password
     volumes:
       - modelcache:/models
     tmpfs:

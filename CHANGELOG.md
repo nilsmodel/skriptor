@@ -19,12 +19,17 @@ installation.
    reference and clears the display names of SSO accounts during the automatic
    `migrate`; that cannot be undone. The dump is also the cleanest way back.
 2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
-   GPU worker `make up-gpu`). The image tags stay `skriptor/*:0.2.0` until the
-   release, and Compose does not rebuild an existing tag without `--build`: a
-   plain `docker compose up -d` would start `maintenance` from the old API
-   image (it restarts with `No module named app.maintenance`) and leave the
-   database at `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with
-   the `backup` profile, `pg-backup` are (re)created with the new volume.
+   GPU worker `make up-gpu`). It also creates the new, optional secret file
+   `secrets/smtp_password` (`make secrets` adds missing files and overwrites
+   none); without it `api` and the workers do not start, so with plain
+   `docker compose` run `touch secrets/smtp_password && chmod 644
+   secrets/smtp_password` first. The image tags stay `skriptor/*:0.2.0` until
+   the release, and Compose does not rebuild an existing tag without
+   `--build`: a plain `docker compose up -d` would start `maintenance` from
+   the old API image (it restarts with `No module named app.maintenance`) and
+   leave the database at `0002`. `migrate` runs `0003` to `0007`;
+   `maintenance` and, with the `backup` profile, `pg-backup` are (re)created
+   with the new volume.
 3. **What happens at once:** an installation that already has accounts starts
    in preview (`0003`): nothing is deleted by period until an admin activates
    retention, also with `RETENTION_MODE=on` and `RETENTION_LOCKED=true`. The
@@ -121,6 +126,21 @@ installation.
   takes `password` in addition to `code` (disabling already did), so a
   hijacked session alone cannot bind an attacker's authenticator. The account
   page asks for it; reload open tabs after the update.
+- **Hugging Face token and SMTP password reach only the services that use
+  them, and work as Docker secrets:** an empty environment variable now counts
+  as unset (`env_ignore_empty`), so `secrets/hf_token` and the new
+  `secrets/smtp_password` take effect when `HF_TOKEN`/`SMTP_PASSWORD` in `.env`
+  are empty; a non-empty `.env` value still wins. Before, Compose always set
+  both variables (empty if unset), which hid the secret files, and passed them
+  to every backend service. Now the token reaches only the workers, the SMTP
+  password the workers and the API (approval mails in pilot mode); `migrate`
+  and `maintenance` get neither. Instead of the token the API gets the switch
+  `DIARIZATION_ENABLED` (derived from `HF_TOKEN`; set it to `true` when the
+  token is in `secrets/hf_token`, `false` hides diarization in the UI).
+  **Upgrade:** `secrets/smtp_password` must exist before `api` and the workers
+  start (step 2 of "Upgrading from 0.2.0"); rebuild the images together with
+  the new `docker-compose.yml`, since an older API image does not know
+  `DIARIZATION_ENABLED` and would hide diarization.
 
 - **Fewer personal data in the audit log and in Redis.** Failed and locked
   logins, re-authentication failures and SSO provisioning record the e-mail

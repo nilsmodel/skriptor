@@ -374,11 +374,14 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     assert svc["healthcheck"]["test"] == ["CMD", "python", "-m", "app.maintenance", "--healthcheck"]
     assert svc["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
     assert svc["depends_on"]["minio-init"]["condition"] == "service_completed_successfully"
-    # The same settings as the API (retention, buckets, task time limit), plus the
-    # erasure journal file on its own volume, outside pgdata (T87-16).
+    # The same settings as the API (retention, buckets, task time limit) without
+    # the SMTP password (it sends no mail), plus the erasure journal file on its own
+    # volume, outside pgdata (T87-16).
     env = dict(svc["environment"])
     assert env.pop("ERASURE_JOURNAL_DIR") == "/var/lib/skriptor/journal"
-    assert env == services["api"]["environment"]
+    api_env = dict(services["api"]["environment"])
+    assert api_env.pop("SMTP_PASSWORD") == "${SMTP_PASSWORD:-}"
+    assert env == api_env == services["migrate"]["environment"]
     assert "ERASURE_JOURNAL_DIR" not in services["api"]["environment"]
     assert svc["volumes"] == ["erasurejournal:/var/lib/skriptor/journal"]
     # Only the secrets it needs: no OIDC client secret, no bootstrap password.
