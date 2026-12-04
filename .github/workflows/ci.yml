@@ -125,13 +125,13 @@ jobs:
           WORKER_GPU_READ_ONLY=false COMPOSE_PROFILES=gpu docker compose config --format json | python3 -c \
             'import json,sys; assert not json.load(sys.stdin)["services"]["worker-gpu"].get("read_only")'
           docker compose --env-file .env.subpath.example config >/dev/null
-          # Third-party images (compose + Dockerfile FROM) must be digest-pinned;
-          # skriptor/* are built here, FROM <stage> has neither ':' nor '/'.
-          unpinned="$( { COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --images
-            grep -hE '^FROM ' backend/Dockerfile backend/Dockerfile.gpu frontend/Dockerfile backup/Dockerfile \
-              keycloak/Dockerfile | awk '{print $2}'; } \
-            | grep -E '[:/]' | grep -v -e '^skriptor/' -e '@' || true)"
-          if [ -n "$unpinned" ]; then echo "::error::not digest-pinned: $unpinned"; exit 1; fi
+          # Third-party images must be digest-pinned: compose images not built here, the
+          # BuildKit frontend (# syntax=) and every image a Dockerfile names (FROM,
+          # COPY --from, RUN --mount from=). Only names an earlier FROM ... AS declares
+          # are build stages, so a bare `redis` is an image too (unit-tested in backend).
+          COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --format json \
+            | python3 scripts/check-image-pins.py --compose-json - $(git ls-files '*Dockerfile*') \
+            || { echo "::error::third-party image not digest-pinned (listed above)"; exit 1; }
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
           if docker compose config | grep 'host_ip:' >/dev/null; then echo "caddy must publish on all interfaces by default"; exit 1; fi
           CADDY_BIND_ADDRESS=127.0.0.1 docker compose config | grep 'host_ip: 127.0.0.1' >/dev/null || { echo "CADDY_BIND_ADDRESS not applied"; exit 1; }

@@ -363,8 +363,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 ## Lieferkette
 
 - **Images**: Fremd- und Basis-Images als `name:tag@sha256:…` (Multi-Arch-Index-Digest) in Compose
-  und `FROM`-Zeilen, `minio/minio` und `minio/mc` nur per Digest; die CI lehnt Fremd-Images ohne
-  Digest ab (ob Tag und Digest zusammenpassen, prüft sie nicht). Aktualisieren und Rückweg:
+  und `FROM`-Zeilen, ebenso das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`),
+  `minio/minio` und `minio/mc` nur per Digest; die CI (`scripts/check-image-pins.py`) lehnt
+  Fremd-Images ohne Digest ab, auch in `COPY --from` und `RUN --mount=…,from=…` und ohne Tag oder
+  Registry-Pfad (`redis`), denn als Build-Stage gilt nur ein Name, den ein vorheriges `FROM … AS`
+  deklariert (ob Tag und Digest zusammenpassen, prüft sie nicht). Aktualisieren und Rückweg:
   OPERATIONS.md, „Image-Pinning“.
 - **Python**: Die Basis-Schicht (API-Image, Basis des CPU-Workers) kommt aus
   `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
@@ -498,10 +501,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Debian- bzw. Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), `backup/Dockerfile`
   installiert zudem `age` und den MinIO-Client aus Alpine; diese Schichten hängen also vom
   Stand der Paketquellen ab und sind nicht bitgenau reproduzierbar;
-  `minio/*`, das GPU-Basisimage, torch und der ML-Stack werden von Hand aktualisiert. Das
-  BuildKit-Frontend (`# syntax=docker/dockerfile:1.9` in `backend/Dockerfile`) ist nicht per Digest
-  gepinnt, und der CI-Pin-Check erfasst die Zeile nicht; er übersieht auch Image-Namen ohne Tag und
-  Registry-Pfad (z. B. `redis`), weil er sie wie Stage-Namen behandelt.
+  `minio/*`, das GPU-Basisimage, das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`,
+  Dependabot liest die Zeile nicht), torch und der ML-Stack werden von Hand aktualisiert.
 
 ## Adversariale Reviews & Restrisiken
 

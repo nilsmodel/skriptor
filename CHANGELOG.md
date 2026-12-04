@@ -301,6 +301,16 @@ installation.
   in docs/OPERATIONS.md does; `--pull always` without `--build` overrides the
   policy, so do not use it (docs/OPERATIONS.md, "Image-Pinning"). The bundled
   Keycloak has no image name and is never pulled either.
+- The BuildKit frontend that parses `backend/Dockerfile` is pinned by digest
+  (`# syntax=docker/dockerfile:1.9.0@sha256:…`, the same image as `1.9`), like
+  the base images; it is bumped by hand, Dependabot does not read that line.
+- The CI image-pin check (now `scripts/check-image-pins.py`, unit-tested)
+  no longer passes image names without tag or registry (`FROM redis`,
+  `image: redis`) as build stages: only a name an earlier `FROM … AS` declares
+  is a stage. It also checks the `# syntax=` frontend, `COPY --from` and
+  `RUN --mount=…,from=…` sources and ARG-templated `FROM` lines, and exempts
+  only compose images that a compose service builds itself instead of every
+  `skriptor/*` name.
 
 ### Added
 

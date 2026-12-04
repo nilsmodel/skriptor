@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.9
+# syntax=docker/dockerfile:1.9.0@sha256:fe40cf4e92cd0c467be2cfc30657a680ae2398318afd50b0c80585784c604f28
 #
 # Multi-stage, hardened image for the Skriptor backend.
 #
@@ -9,6 +9,10 @@
 #   CPU (dev / Apple Silicon):  --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 #   CUDA (DGX Spark / Blackwell): --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
 #   (Blackwell sm_120/sm_121 may need cu130 + a matching ctranslate2 build — see docs/GPU.md)
+#
+# The syntax line pins the BuildKit frontend that parses this file by its multi-arch
+# index digest, like the base image. Dependabot does not read that line: bump tag and
+# digest together by hand (docs/OPERATIONS.md, "Image-Pinning").
 
 # --------------------------------------------------------------------------- #
 # Base: virtualenv + base (non-ML) dependencies. Shared by api and worker.

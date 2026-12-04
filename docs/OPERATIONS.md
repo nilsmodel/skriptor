@@ -433,12 +433,17 @@ docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
 
 Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
 `docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile`,
-`backup/Dockerfile` und `keycloak/Dockerfile`.
+`backup/Dockerfile` und `keycloak/Dockerfile`, dazu das BuildKit-Frontend in der `# syntax=`-Zeile
+von `backend/Dockerfile`.
 Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
 Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
 Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
-Prometheus außerhalb der LTS-Linie und `minio/minio`/`minio/mc` (nur per Digest gepinnt). Die
-CI lehnt Fremd-Images ohne Digest ab.
+Prometheus außerhalb der LTS-Linie, `minio/minio`/`minio/mc` (nur per Digest gepinnt) und das
+BuildKit-Frontend `docker/dockerfile` (Dependabot liest die `# syntax=`-Zeile nicht). Die CI
+(`scripts/check-image-pins.py`) lehnt Fremd-Images ohne Digest ab: Compose-Images, die kein
+Compose-Dienst selbst baut, die `# syntax=`-Zeile und jedes Image, das ein Dockerfile nennt
+(`FROM`, `COPY --from`, `RUN --mount=…,from=…`). Als Build-Stage gilt nur ein Name, den ein
+vorheriges `FROM … AS` deklariert; ein nackter Name wie `redis` ist ein Image.
 
 Die eigenen Images (`skriptor/api`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
 `skriptor/frontend`, `skriptor/backup`) baut Compose immer aus dem Quellcode und lädt sie nie
