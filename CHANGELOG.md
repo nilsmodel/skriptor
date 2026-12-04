@@ -382,6 +382,18 @@ installation.
   `0005` adds `users.totp_setup_at` (existing unconfirmed TOTP secrets get the
   time of the migration) and an index on `jobs.input_key`; `alembic downgrade
   0004` removes both. See docs/OPERATIONS.md, "Wartungsdienst & Löschläufe".
+- Observability: `/api/metrics` exports every job status (0 when there is
+  none), the age of the oldest waiting and running job, the hard time limit
+  per job, the broker queue length and unacknowledged messages, and a
+  request-duration histogram labelled by route template (never the raw path)
+  and status class. Prometheus (profile `observability`) loads alert rules
+  from `observability/alerts.yml`: API not scrapable, many 5xx responses,
+  jobs waiting while none runs, waiting jobs without a broker message,
+  running jobs without a worker (`whisperx_jobs_stuck`, see "Stuck jobs are
+  detected" below) and a job running past the hard time limit. The rules have
+  promtool unit tests, which CI runs in the pinned Prometheus image together
+  with `promtool check config`. No Alertmanager ships with the stack; see
+  docs/OPERATIONS.md.
 - `python -m app.manage reset-totp --email …` and `make reset-totp` switch
   off 2FA for a local account whose authenticator is lost (audit event
   `totp_disabled` with `via: cli`); the user then signs in with the password

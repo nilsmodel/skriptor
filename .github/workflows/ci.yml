@@ -190,6 +190,14 @@ jobs:
               done
             done
           done
+      - name: Prometheus config and alert rules (pinned Prometheus)
+        run: |
+          pinned="$(COMPOSE_PROFILES=observability docker compose config --images | grep -m1 -E '(^|/)prometheus(:[^@/]+)?@sha256:')" \
+            || { echo "::error::prometheus image in docker-compose.yml is not tag@digest-pinned"; exit 1; }
+          docker run --rm --entrypoint promtool -v "$PWD/observability:/etc/prometheus:ro" "$pinned" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/observability:/etc/prometheus:ro" -w /etc/prometheus "$pinned" \
+            test rules alerts.test.yml
       - name: Keycloak admin block (Caddy)
         run: bash scripts/test-kc-admin-block.sh
       - name: Log redaction (Caddy)

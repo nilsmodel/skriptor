@@ -171,6 +171,7 @@ def _register_routers(app: FastAPI) -> None:
 
 
 def _register_middleware(app: FastAPI) -> None:
+    from app.metrics import RequestMetricsMiddleware
     from app.request_log import RequestLogMiddleware
     from app.security.headers import SecurityHeadersMiddleware
 
@@ -185,6 +186,9 @@ def _register_middleware(app: FastAPI) -> None:
         expose_headers=["X-Reason"],
     )
     app.add_middleware(SecurityHeadersMiddleware)
+    # Right inside the request log: the measured duration covers the app and every
+    # other middleware.
+    app.add_middleware(RequestMetricsMiddleware)
     # Outermost: logs every request once, also the ones an inner layer refused.
     app.add_middleware(RequestLogMiddleware)
 

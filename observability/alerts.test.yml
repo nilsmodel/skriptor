@@ -1,0 +1,228 @@
+# Unit tests for alerts.yml: promtool test rules alerts.test.yml (from this
+# directory). CI runs them in the Prometheus image pinned in docker-compose.yml.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: API not scrapable
+    interval: 30s
+    input_series:
+      - series: 'up{job="whisperx-api", instance="api:8000"}'
+        values: "1x4 0x20"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SkriptorApiDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SkriptorApiDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: whisperx-api
+              instance: "api:8000"
+            exp_annotations:
+              summary: Skriptor-API liefert seit 5 Minuten keine Metriken
+              description: API-Container und GET /api/readyz prüfen (docs/OPERATIONS.md, Observability).
+
+  - name: Many server errors
+    interval: 30s
+    input_series:
+      - series: 'whisperx_http_request_duration_seconds_count{method="GET", route="/api/jobs", status="2xx"}'
+        values: "0+10x60"
+      - series: 'whisperx_http_request_duration_seconds_count{method="POST", route="/api/jobs", status="5xx"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SkriptorApiErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Viele Serverfehler (5xx) in der API
+              description: API-Logs prüfen (docs/OPERATIONS.md, Observability).
+
+  - name: Few server errors relative to the traffic
+    interval: 30s
+    input_series:
+      - series: 'whisperx_http_request_duration_seconds_count{method="GET", route="/api/jobs", status="2xx"}'
+        values: "0+100x60"
+      - series: 'whisperx_http_request_duration_seconds_count{method="POST", route="/api/jobs", status="5xx"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SkriptorApiErrors
+        exp_alerts: []
+
+  - name: Few server errors in absolute numbers
+    interval: 30s
+    input_series:
+      - series: 'whisperx_http_request_duration_seconds_count{method="GET", route="/api/jobs", status="2xx"}'
+        values: "0x60"
+      - series: 'whisperx_http_request_duration_seconds_count{method="POST", route="/api/jobs", status="5xx"}'
+        values: "0 1 2 3 3x57"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SkriptorApiErrors
+        exp_alerts: []
+
+  - name: Jobs wait while nothing runs
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="pending"}'
+        values: "0x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="queued"}'
+        values: "1x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="running"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SkriptorQueueStuck
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SkriptorQueueStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Jobs warten seit 15 Minuten, aber keiner läuft
+              description: Worker prüfen (docs/OPERATIONS.md, Observability).
+
+  - name: Jobs wait behind a running job
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="pending"}'
+        values: "0x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="queued"}'
+        values: "3x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="running"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SkriptorQueueStuck
+        exp_alerts: []
+
+  # 2 waiting jobs, 1 running (its message is unacked), only 1 message in the queue.
+  - name: Waiting job without broker message
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="pending"}'
+        values: "0x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="queued"}'
+        values: "2x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="running"}'
+        values: "1x40"
+      - series: 'whisperx_celery_queue_length{job="whisperx-api", instance="api:8000"}'
+        values: "1x40"
+      - series: 'whisperx_celery_unacked_messages{job="whisperx-api", instance="api:8000"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SkriptorBrokerMessageLost
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SkriptorBrokerMessageLost
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Wartende Jobs ohne Broker-Nachricht
+              description: Diese Jobs startet kein Worker mehr (docs/OPERATIONS.md, Observability).
+
+  # Each waiting job has a message: in the queue, or fetched by a worker that has
+  # not marked it running yet (unacked > running).
+  - name: Every waiting job has a broker message
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="pending"}'
+        values: "0x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="queued"}'
+        values: "2x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="running"}'
+        values: "0x40"
+      - series: 'whisperx_celery_queue_length{job="whisperx-api", instance="api:8000"}'
+        values: "1x40"
+      - series: 'whisperx_celery_unacked_messages{job="whisperx-api", instance="api:8000"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SkriptorBrokerMessageLost
+        exp_alerts: []
+
+  # A running job that lost its unacked message must not cancel out a waiting job's
+  # queue message (clamp_min).
+  - name: Running job without message does not hide a waiting one
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="pending"}'
+        values: "0x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="queued"}'
+        values: "1x40"
+      - series: 'whisperx_jobs_total{job="whisperx-api", instance="api:8000", status="running"}'
+        values: "1x40"
+      - series: 'whisperx_celery_queue_length{job="whisperx-api", instance="api:8000"}'
+        values: "1x40"
+      - series: 'whisperx_celery_unacked_messages{job="whisperx-api", instance="api:8000"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SkriptorBrokerMessageLost
+        exp_alerts: []
+
+  # A running job whose worker is gone: the lease lapsed and nobody took it over.
+  - name: Running job without a worker
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_stuck{job="whisperx-api", instance="api:8000"}'
+        values: "0x4 1x30"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SkriptorJobStuck
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SkriptorJobStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: whisperx-api
+              instance: "api:8000"
+            exp_annotations:
+              summary: Laufende Jobs ohne Worker
+              description: app.manage stuck-jobs listet sie (docs/OPERATIONS.md, Observability).
+
+  # After a child crash the gauge rises briefly until the redelivery holds the lease.
+  - name: Short gap while a redelivery takes over
+    interval: 30s
+    input_series:
+      - series: 'whisperx_jobs_stuck{job="whisperx-api", instance="api:8000"}'
+        values: "0 1x6 0x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SkriptorJobStuck
+        exp_alerts: []
+
+  # Time limit 24000 s; the running job's age passes 24600 s after 10 minutes.
+  - name: Job running past the hard time limit
+    interval: 30s
+    input_series:
+      - series: 'whisperx_job_oldest_age_seconds{job="whisperx-api", instance="api:8000", state="running"}'
+        values: "24000+30x40"
+      - series: 'whisperx_job_oldest_age_seconds{job="whisperx-api", instance="api:8000", state="waiting"}'
+        values: "90000x40"
+      - series: 'whisperx_job_time_limit_seconds{job="whisperx-api", instance="api:8000"}'
+        values: "24000x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SkriptorJobNotCompleting
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: SkriptorJobNotCompleting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: whisperx-api
+              instance: "api:8000"
+            exp_annotations:
+              summary: Ein Job läuft länger als das harte Zeitlimit
+              description: Der Job wird nicht mehr fertig (docs/OPERATIONS.md, Observability).

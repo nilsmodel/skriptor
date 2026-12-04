@@ -1068,10 +1068,54 @@ das Netz, auch die Zugangsdaten; das nur für ein Relay im selben vertrauenswür
 ## Observability
 
 `observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt
-(am Edge geblockt, also nicht öffentlich). Metriken: Nutzerzahl, Jobs nach Status,
-`whisperx_jobs_stuck` (laufende Jobs ohne Worker, siehe „Hängende Jobs“). Nach dem Absturz eines
-Kindprozesses kann der Wert für wenige Sekunden steigen, bis die Neuzustellung den Job übernimmt;
-eine Alarmregel darauf daher erst nach einigen Minuten auslösen lassen (`for: 5m`).
+(am Edge geblockt, also nicht öffentlich) und die Alert-Regeln aus `observability/alerts.yml`
+auswertet. Jeder Scrape liest Postgres und den Celery-Broker in Redis; fehlt einer davon, schlägt
+der Scrape fehl.
+
+| Metrik | Bedeutung |
+|---|---|
+| `whisperx_users_total` | Anzahl der Konten |
+| `whisperx_jobs_total{status}` | Jobs je Status; jeder Status erscheint, auch mit 0 |
+| `whisperx_job_oldest_age_seconds{state="waiting"}` | Alter des ältesten wartenden Jobs (`pending`/`queued`) seit Anlage; 0 = keiner |
+| `whisperx_job_oldest_age_seconds{state="running"}` | Laufzeit des ältesten laufenden Jobs seit Start; 0 = keiner |
+| `whisperx_job_time_limit_seconds` | hartes Zeitlimit pro Job (`MAX_AUDIO_SECONDS` + 2400 s) |
+| `whisperx_celery_queue_length` | Nachrichten in der Broker-Queue `transcription` |
+| `whisperx_celery_unacked_messages` | Nachrichten, die ein Worker hält, aber noch nicht bestätigt hat (laufende oder gerade abgeholte Jobs) |
+| `whisperx_jobs_stuck` | laufende Jobs, deren Worker die Lease nicht mehr hält (siehe „Hängende Jobs“). Nach dem Absturz eines Kindprozesses kann der Wert für wenige Sekunden steigen, bis die Neuzustellung den Job übernimmt |
+| `whisperx_http_request_duration_seconds{method,route,status}` | Histogramm der Anfragedauer bis zum vollständig gesendeten Response |
+
+Im Histogramm ist `route` das Routen-Template (z. B. `/api/jobs/{job_id}`, nie eine Job-ID) bzw.
+`unmatched`, wenn keine Route passt; `status` ist die Klasse (`2xx` … `5xx`). Es zählt im
+API-Prozess und beginnt nach einem Neustart der API bei 0. Beispiel, 95-%-Quantil je Route:
+`histogram_quantile(0.95, sum by (le, route) (rate(whisperx_http_request_duration_seconds_bucket[5m])))`.
+
+**Alerts.** Ein Alertmanager gehört nicht zum Stack. Ausgelöste Alerts zeigt Prometheus selbst:
+
+```bash
+docker compose exec prometheus wget -qO- http://localhost:9090/api/v1/alerts
+```
+
+Für Benachrichtigungen einen Alertmanager betreiben und im auskommentierten `alerting`-Block in
+`observability/prometheus.yml` eintragen. Die Regeln haben Unit-Tests
+(`observability/alerts.test.yml`, `promtool test rules`); die CI prüft Konfiguration und Regeln
+mit dem gepinnten Prometheus-Image.
+
+| Alert | Auslöser | Vorgehen |
+|---|---|---|
+| `SkriptorApiDown` (critical) | Scrape schlägt 5 min lang fehl | `docker compose ps api`, `make logs S=api`; `/api/readyz` zeigt, ob Postgres oder Redis fehlt |
+| `SkriptorApiErrors` | in 10 min mindestens 5 und mehr als 5 % der Anfragen mit 5xx | `make logs S=api`; die betroffene Route zeigt `whisperx_http_request_duration_seconds_count{status="5xx"}` |
+| `SkriptorQueueStuck` | 15 min lang warten Jobs, aber keiner läuft | Worker prüfen: `docker compose ps`, `make logs S=worker` (bzw. `S=worker-gpu`). Läuft er fehlerfrei, siehe `SkriptorBrokerMessageLost` |
+| `SkriptorBrokerMessageLost` | 15 min lang mehr wartende Jobs als Broker-Nachrichten, die sie starten können | Nachrichten verloren, z. B. nach einem Redis-Restore oder einem Absturz zwischen Anlage und Einreihen. Diese Jobs startet kein Worker mehr, sie belegen aber das Kontingent `MAX_ACTIVE_JOBS_PER_USER`. Der Eigentümer bricht sie ab und legt sie neu an; sonst setzt der Wartungsdienst sie auf „fehlgeschlagen“ (`pending` nach 1 h, `queued` nach 7 Tagen) |
+| `SkriptorJobStuck` | 5 min lang laufende Jobs ohne Worker (`whisperx_jobs_stuck`) | Worker hart beendet oder Job am harten Zeitlimit abgebrochen. `docker compose exec api python -m app.manage stuck-jobs` listet sie, `--fail` setzt sie auf „fehlgeschlagen“ (siehe „Hängende Jobs“); der Eigentümer startet sie danach neu |
+| `SkriptorJobNotCompleting` | ältester laufender Job über dem harten Zeitlimit + 10 min | Der Worker-Prozess wurde hart beendet oder die Nachricht ging verloren; der Job wird nicht mehr fertig. `app.manage stuck-jobs --fail` setzt ihn sofort auf „fehlgeschlagen“ (siehe „Hängende Jobs“), sonst tut das der Wartungsdienst nach dem harten Zeitlimit plus 1 h; der Eigentümer startet ihn danach neu |
+
+Unerledigte Jobs auflisten (nur lesend; Default-Nutzer und -Datenbank `whisperx`):
+
+```bash
+docker compose exec -T postgres psql -U whisperx -d whisperx -c \
+  "SELECT id, user_id, status, created_at, started_at FROM jobs
+   WHERE status IN ('pending', 'queued', 'running') ORDER BY created_at"
+```
 
 ## Logs
 
