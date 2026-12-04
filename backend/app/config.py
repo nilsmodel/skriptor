@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     # Comma-separated roles -> app admin. Only realm roles and roles of OIDC_CLIENT_ID
     # count; same-named roles of other clients are ignored.
     oidc_admin_roles: str = "skriptor-admin"
+    # Comma-separated roles, counted like OIDC_ADMIN_ROLES (realm roles and roles of
+    # OIDC_CLIENT_ID): an SSO sign-in needs one of them or an admin role, otherwise
+    # it is refused (/login?error=role). Empty = off, every account of the realm
+    # may sign in.
+    oidc_required_roles: str = ""
     oidc_display_name: str = "Single Sign-On"
     # false = SSO only: the login page hides the password form, POST /auth/login is
     # refused and existing password sessions end. Ignored while OIDC is disabled
@@ -201,7 +206,8 @@ class Settings(BaseSettings):
 
     # ---- Pilot mode --------------------------------------------------------
     # Seeds the pilot-mode switch of the runtime settings row (changed at runtime
-    # in the admin area afterwards).
+    # in the admin area afterwards). While on, new SSO accounts wait for an admin's
+    # approval (app/auth/approval.py).
     pilot_mode: bool = False
 
     @field_validator("retention_mode", mode="before")
@@ -309,6 +315,10 @@ class Settings(BaseSettings):
     @property
     def oidc_admin_roles_list(self) -> list[str]:
         return [r.strip() for r in self.oidc_admin_roles.split(",") if r.strip()]
+
+    @property
+    def oidc_required_roles_list(self) -> list[str]:
+        return [r.strip() for r in self.oidc_required_roles.split(",") if r.strip()]
 
     @property
     def local_login_active(self) -> bool:

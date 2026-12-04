@@ -64,6 +64,11 @@ describe("Login page", () => {
     expect(screen.getByText("Your account and your data have been deleted.")).toBeInTheDocument();
   });
 
+  it("explains a refused SSO sign-in without the required role", () => {
+    renderLogin({ ...SSO, local_login_enabled: false }, false, "/login?error=role");
+    expect(screen.getByText(/lacks the role for this application/)).toBeInTheDocument();
+  });
+
   it("shows no text for an unknown notice", () => {
     renderLogin(null, false, "/login?notice=<b>hi</b>");
     expect(document.querySelector(".alert")).toBeNull();

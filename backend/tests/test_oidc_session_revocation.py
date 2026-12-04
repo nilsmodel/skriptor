@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.auth import oidc, oidc_routes
 from app.config import settings
+from app.models import ApprovalStatus
 
 pytestmark = pytest.mark.asyncio
 
@@ -48,7 +49,8 @@ async def test_callback_revokes_the_presented_session(client, create_user, login
         return {"id_token": "id", "access_token": "at"}
 
     async def _provision(_db, **_claims):
-        return SimpleNamespace(id=sso.id, disabled=False)
+        user = SimpleNamespace(id=sso.id, disabled=False, approval_status=ApprovalStatus.approved)
+        return SimpleNamespace(user=user, created=False)
 
     monkeypatch.setattr(oidc, "pop_state", _pop_state)
     monkeypatch.setattr(oidc, "exchange_code", _exchange)
@@ -56,7 +58,7 @@ async def test_callback_revokes_the_presented_session(client, create_user, login
         oidc, "validate_id_token", lambda *_: {"iss": "https://idp.example.com", "sub": "s1"}
     )
     monkeypatch.setattr(oidc, "extract_roles", lambda _token: [])
-    monkeypatch.setattr(oidc_routes, "provision_user", _provision)
+    monkeypatch.setattr(oidc_routes, "provision", _provision)
 
     cookies = f"{settings.effective_cookie_name}={old_sid}; {oidc_routes._state_cookie_name()}=s"
     async with AsyncClient(transport=ASGITransport(app=_mini()), base_url=BASE_URL) as c:

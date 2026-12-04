@@ -161,3 +161,81 @@ describe("Admin: data export", () => {
     expect(screen.getByText("Der Export für leaving@example.com wird heruntergeladen.")).toBeInTheDocument();
   });
 });
+
+describe("Admin: pilot mode approvals", () => {
+  beforeEach(() => {
+    users.push(
+      user({ id: "u-wait", email: "wait@example.com", identity_provider: "keycloak", approval_status: "pending" }),
+      user({ id: "u-wait2", email: "wait2@example.com", identity_provider: "keycloak", approval_status: "pending" }),
+      user({
+        id: "u-no",
+        email: "no@example.com",
+        identity_provider: "keycloak",
+        approval_status: "rejected",
+        disabled: true,
+      }),
+    );
+  });
+
+  it("counts waiting accounts and filters to them", async () => {
+    renderAdmin();
+    expect(await screen.findByText("2 warten auf Freigabe")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Freigabe ausstehend (2)" }));
+    expect(screen.getByText("wait@example.com")).toBeInTheDocument();
+    expect(screen.getByText("wait2@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("sso@example.com")).toBeNull();
+    expect(screen.queryByText("no@example.com")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alle (6)" }));
+    expect(screen.getByText("no@example.com")).toBeInTheDocument();
+  });
+
+  it("approves a waiting account", async () => {
+    renderAdmin();
+    const row = (await screen.findByText("wait@example.com")).closest("tr")!;
+    expect(within(row).getByText("Freigabe ausstehend")).toBeInTheDocument();
+    // Approve or reject, not enable/disable.
+    expect(within(row).queryByRole("button", { name: "Deaktivieren" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Freigeben" }));
+    await waitFor(() => expect(screen.getByText("wait@example.com ist freigegeben.")).toBeInTheDocument());
+    expect(calls).toContainEqual({ method: "POST", path: "/admin/users/u-wait/approve" });
+  });
+
+  it("rejects only after confirmation", async () => {
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal("confirm", confirm);
+    renderAdmin();
+    const row = (await screen.findByText("wait2@example.com")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Ablehnen" }));
+    expect(String(confirm.mock.calls[0]?.[0])).toContain("wait2@example.com");
+    expect(calls.some((c) => c.path.endsWith("/reject"))).toBe(false);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(row).getByRole("button", { name: "Ablehnen" }));
+    await waitFor(() =>
+      expect(screen.getByText("wait2@example.com wurde abgelehnt und deaktiviert.")).toBeInTheDocument(),
+    );
+    expect(calls).toContainEqual({ method: "POST", path: "/admin/users/u-wait2/reject" });
+  });
+
+  it("offers a rejected account only approval, not plain activation", async () => {
+    renderAdmin();
+    const row = (await screen.findByText("no@example.com")).closest("tr")!;
+    expect(within(row).getByText("abgelehnt")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Freigeben" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Aktivieren" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Ablehnen" })).toBeNull();
+  });
+
+  it("shows no counter or filter while nobody waits", async () => {
+    users.splice(0, users.length, user({ id: "admin-1", email: "admin@example.com", role: "admin" }));
+    renderAdmin();
+    await screen.findByText("admin@example.com");
+    expect(screen.queryByRole("button", { name: /Freigabe ausstehend/ })).toBeNull();
+    expect(screen.queryByText(/warten auf Freigabe/)).toBeNull();
+  });
+
+  it("lists the pilot mode card", async () => {
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "Pilotbetrieb" })).toBeInTheDocument();
+  });
+});

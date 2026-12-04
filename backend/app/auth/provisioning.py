@@ -8,20 +8,34 @@ Data minimisation (decision D16): only what the app uses is taken from the IdP:
 issuer, subject, the e-mail address (if verified) and the role. The display name
 is not stored; one stored by an earlier version is removed at the next sign-in
 (and by migration 0006).
+
+Pilot mode (app/auth/approval.py): a new account starts as ``pending`` unless the
+IdP makes it an app admin; a waiting account that has become an admin at the IdP
+is approved at its next sign-in.
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import OIDC_PROVISIONED, USER_CREATED, audit_row, email_detail, log_audit
+from app.audit import (
+    OIDC_PROVISIONED,
+    USER_APPROVED,
+    USER_CREATED,
+    audit_row,
+    email_detail,
+    log_audit,
+)
+from app.auth import approval
 from app.auth.service import get_user_by_email, get_user_by_external, normalize_email
 from app.config import settings
 from app.logging_config import get_logger
-from app.models import AppRole, IdentityProvider, User
+from app.models import AppRole, ApprovalStatus, IdentityProvider, User
+from app.runtime_settings import pilot_mode_enabled
 
 log = get_logger(__name__)
 
@@ -39,6 +53,13 @@ class AccountDisabled(Exception):
         self.user_id = user_id
 
 
+@dataclass(frozen=True)
+class Provisioned:
+    user: User
+    # The account was created by this sign-in.
+    created: bool
+
+
 def _role_for(roles: list[str]) -> AppRole:
     admin_roles = set(settings.oidc_admin_roles_list)
     return AppRole.admin if admin_roles.intersection(roles) else AppRole.user
@@ -53,6 +74,26 @@ async def provision_user(
     email_verified: bool,
     roles: list[str],
 ) -> User:
+    result = await provision(
+        db,
+        issuer=issuer,
+        subject=subject,
+        email=email,
+        email_verified=email_verified,
+        roles=roles,
+    )
+    return result.user
+
+
+async def provision(
+    db: AsyncSession,
+    *,
+    issuer: str,
+    subject: str,
+    email: str | None,
+    email_verified: bool,
+    roles: list[str],
+) -> Provisioned:
     app_role = _role_for(roles)
     # Only an IdP-VERIFIED e-mail is trusted (sync, collision check, later lookups by
     # e-mail such as create-admin). An unverified claim could be any address, so the
@@ -78,8 +119,16 @@ async def provision_user(
                 user.email = normalize_email(email)
         user.last_login_at = now
         user.last_activity_at = now
+        # An admin account is always approved (approval.py): the IdP's admin role
+        # lets a waiting account in, audited like an admin's approval.
+        approved_by_role = app_role == AppRole.admin and approval.approve(user)
+        detail = {"target": str(user.id), "via": "oidc_admin_role"}
+        if approved_by_role:
+            db.add(audit_row(event_type=USER_APPROVED, actor_user_id=user.id, detail=detail))
         await db.commit()
-        return user
+        if approved_by_role:
+            log_audit(USER_APPROVED, actor_user_id=user.id, detail=detail)
+        return Provisioned(user=user, created=False)
 
     # New identity: refuse to hijack an existing (e.g. local admin) account by email.
     if email:
@@ -87,6 +136,7 @@ async def provision_user(
         if clash is not None:
             raise AccountConflict(email)
 
+    status = approval.initial_status(pilot_mode=await pilot_mode_enabled(db), role=app_role)
     user = User(
         email=normalize_email(email) if email else f"{subject}@sso.local",
         email_verified=email_verified,
@@ -96,16 +146,20 @@ async def provision_user(
         app_role=app_role,
         last_login_at=now,
         last_activity_at=now,
+        approval_status=status,
     )
     db.add(user)
     await db.flush()  # the id, for the audit rows of the same transaction
+    created = {"target": str(user.id), "via": "oidc", "role": app_role.value}
+    if status == ApprovalStatus.pending:
+        created["approval"] = status.value
     events = [
         (OIDC_PROVISIONED, {**email_detail(user.email), "role": app_role.value}),
-        (USER_CREATED, {"target": str(user.id), "via": "oidc", "role": app_role.value}),
+        (USER_CREATED, created),
     ]
     for event_type, detail in events:
         db.add(audit_row(event_type=event_type, actor_user_id=user.id, detail=detail))
     await db.commit()
     for event_type, detail in events:
         log_audit(event_type, actor_user_id=user.id, detail=detail)
-    return user
+    return Provisioned(user=user, created=True)

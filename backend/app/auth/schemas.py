@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.models import AppRole
+from app.models import AppRole, ApprovalStatus
 
 
 class AuthConfig(BaseModel):
@@ -56,6 +56,9 @@ class MeResponse(BaseModel):
     # recent enough to delete the account (app/auth/reauth.py); null for local
     # accounts (they confirm with the password) and when unknown.
     reauth_until: datetime | None = None
+    # Pilot mode: "pending" = waiting for an admin; every other call answers 403
+    # pending_approval until then (app/auth/approval.py).
+    approval_status: ApprovalStatus = ApprovalStatus.approved
 
 
 class TOTPSetupResponse(BaseModel):

@@ -3,6 +3,7 @@
 Usage:
   python -m app.manage create-admin --email you@example.com [--password ...]
   python -m app.manage list-users
+  python -m app.manage approve --email someone@example.com
   python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
   python -m app.manage reset-totp --email you@example.com
   python -m app.manage audit-ref --email someone@example.com [--list]
@@ -23,12 +24,14 @@ from app.audit import (
     PASSWORD_CHANGED,
     ROLE_CHANGED,
     TOTP_DISABLED,
+    USER_APPROVED,
     USER_CREATED,
     USER_DISABLED,
     audit_row,
 )
+from app.auth import approval
 from app.db import SyncSessionLocal
-from app.models import AppRole, AuditEvent, IdentityProvider, User
+from app.models import AppRole, ApprovalStatus, AuditEvent, IdentityProvider, User
 from app.security.passwords import hash_password
 
 
@@ -68,9 +71,13 @@ def _create_admin(email: str, password: str | None) -> int:
                 events.append((ROLE_CHANGED, {"target": target, "role": "admin", "via": "cli"}))
             if existing.disabled:
                 events.append((USER_DISABLED, {"target": target, "disabled": False, "via": "cli"}))
+            # An admin account is always approved (app/auth/approval.py).
+            if existing.approval_status != ApprovalStatus.approved:
+                events.append((USER_APPROVED, {"target": target, "via": "cli"}))
             events.append((PASSWORD_CHANGED, {"target": target, "via": "cli"}))
             existing.app_role = AppRole.admin
             existing.disabled = False
+            existing.approval_status = ApprovalStatus.approved
             existing.password_hash = hash_password(password)
             existing.must_change_password = True
             for event_type, detail in events:
@@ -120,10 +127,44 @@ def _list_users() -> int:
                 flags.append("2fa")
             if u.deletion_requested_at is not None:
                 flags.append("deletion-pending")
+            if u.approval_status != ApprovalStatus.approved:
+                flags.append(f"approval-{u.approval_status.value}")
             print(
                 f"{u.email:40s} {u.app_role.value:6s} {u.identity_provider.value:9s} "
                 f"{' '.join(flags)}"
             )
+    return 0
+
+
+def _approve(email: str) -> int:
+    """Pilot mode: let a waiting (or rejected) account in, like "Freigeben" in the
+    admin area. Never an account that is being erased."""
+    email = email.strip().lower()
+    with SyncSessionLocal() as db:
+        user = db.execute(
+            select(User).where(func.lower(User.email) == email).with_for_update()
+        ).scalar_one_or_none()
+        if user is None:
+            print(f"No such user: {email}", file=sys.stderr)
+            return 1
+        try:
+            changed = approval.approve(user)
+        except approval.ApprovalRefused:
+            print(
+                f"Refusing: {email} is being deleted; it stays locked until then.",
+                file=sys.stderr,
+            )
+            return 1
+        if not changed:
+            print(f"{email} is already approved; nothing to do")
+            return 0
+        # Same transaction as the change: no approval without its audit row.
+        db.add(audit_row(event_type=USER_APPROVED, detail={"target": str(user.id), "via": "cli"}))
+        db.commit()
+        still_disabled = user.disabled
+    print(f"Approved {email}")
+    if still_disabled:
+        print("Note: the account is disabled; enable it in the admin area to let it sign in.")
     return 0
 
 
@@ -272,6 +313,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("list-users", help="List all users")
 
+    ap = sub.add_parser("approve", help="Pilot mode: approve an account waiting for approval")
+    ap.add_argument("--email", required=True)
+
     ul = sub.add_parser("unlock", help="Clear login lockout / per-IP rate-limit counters")
     ul.add_argument("--email", default=None, help="Lift the per-account lockout")
     ul.add_argument("--ip", default=None, help="Reset the per-IP login/OIDC counters")
@@ -299,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
         return _create_admin(args.email, args.password)
     if args.cmd == "list-users":
         return _list_users()
+    if args.cmd == "approve":
+        return _approve(args.email)
     if args.cmd == "unlock":
         if not (args.email or args.ip or args.everything):
             ul.error("give --email, --ip and/or --all")

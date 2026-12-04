@@ -3,6 +3,10 @@
 
 export type Role = "user" | "admin";
 
+// Pilot mode: "pending" accounts wait for an admin and see only the waiting page;
+// "rejected" ones are disabled.
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
 export interface Me {
   id: string;
   email: string;
@@ -17,6 +21,8 @@ export interface Me {
   // SSO: until when the last sign-in at the identity provider is recent enough to
   // delete the account (null: sign in again first; always null for local accounts).
   reauth_until?: string | null;
+  // Absent from older APIs: treated as approved.
+  approval_status?: ApprovalStatus;
 }
 
 export interface AuthConfig {
@@ -75,6 +81,13 @@ export interface AdminUser {
   deletion_requested_at: string | null;
   // Retention erases the account from then on unless it signs in.
   inactive_deletion_at?: string | null;
+  approval_status?: ApprovalStatus;
+}
+
+// The counter of open approval requests (pilot mode).
+export interface PendingCount {
+  pending: number;
+  pilot_mode: boolean;
 }
 
 // ---- Retention (admin settings, runs) and the public summary ----------------------
@@ -302,10 +315,15 @@ export const api = {
   adminDeleteUser: (id: string) =>
     req<DeletionPending | undefined>(`/admin/users/${id}`, { method: "DELETE" }),
   adminExportUser: (id: string) => req<ExportLink>(`/admin/users/${id}/export`, { method: "POST" }),
+  adminApproveUser: (id: string) => req<AdminUser>(`/admin/users/${id}/approve`, { method: "POST" }),
+  adminRejectUser: (id: string) => req<AdminUser>(`/admin/users/${id}/reject`, { method: "POST" }),
+  adminPendingCount: () => req<PendingCount>("/admin/users/pending-count"),
 
   adminSettings: () => req<AdminSettings>("/admin/settings"),
   saveRetention: (retention: RetentionPolicy) =>
     req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ retention }) }),
+  savePilotMode: (pilot_mode: boolean) =>
+    req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ pilot_mode }) }),
   activateRetention: () => req<AdminSettings>("/admin/settings/retention/activate", { method: "POST" }),
   resetRetention: () => req<AdminSettings>("/admin/settings/retention/reset", { method: "POST" }),
   // Read-only: what a run would delete now with these (or the configured) periods.

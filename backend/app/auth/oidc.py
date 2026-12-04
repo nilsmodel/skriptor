@@ -189,6 +189,18 @@ def roles_from_claims(claims: dict) -> list[str]:
     return sorted(roles)
 
 
+def has_required_role(roles: list[str]) -> bool:
+    """Whether an SSO sign-in with these roles (realm + own client, see
+    ``roles_from_claims``) may proceed: always while OIDC_REQUIRED_ROLES is empty,
+    otherwise with one of those roles or an OIDC_ADMIN_ROLES role (an account the
+    IdP makes an app admin must never be locked out by a forgotten role)."""
+    required = settings.oidc_required_roles_list
+    if not required:
+        return True
+    allowed = set(required) | set(settings.oidc_admin_roles_list)
+    return bool(allowed.intersection(roles))
+
+
 def extract_roles(access_token: str) -> list[str]:
     """Read realm + own-client roles from the access token."""
     try:

@@ -170,6 +170,8 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-skriptor}
       OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
       OIDC_ADMIN_ROLES: ${OIDC_ADMIN_ROLES:-skriptor-admin}
+      # SSO sign-in only with one of these roles (or an admin role); empty = off.
+      OIDC_REQUIRED_ROLES: ${OIDC_REQUIRED_ROLES:-}
       OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-Single Sign-On}
       # false = SSO only (no password login); ignored while OIDC_ENABLED=false.
       LOCAL_LOGIN_ENABLED: ${LOCAL_LOGIN_ENABLED:-true}
@@ -219,7 +221,8 @@ services:
       # Maintenance service: seconds between scheduled retention runs, rows/objects per batch.
       RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-3600}
       RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-200}
-      # Pilot mode: seed value of the runtime switch in the admin area.
+      # Pilot mode: seed value of the runtime switch in the admin area (new SSO
+      # accounts wait for an admin's approval while it is on).
       PILOT_MODE: ${PILOT_MODE:-false}
     secrets:
       - app_secret_key

@@ -25,6 +25,7 @@ nav:
   admin_badge: Admin
   open_menu: Menü öffnen
   close_menu: Menü schließen
+  pending_badge: "{n} warten auf Freigabe"
 
 footer:
   tagline: Sprache zu Text mit Sprechererkennung
@@ -47,6 +48,7 @@ login:
     email_conflict: Diese E-Mail wird bereits von einem lokalen Konto verwendet. Die SSO-Verknüpfung wurde aus Sicherheitsgründen abgelehnt.
     disabled: Dieses Konto ist deaktiviert. Bitte wende dich an die Administration.
     rate: Zu viele Anmeldeversuche. Bitte in einer Minute erneut versuchen.
+    role: Deinem Konto fehlt beim Identitätsanbieter die Rolle für diese Anwendung. Bitte wende dich an die Administration.
     generic: Anmeldung fehlgeschlagen.
     totp_required: Bitte gib den Code aus deiner Authenticator-App ein.
     unexpected: Unerwarteter Fehler.
@@ -246,6 +248,43 @@ admin:
   load_error: Fehler beim Laden.
   inactive_deletion: "Löschung ab {date} ohne Anmeldung"
   inactive_deletion_hint: Meldet sich das Konto bis dahin nicht an, wird es gelöscht (Frist für inaktive Konten).
+  pending_count_one: 1 wartet auf Freigabe
+  pending_count_other: "{n} warten auf Freigabe"
+  filter_label: Konten anzeigen
+  filter_all: "Alle ({n})"
+  filter_pending: "Freigabe ausstehend ({n})"
+  pending_none: Kein Konto wartet auf Freigabe.
+  approval_pending: Freigabe ausstehend
+  approval_pending_hint: Hat sich im Pilotbetrieb per SSO angemeldet und sieht bis zur Freigabe nur eine Warteseite.
+  rejected: abgelehnt
+  rejected_hint: Abgelehnt und deaktiviert. „Freigeben“ lässt das Konto doch noch zu.
+  approve: Freigeben
+  reject: Ablehnen
+  reject_confirm: "Anfrage von {email} ablehnen? Das Konto wird deaktiviert und abgemeldet; meldet sich die Person erneut per SSO an, wird sie abgewiesen. Mit „Freigeben“ lässt es sich später doch noch zulassen."
+  approved_msg: "{email} ist freigegeben."
+  rejected_msg: "{email} wurde abgelehnt und deaktiviert."
+
+pending:
+  title: Freigabe ausstehend
+  text: "Dein Konto ({email}) ist angelegt und wartet auf die Freigabe durch die Administration. Sobald es freigegeben ist, kannst du {app} nutzen."
+  support: "Fragen? Schreib an"
+  no_support: Bei Fragen wende dich an die Administration.
+  check: Status prüfen
+  checking: Wird geprüft …
+  still_pending: Dein Konto ist noch nicht freigegeben. Versuch es später noch einmal.
+
+pilot:
+  title: Pilotbetrieb
+  intro: "Im Pilotbetrieb warten neue Konten, die sich per Single Sign-on anmelden, auf eine Freigabe in der Nutzerverwaltung; bis dahin sehen sie nur eine Warteseite. Bestehende Konten, lokale Konten und Konten mit Admin-Rolle beim Identitätsanbieter sind nicht betroffen."
+  label: Neue SSO-Konten erst nach Freigabe zulassen
+  mail_hint: Ist E-Mail-Versand (SMTP) eingerichtet, bekommen die Admins zu neuen Anfragen eine E-Mail ohne Namen, höchstens eine alle 10 Minuten.
+  off_note: Beim Ausschalten bleiben wartende Konten wartend, bis sie freigegeben oder abgelehnt werden.
+  env: "Startwert aus der .env (PILOT_MODE): {value}"
+  state_on: an
+  state_off: aus
+  saved_on: Pilotbetrieb eingeschaltet.
+  saved_off: Pilotbetrieb ausgeschaltet.
+  load_error: Die Einstellung konnte nicht geladen werden.
 
 retention:
   title: Aufbewahrung & Löschung

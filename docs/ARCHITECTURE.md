@@ -83,7 +83,8 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
   last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
   (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar) und deletion_requested_by
   (`admin`/`self`/`retention`), notify_on_completion,
-  approval_status (`pending`/`approved`/`rejected`, Pilotmodus).
+  approval_status (`pending`/`approved`/`rejected`, Pilotmodus: `app/auth/approval.py`; ein
+  wartendes Konto sieht nur `/auth/me` und die Warteseite der SPA).
 - **jobs**: id, user_id, original_filename (geht mit den Transkripten), status, params (JSONB),
   input_key (ein Upload gehört zu genau einem Auftrag), output_keys, progress, stage,
   detected_language, error, idempotency_key (unique je user), Zeitstempel, media_purged_at,

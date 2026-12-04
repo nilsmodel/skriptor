@@ -21,7 +21,13 @@ from app.audit import (
     email_detail,
     record_audit,
 )
-from app.auth.deps import active_user, current_session, current_user, require_csrf
+from app.auth.deps import (
+    active_user,
+    approved_user,
+    current_session,
+    current_user,
+    require_csrf,
+)
 from app.auth.reauth import account_locked, reauth_failed, reauth_guard, sso_reauth_until
 from app.auth.schemas import (
     AuthConfig,
@@ -106,6 +112,7 @@ async def _me(
         notify_on_completion=user.notify_on_completion,
         inactive_deletion_after=inactive_after,
         reauth_until=sso_reauth_until(session) if session is not None else None,
+        approval_status=user.approval_status,
     )
 
 
@@ -269,7 +276,8 @@ async def change_password(
     request: Request,
     response: Response,
     payload: ChangePasswordRequest,
-    user: User = Depends(current_user),
+    # Not active_user: it is the way out of must_change_password.
+    user: User = Depends(approved_user),
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ) -> MeResponse:

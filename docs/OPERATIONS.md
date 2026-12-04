@@ -40,7 +40,8 @@ Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, extern
    - Realm-Rollen `skriptor-admin`, `skriptor-user` anlegen und zuweisen (alternativ Client-Rollen
      **des Clients `OIDC_CLIENT_ID`**; gleichnamige Rollen anderer Clients werden ignoriert).
      Die Rolle von SSO-Konten wird bei jeder Anmeldung aus Keycloak übernommen und ist in der
-     Admin-Oberfläche nicht änderbar.
+     Admin-Oberfläche nicht änderbar. Sollen sich nur Konten mit `skriptor-user` anmelden können:
+     `OIDC_REQUIRED_ROLES=skriptor-user` (siehe „Nur Konten mit bestimmter Rolle“).
 5. **Optional: nur SSO** mit `LOCAL_LOGIN_ENABLED=false` in `.env`, danach
    `docker compose up -d api`. Die Anmeldeseite zeigt dann nur den SSO-Button,
    `POST /api/auth/login` antwortet mit `403`, und offene Passwort-Sitzungen enden beim nächsten
@@ -362,9 +363,8 @@ Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
 | `GET /api/admin/settings/retention/lifecycle` | gewünschte Lifecycle-Regel je Bereich und ob der Bucket sie hat (`ok`, `missing`, `drift`, `error`), jetzt aus MinIO gelesen |
 
 Jede Änderung wird protokolliert (`retention_policy_changed` mit alten und neuen Werten,
-`pilot_mode_changed`), ebenso „Jetzt ausführen“ (`retention_run_requested`, nur der Modus). Den
-Pilotmodus wertet dieser Stand noch nicht aus; neue SSO-Konten werden weiterhin sofort
-freigeschaltet.
+`pilot_mode_changed`), ebenso „Jetzt ausführen“ (`retention_run_requested`, nur der Modus). Was
+der Pilotmodus bewirkt, steht im nächsten Abschnitt.
 
 **Was Nutzer sehen:** Solange die Aufbewahrung aktiv ist (Modus `on`), steht in der Auftragsliste
 unter dem Erstelldatum „gelöscht ab …“ und in der Auftragsansicht „Ergebnisse verfügbar bis“ und
@@ -380,6 +380,87 @@ bzw. im Proxy-Modus `500`.
 Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neuen Image) entfernt
 die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
 gehen dabei verloren.
+
+### Pilotmodus: neue SSO-Konten erst nach Freigabe
+
+Für einen Pilotbetrieb mit einem offenen Identitätsanbieter (etwa mit Selbstregistrierung): Ist der
+Pilotmodus an, bekommt ein SSO-Konto, das sich **zum ersten Mal** anmeldet, den Status
+„Freigabe ausstehend“ (`approval_status = pending`). Es kann sich anmelden und sieht eine Warteseite
+mit der Support-Adresse aus `BRAND_SUPPORT_EMAIL` (ohne sie den Hinweis, sich an die Administration
+zu wenden), „Status prüfen“ und „Abmelden“. Die API beantwortet für ein wartendes Konto jeden Aufruf
+mit Sitzung mit `403` und `{"detail": "pending_approval"}` (Header `X-Reason: pending-approval`);
+ausgenommen sind nur `GET /api/auth/me` (zeigt `approval_status`), `GET /api/auth/csrf` und
+`POST /api/auth/logout`. Öffentliche Aufrufe ohne Sitzung (`/api/branding`, `/api/auth/config`,
+`/api/privacy/policy`) bleiben erreichbar. Ein wartendes Konto kann also weder hochladen noch
+Aufträge anlegen, exportieren oder sein Konto selbst löschen; Auskunft und Löschung erledigen Admins
+(Export und Löschen in der Nutzerverwaltung).
+
+**Nicht betroffen** sind Konten, die schon vorher bestanden, Konten, die angelegt wurden, während
+der Pilotmodus aus war, lokale Konten (Bootstrap-Admin, `create-admin`) und SSO-Konten mit einer
+Rolle aus `OIDC_ADMIN_ROLES`. Ein Admin-Konto ist immer freigegeben: Erhält ein wartendes Konto beim
+Identitätsanbieter die Admin-Rolle, ist es bei seiner nächsten Anmeldung freigegeben (Audit
+`user_approved` mit `via: oidc_admin_role`). So sperrt sich auch eine Installation im
+Nur-SSO-Betrieb nicht selbst aus.
+
+**Ein- und ausschalten:** unter **Administration → „Pilotbetrieb“** (wirkt sofort, Audit
+`pilot_mode_changed`) oder per `PUT /api/admin/settings` mit `{"pilot_mode": true}`. `PILOT_MODE` in
+der `.env` ist nur der Startwert (siehe oben), auch bei `RETENTION_LOCKED=true` bleibt der Schalter
+änderbar. Beim Ausschalten bleiben wartende Konten wartend, bis ein Admin entscheidet.
+
+**Entscheiden:** Die Nutzerverwaltung zeigt im Titel, wie viele Konten warten, und (solange welche
+warten) einen Filter „Freigabe ausstehend“; der Menüpunkt „Administration“ trägt dieselbe Zahl. Je
+Konto:
+
+- **Freigeben**: Das Konto kann die App sofort nutzen, ohne neue Anmeldung. Ein abgelehntes Konto
+  wird dabei wieder aktiviert; ein wartendes Konto, das ein Admin deaktiviert hat, bleibt
+  deaktiviert.
+- **Ablehnen** (nach Rückfrage): Das Konto wird deaktiviert (`approval_status = rejected`), seine
+  Sitzungen enden. Es bleibt gespeichert (E-Mail-Adresse, SSO-Kennung), damit eine erneute
+  SSO-Anmeldung abgewiesen wird (`/login?error=disabled`), statt eine neue Anfrage zu öffnen;
+  Löschen ist ein eigener Schritt. Zurück geht es nur über „Freigeben“: „Aktivieren“ lehnt die API
+  für abgelehnte Konten mit `409` ab. Ein gelöschtes SSO-Konto dagegen entsteht bei der nächsten
+  SSO-Anmeldung neu und wartet im Pilotmodus wieder auf Freigabe.
+- Ein Konto, dessen Löschung läuft, lässt sich weder freigeben noch ablehnen (`409`); es bleibt
+  gesperrt, bis die Löschung abgeschlossen ist.
+
+| Aufruf (Admin-Sitzung, ändernde mit CSRF-Token) | Wirkung |
+|---|---|
+| `GET /api/admin/users?approval=pending` | nur wartende Konten (auch solche, deren Löschung läuft); ohne Parameter alle |
+| `GET /api/admin/users/pending-count` | `{"pending": n, "pilot_mode": …}`: offene Anfragen (ohne Konten, deren Löschung läuft) |
+| `POST /api/admin/users/{id}/approve` | freigeben; Audit `user_approved` (`target`, `via: admin`) |
+| `POST /api/admin/users/{id}/reject` | ablehnen (deaktivieren); nur für wartende Konten, sonst `409`; Audit `user_rejected` |
+
+Wiederholte Aufrufe ändern nichts und erzeugen keinen weiteren Audit-Eintrag. Auf der Kommandozeile:
+`make approve EMAIL=…` bzw. `docker compose exec api python -m app.manage approve --email …` (Audit
+`user_approved` mit `via: cli`); `make create-admin` gibt ein befördertes Konto ebenfalls frei.
+`python -m app.manage list-users` markiert wartende und abgelehnte Konten (`approval-pending`,
+`approval-rejected`).
+
+**E-Mail an die Admins:** Ist SMTP eingerichtet (`SMTP_HOST` und `SMTP_FROM`), schickt die API nach
+einer neuen Anfrage jedem aktiven Admin mit bestätigter Adresse eine E-Mail mit der Zahl der offenen
+Anfragen und dem Link `…/admin?approval=pending`, ohne Namen oder Adresse der anfragenden Person.
+Höchstens eine solche E-Mail alle 10 Minuten (Sperre in Redis); weitere Anfragen in dieser Zeit
+stehen in der Zahl der nächsten E-Mail und in der Nutzerverwaltung. Ohne SMTP gibt es keine
+E-Mail. Ein Fehler beim Versand ändert an der Anmeldung nichts (Log `approval_notification_failed`,
+nur der Fehlertyp).
+
+**Aufbewahrung:** Wartende Konten zählen für die Frist inaktiver Konten wie andere Nutzerkonten;
+abgelehnte sind deaktiviert und werden davon nicht gelöscht. Wer sie nicht mehr als Sperre braucht,
+löscht sie in der Nutzerverwaltung.
+
+### Nur Konten mit bestimmter Rolle (`OIDC_REQUIRED_ROLES`)
+
+Unabhängig vom Pilotmodus: `OIDC_REQUIRED_ROLES` (Komma-Liste, Standard leer = aus) lässt eine
+SSO-Anmeldung nur zu, wenn das Access-Token eine dieser Rollen trägt, gezählt wie bei
+`OIDC_ADMIN_ROLES` (Realm-Rollen und Rollen des Clients `OIDC_CLIENT_ID`; gleichnamige Rollen
+anderer Clients zählen nicht). Eine Rolle aus `OIDC_ADMIN_ROLES` genügt immer, damit sich Admins
+nicht aussperren. Ohne passende Rolle leitet die API auf `/login?error=role` um, bevor ein Konto
+angelegt oder aktualisiert wird und bevor eine Sitzung entsteht; protokolliert wird
+`login_failure` mit `reason: role_missing` (bei einem bekannten Konto mit dessen ID, sonst ohne
+Konto und ohne E-Mail-Adresse). Geprüft wird bei der Anmeldung: Entzieht der Identitätsanbieter
+die Rolle später, endet eine laufende Sitzung erst mit ihrem Ablauf oder wenn der
+Identitätsanbieter die Token nicht mehr erneuert; zum sofortigen Sperren das Konto hier
+deaktivieren. Beispiel: `OIDC_REQUIRED_ROLES=skriptor-user`, danach `docker compose up -d api`.
 
 ## Wartungsdienst & Löschläufe
 

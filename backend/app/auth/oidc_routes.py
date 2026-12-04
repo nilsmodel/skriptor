@@ -1,19 +1,27 @@
-"""OIDC login + callback routes (mounted only when OIDC is enabled)."""
+"""OIDC login + callback routes (mounted only when OIDC is enabled).
+
+The callback refuses, before any account is touched or a session exists: a
+sign-in without a role from OIDC_REQUIRED_ROLES (when set; /login?error=role)
+and a disabled account or one being erased (/login?error=disabled). In pilot
+mode a new account starts waiting for approval (app/auth/approval.py).
+"""
 
 from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import LOGIN_FAILURE, OIDC_LOGIN, record_audit
-from app.auth import oidc
-from app.auth.provisioning import AccountConflict, AccountDisabled, provision_user
+from app.auth import approval, oidc
+from app.auth.provisioning import AccountConflict, AccountDisabled, provision
+from app.auth.service import get_user_by_external
 from app.config import settings
 from app.db import get_db
 from app.logging_config import get_logger
+from app.models import ApprovalStatus
 from app.redis_client import session_redis
 from app.security import csrf
 from app.security.ratelimit import oidc_login_rate_exceeded
@@ -66,6 +74,7 @@ async def oidc_login(
 @router.get("/auth/oidc/callback")
 async def oidc_callback(
     request: Request,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     code: str | None = None,
     state: str | None = None,
@@ -95,8 +104,20 @@ async def oidc_callback(
         log.warning("oidc_token_validation_failed", error=str(exc))
         return RedirectResponse(_spa("/login?error=token"), status_code=302)
 
+    if not oidc.has_required_role(roles):
+        # OIDC_REQUIRED_ROLES: no account is created or synced. The audit row names
+        # an existing account by its id only, a new identity not at all.
+        known = await get_user_by_external(db, id_claims["iss"], id_claims["sub"])
+        await record_audit(
+            event_type=LOGIN_FAILURE,
+            actor_user_id=known.id if known else None,
+            request=request,
+            detail={"reason": "role_missing", "auth_method": "keycloak"},
+        )
+        return RedirectResponse(_spa("/login?error=role"), status_code=302)
+
     try:
-        user = await provision_user(
+        result = await provision(
             db,
             issuer=id_claims["iss"],
             subject=id_claims["sub"],
@@ -116,6 +137,11 @@ async def oidc_callback(
             detail={"reason": "disabled", "auth_method": "keycloak"},
         )
         return RedirectResponse(_spa("/login?error=disabled"), status_code=302)
+
+    user = result.user
+    if result.created and user.approval_status == ApprovalStatus.pending:
+        # Pilot mode: tell the admins (after the response, if SMTP is configured).
+        background.add_task(approval.notify_admins_of_request)
 
     tokens = oidc.tokens_from_response(token_resp)
     auth_time = oidc.auth_time_from_claims(id_claims)

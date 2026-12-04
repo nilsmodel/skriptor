@@ -113,6 +113,8 @@ def test_worker_removes_transcripts_of_a_job_deleted_while_it_ran(monkeypatch, f
         },
     )
     monkeypatch.setattr(tasks, "_download_with_retry", lambda key, dest, attempts=3: None)
+    # Progress updates write the job row; a unit test has no database.
+    monkeypatch.setattr(tasks, "_update", lambda *a, **k: None)
     monkeypatch.setattr(tasks.validate, "probe_duration", lambda path: 1.0)
     monkeypatch.setattr(tasks.pipeline, "run", lambda *a, **k: ({"segments": []}, "de"))
     monkeypatch.setattr(tasks.model_cache, "release_transient_memory", lambda: None)

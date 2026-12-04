@@ -1,5 +1,7 @@
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
+import { api } from "./api";
+import { PENDING_EVENT } from "./approval";
 import { useAuth } from "./auth";
 import { useBranding } from "./branding";
 import { useTheme } from "./theme";
@@ -11,6 +13,32 @@ import Dashboard from "./pages/Dashboard";
 import JobDetail from "./pages/JobDetail";
 import Admin from "./pages/Admin";
 import Account from "./pages/Account";
+import PendingApproval from "./pages/PendingApproval";
+
+// Admins: accounts waiting for approval (pilot mode), shown on the nav link. Read on
+// every page change; the user management also announces the number it loaded.
+function usePendingApprovals(isAdmin: boolean, pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let alive = true;
+    api
+      .adminPendingCount()
+      .then((r) => alive && setCount(r.pending))
+      .catch(() => {
+        /* the badge is optional */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isAdmin, pathname]);
+  useEffect(() => {
+    const onCount = (e: Event) => setCount((e as CustomEvent<number>).detail);
+    window.addEventListener(PENDING_EVENT, onCount);
+    return () => window.removeEventListener(PENDING_EVENT, onCount);
+  }, []);
+  return isAdmin ? count : 0;
+}
 
 function Nav() {
   const { me, logout } = useAuth();
@@ -18,6 +46,7 @@ function Nav() {
   const { resolved } = useTheme();
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const pending = usePendingApprovals(me?.role === "admin", pathname);
   // Small screens: the menu collapses behind a toggle (CSS decides when).
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
@@ -52,7 +81,17 @@ function Nav() {
           {t("nav.transcriptions")}
         </NavLink>
         <NavLink to="/account">{t("nav.account")}</NavLink>
-        {me?.role === "admin" && <NavLink to="/admin">{t("nav.admin")}</NavLink>}
+        {me?.role === "admin" && (
+          <NavLink to="/admin">
+            {t("nav.admin")}
+            {pending > 0 && (
+              <span className="badge running nav-count" title={t("nav.pending_badge", { n: pending })}>
+                <span aria-hidden="true">{pending}</span>
+                <span className="sr-only">{t("nav.pending_badge", { n: pending })}</span>
+              </span>
+            )}
+          </NavLink>
+        )}
         <div className="spacer" />
         <Controls />
         <span className="user">
@@ -86,6 +125,8 @@ function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: b
       </div>
     );
   if (!me) return <Navigate to="/login" replace />;
+  // Pilot mode: until an admin approves the account, every page is the waiting page.
+  if (me.approval_status === "pending") return <PendingApproval />;
   if (me.must_change_password && loc.pathname !== "/change-password")
     return <Navigate to="/change-password" replace />;
   if (adminOnly && me.role !== "admin") return <Navigate to="/" replace />;

@@ -60,6 +60,10 @@ Key characteristics:
 - 🛡️ **RBAC** (user/admin), CSRF protection, per-IP rate limiting, per-account
   lockout, optional **TOTP 2FA**, and a structured audit log.
 - 👤 **Multi-user** with tenant isolation and admin user management.
+- 🚦 **Optional pilot mode**: new SSO accounts wait for an admin's approval and
+  see only a waiting page until then; admins approve or reject them in the user
+  management (approval also with `make approve`). `OIDC_REQUIRED_ROLES`
+  optionally admits only SSO accounts with a given role.
 - 🌗 **Light / dark / auto theme** toggle (persisted) and **bilingual UI** (German/English)
   with a language switcher; all UI strings live in YAML language files.
 - 🎨 **White-label branding** via `BRAND_*` env (name, org, logos, accent colours),
@@ -233,7 +237,8 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
 | `HF_TOKEN` | HuggingFace token — enables diarization. |
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Upload and duration caps (keep the byte/human values in sync). |
-| `OIDC_*` | Keycloak issuer, client, admin-role mapping. |
+| `OIDC_*` | Keycloak issuer, client, admin-role mapping, optional required role (`OIDC_REQUIRED_ROLES`). |
+| `PILOT_MODE` | Initial value of the pilot-mode switch in the admin area (new SSO accounts wait for approval). |
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set; the filename only with `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Store only the network of client IPs in the audit log (default: full address, removed after the retention period). |
 

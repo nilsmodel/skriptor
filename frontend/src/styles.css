@@ -258,6 +258,13 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .preview-total { margin: 0.8rem 0 0.4rem; font-weight: 600; }
 .always-title { margin: 1rem 0 0.4rem; color: var(--muted); }
 .plain-list { list-style: none; padding: 0; margin: 0.2rem 0 0.5rem; display: flex; flex-direction: column; gap: 0.2rem; }
+
+/* ---- Pilot mode (approvals) ------------------------------------------- */
+.nav-count { margin-left: 0.4rem; padding: 0.05rem 0.45rem; font-variant-numeric: tabular-nums; }
+.admin-head { margin-bottom: 1rem; flex-wrap: wrap; }
+.admin-head h2 { margin: 0; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.title-count { font-size: 0.78rem; }
+.approval-filter button { padding: 0.35rem 0.8rem; }
 .wrap-anywhere { overflow-wrap: anywhere; }
 
 .spinner { border: 2.5px solid var(--border); border-top-color: var(--primary); border-radius: 50%; width: 20px; height: 20px; animation: spin 0.7s linear infinite; display: inline-block; }
@@ -320,6 +327,9 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   }
   .table-cards td:first-child::before { content: none; }
   .table-cards td .tag-list { justify-content: flex-end; }
+  /* Approval filter: two equal halves, big enough to tap. */
+  .approval-filter { display: flex; width: 100%; }
+  .approval-filter button { flex: 1; padding: 0.55rem 0.6rem; }
   .table-cards td .cell-lines { align-items: flex-end; text-align: right; }
 
   /* Long labels (retention periods) would squeeze the value: one column. */

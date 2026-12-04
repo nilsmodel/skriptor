@@ -1,13 +1,21 @@
-"""Optional e-mail notifications (sent by the worker when a job finishes).
+"""Optional e-mail notifications.
 
-Enabled only when SMTP is configured (see Settings.notifications_enabled). Sending
-is best-effort: a failure is logged but never affects the job outcome.
+Enabled only when SMTP is configured (see Settings.notifications_enabled).
+Sending is best-effort: a failure is logged but never affects the job outcome
+or the request that triggered it.
 
-Kept small on purpose (the mail leaves the app's reach: SMTP relays and
-mailboxes keep it): status and link only. The recording's filename only with
-``NOTIFY_INCLUDE_FILENAME=true``; never transcript content. The log line names
-the job, not the recipient. Who gets a mail at all decides the worker
-(app/transcription/tasks.py, ``_collect_notify``).
+Two kinds, both kept small on purpose (the mail leaves the app's reach: SMTP
+relays and mailboxes keep it):
+
+- the worker's completion mail to a job's owner: status and link only. The
+  recording's filename only with ``NOTIFY_INCLUDE_FILENAME=true``; never
+  transcript content. Who gets one decides the worker
+  (app/transcription/tasks.py, ``_collect_notify``);
+- in pilot mode, the API's mail to admins that an account waits for approval
+  (app/auth/approval.py): the number of open requests and a link, never who
+  asked.
+
+Log lines name the job or a count, never a recipient.
 """
 
 from __future__ import annotations
@@ -26,8 +34,18 @@ _STATUS_DE = {
 }
 
 
+def _app_url(path: str) -> str:
+    return f"{settings.app_public_url.rstrip('/')}{path}"
+
+
 def _job_url(job_id: str) -> str:
-    return f"{settings.app_public_url.rstrip('/')}/jobs/{job_id}"
+    return _app_url(f"/jobs/{job_id}")
+
+
+def _sender_note() -> str:
+    return f"Diese E-Mail wurde automatisch von {settings.brand_name}" + (
+        f" ({settings.brand_org})" if settings.brand_org else ""
+    )
 
 
 def build_message(to_email: str, *, job_id: str, filename: str | None, status: str) -> EmailMessage:
@@ -41,8 +59,7 @@ def build_message(to_email: str, *, job_id: str, filename: str | None, status: s
         "Hallo,\n\n"
         f"{what} wurde {status_de}.\n\n"
         f"Ergebnis öffnen:\n{_job_url(job_id)}\n\n"
-        f"Diese E-Mail wurde automatisch von {settings.brand_name}"
-        + (f" ({settings.brand_org})" if settings.brand_org else "")
+        + _sender_note()
         + " gesendet. Benachrichtigungen lassen sich in den Kontoeinstellungen abschalten.\n"
     )
     msg = EmailMessage()
@@ -59,21 +76,61 @@ def send_job_done_email(to_email: str, *, job_id: str, filename: str | None, sta
 
     try:
         msg = build_message(to_email, job_id=job_id, filename=filename, status=status)
-        if settings.smtp_ssl:
-            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as s:
-                _login_and_send(s, msg)
-        else:
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as s:
-                if settings.smtp_starttls:
-                    s.starttls()
-                _login_and_send(s, msg)
+        _send([msg])
         log.info("notification_sent", job_id=job_id, status=status)
     except Exception as exc:  # noqa: BLE001 — never let notification break a job
         # Type only: SMTP errors can quote the recipient address.
         log.warning("notification_failed", job_id=job_id, error=type(exc).__name__)
 
 
-def _login_and_send(server: smtplib.SMTP, msg: EmailMessage) -> None:
+# ---- Pilot mode: an account waits for approval ----------------------------------
+def build_approval_request_message(to_email: str, *, pending: int) -> EmailMessage:
+    """The mail to an admin. It names no person: the requests are in the user
+    management, behind the admin's sign-in."""
+    requests = "Eine Anfrage wartet" if pending == 1 else f"{pending} Anfragen warten"
+    body = (
+        "Hallo,\n\n"
+        "im Pilotbetrieb hat sich ein neues Konto per Single Sign-on angemeldet und wartet "
+        "auf die Freigabe.\n"
+        f"{requests} auf eine Entscheidung.\n\n"
+        f"Freigeben oder ablehnen:\n{_app_url('/admin?approval=pending')}\n\n"
+        + _sender_note()
+        + " an die Admins gesendet, weil der Pilotmodus eingeschaltet ist.\n"
+    )
+    msg = EmailMessage()
+    msg["Subject"] = "Neues Konto wartet auf Freigabe"
+    msg["From"] = settings.smtp_from
+    msg["To"] = to_email
+    msg.set_content(body)
+    return msg
+
+
+def send_approval_request_emails(recipients: list[str], *, pending: int) -> int:
+    """One mail per admin over one SMTP connection; the number sent (0 on failure)."""
+    if not settings.notifications_enabled or not recipients:
+        return 0
+    try:
+        _send([build_approval_request_message(to, pending=pending) for to in recipients])
+    except Exception as exc:  # noqa: BLE001 — never let a notification break a sign-in
+        log.warning("approval_notification_failed", error=type(exc).__name__)
+        return 0
+    log.info("approval_notification_sent", recipients=len(recipients), pending=pending)
+    return len(recipients)
+
+
+def _send(messages: list[EmailMessage]) -> None:
+    if settings.smtp_ssl:
+        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as s:
+            _login_and_send(s, messages)
+    else:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as s:
+            if settings.smtp_starttls:
+                s.starttls()
+            _login_and_send(s, messages)
+
+
+def _login_and_send(server: smtplib.SMTP, messages: list[EmailMessage]) -> None:
     if settings.smtp_user:
         server.login(settings.smtp_user, settings.smtp_password)
-    server.send_message(msg)
+    for msg in messages:
+        server.send_message(msg)

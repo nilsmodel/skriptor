@@ -4,8 +4,8 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin unlock reset-totp audit-ref finish-erasures retention-preview retention-run \
-        trust-ca fmt lock lock-gpu clean
+        create-admin approve unlock reset-totp audit-ref finish-erasures retention-preview \
+        retention-run trust-ca fmt lock lock-gpu clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -47,6 +47,9 @@ migrate: ## Run DB migrations (usually automatic via the migrate service)
 
 create-admin: ## Create/promote a local admin: make create-admin EMAIL=you@example.com
 	$(COMPOSE) exec api python -m app.manage create-admin --email "$(EMAIL)"
+
+approve: ## Pilot mode: let a waiting account in: make approve EMAIL=someone@example.com
+	$(COMPOSE) exec api python -m app.manage approve --email "$(EMAIL)"
 
 unlock: ## Lift login lockout / per-IP limits: make unlock EMAIL=you@example.com | IP=203.0.113.7 | ALL=1
 	$(COMPOSE) exec api python -m app.manage unlock $(if $(EMAIL),--email "$(EMAIL)") $(if $(IP),--ip "$(IP)") $(if $(ALL),--all)

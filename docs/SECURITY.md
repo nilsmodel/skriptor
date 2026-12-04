@@ -59,6 +59,19 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `iss`, `exp` geprüft); für `OIDC_ADMIN_ROLES` zählen nur Realm-Rollen und Rollen des eigenen
   Clients. Rollenänderungen an SSO-Konten lehnt die Admin-API mit `409` ab; Deaktivieren bleibt
   möglich. → `app/auth/oidc.py`, `app/auth/provisioning.py`, `app/admin/routes.py`
+- **Pflichtrolle für SSO** (optional, `OIDC_REQUIRED_ROLES`): Ohne eine der Rollen (oder eine
+  Admin-Rolle; gezählt wie bei `OIDC_ADMIN_ROLES`) weist der Callback die Anmeldung ab
+  (`/login?error=role`), bevor ein Konto angelegt oder synchronisiert wird und bevor eine Sitzung
+  entsteht. Geprüft wird bei der Anmeldung, nicht bei jeder Token-Erneuerung.
+  → `app/auth/oidc.py`, `app/auth/oidc_routes.py`
+- **Pilotmodus** (optional, Laufzeitschalter): Neue SSO-Konten ohne Admin-Rolle starten als
+  `pending`. Der Guard `approved_user` (Teil von `active_user` und damit von `require_admin`)
+  beantwortet für sie jeden Aufruf mit Sitzung mit `403 pending_approval`; nur `/auth/me`,
+  `/auth/csrf` und `/auth/logout` nutzen ihn nicht, ein Test hält diese Liste geschlossen
+  (`tests/test_pilot_mode.py`). Freigeben und Ablehnen (= Deaktivieren, Sitzungen enden) nur durch
+  Admins oder die CLI, jeweils mit Audit-Eintrag in derselben Transaktion; ein Konto, dessen
+  Löschung läuft, kann dabei nicht wieder zugelassen werden. → `app/auth/approval.py`,
+  `app/auth/deps.py`, `app/admin/routes.py`, `app/manage.py`
 - **Mandanten-Isolation**: Jede Job-Abfrage ist per `user_id` gefiltert (fremde Jobs: `404`).
   Admins können jeden Job lesen, herunterladen, abbrechen und löschen; alle Jobs listet die API nur
   mit `scope=all`. Jobs nur aus Objekt-Keys im Schema von `POST /uploads` unter der eigenen

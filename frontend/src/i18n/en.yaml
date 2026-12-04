@@ -25,6 +25,7 @@ nav:
   admin_badge: Admin
   open_menu: Open menu
   close_menu: Close menu
+  pending_badge: "{n} awaiting approval"
 
 footer:
   tagline: Speech to text with speaker recognition
@@ -47,6 +48,7 @@ login:
     email_conflict: This email is already used by a local account. The SSO link was refused for security reasons.
     disabled: This account is disabled. Please contact your administrator.
     rate: Too many sign-in attempts. Please try again in a minute.
+    role: Your account lacks the role for this application at the identity provider. Please contact your administrator.
     generic: Sign-in failed.
     totp_required: Please enter the code from your authenticator app.
     unexpected: Unexpected error.
@@ -246,6 +248,43 @@ admin:
   load_error: Failed to load.
   inactive_deletion: "Deleted from {date} without a sign-in"
   inactive_deletion_hint: Unless the account signs in before then, it is deleted (period for inactive accounts).
+  pending_count_one: 1 awaiting approval
+  pending_count_other: "{n} awaiting approval"
+  filter_label: Show accounts
+  filter_all: "All ({n})"
+  filter_pending: "Awaiting approval ({n})"
+  pending_none: No account is awaiting approval.
+  approval_pending: Awaiting approval
+  approval_pending_hint: Signed in with SSO during the pilot and sees only a waiting page until approved.
+  rejected: rejected
+  rejected_hint: Rejected and disabled. “Approve” lets the account in after all.
+  approve: Approve
+  reject: Reject
+  reject_confirm: "Reject the request of {email}? The account is disabled and signed out; if the person signs in with SSO again, they are turned away. “Approve” can still let it in later."
+  approved_msg: "{email} has been approved."
+  rejected_msg: "{email} has been rejected and disabled."
+
+pending:
+  title: Approval pending
+  text: "Your account ({email}) has been created and is waiting for approval by the administrators. Once it is approved, you can use {app}."
+  support: "Questions? Write to"
+  no_support: If you have questions, please contact your administrator.
+  check: Check status
+  checking: Checking …
+  still_pending: Your account has not been approved yet. Please try again later.
+
+pilot:
+  title: Pilot mode
+  intro: "In pilot mode, new accounts that sign in with single sign-on wait for approval in the user management; until then they only see a waiting page. Existing accounts, local accounts and accounts with an admin role at the identity provider are not affected."
+  label: Admit new SSO accounts only after approval
+  mail_hint: If e-mail (SMTP) is set up, the admins get an e-mail about new requests without names, at most one every 10 minutes.
+  off_note: Switching it off keeps waiting accounts waiting until they are approved or rejected.
+  env: "Initial value from .env (PILOT_MODE): {value}"
+  state_on: "on"
+  state_off: "off"
+  saved_on: Pilot mode switched on.
+  saved_off: Pilot mode switched off.
+  load_error: The setting could not be loaded.
 
 retention:
   title: Retention & deletion

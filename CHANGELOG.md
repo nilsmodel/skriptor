@@ -103,8 +103,43 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Pilot mode** (T88; off by default, `PILOT_MODE` seeds the switch, admins
+  change it at runtime in the new "Pilotbetrieb" card of the admin area or with
+  `PUT /api/admin/settings`). While it is on, an SSO identity signing in for
+  the first time gets an account with `approval_status: pending`: it can sign
+  in and sees a waiting page with the support address from
+  `BRAND_SUPPORT_EMAIL`; every API call with a session except
+  `GET /api/auth/me`, `GET /api/auth/csrf` and `POST /api/auth/logout`
+  answers `403` with `{"detail": "pending_approval"}` (header
+  `X-Reason: pending-approval`). Accounts that existed before, accounts
+  created while pilot mode is off, local accounts and SSO accounts with an
+  `OIDC_ADMIN_ROLES` role are never pending; a waiting account that gets the
+  admin role at the identity provider is approved at its next sign-in.
+  Admins see the number of waiting accounts in the user management and on the
+  "Administration" menu entry, filter to them, and approve ("Freigeben") or
+  reject ("Ablehnen" = disable and sign out) them:
+  `POST /api/admin/users/{id}/approve` and `…/reject`,
+  `GET /api/admin/users?approval=pending`,
+  `GET /api/admin/users/pending-count`, on the command line
+  `python -m app.manage approve --email …` (`make approve EMAIL=…`). Audit
+  events `user_approved` and `user_rejected` (account id and `via` only), in
+  the same transaction as the change. An account being erased can be neither
+  approved nor rejected, and a rejected account can be enabled again only by
+  approving it (`PATCH` with `disabled: false` answers `409`). With SMTP
+  configured, the admins get an e-mail about a new request (number of open
+  requests and a link, no name or address), at most one every 10 minutes.
+  `user_created` of a waiting account carries `approval: pending`;
+  `create-admin` also approves the account it promotes. No database
+  migration: the column came with `0003`.
+- `OIDC_REQUIRED_ROLES` (comma-separated, default empty = off): an SSO
+  sign-in needs one of these roles or an `OIDC_ADMIN_ROLES` role, counted
+  like the admin roles (realm roles and roles of `OIDC_CLIENT_ID`).
+  Otherwise the callback redirects to `/login?error=role` before an account
+  is created or synced and before a session exists, and audits
+  `login_failure` with `reason: role_missing`. The roles are checked at
+  sign-in, not at token refresh.
 - Runtime settings for retention and pilot mode (the maintenance service below
-  applies the retention settings; pilot mode has no effect yet). Database
+  applies the retention settings; pilot mode is described below). Database
   migration `0003` adds the one-row table `runtime_settings`, seeded once
   from the new `RETENTION_*` and `PILOT_MODE` variables (documented in
   `.env.example` and docs/OPERATIONS.md, "Aufbewahrung & Pilotmodus"), the

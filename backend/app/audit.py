@@ -58,6 +58,10 @@ JOB_DELETED = "job_deleted"
 ADMIN_ACTION = "admin_action"
 RETENTION_POLICY_CHANGED = "retention_policy_changed"
 PILOT_MODE_CHANGED = "pilot_mode_changed"
+# Pilot mode (app/auth/approval.py): an admin let a waiting account in, or turned
+# it away (= disabled it). ``target`` and ``via`` (admin, cli, oidc_admin_role).
+USER_APPROVED = "user_approved"
+USER_REJECTED = "user_rejected"
 # Account erasure (app/privacy/erasure.py): phase 1 (requested, by whom) and
 # phase 2 (done). Details carry account UUIDs and counts, never an e-mail address.
 USER_DELETION_REQUESTED = "user_deletion_requested"
