@@ -68,8 +68,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Runtime settings for retention and pilot mode (groundwork; the app deletes
-  nothing based on them yet, and pilot mode has no effect yet). Database
+- Runtime settings for retention and pilot mode (the maintenance service below
+  applies the retention settings; pilot mode has no effect yet). Database
   migration `0003` adds the one-row table `runtime_settings`, seeded once
   from the new `RETENTION_*` and `PILOT_MODE` variables (documented in
   `.env.example` and docs/OPERATIONS.md, "Aufbewahrung & Pilotmodus"), the
@@ -126,6 +126,43 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   confirmation names what is deleted and, for SSO accounts, that the identity
   provider account remains (the next SSO sign-in creates a new, empty
   account).
+- **Retention runs in a new always-on service `maintenance`** (same image as
+  the API, `python -m app.maintenance`, no profile, `data` network only,
+  256 MB by default via `MAINTENANCE_MEM_LIMIT`, healthcheck on a heartbeat
+  file). It runs right after it starts and then every
+  `RETENTION_INTERVAL_SECONDS` (default 3600), takes `RETENTION_BATCH_SIZE`
+  rows or objects per batch (default 200), and ends a run after its current
+  item once 10 minutes have passed or on `SIGTERM` (the next run continues
+  there). A Postgres advisory lock keeps it and the CLI from running at the
+  same time. A run (`app/privacy/retention.py`):
+  - in every mode: fails jobs that no worker will finish (`pending` for over
+    an hour, `queued` for over 7 days, `running` for over the hard task time
+    limit plus an hour, or unfinished longer than 7 days plus three times that
+    limit) with a German message for the owner; finishes pending account
+    erasures; removes objects older than 24 hours under
+    `uploads/<user>/<upload>/` and `transcripts/<user>/<job>/` that no job
+    needs any more (account or job deleted, upload never used for a job, or
+    written again after retention deleted the media or transcripts);
+  - in mode `on` (only counts in `dry_run`, skipped in `off`): erases accounts
+    without a sign-in for `inactive_account_days` (never admins or disabled
+    accounts), deletes audit rows after `audit_days` and strips IP address,
+    user agent and request id after `audit_network_days`, clears TOTP secrets
+    not confirmed within a day, deletes source media 10 minutes after the job
+    ended (or `media_max_days` after the job was created), transcripts with the
+    filename after `transcript_days` and job entries after `job_days` /
+    `failed_job_days`;
+  - never touches data of an unfinished job, deletes objects before the
+    database rows (a storage error keeps the row and counts as an error; the
+    next run retries), and records counts and fixed English error strings
+    only in `retention_runs` (runs that changed nothing are kept 7 days, the
+    others at least 90 days or as long as the audit log) and, when it changed
+    something or failed, in the audit event `retention_run`.
+  `python -m app.manage retention preview` (`make retention-preview`) counts
+  what the configured periods would delete; `python -m app.manage retention run
+  [--dry-run]` (`make retention-run [DRY_RUN=1]`) runs now. Database migration
+  `0005` adds `users.totp_setup_at` (existing unconfirmed TOTP secrets get the
+  time of the migration) and an index on `jobs.input_key`; `alembic downgrade
+  0004` removes both. See docs/OPERATIONS.md, "Wartungsdienst & Löschläufe".
 - `python -m app.manage reset-totp --email …` and `make reset-totp` switch
   off 2FA for a local account whose authenticator is lost (audit event
   `totp_disabled` with `via: cli`); the user then signs in with the password
@@ -149,6 +186,28 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   file stays while another job of the same user references the same upload.
   Transcripts a worker uploads after its job was deleted are removed again.
 - The worker sends no completion e-mail to accounts that are disabled or being
+  deleted.
+- **The app owns the bucket lifecycle (ILM) rules; `minio-init` no longer adds
+  the 3-day (uploads) and 30-day (transcripts) rules.** In mode `on` the
+  maintenance service keeps one prefix-scoped rule per area,
+  `skriptor-retention-uploads` and `skriptor-retention-transcripts` (also
+  when both areas share one bucket), as a backstop behind its own deletion:
+  transcripts expire 7 days after `transcript_days`, uploads 7 days after
+  `media_max_days` but never before an unfinished job can have ended (11 days
+  with the default settings), so the rule does not delete the media of a job
+  that is still waiting or running. A period of `0` means no rule. In
+  `dry_run`, in `off` and while the upgrade preview is pending, the buckets
+  have no lifecycle rule at all, so nothing expires before an admin activates
+  retention. Settings changes reach the buckets at the next poll (every 30
+  seconds; after a run in progress has ended). **The app replaces the whole
+  lifecycle configuration of both buckets: rules added by hand are removed.**
+- **Upgrading:** `docker compose up -d` starts the new `maintenance` service
+  and runs migration `0005`. An installation that already had accounts stays
+  in preview: the first run removes the old lifecycle rules and deletes
+  nothing based on the periods until an admin activates retention (check with
+  `make retention-preview` first). Even in preview it fails stuck jobs,
+  finishes pending account erasures and removes orphaned objects, such as
+  files of accounts and jobs that earlier versions left behind when they were
   deleted.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
 - Responsive layout: below 1180px the navigation collapses behind a menu

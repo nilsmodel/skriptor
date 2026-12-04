@@ -8,7 +8,8 @@
 #   observability  -> Prometheus (internal scrapes)
 #   backup         -> periodic pg_dump sidecar
 #
-# Core services (proxy, api, postgres, redis, minio) have no profile and always run.
+# Core services (proxy, api, maintenance, postgres, redis, minio) have no profile and
+# always run.
 #
 # Quick start (dev, CPU + Keycloak):
 #   make secrets && COMPOSE_PROFILES=cpu,keycloak docker compose up -d --build
@@ -211,6 +212,9 @@ services:
       RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-90}
       RETENTION_AUDIT_NETWORK_DAYS: ${RETENTION_AUDIT_NETWORK_DAYS:-30}
       RETENTION_INACTIVE_ACCOUNT_DAYS: ${RETENTION_INACTIVE_ACCOUNT_DAYS:-0}
+      # Maintenance service: seconds between scheduled retention runs, rows/objects per batch.
+      RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-3600}
+      RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-200}
       # Pilot mode: seed value of the runtime switch in the admin area.
       PILOT_MODE: ${PILOT_MODE:-false}
     secrets:
@@ -262,6 +266,55 @@ services:
     restart: "no"
     cap_drop: [ALL]
     networks: [data]
+
+  # ------------------------------------------------------------------ #
+  # Maintenance — retention runs, pending erasures, stuck jobs, orphaned
+  # objects and the bucket lifecycle rules (app/maintenance.py). Same image
+  # as the API, no profile: runs with the cpu and the gpu worker alike.
+  # ------------------------------------------------------------------ #
+  maintenance:
+    <<: *hardened
+    build:
+      context: ./backend
+      target: api
+    image: skriptor/api:0.2.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "app.maintenance"]
+    environment: *backend_env
+    secrets:
+      - app_secret_key
+      - postgres_password
+      - redis_password
+      - minio_access_key
+      - minio_secret_key
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    init: true
+    # SIGTERM ends a run after its current item; give it time to record itself.
+    stop_grace_period: 60s
+    # The image's HEALTHCHECK probes the API port; this service has none.
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.maintenance", "--healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          memory: ${MAINTENANCE_MEM_LIMIT:-256M}
+          pids: 64
 
   # ------------------------------------------------------------------ #
   # Celery worker — CPU (profile: cpu)
@@ -467,7 +520,8 @@ services:
     networks: [data]
 
   # ------------------------------------------------------------------ #
-  # MinIO init — create buckets + retention lifecycle, then exit.
+  # MinIO init — create the buckets, then exit. Their lifecycle rules belong
+  # to the maintenance service (retention settings in the admin area).
   # ------------------------------------------------------------------ #
   minio-init:
     image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
@@ -485,8 +539,6 @@ services:
         done
         mc mb --ignore-existing local/${MINIO_BUCKET_UPLOADS:-uploads}
         mc mb --ignore-existing local/${MINIO_BUCKET_TRANSCRIPTS:-transcripts}
-        mc ilm rule add local/${MINIO_BUCKET_UPLOADS:-uploads} --expire-days 3 || true
-        mc ilm rule add local/${MINIO_BUCKET_TRANSCRIPTS:-transcripts} --expire-days 30 || true
         echo "minio init done"
     secrets:
       - minio_access_key

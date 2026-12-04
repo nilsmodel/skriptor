@@ -315,9 +315,10 @@ siehe `.env.example`) sind nur **Startwerte**: Übernommen werden sie einmal, be
 Neuinstallation bzw. bei dem Update, das die Tabelle anlegt (Migration `0003`). Danach gilt die
 gespeicherte Zeile.
 
-> **Stand:** Die Einstellungen werden gespeichert und sind über die Admin-API änderbar. Löschläufe,
-> Vorschau und Oberfläche fehlen noch: Die Anwendung löscht aufgrund dieser Fristen derzeit nichts.
-> Die Lifecycle-Regeln der Buckets aus `minio-init` (siehe „Backups“) gelten unverändert weiter.
+> **Stand:** Die Einstellungen werden gespeichert und sind über die Admin-API änderbar; der Dienst
+> `maintenance` setzt sie um (siehe „Wartungsdienst & Löschläufe“). Vorschau, Lauf-Verlauf und
+> „Jetzt ausführen“ in der Admin-Oberfläche fehlen noch; bis dahin gibt es sie über die CLI
+> (`make retention-preview`, `make retention-run`).
 
 **Modus** (`RETENTION_MODE`): `off` (nichts läuft), `dry_run` bzw. `preview` (Vorschau: nur
 zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
@@ -356,6 +357,89 @@ Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neue
 die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
 gehen dabei verloren.
 
+## Wartungsdienst & Löschläufe
+
+Der Dienst `maintenance` (gleiches Image wie die API, Befehl `python -m app.maintenance`, kein
+Profil, nur im Netz `data`) setzt die Aufbewahrung um. Er startet einen Lauf direkt nach seinem
+Start und danach alle `RETENTION_INTERVAL_SECONDS` (Standard 3600 s, also stündlich). Ändern
+Admins die Einstellungen, passt er die Lifecycle-Regeln der Buckets beim nächsten Abfragen an
+(alle 30 s; läuft gerade ein Lauf, direkt danach), ohne auf den nächsten Lauf zu warten. Ein Lauf
+hält eine Postgres-Advisory-Sperre: Läuft schon einer (etwa über die CLI), wird der zweite
+übersprungen und beim nächsten Abfragen nachgeholt. Nach 10 Minuten oder bei `docker compose stop`
+beendet ein Lauf den aktuellen Eintrag und hört auf; der nächste Lauf macht dort weiter.
+
+Was ein Lauf tut, in dieser Reihenfolge. **Zeitbasierte** Schritte löschen nur im Modus `on`,
+zählen im Modus `dry_run` (Vorschau) nur und entfallen bei `off`. Die mit **immer** markierten
+Schritte gehören nicht zur Aufbewahrung, sondern schließen ausdrückliche Löschungen ab oder
+beenden Aufträge, die kein Worker mehr bearbeitet; sie laufen in jedem Modus.
+
+| Schritt | Modus | Wirkung |
+|---|---|---|
+| Hängende Aufträge beenden | immer | Status „fehlgeschlagen“ mit Hinweis, gelöscht wird dabei nichts: „wartend“ (`pending`) seit über 1 h, „in der Warteschlange“ (`queued`) seit über 7 Tagen, „läuft“ seit über dem harten Task-Zeitlimit (`MAX_AUDIO_SECONDS` + 40 min) plus 1 h, und jeder unbeendete Auftrag, der älter ist als 7 Tage plus dreimal diese Laufzeit |
+| Kontolöschungen abschließen | immer | Phase 2 aller ausstehenden Löschungen (siehe „Konten löschen“) |
+| Inaktive Konten | zeitbasiert | Konten ohne Anmeldung seit `inactive_account_days` werden gelöscht; nie Admins, nie deaktivierte Konten (Deaktivieren hält ein Konto an) |
+| Audit-Protokoll | zeitbasiert | Einträge älter als `audit_days` werden gelöscht |
+| IP/User-Agent im Audit-Protokoll | zeitbasiert | IP-Adresse, User-Agent und Request-ID verschwinden aus Einträgen älter als `audit_network_days` |
+| 2FA-Einrichtung | zeitbasiert | ein 2FA-Geheimnis, das nicht binnen eines Tages bestätigt wurde, wird gelöscht |
+| Originalaufnahmen | zeitbasiert | 10 min nach Ende des Auftrags (bei „nach Abschluss löschen“) bzw. `media_max_days` nach dem Anlegen des Auftrags (Sekunden nach dem Upload); nie, solange ein unbeendeter Auftrag dieselbe Datei nutzt |
+| Transkripte | zeitbasiert | `transcript_days` nach Ende eines erfolgreichen Auftrags; mit ihnen der Dateiname |
+| Auftragseinträge | zeitbasiert | erfolgreiche nach `job_days`, fehlgeschlagene und abgebrochene nach `failed_job_days`, jeweils ab Auftragsende, mit allen Dateien |
+| Verwaiste Objekte | immer | Objekte älter als 24 h unter `uploads/<konto>/<upload>/…` bzw. `transcripts/<konto>/<auftrag>/…`, die kein Auftrag mehr braucht: Konto oder Auftrag gelöscht, Upload nie zu einem Auftrag geworden, oder nach dem Löschen der Originalaufnahme bzw. der Transkripte erneut hochgeladen. Objekte mit anderem Schlüsselaufbau bleiben unberührt |
+| Lifecycle-Regeln | immer | siehe unten |
+
+Die Daten eines unbeendeten Auftrags fasst kein Schritt an. Objekte werden vor den
+Datenbankeinträgen gelöscht; ist der Objektspeicher nicht erreichbar, bleibt der Eintrag, der
+Fehler wird gezählt und der nächste Lauf versucht es erneut.
+
+**Lifecycle-Regeln (MinIO-ILM)** sind das Sicherheitsnetz, falls der Wartungsdienst ausfällt. Die
+App verwaltet sie selbst (`minio-init` legt keine mehr an): je Bucket eine Regel
+`skriptor-retention-uploads` (Präfix `uploads/`) und `skriptor-retention-transcripts` (Präfix
+`transcripts/`), auch wenn beide Bereiche denselben Bucket nutzen.
+
+- Uploads: `media_max_days` + 7 Tage, mindestens aber so lange, wie ein Auftrag höchstens unbeendet
+  bleiben kann, plus Wartezeit bis zum Auftrag und zwei Laufintervalle (mit den Standardwerten
+  11 Tage). So löscht die Regel nie die Datei eines Auftrags, der noch wartet oder läuft, solange
+  der Wartungsdienst arbeitet. Fällt er länger aus, kann ein Auftrag, der so lange wartet, mit
+  „Datei konnte nicht aus dem Objektspeicher geladen werden“ fehlschlagen.
+- Transkripte: `transcript_days` + 7 Tage, die App löscht also immer zuerst.
+- Frist `0` (unbegrenzt): keine Regel für den Bereich.
+- Außerhalb des Modus `on` (Vorschau, ausstehende Vorschau nach einem Update, `off`) entfernt der
+  Dienst alle Regeln der beiden Buckets: Nichts verschwindet, bevor ein Admin aktiviert.
+
+Die App ersetzt die gesamte Lifecycle-Konfiguration dieser Buckets: **von Hand angelegte Regeln
+gehen verloren.** Wer eigene Regeln braucht, legt sie in anderen Buckets an. Den Zustand jedes
+Bereichs (`ok`, `missing`, `drift`, `error`) hält jeder Lauf fest.
+
+**Lauf-Protokoll:** Jeder Lauf schreibt eine Zeile in `retention_runs` (Auslöser, Modus, Anzahlen,
+Fehler als feste englische Texte; nie Objektschlüssel, Dateinamen oder E-Mail-Adressen). Läufe, die
+nichts geändert und keinen Fehler hatten (auch reine Vorschauen), bleiben 7 Tage, die übrigen
+mindestens 90 Tage bzw. so lange wie das Audit-Protokoll (bei `audit_days` = 0 unbegrenzt). Hat ein
+Lauf etwas geändert oder gelöscht oder ist etwas fehlgeschlagen, schreibt er zusätzlich das
+Audit-Ereignis `retention_run` (nur Anzahlen, ohne Akteur und IP-Adresse).
+
+CLI (im api-Container, dieselbe Sperre wie der Dienst):
+
+```bash
+make retention-preview          # zählt, was ein Lauf mit den konfigurierten Fristen löschen würde
+make retention-run              # ein Lauf jetzt, im wirksamen Modus (Vorschau: nur zählen)
+make retention-run DRY_RUN=1    # alles nur zählen, nichts ändern (auch keine Lifecycle-Regeln)
+docker compose logs maintenance
+```
+
+`retention run` endet mit Code 1, wenn gerade ein anderer Lauf die Sperre hält oder ein Schritt
+Fehler hatte. Einstellungen: `RETENTION_INTERVAL_SECONDS` (60 … 604800), `RETENTION_BATCH_SIZE`
+(Einträge bzw. Objekte je Durchgang, 1 … 5000, Standard 200), `MAINTENANCE_MEM_LIMIT` (Standard
+`256M`). Der Healthcheck des Dienstes prüft eine Heartbeat-Datei in `/tmp`, die er bei jeder
+Abfrage und während eines Laufs zwischen den Einträgen erneuert.
+
+**Nach dem Update** (Migration `0005`, neuer Dienst): Hatte die Installation schon Konten, startet
+der Dienst in der Vorschau. Er entfernt dabei die alten Lifecycle-Regeln (3 bzw. 30 Tage) aus
+`minio-init`; bis ein Admin die Aufbewahrung aktiviert, löscht also auch MinIO nichts mehr
+selbständig. In jedem Modus erledigt er aber die mit „immer“ markierten Schritte: Er beendet
+hängende Aufträge, schließt ausstehende Kontolöschungen ab und entfernt verwaiste Objekte, etwa
+Dateien von Konten und Aufträgen, die frühere Versionen beim Löschen im Speicher zurückgelassen
+haben. Vor dem Aktivieren mit `make retention-preview` prüfen, was die Fristen löschen würden.
+
 ## Konten löschen
 
 „Löschen“ in der Nutzerverwaltung (`DELETE /api/admin/users/{id}`) löscht ein Konto mit allen
@@ -387,17 +471,18 @@ mit `202` und `{"status": "pending", "reason": …}`:
 
 Ein Auftrag, der länger als das harte Zeitlimit eines Tasks (`MAX_AUDIO_SECONDS` + 40 min) plus
 eine Stunde als „läuft“ gilt, hat keinen Worker mehr (etwa nach einem Absturz) und hält die
-Löschung nicht mehr auf. `make finish-erasures` (`python -m app.manage finish-erasures`) schließt
-alle offenen Löschungen ab, bei denen das möglich ist; `list-users` markiert sie mit
-`deletion-pending`. Löschungen hängen nicht vom Aufbewahrungsmodus ab (auch nicht bei `off` oder
-`dry_run`).
+Löschung nicht mehr auf. Ausstehende Löschungen schließt der Wartungsdienst bei jedem Lauf ab;
+`make finish-erasures` (`python -m app.manage finish-erasures`) tut das sofort für alle, bei denen
+es möglich ist; `list-users` markiert sie mit `deletion-pending`. Löschungen hängen nicht vom
+Aufbewahrungsmodus ab (auch nicht bei `off` oder `dry_run`).
 
 Grenzen: Das Konto beim Identitätsanbieter bleibt bestehen; meldet sich die Person erneut per SSO
 an, entsteht ein neues, leeres Konto. Den Zugang sperrt man beim Identitätsanbieter oder hier mit
 „Deaktivieren“. Eine vor der Löschung ausgestellte Upload-URL bleibt bis zu ihrem Ablauf
 (`UPLOAD_URL_TTL`, Standard 1 h) gültig; ein dann noch laufender Browser-Upload legt seine Datei
-unter `uploads/<id>/` ab, die erst die Lifecycle-Regel des Buckets entfernt. Kopien in Backups
-bleiben, bis die Backups rotieren.
+unter `uploads/<id>/` ab. Der Wartungsdienst entfernt sie als verwaistes Objekt, sobald sie älter
+als 24 h ist (beim ersten Lauf danach, in jedem Modus). Kopien in Backups bleiben, bis die Backups
+rotieren.
 
 Beim Löschen eines einzelnen Auftrags entfernt die API zuerst dessen Dateien und dann den
 Eintrag; ist der Objektspeicher nicht erreichbar, antwortet sie mit `503` und der Auftrag bleibt
@@ -417,8 +502,10 @@ COMPOSE_PROFILES=cpu,backup docker compose up -d
 docker compose exec -T postgres pg_restore -U whisperx -d whisperx --clean < backups/<datei>.dump
 ```
 
-MinIO-Objekte (`uploads/`, `transcripts/`) haben Lifecycle-Regeln (3 bzw. 30 Tage) — bei Bedarf in
-`minio-init` anpassen und zusätzlich extern sichern.
+MinIO-Objekte (`uploads/`, `transcripts/`) sichert dieses Profil nicht; bei Bedarf extern sichern,
+mit denselben Fristen wie die Aufbewahrung. Ihre Lifecycle-Regeln verwaltet der Wartungsdienst
+(siehe „Wartungsdienst & Löschläufe“). Gelöschte Daten bleiben in den Dumps, bis diese rotieren;
+nach einem Restore wendet der nächste Lauf die Fristen erneut an (`make retention-run` sofort).
 
 ## E-Mail-Benachrichtigungen (optional)
 
@@ -463,6 +550,7 @@ Container werden dabei neu erstellt.
 | `WORKER_MEM_LIMIT` | `8G` | worker (CPU) | Modelle bleiben je Größe/Ausrichtungssprache resident |
 | `WORKER_PIDS_LIMIT` | `1024` | worker, worker-gpu | Torch-/OpenMP-Threadpools wachsen mit der Kernzahl |
 | `WORKER_GPU_MEM_LIMIT` | `0` (aus) | worker-gpu | opt-in, siehe unten |
+| `MAINTENANCE_MEM_LIMIT` | `256M` | maintenance | PIDs fest auf 64 |
 
 Reißt ein Worker sein Speicherlimit, beendet der Kernel-OOM-Killer in der Regel den
 Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt; nach drei

@@ -33,12 +33,12 @@ from app.privacy import erasure
 from app.redis_client import CANCEL_PREFIX, cancel_requested_sync, sync_control_redis
 from app.storage import minio_client
 from app.transcription import model_cache, pipeline, validate, writers
-from app.transcription.celery_app import celery_app
+from app.transcription.celery_app import MAX_DELIVERIES, celery_app
 
 log = get_logger("worker.task")
 
 _TERMINAL = {JobStatus.succeeded, JobStatus.failed, JobStatus.canceled}
-_MAX_DELIVERIES = 3  # poison-pill guard: cap redeliveries after native worker crashes
+_MAX_DELIVERIES = MAX_DELIVERIES  # poison-pill guard (celery_app.py)
 
 # job.error is shown to the job owner in the UI, so only fixed German texts go there.
 # Raw exception text (paths, endpoints, library internals) stays in the worker log.

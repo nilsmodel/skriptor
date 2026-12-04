@@ -357,6 +357,8 @@ async def totp_setup(
     secret = generate_secret()
     user.totp_secret_enc = encrypt_secret(secret)
     user.totp_enabled = False  # not active until confirmed
+    # Unconfirmed after a day, retention clears the secret again (app/privacy/retention.py).
+    user.totp_setup_at = datetime.now(UTC)
     await db.commit()
     return TOTPSetupResponse(secret=secret, provisioning_uri=provisioning_uri(secret, user.email))
 
@@ -385,6 +387,7 @@ async def totp_enable(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")
     await refund_login_rate(request)
     user.totp_enabled = True
+    user.totp_setup_at = None
     await db.commit()
     await record_audit(event_type=TOTP_ENABLED, actor_user_id=user.id, request=request)
     return _me(user, "local")
@@ -413,6 +416,7 @@ async def totp_disable(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Code ungültig")
     user.totp_enabled = False
     user.totp_secret_enc = None
+    user.totp_setup_at = None
     await db.commit()
     await record_audit(event_type=TOTP_DISABLED, actor_user_id=user.id, request=request)
     return _me(user, "local")

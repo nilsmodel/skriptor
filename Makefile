@@ -4,7 +4,8 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin unlock reset-totp finish-erasures trust-ca fmt lock lock-gpu clean
+        create-admin unlock reset-totp finish-erasures retention-preview retention-run \
+        trust-ca fmt lock lock-gpu clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -55,6 +56,12 @@ reset-totp: ## Switch off a user's 2FA (lost authenticator): make reset-totp EMA
 
 finish-erasures: ## Finish pending account erasures now (jobs ended or past the time limit)
 	$(COMPOSE) exec api python -m app.manage finish-erasures
+
+retention-preview: ## Count what a retention run would delete with the configured periods
+	$(COMPOSE) exec api python -m app.manage retention preview
+
+retention-run: ## Run retention now in the effective mode (DRY_RUN=1: count only, change nothing)
+	$(COMPOSE) exec api python -m app.manage retention run $(if $(DRY_RUN),--dry-run)
 
 trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.localhost
 	$(COMPOSE) cp caddy:/data/caddy/pki/authorities/local/root.crt caddy/root.crt

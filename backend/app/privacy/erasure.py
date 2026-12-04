@@ -132,6 +132,11 @@ class LastActiveAdmin(Exception):
     """Erasing this account would leave no enabled admin."""
 
 
+class NoLongerInactive(Exception):
+    """Retention selected the account as inactive, but it is not (any more): it
+    signed in meanwhile, was disabled, became an admin or is already being erased."""
+
+
 def abandoned_after() -> timedelta:
     """How long a job may stay running before an erasure stops waiting for it."""
     return timedelta(seconds=settings.task_time_limit_seconds) + _ABANDONED_MARGIN
@@ -235,10 +240,14 @@ def request_user_erasure(
     by: ErasureBy,
     actor_id: uuid.UUID | None = None,
     meta: AuditMeta | None = None,
+    inactive_before: datetime | None = None,
 ) -> int:
     """Phase 1. Idempotent: an account that is already being erased keeps its
     first request, and only its still active jobs are stopped again. Returns the
-    number of jobs still running. Raises UserNotFound, LastActiveAdmin."""
+    number of jobs still running. Raises UserNotFound, LastActiveAdmin.
+
+    ``inactive_before`` (retention): only an enabled, non-admin account whose last
+    sign-in is older, checked under the row lock; NoLongerInactive otherwise."""
     now = datetime.now(UTC)
     with SyncSessionLocal() as db:
         user = db.execute(
@@ -246,6 +255,13 @@ def request_user_erasure(
         ).scalar_one_or_none()
         if user is None:
             raise UserNotFound(str(user_id))
+        if inactive_before is not None and not (
+            user.app_role == AppRole.user
+            and not user.disabled
+            and user.deletion_requested_at is None
+            and user.last_activity_at < inactive_before
+        ):
+            raise NoLongerInactive(str(user_id))
         first = user.deletion_requested_at is None
         if first and user.app_role == AppRole.admin and not user.disabled:
             _lock_admin_accounts(db)

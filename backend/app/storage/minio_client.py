@@ -17,7 +17,7 @@ They are idempotent: an object or bucket that does not exist counts as deleted.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -324,53 +324,63 @@ def iter_objects(
         time.sleep(_BACKOFF_SECONDS * 2 ** (failures - 1))
 
 
-# The one lifecycle (ILM) rule Skriptor owns per bucket: a backstop behind the
-# app's own deletion (app/privacy/policy.py, lifecycle_days).
+# Skriptor's lifecycle (ILM) rules: a backstop behind the app's own deletion
+# (app/privacy/retention.py). One rule per area prefix ("uploads/",
+# "transcripts/"), so both areas can also share one bucket. Within a bucket the
+# app owns the whole configuration: rules added by hand are replaced.
 LIFECYCLE_RULE_ID = "skriptor-retention"
 LifecycleStatus = Literal["ok", "missing", "drift", "error"]
+# {prefix: expiry days}; empty = the bucket has no lifecycle rule at all.
+LifecycleRules = Mapping[str, int]
 
 
-def lifecycle_config(prefix: str, days: int) -> LifecycleConfig:
-    """Objects under ``prefix`` expire ``days`` days after they were written."""
-    if days < 1:
+def lifecycle_rule_id(prefix: str) -> str:
+    return f"{LIFECYCLE_RULE_ID}-{prefix.strip('/')}"
+
+
+def lifecycle_config(rules: LifecycleRules) -> LifecycleConfig:
+    """Objects under each prefix expire that many days after they were written."""
+    if not rules:
+        raise ValueError("a lifecycle configuration needs at least one rule")
+    if any(days < 1 for days in rules.values()):
         raise ValueError("lifecycle expiry needs at least one day")
     return LifecycleConfig(
         [
             Rule(
                 ENABLED,
                 rule_filter=Filter(prefix=prefix),
-                rule_id=LIFECYCLE_RULE_ID,
+                rule_id=lifecycle_rule_id(prefix),
                 expiration=Expiration(days=days),
             )
+            for prefix, days in sorted(rules.items())
         ]
     )
 
 
-def lifecycle_state(
-    config: LifecycleConfig | None, prefix: str, days: int | None
-) -> LifecycleStatus:
+def lifecycle_state(config: LifecycleConfig | None, rules: LifecycleRules) -> LifecycleStatus:
     """Compare a bucket's lifecycle configuration with the wanted one: exactly
-    Skriptor's rule (``days``), or no rule at all (``None``)."""
-    rules = list(config.rules) if config is not None else []
-    if days is None:
-        return "ok" if not rules else "drift"
+    Skriptor's rules, or no rule at all (empty ``rules``)."""
+    present = list(config.rules) if config is not None else []
     if not rules:
+        return "ok" if not present else "drift"
+    if not present:
         return "missing"
-    if len(rules) != 1:
-        return "drift"
-    rule = rules[0]
-    matches = (
-        rule.rule_id == LIFECYCLE_RULE_ID
-        and rule.status == ENABLED
-        and rule.rule_filter is not None
-        and rule.rule_filter.prefix == prefix
-        and rule.expiration is not None
-        and rule.expiration.days == days
-    )
-    return "ok" if matches else "drift"
+    found: dict[str, int | None] = {}
+    for rule in present:
+        prefix = rule.rule_filter.prefix if rule.rule_filter is not None else None
+        if (
+            prefix is None
+            or prefix in found
+            or rule.rule_id != lifecycle_rule_id(prefix)
+            or rule.status != ENABLED
+            or rule.expiration is None
+        ):
+            return "drift"
+        found[prefix] = rule.expiration.days
+    return "ok" if found == dict(rules) else "drift"
 
 
-def get_lifecycle_status(bucket: str, prefix: str, days: int | None) -> LifecycleStatus:
+def get_lifecycle_status(bucket: str, rules: LifecycleRules) -> LifecycleStatus:
     try:
         config = _retrying(
             "get_bucket_lifecycle", lambda: internal_client().get_bucket_lifecycle(bucket)
@@ -378,19 +388,19 @@ def get_lifecycle_status(bucket: str, prefix: str, days: int | None) -> Lifecycl
     except StorageError as exc:
         log.warning("lifecycle_status_failed", bucket=bucket, error=str(exc))
         return "error"
-    return lifecycle_state(config, prefix, days)
+    return lifecycle_state(config, rules)
 
 
-def reconcile_lifecycle(bucket: str, prefix: str, days: int | None) -> LifecycleStatus:
-    """Make Skriptor's rule (objects under ``prefix`` expire after ``days``) the
-    bucket's only lifecycle rule, or remove every rule for ``None``. Rules added
-    by hand are replaced. Returns "ok"; raises StorageError."""
-    if get_lifecycle_status(bucket, prefix, days) == "ok":
+def reconcile_lifecycle(bucket: str, rules: LifecycleRules) -> LifecycleStatus:
+    """Make Skriptor's rules the bucket's only lifecycle rules, or remove every
+    rule for empty ``rules``. Rules added by hand are replaced. Returns "ok";
+    raises StorageError."""
+    if get_lifecycle_status(bucket, rules) == "ok":
         return "ok"
     client = internal_client()
-    if days is None:
+    if not rules:
         _retrying("delete_bucket_lifecycle", lambda: client.delete_bucket_lifecycle(bucket))
     else:
-        config = lifecycle_config(prefix, days)
+        config = lifecycle_config(rules)
         _retrying("set_bucket_lifecycle", lambda: client.set_bucket_lifecycle(bucket, config))
     return "ok"

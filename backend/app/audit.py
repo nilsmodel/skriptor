@@ -46,6 +46,9 @@ PILOT_MODE_CHANGED = "pilot_mode_changed"
 # phase 2 (done). Details carry account UUIDs and counts, never an e-mail address.
 USER_DELETION_REQUESTED = "user_deletion_requested"
 USER_DELETED = "user_deleted"
+# A retention run that changed or deleted something, or failed somewhere
+# (app/privacy/retention.py). Counts only; no actor, no request data.
+RETENTION_RUN = "retention_run"
 
 
 @dataclass(frozen=True)

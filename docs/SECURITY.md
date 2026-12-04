@@ -130,7 +130,15 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Metadaten fehlen oder lügen können; Dateien ohne ermittelbare Dauer (z. B. WebM aus
   Browser-Aufnahmen) werden erst dort gekappt. → `app/transcription/validate.py`, `pipeline.py`
 - Downloads erst nach Ownership-Check (Presigned-GET 15 min; im Proxy-Modus streamt die API).
-  Lifecycle in MinIO: Uploads 3, Transkripte 30 Tage (best-effort von `minio-init` gesetzt).
+- **Aufbewahrung** setzt der Dienst `maintenance` um (Läufe standardmäßig stündlich,
+  Postgres-Advisory-Sperre, Objekte vor Datenbankeinträgen, Daten unbeendeter Aufträge nie):
+  zeitbasierte Löschungen nur im Modus `on`, nach einem Update erst nach der Aktivierung durch einen
+  Admin, auch mit `RETENTION_LOCKED=true`. In jedem Modus beendet er hängende Aufträge, schließt
+  ausstehende Kontolöschungen ab und entfernt Objekte, die kein Auftrag mehr braucht (älter als 24
+  h). Die Lifecycle-Regeln der Buckets verwaltet die App als Sicherheitsnetz (Uploads mindestens so
+  lange, wie ein Auftrag unbeendet sein kann; Transkripte Frist + 7 Tage), außerhalb von `on` keine.
+  Lauf-Protokoll und Audit-Ereignis `retention_run` enthalten nur Anzahlen.
+  → `app/privacy/retention.py`, `app/maintenance.py`, docs/OPERATIONS.md
 - **Löschen ohne Reste**: Beim Löschen eines Jobs entfernt die API zuerst seine Objekte (Upload-Ordner
   und Transkripte; die Quelldatei bleibt, solange ein anderer Job desselben Nutzers sie nutzt) und
   erst danach die Zeile; ist der Speicher nicht erreichbar, bleibt der Job (`503`). Lädt ein Worker
@@ -160,11 +168,15 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - `task_acks_late` + `reject_on_worker_lost`, kooperatives Cancel-Flag (Redis), Soft/Hard-Timeouts,
   Idempotenz-Key, **kein Auto-Retry bei CUDA-OOM**, VRAM-Cleanup zwischen Jobs.
   → `app/transcription/celery_app.py`, `tasks.py`
+- Hängende Jobs (nie eingereiht, Broker-Nachricht verloren, Worker abgestürzt) setzt der
+  Wartungsdienst auf „fehlgeschlagen“: `pending` nach 1 h, `queued` nach 7 Tagen, `running` nach
+  dem harten Zeitlimit plus 1 h. Sie belegen danach kein Job-Kontingent mehr und halten keine
+  Kontolöschung auf. → `app/privacy/retention.py`
 
 ## Infrastruktur
 
 - **Netz-Segmentierung**: `data` (`internal: true`, kein Internet) trägt Postgres, Redis, MinIO,
-  Keycloak und Prometheus. `public` ist ein normales Bridge-Netz mit ausgehendem Zugang für Caddy,
+  Keycloak, Prometheus und den Wartungsdienst (`maintenance`, nur in diesem Netz). `public` ist ein normales Bridge-Netz mit ausgehendem Zugang für Caddy,
   API und Worker (ACME, Modell-Downloads, IdP, HIBP, SMTP). Host-Ports veröffentlicht nur Caddy
   (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, Default 80/443, ohne `CADDY_BIND_ADDRESS` auf allen
   Schnittstellen); hinter einem äußeren Proxy `CADDY_BIND_ADDRESS=127.0.0.1` setzen (Docker-Ports

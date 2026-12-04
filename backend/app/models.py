@@ -104,6 +104,9 @@ class User(Base):
     # TOTP (local admins). Secret stored encrypted at rest.
     totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # When a not yet confirmed TOTP secret was stored (setup); retention clears it
+    # after a day. NULL once confirmed or removed.
+    totp_setup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     disabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -145,6 +148,8 @@ class Job(Base):
         Index("ix_jobs_status", "status"),
         Index("ix_jobs_created_at", "created_at"),
         Index("ix_jobs_finished_at", "finished_at"),
+        # Retention: media shared by several jobs, objects without a job.
+        Index("ix_jobs_input_key", "input_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=_uuid)

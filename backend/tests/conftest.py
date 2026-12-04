@@ -442,8 +442,11 @@ class FakeMinio:
         self.removed_objects: list[tuple[str, str]] = []
         # Error injection: deletions under these prefixes raise StorageError.
         self.fail_prefixes: set[str] = set()
-        # Lifecycle recorder: bucket -> (prefix, days); days None = no rule.
-        self.lifecycle: dict[str, tuple[str, int | None]] = {}
+        # Lifecycle recorder: bucket -> {prefix: days}; no entry = no rule. Rules
+        # set by hand (e.g. the former minio-init rules) use other prefixes.
+        self.lifecycle: dict[str, dict[str, int]] = {}
+        # Error injection: lifecycle calls on these buckets fail.
+        self.fail_lifecycle: set[str] = set()
         self.fput_calls: list[tuple[str, str, str]] = []
         self.ensure_buckets_calls = 0
 
@@ -509,16 +512,25 @@ class FakeMinio:
             size = self.sizes.get((b, key), len(self.objects.get((b, key), b"")))
             yield StoredObject(key, size, mtime)
 
-    def get_lifecycle_status(self, bucket: str, prefix: str, days: int | None) -> str:
+    def get_lifecycle_status(self, bucket: str, rules) -> str:
+        if bucket in self.fail_lifecycle:
+            return "error"
         current = self.lifecycle.get(bucket)
-        if days is None:
-            return "ok" if current is None or current[1] is None else "drift"
-        if current is None or current[1] is None:
+        if not rules:
+            return "ok" if not current else "drift"
+        if not current:
             return "missing"
-        return "ok" if current == (prefix, days) else "drift"
+        return "ok" if current == dict(rules) else "drift"
 
-    def reconcile_lifecycle(self, bucket: str, prefix: str, days: int | None) -> str:
-        self.lifecycle[bucket] = (prefix, days)
+    def reconcile_lifecycle(self, bucket: str, rules) -> str:
+        from app.storage.minio_client import StorageError
+
+        if bucket in self.fail_lifecycle:
+            raise StorageError("injected lifecycle failure")
+        if rules:
+            self.lifecycle[bucket] = dict(rules)
+        else:
+            self.lifecycle.pop(bucket, None)
         return "ok"
 
     def put_object(self, bucket: str, key: str, data: bytes = b"x", mtime=None) -> None:

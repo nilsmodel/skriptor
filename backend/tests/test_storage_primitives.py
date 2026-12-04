@@ -245,24 +245,26 @@ def test_iter_objects_missing_bucket_and_permanent_errors(client):
 
 
 # ---- lifecycle ------------------------------------------------------------------------
-def test_lifecycle_rule_is_prefix_scoped_with_our_id():
-    config = mc.lifecycle_config("uploads/", 10)
+def test_lifecycle_rules_are_prefix_scoped_with_our_ids():
+    config = mc.lifecycle_config({"uploads/": 10})
     (rule,) = config.rules
-    assert rule.rule_id == "skriptor-retention"
+    assert rule.rule_id == "skriptor-retention-uploads"
     assert rule.rule_filter.prefix == "uploads/"
     assert rule.expiration.days == 10
-    assert mc.lifecycle_state(config, "uploads/", 10) == "ok"
+    assert mc.lifecycle_state(config, {"uploads/": 10}) == "ok"
     with pytest.raises(ValueError):
-        mc.lifecycle_config("uploads/", 0)
+        mc.lifecycle_config({"uploads/": 0})
+    with pytest.raises(ValueError):
+        mc.lifecycle_config({})
 
 
 def test_lifecycle_state_detects_missing_and_drift():
-    ours = mc.lifecycle_config("transcripts/", 37)
-    assert mc.lifecycle_state(None, "transcripts/", 37) == "missing"
-    assert mc.lifecycle_state(ours, "transcripts/", 30) == "drift"  # other period
-    assert mc.lifecycle_state(ours, "uploads/", 37) == "drift"  # other prefix
-    assert mc.lifecycle_state(ours, "transcripts/", None) == "drift"  # should be gone
-    assert mc.lifecycle_state(None, "transcripts/", None) == "ok"
+    ours = mc.lifecycle_config({"transcripts/": 37})
+    assert mc.lifecycle_state(None, {"transcripts/": 37}) == "missing"
+    assert mc.lifecycle_state(ours, {"transcripts/": 30}) == "drift"  # other period
+    assert mc.lifecycle_state(ours, {"uploads/": 37}) == "drift"  # other prefix
+    assert mc.lifecycle_state(ours, {}) == "drift"  # should be gone
+    assert mc.lifecycle_state(None, {}) == "ok"
     # A rule added by hand (e.g. the former minio-init 30-day rule) is drift.
     by_hand = LifecycleConfig(
         [
@@ -274,9 +276,22 @@ def test_lifecycle_state_detects_missing_and_drift():
             )
         ]
     )
-    assert mc.lifecycle_state(by_hand, "transcripts/", 37) == "drift"
+    assert mc.lifecycle_state(by_hand, {"transcripts/": 37}) == "drift"
+    assert mc.lifecycle_state(by_hand, {}) == "drift"
     two = LifecycleConfig([*ours.rules, *by_hand.rules])
-    assert mc.lifecycle_state(two, "transcripts/", 37) == "drift"
+    assert mc.lifecycle_state(two, {"transcripts/": 37}) == "drift"
+
+
+def test_one_bucket_can_hold_both_areas():
+    # MINIO_BUCKET_UPLOADS = MINIO_BUCKET_TRANSCRIPTS: one configuration, two rules.
+    wanted = {"uploads/": 11, "transcripts/": 37}
+    both = mc.lifecycle_config(wanted)
+    assert {r.rule_id for r in both.rules} == {
+        "skriptor-retention-uploads",
+        "skriptor-retention-transcripts",
+    }
+    assert mc.lifecycle_state(both, wanted) == "ok"
+    assert mc.lifecycle_state(both, {"transcripts/": 37}) == "drift"
 
 
 def test_reconcile_replaces_foreign_rules_and_removes_for_none(client):
@@ -290,17 +305,17 @@ def test_reconcile_replaces_foreign_rules_and_removes_for_none(client):
             )
         ]
     )
-    assert mc.get_lifecycle_status("uploads", "uploads/", 10) == "drift"
-    assert mc.reconcile_lifecycle("uploads", "uploads/", 10) == "ok"
-    assert mc.get_lifecycle_status("uploads", "uploads/", 10) == "ok"
+    assert mc.get_lifecycle_status("uploads", {"uploads/": 10}) == "drift"
+    assert mc.reconcile_lifecycle("uploads", {"uploads/": 10}) == "ok"
+    assert mc.get_lifecycle_status("uploads", {"uploads/": 10}) == "ok"
     calls = list(client.calls)
-    assert mc.reconcile_lifecycle("uploads", "uploads/", 10) == "ok"
+    assert mc.reconcile_lifecycle("uploads", {"uploads/": 10}) == "ok"
     assert client.calls == calls  # already right: nothing written
-    assert mc.reconcile_lifecycle("uploads", "uploads/", None) == "ok"
+    assert mc.reconcile_lifecycle("uploads", {}) == "ok"
     assert client.lifecycle is None
     assert client.calls[-1] == "delete_lifecycle"
 
 
 def test_lifecycle_status_error_is_reported_not_raised(client):
     client.lifecycle_error = _s3("AccessDenied")
-    assert mc.get_lifecycle_status("uploads", "uploads/", 10) == "error"
+    assert mc.get_lifecycle_status("uploads", {"uploads/": 10}) == "error"

@@ -285,6 +285,17 @@ def test_lifecycle_days_add_a_grace_to_both_buckets():
     }
 
 
+def test_lifecycle_uploads_rule_outlasts_unfinished_jobs():
+    # The uploads rule waits at least as long as a job can stay unfinished.
+    p = _policy(media_max_days=3, transcript_days=30)
+    assert policy.lifecycle_days(p, upload_min_days=11)["uploads"] == 11
+    assert policy.lifecycle_days(p, upload_min_days=2)["uploads"] == 3 + policy.LIFECYCLE_GRACE_DAYS
+    assert policy.lifecycle_days(p, upload_min_days=11)["transcripts"] == 37
+    # 0 = keep: no rule, whatever the minimum.
+    keep = _policy(media_max_days=0, transcript_days=30)
+    assert policy.lifecycle_days(keep, upload_min_days=11)["uploads"] is None
+
+
 # ---- Deployment wiring --------------------------------------------------------------
 def test_compose_passes_every_setting_with_the_code_default():
     import pathlib
@@ -295,8 +306,8 @@ def test_compose_passes_every_setting_with_the_code_default():
     compose_file = pathlib.Path(__file__).resolve().parents[2] / "docker-compose.yml"
     services = yaml.safe_load(compose_file.read_text())["services"]
     names = [*policy.ENV_NAMES.values(), "RETENTION_LOCKED", "PILOT_MODE"]
-    # api and migrate share the anchor; the workers merge it into theirs.
-    for service in ("api", "migrate", "worker", "worker-gpu"):
+    # api, migrate and maintenance share the anchor; the workers merge it into theirs.
+    for service in ("api", "migrate", "maintenance", "worker", "worker-gpu"):
         env = services[service]["environment"]
         for name in names:
             match = re.fullmatch(r"\$\{" + name + r":-(.*)\}", env[name])

@@ -6,6 +6,8 @@ Usage:
   python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
   python -m app.manage reset-totp --email you@example.com
   python -m app.manage finish-erasures
+  python -m app.manage retention preview
+  python -m app.manage retention run [--dry-run]
 """
 
 from __future__ import annotations
@@ -140,6 +142,7 @@ def _reset_totp(email: str) -> int:
             return 0
         user.totp_enabled = False
         user.totp_secret_enc = None
+        user.totp_setup_at = None
         # Same transaction as the change: no reset without its audit row.
         db.add(AuditEvent(event_type=TOTP_DISABLED, detail={"target": str(user.id), "via": "cli"}))
         db.commit()
@@ -155,6 +158,57 @@ def _finish_erasures() -> int:
     counts = finish_pending_erasures(limit=1000)
     print(f"Erasures finished: {counts['finished']}, still pending: {counts['pending']}")
     return 0
+
+
+def _print_counts(counts: dict) -> None:
+    preview = set(counts.get("preview", []))
+    for key, value in counts.items():
+        if key in ("preview", "changed", "incomplete"):
+            continue
+        if isinstance(value, dict):
+            value = ", ".join(f"{k}={v}" for k, v in sorted(value.items())) or "-"
+        note = "  (would be)" if key in preview else ""
+        print(f"  {key:24s} {value}{note}")
+
+
+def _retention_preview() -> int:
+    """What a run would delete under the configured policy if retention were active
+    (database counts; objects without a job show up in a run's orphan counts)."""
+    from app.db import SyncSessionLocal as Session
+    from app.privacy.retention import preview
+    from app.runtime_settings import effective_retention, get_row_sync
+
+    with Session() as db:
+        eff = effective_retention(get_row_sync(db))
+    print(
+        f"Retention mode: {eff.mode}"
+        + (" (preview required: an admin has to activate it)" if eff.preview_required else "")
+        + (" [locked to the environment]" if eff.locked else "")
+    )
+    print("A run with the configured periods, if active, would:")
+    _print_counts(preview(eff.policy))
+    return 0
+
+
+def _retention_run(dry_run: bool) -> int:
+    """One retention run now, with the effective mode (``--dry-run``: count only,
+    change nothing). Shares the lock with the maintenance service."""
+    from app.privacy.retention import run_retention
+
+    result = run_retention(trigger="cli", dry_run=dry_run)
+    if result is None:
+        print("Another retention run is in progress; try again later.", file=sys.stderr)
+        return 1
+    print(
+        f"Retention run ({result.mode}): {result.counts['changed']} changed or deleted, "
+        f"{result.errors} error(s)"
+    )
+    _print_counts(result.counts)
+    if result.error_summary:
+        print(f"Errors: {result.error_summary}")
+    if result.incomplete:
+        print("Stopped at the time budget; the next run continues.")
+    return 0 if result.errors == 0 else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,6 +231,12 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("finish-erasures", help="Finish pending account erasures now")
 
+    rp = sub.add_parser("retention", help="Retention: preview or run now")
+    rsub = rp.add_subparsers(dest="retention_cmd", required=True)
+    rsub.add_parser("preview", help="Count what a run would delete (configured periods)")
+    rr = rsub.add_parser("run", help="Run retention now (same lock as the maintenance service)")
+    rr.add_argument("--dry-run", action="store_true", help="Count only; delete and change nothing")
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
@@ -190,6 +250,10 @@ def main(argv: list[str] | None = None) -> int:
         return _reset_totp(args.email)
     if args.cmd == "finish-erasures":
         return _finish_erasures()
+    if args.cmd == "retention":
+        if args.retention_cmd == "preview":
+            return _retention_preview()
+        return _retention_run(args.dry_run)
     return 1
 
 

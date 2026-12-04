@@ -12,6 +12,10 @@ from celery import Celery
 from app.config import settings
 
 QUEUE = "transcription"
+# Poison-pill guard (tasks.py): a job runs at most this often; a job redelivered
+# after more native worker crashes fails. Also bounds how long a job can stay
+# unfinished (app/privacy/retention.py).
+MAX_DELIVERIES = 3
 
 celery_app = Celery(
     "whisperx",

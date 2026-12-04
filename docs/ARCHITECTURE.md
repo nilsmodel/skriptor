@@ -14,7 +14,8 @@ siehe [SECURITY.md](SECURITY.md).
 | Frontend | React + Vite + TypeScript (SPA) | statischer Build, „dummer" Client im BFF-Muster |
 | Datenbank | PostgreSQL 17 | JSONB für Job-Params, Alembic-Migrationen |
 | Queue/Cache/Sessions | Redis 7 | Broker + opake Sessions + Rate-Limit + Cancel-Flags |
-| Objektspeicher | MinIO (S3) | presigned Direct-Uploads, Lifecycle-Retention |
+| Objektspeicher | MinIO (S3) | presigned Direct-Uploads; Lifecycle-Regeln als Sicherheitsnetz der Aufbewahrung |
+| Wartung | `python -m app.maintenance` (API-Image) | Aufbewahrungsläufe, ausstehende Kontolöschungen, hängende Jobs, verwaiste Objekte |
 | Reverse-Proxy/TLS | Caddy 2 | automatisches HTTPS + Security-Header |
 | IdP | Keycloak 26 | OIDC (Dev gebündelt / Prod extern) |
 
@@ -29,6 +30,7 @@ graph TB
   subgraph data["Netz: data (internal:true, keine Host-Ports)"]
     API["FastAPI · BFF · Auth · Job-API"]
     Worker["Celery Worker (c=1) · Warm WhisperX"]
+    Maint["Maintenance · Aufbewahrung"]
     PG[("PostgreSQL 17")]
     Redis[("Redis 7")]
     MinIO[("MinIO")]
@@ -42,10 +44,18 @@ graph TB
   Worker -->|"consume"| Redis
   Worker -->|"Audio/Ergebnisse"| MinIO
   Worker -->|"Status/Progress"| PG
+  Maint --> PG & Redis & MinIO
 ```
 
 API und Worker hängen an beiden Netzen (ausgehender Zugang für Modell-Downloads, IdP und SMTP);
-Host-Ports veröffentlicht nur Caddy.
+Host-Ports veröffentlicht nur Caddy. Der Wartungsdienst (`maintenance`) hängt nur am Netz `data`.
+
+**Aufbewahrung:** Der Wartungsdienst führt standardmäßig stündlich einen Lauf aus
+(`app/privacy/retention.py`):
+hängende Jobs beenden, ausstehende Kontolöschungen abschließen, die zeitbasierten Fristen anwenden
+(nur im Modus `on`), Objekte ohne Konto oder Job entfernen und die Lifecycle-Regeln der Buckets
+abgleichen. Ein Postgres-Advisory-Lock hält Läufe von Dienst und CLI auseinander. Details:
+[OPERATIONS.md](OPERATIONS.md), „Wartungsdienst & Löschläufe“.
 
 **Transkriptions-Fluss:** Browser holt Presigned-PUT von der API → lädt die Datei direkt zu MinIO →
 API validiert Größe (HEAD) und enqueued den Job → Worker lädt Audio, validiert (ffprobe),
@@ -66,7 +76,8 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 ## Datenmodell (Kern)
 
 - **users**: id, email (unique), identity_provider (`local`/`keycloak`), external_issuer/subject
-  (unique), app_role, password_hash (Argon2id, nur lokal), totp_*, must_change_password, disabled,
+  (unique), app_role, password_hash (Argon2id, nur lokal), totp_* (totp_setup_at: Beginn einer
+  noch nicht bestätigten 2FA-Einrichtung), must_change_password, disabled,
   last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
   (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar) und deletion_requested_by
   (`admin`/`self`/`retention`), notify_on_completion,

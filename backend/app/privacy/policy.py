@@ -323,9 +323,16 @@ def expiry_dates(
     return None, _after(p.failed_job_days)
 
 
-def lifecycle_days(p: RetentionPolicy) -> dict[str, int | None]:
-    """Expiry days of the bucket lifecycle backstop per bucket (None = no rule)."""
+def lifecycle_days(p: RetentionPolicy, *, upload_min_days: int = 0) -> dict[str, int | None]:
+    """Expiry days of the bucket lifecycle backstop per area (None = no rule).
+
+    The uploads rule never expires an object before ``upload_min_days``: the
+    longest a job can stay unfinished (app/privacy/retention.py), so the
+    lifecycle never deletes the source media of a job that is not finished."""
+    uploads = None
+    if p.media_max_days:
+        uploads = max(p.media_max_days + LIFECYCLE_GRACE_DAYS, upload_min_days)
     return {
-        "uploads": p.media_max_days + LIFECYCLE_GRACE_DAYS if p.media_max_days else None,
+        "uploads": uploads,
         "transcripts": p.transcript_days + LIFECYCLE_GRACE_DAYS if p.transcript_days else None,
     }

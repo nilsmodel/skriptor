@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_violations
@@ -184,6 +184,10 @@ class Settings(BaseSettings):
     retention_audit_days: int = 90
     retention_audit_network_days: int = 30
     retention_inactive_account_days: int = 0
+    # Maintenance service (app/maintenance.py): seconds between scheduled runs,
+    # and rows/objects per batch of a run.
+    retention_interval_seconds: int = Field(default=3600, ge=60, le=7 * 86400)
+    retention_batch_size: int = Field(default=200, ge=1, le=5000)
 
     # ---- Pilot mode --------------------------------------------------------
     # Seeds the pilot-mode switch of the runtime settings row (changed at runtime
