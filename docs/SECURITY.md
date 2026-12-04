@@ -298,11 +298,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `create-admin`, SSO), Rollen-/Statuswechsel durch Admins (auch per `create-admin`, `via: cli`),
   Datenexporte (`data_exported`), Downloads fremder Transkripte durch Admins
   (`foreign_artifact_accessed`) und Job-Ereignisse. Mit Client-IP (optional nur das Netz,
-  `AUDIT_TRUNCATE_IP`), User-Agent und Request-ID (`X-Request-ID` nur, wenn ID-förmig, sonst
-  zufällig); E-Mail-Adressen nur als pseudonyme Referenz `email_ref` (HMAC-SHA256 mit eigenem
-  HKDF-Schlüssel aus `app_secret_key`; `app.manage audit-ref --email …` findet die Einträge), nie
-  Passwörter/Session-IDs/CSRF/TOTP. Die Logzeile enthält weder IP noch User-Agent. Migration
-  `0006` hat ältere Einträge mit Klartext-Adresse umgestellt. Lücken: „Bekannte Einschränkungen“.
+  `AUDIT_TRUNCATE_IP`), User-Agent und Request-ID (der vom Client steuerbare `X-Request-ID` nur,
+  wenn er genau einmal kommt und ID-förmig ist: 8–64 Zeichen aus `A-Za-z0-9._:-`; sonst eine
+  zufällige UUID; alle Einträge eines Requests tragen dieselbe); E-Mail-Adressen nur als
+  pseudonyme Referenz `email_ref` (HMAC-SHA256 mit eigenem HKDF-Schlüssel aus `app_secret_key`;
+  `app.manage audit-ref --email …` findet die Einträge), nie Passwörter/Session-IDs/CSRF/TOTP.
+  Die Logzeile enthält weder IP noch User-Agent. Migration `0006` hat ältere Einträge mit
+  Klartext-Adresse umgestellt. Lücken: „Bekannte Einschränkungen“.
   → `app/audit.py`, `app/security/pseudonym.py`
 - **Logs ohne personenbezogene Daten**: kein uvicorn-Access-Log (Client-IP, volle URL mit Query);
   stattdessen eine Zeile je Anfrage mit Routen-Vorlage, Status und Dauer. Benachrichtigungen

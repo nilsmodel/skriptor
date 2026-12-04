@@ -110,6 +110,7 @@ def test_audit_ref_cli_finds_the_rows(create_user, capsys):
         "4bf92f3577b34da6a3ce929d0e0e4736",  # 32 hex (nginx $request_id)
         "01ARZ3NDEKTSV4RRFFQ69G5FAV",  # ULID
         "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",  # W3C traceparent
+        "req.2026:12_03-x",  # every allowed punctuation character
         "a" * 8,
         "a" * 64,
     ],
@@ -128,6 +129,8 @@ def test_id_shaped_request_id_is_kept(rid):
         "has spaces in it",
         "<script>alert(1)</script>",
         "user@example.com",  # free text, personal data
+        "a/b+c=d/e+f==",  # base64 alphabet beyond the id characters
+        "valid-id\x7f",  # control character
         "ünïcödé-request",
     ],
 )
@@ -145,14 +148,24 @@ def test_repeated_or_missing_request_id_gets_a_fresh_one():
 
 
 @pytest.mark.unit
-def test_one_id_for_every_request_object_of_a_request():
-    scope = _scope()
-    assert correlation_id(Request(scope)) == correlation_id(Request(scope))
+@pytest.mark.parametrize("request_ids", [(), ("a" * 65,), ("550e8400-e29b-41d4",)])
+def test_one_id_for_every_request_object_of_a_request(request_ids):
+    # Middleware, dependencies and the endpoint each get their own Request object
+    # on the same scope; all audit events of the request must share one id.
+    scope = _scope(*request_ids)
+    first = correlation_id(Request(scope))
+    assert correlation_id(Request(scope)) == first
+    assert correlation_id(Request(scope)) == first
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("rid", "kept"), [("550e8400-e29b-41d4-a716-446655440000", True), ("x" * 65, False)]
+    ("rid", "kept"),
+    [
+        ("550e8400-e29b-41d4-a716-446655440000", True),
+        ("x" * 65, False),  # used to be stored cut to 64 characters
+        ("<b>not an id</b>", False),
+    ],
 )
 async def test_stored_correlation_id(client, create_user, login, rid, kept):
     user = create_user()
@@ -164,7 +177,29 @@ async def test_stored_correlation_id(client, create_user, login, rid, kept):
     assert r.status_code == 200
     (event,) = _events("login_success")
     assert (event.correlation_id == rid) is kept
+    assert event.correlation_id != rid[:64] or kept
     assert _is_uuid(event.correlation_id) or kept
+
+
+@pytest.mark.asyncio
+async def test_events_of_one_request_share_the_correlation_id(
+    client, create_user, login, csrf_headers
+):
+    admin = create_user(role=AppRole.admin)
+    target = create_user()
+    assert (await login(client, admin)).status_code == 200
+    r = await client.patch(
+        f"/api/admin/users/{target.id}",
+        json={"role": "admin", "disabled": True},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 200, r.text
+    (role_changed,) = _events("role_changed")
+    (disabled,) = _events("user_disabled")
+    (login_success,) = _events("login_success")
+    assert _is_uuid(role_changed.correlation_id)
+    assert role_changed.correlation_id == disabled.correlation_id
+    assert login_success.correlation_id != role_changed.correlation_id
 
 
 # ---- IP addresses ---------------------------------------------------------------------
