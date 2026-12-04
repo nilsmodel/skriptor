@@ -174,6 +174,21 @@ jobs:
                 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
             done
           done
+          # HSTS: compose resolves the host-only default (also for an empty value) or
+          # the opt-in value, and both Caddyfiles send exactly that value.
+          for v in "" "max-age=63072000; includeSubDomains; preload"; do
+            hsts="$(HSTS_VALUE="$v" docker compose config --format json | python3 -c \
+              'import json,sys; print(json.load(sys.stdin)["services"]["caddy"]["environment"]["HSTS_VALUE"])')"
+            [ "$hsts" = "${v:-max-age=31536000}" ] || { echo "::error::compose resolved HSTS_VALUE to '$hsts'"; exit 1; }
+            for img in "$pinned" caddy:2-alpine; do
+              for f in Caddyfile Caddyfile.subpath; do
+                docker run --rm -e HSTS_VALUE="$hsts" -v "$PWD/caddy/$f:/etc/caddy/Caddyfile:ro" "$img" \
+                  caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
+                  | grep -qF "\"Strict-Transport-Security\":[\"$hsts\"]" \
+                  || { echo "::error::$f ($img) does not send HSTS '$hsts'"; exit 1; }
+              done
+            done
+          done
       - name: Keycloak admin block (Caddy)
         run: bash scripts/test-kc-admin-block.sh
       - name: Log redaction (Caddy)

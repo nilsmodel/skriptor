@@ -237,6 +237,14 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
 - `tls internal`-Zeilen entfernen → Caddy holt automatisch Let's-Encrypt-Zertifikate.
 - Im globalen Block `email <address>` setzen (ACME).
 - DNS der Domains auf den Host zeigen lassen, Ports 80/443 erreichbar.
+- **HSTS** (`HSTS_VALUE`, Default `max-age=31536000`): gilt nur für diesen Host, nicht für
+  seine Subdomains. `includeSubDomains` erst anhängen, wenn **alle** Subdomains dauerhaft HTTPS
+  sprechen. `preload` nur, wenn `APP_HOSTNAME` die Hauptdomain ist und diese bewusst in die
+  Preload-Liste der Browser (hstspreload.org) soll: Der Eintrag gilt für alle Subdomains und
+  lässt sich nur über Monate wieder entfernen. Beispiel:
+  `HSTS_VALUE="max-age=31536000; includeSubDomains; preload"`. Im Subpath-Modus gilt HSTS für
+  den **ganzen** Host, also auch für die anderen Apps hinter dem äußeren Proxy; strengere Werte
+  mit dessen Betreiber abstimmen. Danach `docker compose up -d caddy`.
 
 ## Secrets
 

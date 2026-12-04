@@ -41,7 +41,9 @@
 # ---- Reusable security-header snippet --------------------------------------
 (security_headers) {
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		# HSTS_VALUE (docker-compose.yml): this host only by default. includeSubDomains
+		# and preload are opt-in; preload is hard to undo (docs/OPERATIONS.md).
+		Strict-Transport-Security "{$HSTS_VALUE:max-age=31536000}"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"

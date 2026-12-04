@@ -610,6 +610,19 @@ installation.
   warnings (at INFO it logged every outgoing URL, the HIBP range prefix of a
   password hash included). uvicorn's access log stays off; the API's own
   `http_request` line replaces it (see "Security").
+- **HSTS covers this host only by default:** Caddy sends
+  `Strict-Transport-Security: max-age=31536000` in both deployment modes;
+  `includeSubDomains` and `preload` are opt-in via `HSTS_VALUE` (the complete
+  header value). Before, the multihost Caddyfile sent
+  `max-age=31536000; includeSubDomains; preload`, and `preload` counts as
+  consent to put the domain on the browsers' preload list (hstspreload.org),
+  which forces HTTPS on every subdomain and takes months to undo; the subpath
+  Caddyfile sent `includeSubDomains` for a host it shares with other apps.
+  Browsers adopt the new value on their next visit. To keep the old header, set
+  `HSTS_VALUE="max-age=31536000; includeSubDomains; preload"` (multihost; a
+  domain on the preload list needs it) or
+  `HSTS_VALUE="max-age=31536000; includeSubDomains"` (subpath) and run
+  `docker compose up -d caddy`.
 
 ### Added
 

@@ -58,7 +58,9 @@
 
 (security_headers) {
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# HSTS covers the WHOLE host, i.e. also the other apps behind the outer proxy:
+		# this host only by default; HSTS_VALUE opts in to more (docs/OPERATIONS.md).
+		Strict-Transport-Security "{$HSTS_VALUE:max-age=31536000}"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"

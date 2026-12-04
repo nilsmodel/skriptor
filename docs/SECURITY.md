@@ -105,7 +105,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Token bis zum Ablauf (höchstens 24 h), neue Sessions akzeptieren nur Tokens unter dem Subkey.
   → `app/security/csrf.py`, `app/security/keys.py`, `deps.require_csrf`
 - **CORS** exakt auf die App-Origin gepinnt, `allow_credentials=True` (nie `*` + Credentials).
-- **Security-Header** am Edge (Caddy): HSTS (Multihost mit `preload`), CSP (`default-src 'self'`,
+- **Security-Header** am Edge (Caddy): HSTS (Default `max-age=31536000`, nur dieser Host;
+  `includeSubDomains`/`preload` nur per `HSTS_VALUE`), CSP (`default-src 'self'`,
   `frame-ancestors 'none'`, `object-src 'none'`, …), `X-Content-Type-Options`, `X-Frame-Options`,
   `Referrer-Policy`, `Permissions-Policy`; `Server` und `Via` entfernt. Im Multihost-Modus nur für
   die App-Site, nicht für die Keycloak- und die S3-Site. Die App setzt zusätzlich

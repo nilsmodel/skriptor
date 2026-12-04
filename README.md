@@ -245,6 +245,7 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, and refuses to start with placeholder/weak secrets, the dev OIDC client secret or `COOKIE_SECURE=false`). |
 | `DEPLOY_MODE` | `multihost` (three `*.localhost` hosts, presigned direct-to-MinIO) or `subpath` (single origin behind an external proxy). |
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
+| `HSTS_VALUE` | `Strict-Transport-Security` value sent by Caddy; default `max-age=31536000` (this host only). `includeSubDomains` / `preload` are opt-in (docs/OPERATIONS.md, "TLS / Domains"). |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
 | `HF_TOKEN` | HuggingFace token — enables diarization (alternatively `secrets/hf_token`). |

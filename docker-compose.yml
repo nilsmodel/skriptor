@@ -124,6 +124,9 @@ services:
       # Caddy's logs keep only this network prefix of client IPs (32 / 128 = full address).
       CADDY_LOG_IPV4_PREFIX: ${CADDY_LOG_IPV4_PREFIX:-24}
       CADDY_LOG_IPV6_PREFIX: ${CADDY_LOG_IPV6_PREFIX:-48}
+      # Strict-Transport-Security value; the default covers this host only. Add
+      # "; includeSubDomains" / "; preload" only if every subdomain stays HTTPS.
+      HSTS_VALUE: ${HSTS_VALUE:-max-age=31536000}
     volumes:
       # CADDYFILE=Caddyfile.subpath switches to single-origin subpath routing.
       - ./caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
