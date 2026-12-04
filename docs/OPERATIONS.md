@@ -268,6 +268,57 @@ Für Produktion in `caddy/Caddyfile`:
   **Beim Update** auf diese Version muss `secrets/smtp_password` existieren, sonst starten API und
   Worker nicht: `make secrets` ergänzt fehlende Dateien und überschreibt keine (es gibt danach die
   Initial-Passwörter aus), oder `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
+- **MinIO:** `minio_access_key`/`minio_secret_key` sind die **Root**-Zugangsdaten; nur `minio` und
+  `minio-init` mounten sie. api, migrate, maintenance und Worker nutzen den Service-User aus
+  `minio_app_access_key`/`minio_app_secret_key` (im Container unter den Namen
+  `/run/secrets/minio_access_key|minio_secret_key`, die die App liest). Seine Policy `skriptor-app`
+  erlaubt nur Objekte in den beiden Buckets und deren Lifecycle (die Regeln setzt maintenance, siehe
+  „Aufbewahrung & Pilotmodus“): kein Admin-API, keine anderen Buckets, kein Anlegen oder Löschen
+  von Buckets. `minio-init` legt Buckets, User und Policy bei jedem `up` an bzw. aktualisiert sie;
+  schlägt ein Schritt fehl, starten api, maintenance und Worker nicht
+  (`docker compose logs minio-init`). Ist MinIO nicht erreichbar oder lehnt es die
+  Root-Zugangsdaten ab (z. B. nach neu erzeugtem `secrets/minio_secret_key` bei bestehendem
+  Datenvolume), nennt `minio-init` den Grund und gibt nach etwa 2 Minuten auf. Es bricht auch ab,
+  wenn der Service-User gesperrt ist (es entsperrt ihn nicht wieder) oder mehr Rechte als
+  `skriptor-app` hat (weitere Policies oder Gruppen; mit `mcx admin policy detach …` bzw.
+  `mcx admin group rm …` entfernen). **Beim Update** auf diese Version vor dem `up`
+  `make secrets` ausführen (ergänzt `minio_app_access_key`/`minio_app_secret_key` und überschreibt
+  nichts; `make up`/`make up-gpu` tun das selbst), sonst bricht Compose ab und die alten Container
+  laufen mit den Root-Zugangsdaten weiter. Mit Overlay-Dateien (`-f`, `COMPOSE_FILE`) prüfen, dass
+  keine die Root-Secrets wieder an api, maintenance oder Worker hängt (ein `- minio_access_key` im
+  Overlay gewinnt still), erwartet `['minio', 'minio-init']`:
+
+  ```bash
+  docker compose config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; print(sorted(n for n, v in s.items() if {x["source"] for x in v.get("secrets", [])} & {"minio_access_key", "minio_secret_key"}))'
+  ```
+- **MinIO direkt bedienen** (`mcx`, mit den Root-Zugangsdaten aus `minio-init`, nicht in der
+  Prozessliste):
+
+  ```bash
+  mcx() { docker compose run --rm --no-deps -T --entrypoint /bin/sh minio-init -c \
+    'printf "%s\n%s\n" "$(cat /run/secrets/minio_access_key)" "$(cat /run/secrets/minio_secret_key)" \
+       | mc alias set local http://minio:9000 >/dev/null && mc "$@"' mc "$@"; }
+  mcx admin user info local "$(cat secrets/minio_app_access_key)"   # PolicyName: skriptor-app
+  mcx ilm rule ls local/uploads
+  ```
+- **Service-User rotieren** (nur das Secret; ein neuer Access-Key ließe den alten User aktiv
+  zurück): `rm secrets/minio_app_secret_key && make secrets`, dann
+  `docker compose run --rm minio-init` (setzt das neue Secret) und api, maintenance und Worker neu
+  erzeugen: `docker compose up -d --no-deps --force-recreate api maintenance worker`, auf dem
+  GPU-Host `docker compose up -d --no-deps --force-recreate api maintenance worker-gpu` (ein
+  genannter Dienst startet auch außerhalb der aktiven Profile, `worker` dort also den CPU-Worker).
+  Dazwischen schlagen Speicherzugriffe kurz fehl.
+- **Service-User kompromittiert:** sperren, neue Keys, alten User löschen. `minio-init` entsperrt
+  den alten User nicht und legt den neuen an:
+
+  ```bash
+  old="$(cat secrets/minio_app_access_key)"
+  mcx admin user disable local "$old"
+  rm secrets/minio_app_access_key secrets/minio_app_secret_key && make secrets
+  docker compose run --rm minio-init
+  docker compose up -d --no-deps --force-recreate api maintenance worker   # GPU-Host: worker-gpu
+  mcx admin user remove local "$old"
+  ```
 - **Prod-Fail-Fast:** Mit `ENVIRONMENT=prod` verweigern api, migrate und Worker den Start, wenn
   `app_secret_key` kürzer als 32 Zeichen ist, `postgres_password`/`redis_password`/MinIO-Keys leer
   bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
@@ -472,6 +523,8 @@ Dabei gilt:
 - Das alte `minio-init` legt beim nächsten Start wieder die Lifecycle-Regeln mit 3 bzw. 30 Tagen
   an: MinIO löscht dann wieder nach Alter, ohne Vorschau. Den Dienst `maintenance` kennt die alte
   `docker-compose.yml` nicht; `docker compose up -d --remove-orphans` entfernt ihn.
+- API und Worker der alten Version nutzen wieder die MinIO-Root-Zugangsdaten. Der Service-User
+  bleibt in MinIO bestehen, ungenutzt (entfernen: `mcx admin user remove local …`, siehe „Secrets“).
 
 ### Pilotmodus: neue SSO-Konten erst nach Freigabe
 

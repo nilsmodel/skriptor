@@ -36,8 +36,14 @@ gen postgres_password        rand_hex 32
 # workers; docs/OPERATIONS.md).
 gen postgres_app_password    rand_hex 32
 gen redis_password           rand_hex 32
+# MinIO root credentials (only the minio and minio-init services mount them).
 gen minio_access_key         rand_hex 8
 gen minio_secret_key         rand_hex 24
+# Bucket-scoped service user of api, migrate, maintenance and the workers;
+# minio-init creates it on every `up`. Within MinIO's stated limits for user
+# keys (access 3-20, secret 8-40 chars).
+gen minio_app_access_key     rand_hex 8
+gen minio_app_secret_key     rand_hex 20
 gen kc_db_password           rand_hex 32
 gen keycloak_admin_password  rand_hex 18
 gen bootstrap_admin_password rand_hex 18

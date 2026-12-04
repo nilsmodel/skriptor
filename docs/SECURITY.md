@@ -273,6 +273,20 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   ohne Query-Strings (OIDC `code`/`state`, presigned Signaturen, Upload-Keys) und ohne Request- und
   Response-Header, Client-IPs auf `/24` bzw. `/48` gekürzt; `scripts/test-caddy-log-redaction.sh`
   prüft das in der CI.
+  Auf der S3-Site (Multihost) `/minio/*` (Admin-, Health- und Metrics-API von MinIO) → `403`,
+  auch in Groß-, Prozent- und Punkt-Segment-Schreibweise; `scripts/test-s3-minio-block.sh` prüft
+  das in der CI.
+- **Objektspeicher mit Least Privilege**: api, migrate, maintenance und Worker nutzen einen
+  Bucket-gebundenen MinIO-Service-User (Policy `skriptor-app`: Objekte in `uploads`/`transcripts`
+  lesen, schreiben, löschen, deren Lifecycle lesen, setzen und entfernen; kein Admin-API, keine
+  anderen Buckets, kein Anlegen oder Löschen von Buckets, keine Bucket-Policies). Die
+  Root-Zugangsdaten mounten nur `minio` und `minio-init`; Presigned-URLs tragen die Access-Key-ID
+  des Service-Users. `minio-init` legt nur Buckets, Service-User und Policy an (keine
+  Lifecycle-Regeln), bricht bei jedem Fehler ab (api, maintenance und Worker starten dann nicht),
+  entsperrt keinen vom Betreiber gesperrten Service-User und verweigert einen, der mehr als
+  `skriptor-app` hat (weitere Policies, Gruppen). Root-Zugangsdaten und App-Keys erhält `mc` über
+  stdin, nicht über die Kommandozeile.
+  → `docker-compose.yml` (`minio-init`), `backend/tests/test_minio_service_user.py`
 - **Gebündelte Keycloak** (Profil `keycloak`): Admin-Konsole/-API und Master-Realm → `403` außer für
   `KC_ADMIN_ALLOW` (Default `private_ranges`), Pfade mit `;` → `400` (sonst Umgehung über
   Pfadparameter); `scripts/test-kc-admin-block.sh` prüft das in der CI. Die Sperre braucht wie die
@@ -409,12 +423,14 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   keine Session. `audit_events` werden nach `audit_days` gelöscht, IP-Adresse und User-Agent darin
   nach `audit_network_days`, aber nur im Aufbewahrungsmodus `on` (nach einem Update erst nach der
   Aktivierung durch einen Admin).
-- **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
-  die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
-  per Signatur geschützt. Presigned Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar
-  (im Proxy-Modus nur einmal): Ein erneuter PUT nach dem Löschen der Originalaufnahme legt sie
-  wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach 24 h); parallele
-  Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die Stundenlimits).
+- **Objektspeicher**: API, migrate, maintenance und Worker teilen sich einen MinIO-Service-User mit
+  denselben Rechten (keine Trennung je Dienst, z. B. bräuchte der Worker keine Lifecycle-Rechte);
+  Presigned-URLs enthalten seine Access-Key-ID, nicht das Secret. Im Multihost-Modus ist die S3-API
+  öffentlich und nur per Signatur geschützt. Presigned Upload-URLs sind bis zum Ablauf (1 h)
+  mehrfach beschreibbar (im Proxy-Modus nur einmal): Ein erneuter PUT nach dem Löschen der
+  Originalaufnahme legt sie wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach
+  24 h); parallele Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die
+  Stundenlimits).
 - **Container**: Als root im Container laufen Caddy (zudem ohne `cap_drop`), MinIO, `minio-init`,
   der Backup-Sidecar `pg-backup` (liest das Volume `erasurejournal` nur lesend) und der einmalige
   Kopierjob `frontend` (Images ohne `USER`; bei

@@ -121,6 +121,11 @@ https://{$S3_HOSTNAME:s3.localhost} {
 	request_body {
 		max_size {$MAX_UPLOAD_SIZE:5GB}
 	}
+	# MinIO's own API (admin, health, metrics) lives under /minio/ and is never
+	# needed by browsers. "minio" is a reserved bucket name, so no presigned object
+	# URL starts with it; minio-init reaches the admin API on the internal network.
+	@minio_api path /minio /minio/*
+	respond @minio_api 403
 	# Host header is preserved by default so MinIO's SigV4 check matches the
 	# host the backend signed for.
 	reverse_proxy minio:9000

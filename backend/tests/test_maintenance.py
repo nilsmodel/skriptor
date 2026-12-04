@@ -391,15 +391,16 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     assert "ERASURE_JOURNAL_DIR" not in services["api"]["environment"]
     assert svc["volumes"] == ["erasurejournal:/var/lib/skriptor/journal"]
     # Only the secrets it needs: no OIDC client secret, no bootstrap password; the
-    # database password is that of POSTGRES_USER above.
+    # database password is that of POSTGRES_USER above, MinIO the bucket-scoped
+    # service user (tests/test_minio_service_user.py).
     assert [s for s in svc["secrets"] if isinstance(s, dict)] == [
-        {"source": "postgres_app_password", "target": "postgres_password"}
+        {"source": "postgres_app_password", "target": "postgres_password"},
+        {"source": "minio_app_access_key", "target": "minio_access_key"},
+        {"source": "minio_app_secret_key", "target": "minio_secret_key"},
     ]
     assert {s for s in svc["secrets"] if isinstance(s, str)} == {
         "app_secret_key",
         "redis_password",
-        "minio_access_key",
-        "minio_secret_key",
     }
     assert "MAINTENANCE_MEM_LIMIT" in svc["deploy"]["resources"]["limits"]["memory"]
 

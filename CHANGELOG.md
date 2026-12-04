@@ -19,15 +19,16 @@ installation.
    reference and clears the display names of SSO accounts during the automatic
    `migrate`; that cannot be undone. The dump is also the cleanest way back.
 2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
-   GPU worker `make up-gpu`). It also creates the new, optional secret file
-   `secrets/smtp_password` (`make secrets` adds missing files and overwrites
-   none); without it `api` and the workers do not start, so with plain
-   `docker compose` run `touch secrets/smtp_password && chmod 644
-   secrets/smtp_password` first. The image tags stay `skriptor/*:0.2.0` until
-   the release, and Compose does not rebuild an existing tag without
-   `--build`: a plain `docker compose up -d` would start `maintenance` from
-   the old API image (it restarts with `No module named app.maintenance`) and
-   leave the database at `0002`. `migrate` runs `0003` to `0007`;
+   GPU worker `make up-gpu`). It also creates the new secret files
+   `secrets/minio_app_access_key` and `secrets/minio_app_secret_key` (the
+   MinIO service user) and the optional `secrets/smtp_password` (`make
+   secrets` adds missing files and overwrites none); without them Compose
+   does not start the stack, so with plain `docker compose` run `make secrets`
+   first. The image tags stay `skriptor/*:0.2.0` until the release, and
+   Compose does not rebuild an existing tag without `--build`: a plain
+   `docker compose up -d` would start `maintenance` from the old API image (it
+   restarts with `No module named app.maintenance`) and leave the database at
+   `0002`. `migrate` runs `0003` to `0007`;
    `maintenance` and, with the `backup` profile, `pg-backup` are (re)created
    with the new volume.
 3. **What happens at once:** an installation that already has accounts starts
@@ -53,7 +54,9 @@ installation.
    finish it) and disables accounts still waiting for approval (0.2.0 would
    let them in). Runtime settings, the run log, activity timestamps and the
    erasure journal table are lost, `0006` stays as it is, and the old
-   `minio-init` adds its 3- and 30-day lifecycle rules again.
+   `minio-init` adds its 3- and 30-day lifecycle rules again. The old API and
+   workers use the MinIO root credentials again; the service user stays in
+   MinIO, unused.
 
 ### Security
 
@@ -217,6 +220,28 @@ installation.
   so they can no longer reach an address the IdP no longer confirms for that
   account. Existing accounts are corrected on their next SSO login; no
   migration.
+- **MinIO service user instead of the root credentials:** api, migrate,
+  maintenance and the workers use a service user that `minio-init` creates
+  with the policy `skriptor-app`: objects in the uploads and transcripts
+  buckets and their lifecycle rules (which the maintenance service manages),
+  no admin API, no other buckets, no creating or deleting buckets. Only
+  `minio` and `minio-init` mount the root credentials, and presigned URLs
+  carry the service user's access key ID. **Upgrade:** the new secret files
+  `secrets/minio_app_access_key` and `secrets/minio_app_secret_key` must exist
+  (step 2 of "Upgrading from 0.2.0"); Compose refuses to start without them.
+  If you deploy with extra Compose files, check that none of them mounts
+  `minio_access_key`/`minio_secret_key` into api, maintenance or the workers
+  again (docs/OPERATIONS.md, "Secrets").
+- `minio-init` stops on any error, so api, maintenance and the workers no
+  longer start against a half-configured MinIO (see `docker compose logs
+  minio-init`). Waiting for MinIO now gives up after about 2 minutes and shows
+  why mc failed (for example root keys that do not match the data volume)
+  instead of looping silently. It also stops instead of enabling a service
+  user an operator disabled, and for a service user that holds more than
+  `skriptor-app` (extra policies or groups). Root and service-user keys reach
+  mc on stdin, not on the command line.
+- Multihost: the S3 site answers `403` for `/minio/*`, MinIO's admin, health
+  and metrics API (`scripts/test-s3-minio-block.sh` checks it in CI).
 
 ### Added
 

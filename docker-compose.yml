@@ -65,10 +65,17 @@ secrets:
     file: ./secrets/postgres${POSTGRES_APP_USER:+_app}_password
   redis_password:
     file: ./secrets/redis_password
+  # MinIO root credentials: mounted only by minio and minio-init.
   minio_access_key:
     file: ./secrets/minio_access_key
   minio_secret_key:
     file: ./secrets/minio_secret_key
+  # Bucket-scoped MinIO service user of api, migrate, maintenance and the workers
+  # (minio-init creates it).
+  minio_app_access_key:
+    file: ./secrets/minio_app_access_key
+  minio_app_secret_key:
+    file: ./secrets/minio_app_secret_key
   oidc_client_secret:
     file: ./secrets/oidc_client_secret
   # Optional, empty by default (make secrets): hf_token only in the workers,
@@ -265,8 +272,12 @@ services:
       # is unset); read as postgres_app_password by app/db_roles.py.
       - postgres_app_password
       - redis_password
-      - minio_access_key
-      - minio_secret_key
+      # The bucket-scoped service user under the file names the app reads; never
+      # the MinIO root credentials (only minio and minio-init mount those).
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
       - oidc_client_secret
       - bootstrap_admin_password
     restart: "no"
@@ -304,8 +315,12 @@ services:
       - source: postgres_app_password
         target: postgres_password
       - redis_password
-      - minio_access_key
-      - minio_secret_key
+      # The bucket-scoped service user under the file names the app reads; never
+      # the MinIO root credentials.
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
       - oidc_client_secret
       - bootstrap_admin_password
       - smtp_password
@@ -359,8 +374,12 @@ services:
       - source: postgres_app_password
         target: postgres_password
       - redis_password
-      - minio_access_key
-      - minio_secret_key
+      # The service user, as in api: the bucket lifecycle rules and the objects of
+      # the two buckets are all maintenance needs from MinIO.
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
     volumes:
       - erasurejournal:/var/lib/skriptor/journal
     read_only: true
@@ -430,8 +449,10 @@ services:
       - source: postgres_app_password
         target: postgres_password
       - redis_password
-      - minio_access_key
-      - minio_secret_key
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
       - hf_token
       - smtp_password
     volumes:
@@ -494,8 +515,10 @@ services:
       - source: postgres_app_password
         target: postgres_password
       - redis_password
-      - minio_access_key
-      - minio_secret_key
+      - source: minio_app_access_key
+        target: minio_access_key
+      - source: minio_app_secret_key
+        target: minio_secret_key
       - hf_token
       - smtp_password
     volumes:
@@ -608,8 +631,11 @@ services:
     networks: [data]
 
   # ------------------------------------------------------------------ #
-  # MinIO init — create the buckets, then exit. Their lifecycle rules belong
-  # to the maintenance service (retention settings in the admin area).
+  # MinIO init — create the buckets and the app's service user, then exit. Runs
+  # on every `up` and is idempotent; any error fails it, so api, maintenance and
+  # the workers never start against a half-configured MinIO. The buckets'
+  # lifecycle rules belong to the maintenance service (retention settings in the
+  # admin area).
   # ------------------------------------------------------------------ #
   minio-init:
     image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
@@ -622,15 +648,73 @@ services:
         set -e
         A="$$(cat /run/secrets/minio_access_key)"
         S="$$(cat /run/secrets/minio_secret_key)"
-        until mc alias set local http://minio:9000 "$$A" "$$S" >/dev/null 2>&1; do
-          echo "waiting for minio..."; sleep 2;
+        AU="$$(cat /run/secrets/minio_app_access_key)"
+        AS="$$(cat /run/secrets/minio_app_secret_key)"
+        if [ -z "$$A" ] || [ -z "$$S" ] || [ -z "$$AU" ] || [ -z "$$AS" ]; then
+          echo "a secrets/minio_*_key file is empty (make secrets)" >&2; exit 1
+        fi
+        UP="${MINIO_BUCKET_UPLOADS:-uploads}"
+        TR="${MINIO_BUCKET_TRANSCRIPTS:-transcripts}"
+        # Root keys via stdin, not argv. Bounded wait that shows why mc fails
+        # (e.g. root keys that do not match the MinIO data volume).
+        n=0
+        until out="$$(printf '%s\n%s\n' "$$A" "$$S" | mc alias set local http://minio:9000 2>&1)"; do
+          case "$$out" in *"$$S"*) out="mc error withheld (it contains the root secret key)" ;; esac
+          n=$$((n + 1))
+          if [ "$$n" -ge 60 ]; then echo "giving up on minio: $$out" >&2; exit 1; fi
+          echo "waiting for minio: $$out"; sleep 2
         done
-        mc mb --ignore-existing local/${MINIO_BUCKET_UPLOADS:-uploads}
-        mc mb --ignore-existing local/${MINIO_BUCKET_TRANSCRIPTS:-transcripts}
+        # Lifecycle rules are not set here: the maintenance service reconciles them
+        # with the retention settings (app/privacy/retention.py).
+        mc mb --ignore-existing "local/$$UP"
+        mc mb --ignore-existing "local/$$TR"
+        # Service user of api, migrate, maintenance and the workers: objects of the
+        # two buckets and their lifecycle (maintenance manages the rules). No admin
+        # API, no other buckets, no creating or deleting buckets, no bucket policies.
+        mc admin policy create local skriptor-app /dev/stdin <<EOF
+        {"Version": "2012-10-17", "Statement": [
+          {"Effect": "Allow",
+           "Action": ["s3:ListBucket", "s3:GetLifecycleConfiguration", "s3:PutLifecycleConfiguration"],
+           "Resource": ["arn:aws:s3:::$$UP", "arn:aws:s3:::$$TR"]},
+          {"Effect": "Allow",
+           "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+           "Resource": ["arn:aws:s3:::$$UP/*", "arn:aws:s3:::$$TR/*"]}
+        ]}
+        EOF
+        # `mc admin user add` would enable a user an operator disabled (e.g. during
+        # an incident): leave such a user alone and stop.
+        if out="$$(mc admin user info --json local "$$AU" 2>&1)"; then
+          case "$$out" in
+            *'"userStatus":"disabled"'*)
+              echo "MinIO user $$AU is disabled; minio-init does not enable it (docs/OPERATIONS.md, Secrets)" >&2
+              exit 1 ;;
+          esac
+        else
+          case "$$out" in
+            *'"XMinioAdminNoSuchUser"'*) ;;
+            *) echo "$$out" >&2; exit 1 ;;
+          esac
+        fi
+        # Keys via stdin, not argv. For an existing user this sets the current secret.
+        printf '%s\n%s\n' "$$AU" "$$AS" | mc admin user add local
+        mc admin policy attach local skriptor-app --user "$$AU"
+        # `attach` only adds: refuse a user that holds more than skriptor-app,
+        # directly or through a group.
+        out="$$(mc admin user info --json local "$$AU")"
+        case "$$out" in
+          *'"memberOf"'*) only_app= ;;
+          *'"policyName":"skriptor-app",'* | *'"policyName":"skriptor-app"}'*) only_app=1 ;;
+          *) only_app= ;;
+        esac
+        if [ -z "$$only_app" ]; then
+          echo "MinIO user $$AU holds more than the policy skriptor-app: $$out" >&2; exit 1
+        fi
         echo "minio init done"
     secrets:
       - minio_access_key
       - minio_secret_key
+      - minio_app_access_key
+      - minio_app_secret_key
     restart: "no"
     networks: [data]
 
