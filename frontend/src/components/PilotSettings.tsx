@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { api, errorText, type AdminSettings } from "../api";
 import { useI18n } from "../i18n";
 
-export default function PilotSettings() {
+// ``ssoEnabled`` false: pilot mode only gates SSO accounts, so it has no effect.
+export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) {
   const { t } = useI18n();
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +42,7 @@ export default function PilotSettings() {
     <div className="card">
       <h2>{t("pilot.title")}</h2>
       <p className="hint">{t("pilot.intro")}</p>
+      {ssoEnabled === false && <div className="alert info">{t("pilot.no_sso")}</div>}
       {error && <div className="alert error">{error}</div>}
       {info && (
         <div className="alert success" role="status">

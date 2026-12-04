@@ -332,6 +332,38 @@ def test_reconcile_replaces_foreign_rules_and_removes_for_none(client):
     assert client.calls[-1] == "delete_lifecycle"
 
 
+# Valid lifecycle XML that minio-py 7.2 cannot parse (it raises ValueError): the
+# legacy form without <Filter>, and an empty <Filter/> (aws-cli "Filter": {}).
+_NS = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
+_UNPARSABLE_RULES = [
+    f"<LifecycleConfiguration {_NS}><Rule><ID>old</ID><Prefix>uploads/</Prefix>"
+    "<Status>Enabled</Status><Expiration><Days>3</Days></Expiration></Rule>"
+    "</LifecycleConfiguration>",
+    f"<LifecycleConfiguration {_NS}><Rule><ID>old</ID><Filter></Filter>"
+    "<Status>Enabled</Status><Expiration><Days>3</Days></Expiration></Rule>"
+    "</LifecycleConfiguration>",
+]
+
+
+@pytest.mark.parametrize("xml", _UNPARSABLE_RULES)
+@pytest.mark.parametrize("wanted", [{}, {"uploads/": 10}])
+def test_rules_minio_py_cannot_parse_are_replaced(client, monkeypatch, xml, wanted):
+    from minio.xml import unmarshal
+
+    def _parse(bucket):
+        if client.lifecycle is None:
+            return unmarshal(LifecycleConfig, xml)  # raises ValueError
+        return client.lifecycle
+
+    monkeypatch.setattr(client, "get_bucket_lifecycle", _parse)
+    # Such a rule expires objects in preview and "off" too: it is drift, not a crash.
+    assert mc.get_lifecycle_status("uploads", wanted) == "drift"
+    assert mc.reconcile_lifecycle("uploads", wanted) == "ok"
+    assert client.calls[-1] == ("set_lifecycle" if wanted else "delete_lifecycle")
+    if wanted:
+        assert mc.get_lifecycle_status("uploads", wanted) == "ok"
+
+
 def test_lifecycle_status_error_is_reported_not_raised(client):
     client.lifecycle_error = _s3("AccessDenied")
     assert mc.get_lifecycle_status("uploads", {"uploads/": 10}) == "error"

@@ -107,7 +107,7 @@ describe("RetentionSettings: form", () => {
     renderCard();
     fireEvent.change(await screen.findByLabelText("Transkripte (Tage)"), { target: { value: "0" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Solange Transkripte unbegrenzt aufbewahrt werden");
-    expect(field("Einträge erledigter Aufträge (Tage)")).toHaveAttribute("aria-invalid", "true");
+    expect(field("Einträge erfolgreich abgeschlossener Aufträge (Tage)")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
 
     fireEvent.change(field("Transkripte (Tage)"), { target: { value: "30" } });
@@ -136,7 +136,7 @@ describe("RetentionSettings: preview and confirmation", () => {
     ]);
     renderCard();
     fireEvent.change(await screen.findByLabelText("Transkripte (Tage)"), { target: { value: "14" } });
-    fireEvent.change(field("Einträge erledigter Aufträge (Tage)"), { target: { value: "14" } });
+    fireEvent.change(field("Einträge erfolgreich abgeschlossener Aufträge (Tage)"), { target: { value: "14" } });
     fireEvent.click(screen.getByRole("button", { name: "Vorschau berechnen" }));
 
     const box = await screen.findByTestId("retention-preview");
@@ -160,7 +160,7 @@ describe("RetentionSettings: preview and confirmation", () => {
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     const text = String(confirm.mock.calls[0]?.[0]);
     expect(text).toContain("Transkripte: 4");
-    expect(text).toContain("Erledigte Aufträge: 4");
+    expect(text).toContain("Erfolgreich abgeschlossene Aufträge: 4");
     expect(text).toContain("nicht rückgängig");
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
 
@@ -231,7 +231,11 @@ describe("RetentionSettings: runs", () => {
     const cell = await screen.findByText(/Nur gezählt: Transkripte 3/);
     const row = cell.closest("tr")!;
     expect(within(row).getByText(/Gelöscht\/geändert: Hängende Aufträge 1/)).toBeInTheDocument();
-    expect(within(row).getByText("orphans: object storage error while listing (1)")).toBeInTheDocument();
+    // The backend's fixed English text, marked as a technical detail.
+    expect(
+      within(row).getByText("Technische Angabe: orphans: object storage error while listing (1)"),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText(/Verwaiste Objekte nicht gelöscht/)).toBeNull();
     expect(within(row).getByText("Zeitplan").closest("td")).toHaveAttribute("data-label", "Auslöser");
     expect(screen.getByText(/Ausstehende Kontolöschungen: 2/)).toBeInTheDocument();
 
@@ -239,6 +243,30 @@ describe("RetentionSettings: runs", () => {
     expect(await screen.findByText("Lauf angefordert. Nach Fristen wird dabei nichts gelöscht.")).toBeInTheDocument();
     expect(await screen.findByText(/Lauf angefordert um/)).toBeInTheDocument();
     expect(calls).toContainEqual({ method: "POST", path: "/admin/settings/retention/run", body: null });
+  });
+
+  it("explains orphaned objects a run held back", async () => {
+    runs = {
+      runs: [
+        {
+          id: "r2",
+          started_at: "2026-12-02T10:00:00Z",
+          finished_at: "2026-12-02T10:00:04Z",
+          trigger: "schedule",
+          mode: "on",
+          counts: { orphan_uploads: 0, orphan_uploads_held: 40, preview: [], changed: 0 },
+          errors: 1,
+          error_summary:
+            "orphan_uploads: held back, the database has no account or no job; nothing deleted (see --force-orphans) (1)",
+        },
+      ],
+      run_requested_at: null,
+      erasures_pending: 0,
+    };
+    renderCard();
+    expect(await screen.findByText(/Verwaiste Objekte nicht gelöscht/)).toHaveTextContent(
+      "make retention-run FORCE_ORPHANS=1",
+    );
   });
 
   it("shows the lifecycle status of both areas", async () => {

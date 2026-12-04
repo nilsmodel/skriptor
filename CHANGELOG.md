@@ -7,6 +7,49 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Upgrading from 0.2.0
+
+Database migrations `0003` to `0007`, a new always-on service `maintenance`
+and a new volume `erasurejournal`. Read this before updating an existing
+installation.
+
+1. **Back up first:** `docker compose exec -T postgres pg_dump -U whisperx -d
+   whisperx -F c > skriptor-$(date +%F).dump` (and MinIO, if you back it up).
+   Migration `0006` replaces the e-mail addresses in audit rows by their
+   reference and clears the display names of SSO accounts during the automatic
+   `migrate`; that cannot be undone. The dump is also the cleanest way back.
+2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
+   GPU worker `make up-gpu`). The image tags stay `skriptor/*:0.2.0` until the
+   release, and Compose does not rebuild an existing tag without `--build`: a
+   plain `docker compose up -d` would start `maintenance` from the old API
+   image (it restarts with `No module named app.maintenance`) and leave the
+   database at `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with
+   the `backup` profile, `pg-backup` are (re)created with the new volume.
+3. **What happens at once:** an installation that already has accounts starts
+   in preview (`0003`): nothing is deleted by period until an admin activates
+   retention, also with `RETENTION_MODE=on` and `RETENTION_LOCKED=true`. The
+   first run removes the old lifecycle rules of `minio-init` (uploads after 3,
+   transcripts after 30 days), so **until activation nothing in MinIO expires
+   any more**. The steps that run in every mode start right away: stuck jobs
+   are failed, pending account erasures finished, and orphaned objects
+   removed (files earlier versions left behind; held back when suspiciously
+   many, see below). `0007` seeds the erasure journal from the audit log.
+4. **Review and activate soon:** "Vorschau berechnen" under Administration →
+   "Aufbewahrung & Löschung" (or `make retention-preview`), then "Aufbewahrung
+   aktivieren". Until then recordings and transcripts are kept without limit.
+5. **The restore procedure changed** (docs/OPERATIONS.md, "Backups"): restore
+   into an empty database, run `migrate`, export the erasure journal before and
+   replay it after, start `maintenance` last.
+6. **Way back:** restore the dump from step 1. Otherwise approve or reject the
+   accounts waiting for approval, finish pending erasures (`make
+   finish-erasures`), then run `docker compose run --rm migrate alembic
+   downgrade 0002` with the new image before starting the old one. The
+   downgrade refuses while an account erasure is pending (0.2.0 could never
+   finish it) and disables accounts still waiting for approval (0.2.0 would
+   let them in). Runtime settings, the run log, activity timestamps and the
+   erasure journal table are lost, `0006` stays as it is, and the old
+   `minio-init` adds its 3- and 30-day lifecycle rules again.
+
 ### Security
 
 - react-router-dom 6.30.6 → 7.18.7: fixes GHSA-wrjc-x8rr-h8h6,
@@ -92,6 +135,13 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   metrics probes are not logged. The `audit` log line no longer carries the
   IP address, `bootstrap_admin_created` names the account id instead of the
   address, and `notification_sent` no longer names the recipient.
+- **No personal data in SQL error logs.** Both database engines (and
+  Alembic's) set `hide_parameters`: a logged SQL error no longer carries its
+  bound parameters, which put e-mail addresses (login, the pseudonymisation of
+  an erased account) and filenames (new jobs) into container logs. A failed
+  erasure after a job's end logs the error type only. The worker starts ffmpeg
+  with `-hide_banner -loglevel error`, so a decoding error no longer logs the
+  recording's metadata (title, artist, comments, location, device).
 - **Telemetry of the ML stack is off.** pyannote.audio 4.0.7 sends usage
   metrics (model and pipeline loads; per diarization the audio duration and
   the speaker counts) to `otel.pyannote.ai` unless
@@ -136,8 +186,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   like the admin roles (realm roles and roles of `OIDC_CLIENT_ID`).
   Otherwise the callback redirects to `/login?error=role` before an account
   is created or synced and before a session exists, and audits
-  `login_failure` with `reason: role_missing`. The roles are checked at
-  sign-in, not at token refresh.
+  `login_failure` with `reason: role_missing`. The roles are checked again
+  at every token refresh: a session whose role was taken away ends there.
 - Runtime settings for retention and pilot mode (the maintenance service below
   applies the retention settings; pilot mode is described below). Database
   migration `0003` adds the one-row table `runtime_settings`, seeded once
@@ -148,7 +198,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   `users.notify_on_completion`, `users.approval_status` (existing accounts:
   `approved`), `jobs.media_purged_at`, `jobs.artifacts_purged_at` and an
   index on `jobs.finished_at`. It deletes nothing and changes no existing
-  value; `alembic downgrade 0002` removes it again. Admins read and change
+  value; for the way back see "Upgrading from 0.2.0". Admins read and change
   the settings with `GET`/`PUT /api/admin/settings`,
   `POST /api/admin/settings/retention/activate` and `…/retention/reset`;
   changes are audited as `retention_policy_changed` (old and new values
@@ -184,7 +234,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   its jobs and writes `user_deleted`; last, its lockout, hourly and TOTP
   counters leave Redis. Both phases are audited (`user_deletion_requested`,
   `user_deleted`) without the e-mail address and run in every retention mode.
-  When the last running job ends, the worker finishes the erasure itself;
+  When the last running job ends, the worker finishes the erasure itself
+  (after deleting its copy of the recording);
   `python -m app.manage finish-erasures` (`make finish-erasures`) finishes
   every pending erasure that can be finished, and `list-users` marks them as
   `deletion-pending`. The last enabled admin cannot be deleted, also not by
@@ -212,7 +263,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
     erasures; removes objects older than 24 hours under
     `uploads/<user>/<upload>/` and `transcripts/<user>/<job>/` that no job
     needs any more (account or job deleted, upload never used for a job, or
-    written again after retention deleted the media or transcripts);
+    written again after retention deleted the media or transcripts). Such
+    objects are held back instead (a run error, `orphan_*_held`) while the
+    database has no account or no job, or when more than 20 % of a bucket's
+    objects (and at least 20) have no job, as after a lost `pgdata` or a
+    restored older dump; `retention run --force-orphans` (`make retention-run
+    FORCE_ORPHANS=1`) deletes them once the database is known to be right;
   - in mode `on` (only counts in `dry_run`, skipped in `off`): erases accounts
     without a sign-in for `inactive_account_days` (never admins or disabled
     accounts), deletes audit rows after `audit_days` and strips IP address,
@@ -297,10 +353,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   and accounts being deleted, which cannot sign in). A ZIP archive with
   `account.json`, `jobs.json`, the stored transcripts, `audit_events.json`
   (the audit rows the account caused, with IP address and user agent),
-  `account_events.json` (admin actions on the account, without the admin's
-  identity) and a German/English `README.txt`. It never contains the password
+  `account_events.json` (admin actions on the account and admins' reads of
+  its transcripts, without the admin's identity) and a German/English
+  `README.txt`. It never contains the password
   hash, the TOTP secret, source media or other accounts' data. Failed sign-ins
-  and lockouts are exported without IP address and user agent
+  and lockouts are exported without IP address, user agent and request id
   (`network_data_withheld`), since whoever typed the e-mail address may have
   been someone else. Missing or unreadable transcripts are listed instead of
   failing the export. The archive is built while it is sent (no temporary
@@ -351,8 +408,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   minutes. `python -m app.manage erasure-journal export` writes the journal as
   JSON lines (`make erasure-export`, before a restore);
   `python -m app.manage erasure-journal replay [--file …] [--dry-run]`
-  (`make erasure-replay [FILE=…] [DRY_RUN=1]`, in the `maintenance`
-  container) merges the file and the exports into the table and deletes again
+  (`make erasure-replay [FILE=…] [DRY_RUN=1]`, in a one-off `maintenance`
+  container, so the service and its runs stay stopped) merges the file and the exports into the table and deletes again
   every journaled account and job that exists: accounts through the two-phase
   erasure with `deletion_requested_by: restore`, jobs with their objects;
   audited as `erasure_replayed` (counts only). The replay never runs on its
@@ -406,14 +463,6 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   retention. Settings changes reach the buckets at the next poll (every 30
   seconds; after a run in progress has ended). **The app replaces the whole
   lifecycle configuration of both buckets: rules added by hand are removed.**
-- **Upgrading:** `docker compose up -d` starts the new `maintenance` service
-  and runs migration `0005`. An installation that already had accounts stays
-  in preview: the first run removes the old lifecycle rules and deletes
-  nothing based on the periods until an admin activates retention (check with
-  `make retention-preview` first). Even in preview it fails stuck jobs,
-  finishes pending account erasures and removes orphaned objects, such as
-  files of accounts and jobs that earlier versions left behind when they were
-  deleted.
 - **Downloads of results that no longer exist answer `410 Gone`** (T52):
   after retention deleted a job's results (before, `404` "Artefakt nicht
   gefunden"), and when the object is missing in storage, e.g. expired by a
@@ -428,6 +477,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (`finished_at`); retention periods and the shown deletion date count from
   it.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
+- After signing in, the app returns to the page that asked for it (for SSO
+  through `return_to`), e.g. the admins' mail link `/admin?approval=pending`.
 - Responsive layout: below 1180px the navigation collapses behind a menu
   button (links, language, theme, account and sign-out in one panel; closes on
   navigation and Escape), long e-mail addresses are shortened in the full
@@ -454,27 +505,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (decision D16; the UI never showed it); one stored before is removed at the
   next sign-in and by migration `0006`. `OIDC_SCOPES` keeps its default
   `openid profile email`; `profile` is optional now.
-- **Upgrading:** migration `0006` (data only) clears the display names of
-  SSO accounts and replaces e-mail addresses in audit rows by their
-  reference. It needs the deployment's `app_secret_key` (the `migrate`
-  service has it); references depend on it. Export audit rows first if you
-  need the plain addresses (`docker compose exec postgres pg_dump …`).
+- Migration `0006` (data only) clears the display names of SSO accounts and
+  replaces e-mail addresses in audit rows by their reference. It needs the
+  deployment's `app_secret_key` (the `migrate` service has it); references
+  depend on it.
 - The `pg-backup` sidecar keeps `BACKUP_KEEP` dumps instead of 14 and stops
   with an error instead of deleting dumps when the value is not a whole number
-  of at least 1. It mounts the `erasurejournal` volume read-only to copy the
+  of at least 1 or has a leading zero (`00` would have deleted every dump). It mounts the `erasurejournal` volume read-only to copy the
   journal into `./backups/erasure-journal.jsonl`.
 - The `maintenance` service mounts the volume `erasurejournal` at
   `/var/lib/skriptor/journal` (`ERASURE_JOURNAL_DIR`); the API image creates
   that directory for the app user. `users.deletion_requested_by` accepts
   `restore`.
-- **Upgrading:** `docker compose up -d` runs migration `0007` and recreates
-  `maintenance` (and `pg-backup` with the `backup` profile) with the new
-  volume. The migration only adds: the table `erasure_journal`, seeded with
-  the deletions the audit log still records (`user_deleted`, `job_deleted`
-  whose account or job no longer exists), and `restore` as a deletion origin.
+- Migration `0007` only adds: the table `erasure_journal`, seeded with the
+  deletions the audit log still records (`user_deleted`, `job_deleted` whose
+  account or job no longer exists), and `restore` as a deletion origin.
   `alembic downgrade 0006` drops the table again (the journal file stays) and
-  turns `restore` into `admin`. The restore procedure in docs/OPERATIONS.md
-  ("Backups") changed: export the journal before, replay it after.
+  turns `restore` into `admin`. When the journal file is gone (volume
+  recreated), the maintenance service writes every entry of the table into it
+  again.
 
 ### Added
 

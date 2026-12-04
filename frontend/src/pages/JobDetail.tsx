@@ -122,7 +122,7 @@ export default function JobDetail() {
 
       <div className="card">
         <div className="between">
-          <h2 style={{ margin: 0 }}>{job.original_filename ?? t("job.title_fallback")}</h2>
+          <h2 style={{ margin: 0 }}>{job.original_filename ?? t("job.title_from", { date: formatDate(job.created_at) })}</h2>
           <span className={`badge ${job.status}`}>{t(`status.${job.status}`)}</span>
         </div>
 

@@ -49,6 +49,7 @@ function Nav() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const pending = usePendingApprovals(me?.role === "admin", pathname);
+  const pendingText = t(pending === 1 ? "admin.pending_count_one" : "admin.pending_count_other", { n: pending });
   // Small screens: the menu collapses behind a toggle (CSS decides when).
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
@@ -87,9 +88,9 @@ function Nav() {
           <NavLink to="/admin">
             {t("nav.admin")}
             {pending > 0 && (
-              <span className="badge running nav-count" title={t("nav.pending_badge", { n: pending })}>
+              <span className="badge running nav-count" title={pendingText}>
                 <span aria-hidden="true">{pending}</span>
-                <span className="sr-only">{t("nav.pending_badge", { n: pending })}</span>
+                <span className="sr-only">{pendingText}</span>
               </span>
             )}
           </NavLink>
@@ -119,7 +120,8 @@ function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: b
         <span className="spinner" />
       </div>
     );
-  if (!me) return <Navigate to="/login" replace />;
+  // The login page returns there afterwards (e.g. the admins' mail link /admin?approval=pending).
+  if (!me) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   // Pilot mode: until an admin approves the account, every page is the waiting page.
   if (me.approval_status === "pending") return <PendingApproval />;
   if (me.must_change_password && loc.pathname !== "/change-password")

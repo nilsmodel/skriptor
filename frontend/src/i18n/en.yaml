@@ -25,7 +25,6 @@ nav:
   admin_badge: Admin
   open_menu: Open menu
   close_menu: Close menu
-  pending_badge: "{n} awaiting approval"
 
 footer:
   tagline: Speech to text with speaker recognition
@@ -60,7 +59,7 @@ login:
     unexpected: Unexpected error.
   notices:
     account_deleted: Your account and your data have been deleted.
-    account_deletion_pending: Your account is locked. It will be deleted with all its data as soon as running jobs have been canceled.
+    account_deletion_pending: Your account is locked and will be deleted with all its data. The maintenance service completes whatever is still pending (such as a running job) automatically.
 
 dashboard:
   new_title: New transcription
@@ -137,7 +136,7 @@ job:
   cancel: Cancel
   delete: Delete
   delete_confirm: Delete this transcription and all associated files?
-  title_fallback: Transcription
+  title_from: "Transcription of {date}"
   not_found: Transcription not found.
   kv_quality: Quality
   kv_language: Language
@@ -182,19 +181,19 @@ account:
   retention_inactive: Data is currently not deleted automatically by period. You can delete your transcriptions yourself at any time.
   retention_media: Source recordings
   retention_transcripts: Transcripts
-  retention_jobs: Entries of finished jobs
-  retention_failed_jobs: Failed/canceled jobs
+  retention_jobs: Entries of completed jobs
+  retention_failed_jobs: Failed/cancelled jobs
   retention_audit: Security log
-  retention_audit_network: "IP addresses in it {days}"
+  retention_audit_network: "IP addresses: {days}"
   retention_account: Account
   retention_hint: Deletion happens at the first run after the period has passed. You can delete transcriptions yourself earlier at any time.
   data_title: My data
-  data_desc: "Download a copy of your data as a ZIP archive: account details, jobs, the transcripts still stored and the security log entries your account caused (JSON and text files). Source recordings are not included."
+  data_desc: "Download a copy of your data as a ZIP archive: account details, jobs, the transcripts still stored, the security log entries your account caused and the administrators' actions on your account (JSON and text files). Source recordings are not included."
   export_button: Export my data
   export_busy: Preparing export …
   export_started: The download has started.
   delete_title: Delete account
-  delete_desc: Deletes your account with all jobs, uploaded files and transcripts permanently. The account is locked at once; running jobs are canceled and deleted afterwards. This cannot be undone.
+  delete_desc: Deletes your account with all jobs, uploaded files and transcripts permanently. The account is locked at once; running jobs are cancelled and deleted afterwards. This cannot be undone.
   delete_open: Delete account …
   delete_export_hint: Want to keep your data? Export it first; afterwards it can no longer be retrieved.
   delete_sso_note: "Your account at {provider} remains. If you sign in there again, a new, empty account is created here."
@@ -245,14 +244,14 @@ admin:
   export: Export data
   export_hint: Download all data of this account as a ZIP archive, e.g. for an access request
   export_started: "The export for {email} is being downloaded."
-  delete_confirm: "Really delete user {email}? The account is deleted for good together with all its jobs, uploaded files and transcripts; running jobs are canceled. This cannot be undone."
+  delete_confirm: "Really delete user {email}? The account is deleted for good together with all its jobs, uploaded files and transcripts; running jobs are cancelled. This cannot be undone."
   delete_confirm_sso: "Note: the account at the identity provider remains. If the person signs in with SSO again, a new, empty account is created. To block access, lock the account at the identity provider or choose “Deactivate” here instead of “Delete”."
-  delete_pending_jobs: "{email} is locked; running jobs are being canceled. The deletion completes once they have ended."
+  delete_pending_jobs: "{email} is locked; running jobs are being cancelled. The deletion completes once they have ended."
   delete_pending_retry: "{email} is locked, but the deletion has not completed yet (e.g. storage unavailable). Please choose “Retry deletion” later."
   deletion_pending: Deletion in progress
   deletion_pending_hint: The account is locked and will be deleted as soon as no jobs are running.
   load_error: Failed to load.
-  inactive_deletion: "Deleted from {date} without a sign-in"
+  inactive_deletion: "Deleted from {date} unless the account signs in"
   inactive_deletion_hint: Unless the account signs in before then, it is deleted (period for inactive accounts).
   pending_count_one: 1 awaiting approval
   pending_count_other: "{n} awaiting approval"
@@ -291,12 +290,13 @@ pilot:
   saved_on: Pilot mode switched on.
   saved_off: Pilot mode switched off.
   load_error: The setting could not be loaded.
+  no_sso: "Single sign-on is not set up (OIDC_ENABLED=false): pilot mode only affects SSO accounts and has no effect this way."
 
 retention:
   title: Retention & deletion
   intro: "How long source recordings, transcripts, job entries and the audit log are kept. The maintenance service deletes by these periods only in mode “Active”; explicit deletions (account, job) are completed in every mode."
   load_error: The retention settings could not be loaded.
-  upgrade_banner: "After the update, retention runs as a preview only: nothing is deleted by period until you activate it. Use “Calculate preview” first to see what the next run would delete."
+  upgrade_banner: "After the update, retention runs as a preview only: nothing is deleted by period until you activate it. Object storage no longer deletes anything on its own either (the old 3-day and 30-day rules are gone): source recordings and transcripts are kept without limit until activation. Use “Calculate preview” to see what the next run would delete, and activate retention soon."
   activate: Activate retention
   locked_no_activate: "The values are fixed in .env and RETENTION_MODE is not “on”. To activate, set RETENTION_MODE=on in .env, restart the services and activate here."
   locked: "Fixed in .env (RETENTION_LOCKED=true): the values can only be viewed here. Preview and “Run now” still work."
@@ -312,17 +312,17 @@ retention:
   mode_hint_pending: "Takes effect only after activation: “Save” with “Active” first shows what the next run would delete and asks."
   media_title: Source recordings
   media_delete_on_completion: Delete once the job has finished
-  media_delete_on_completion_hint: 10 minutes after the job ended (finished, failed or canceled).
+  media_delete_on_completion_hint: As soon as the job ends (completed, failed or cancelled); the next run retries whatever fails then.
   field:
     media_max_days: Source recordings at most (days)
     transcript_days: Transcripts (days)
-    job_days: Entries of finished jobs (days)
-    failed_job_days: Failed and canceled jobs (days)
+    job_days: Entries of completed jobs (days)
+    failed_job_days: Failed and cancelled jobs (days)
     audit_days: Audit log (days)
     audit_network_days: IP address and user agent in the audit log (days)
     inactive_account_days: Delete inactive accounts after (days)
   hint:
-    media_max_days: From the start of the job. 0 = unlimited.
+    media_max_days: From when the job was created; if it runs longer, when it ends. 0 = unlimited.
     transcript_days: From the end of the job; the file name is deleted with the transcripts. 0 = unlimited.
     job_days: From the end of the job, with all files; at least as long as the transcripts. 0 = unlimited.
     failed_job_days: From the end of the job. 0 = unlimited.
@@ -331,8 +331,8 @@ retention:
     inactive_account_days: Without a sign-in for this many days; never admins or disabled accounts. 0 = never, otherwise at least 30.
   rule:
     days_out_of_range: All periods are whole numbers between 0 (unlimited) and 3650 days.
-    jobs_outlive_unlimited_transcripts: "As long as transcripts are kept without limit, finished jobs must be kept without limit too: deleting a job deletes its transcripts."
-    jobs_shorter_than_transcripts: "Finished jobs must be kept at least as long as their transcripts: deleting a job deletes its transcripts."
+    jobs_outlive_unlimited_transcripts: "As long as transcripts are kept without limit, completed jobs must be kept without limit too: deleting a job deletes its transcripts."
+    jobs_shorter_than_transcripts: "Completed jobs must be kept at least as long as their transcripts: deleting a job deletes its transcripts."
     network_longer_than_audit: IP addresses and user agents cannot be kept longer than the audit log itself.
     inactive_accounts_too_short: Inactive accounts are deleted after 30 days at the earliest (0 = never).
   save: Save
@@ -362,15 +362,15 @@ retention:
     totp_cleared: Unconfirmed 2FA setups
     media: Source recordings
     transcripts: Transcripts
-    job_records: Finished jobs
-    failed_job_records: Failed/canceled jobs
+    job_records: Completed jobs
+    failed_job_records: Failed/cancelled jobs
     orphan_uploads: Orphaned uploads
     orphan_transcripts: Orphaned transcript files
     orphans_last_run: Orphaned objects (last run)
   runs_title: Runs
   run_now: Run now
-  run_now_hint_on: The maintenance service starts the run within 30 seconds and deletes what has reached a period.
-  run_now_hint_preview: The maintenance service starts the run within 30 seconds. While retention is not active, it deletes nothing by period; stuck jobs, pending account deletions and orphaned objects are handled in every mode.
+  run_now_hint_on: The maintenance service usually starts the run within 30 seconds (after a run in progress) and deletes what has reached a period.
+  run_now_hint_preview: The maintenance service usually starts the run within 30 seconds (after a run in progress). While retention is not active, it deletes nothing by period; stuck jobs, pending account deletions and orphaned objects are handled in every mode.
   run_requested_on: Run requested.
   run_requested_preview: Run requested. Nothing is deleted by period.
   run_waiting: "Run requested at {time}; it starts shortly."
@@ -389,6 +389,8 @@ retention:
   run_changed: "Deleted/changed: {list}"
   run_would: "Counted only: {list}"
   run_incomplete: Time budget reached; the next run continues.
+  error_detail: "Technical detail: {text}"
+  orphans_held: "Orphaned objects not deleted: the database has no account or no job, or unusually many objects have no job (e.g. after a restore). Only once the database is known to be right: make retention-run FORCE_ORPHANS=1."
   lifecycle_title: Lifecycle rules in object storage
   area_uploads: Uploads
   area_transcripts: Transcripts
@@ -398,7 +400,7 @@ retention:
   lifecycle_missing: missing
   lifecycle_drift: differs
   lifecycle_error: not readable
-  lifecycle_hint_on: "Safety net in case the maintenance service is down: objects disappear a few days after the period even without it. The service corrects differences within 30 seconds; it replaces rules added by hand in these buckets."
+  lifecycle_hint_on: "Safety net in case the maintenance service is down: objects disappear a few days after the period even without it. After a change of the periods the service adjusts the rules within 30 seconds, otherwise at the next run; it replaces rules added by hand in these buckets."
   lifecycle_hint_off: "While retention is not active, the buckets have no lifecycle rule: nothing disappears by itself."
   lifecycle_unknown: Status unknown.
   backup_title: Database backups
@@ -419,10 +421,10 @@ retention:
   after_end: "{days} after the job ended"
   unlimited: unlimited
   media_on_completion: shortly after the job ended
-  media_on_completion_max: "shortly after the job ended, at most {days} after its start"
-  media_after_upload: "{days} after the job started"
+  media_on_completion_max: "shortly after the job ends, at most {days} after it was created; if it runs longer, when it ends"
+  media_after_upload: "{days} after the job was created; if it runs longer, when it ends"
   account_kept: not deleted for inactivity
-  account_until: "deleted from {date} unless you sign in before"
+  account_until: "deleted from {date} unless you sign in before then"
   account_kept_admin: Admin accounts are not deleted for inactivity
   account_after: "deleted after {days} without a sign-in"
 

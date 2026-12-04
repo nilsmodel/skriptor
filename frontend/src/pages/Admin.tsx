@@ -16,7 +16,7 @@ function initialFilter(): Filter {
 }
 
 export default function Admin() {
-  const { me } = useAuth();
+  const { me, config } = useAuth();
   const { t } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -179,16 +179,25 @@ export default function Admin() {
                     <td data-label={t("admin.col_2fa")}>{u.totp_enabled ? "✓" : "—"}</td>
                     <td data-label={t("admin.col_status")}>
                       {u.deletion_pending ? (
-                        <span className="badge canceled" title={t("admin.deletion_pending_hint")}>
-                          {t("admin.deletion_pending")}
+                        <span className="cell-lines">
+                          <span className="badge canceled" title={t("admin.deletion_pending_hint")}>
+                            {t("admin.deletion_pending")}
+                          </span>
+                          <span className="deletion-note touch-hint">{t("admin.deletion_pending_hint")}</span>
                         </span>
                       ) : u.approval_status === "pending" ? (
-                        <span className="badge running" title={t("admin.approval_pending_hint")}>
-                          {t("admin.approval_pending")}
+                        <span className="cell-lines">
+                          <span className="badge running" title={t("admin.approval_pending_hint")}>
+                            {t("admin.approval_pending")}
+                          </span>
+                          <span className="deletion-note touch-hint">{t("admin.approval_pending_hint")}</span>
                         </span>
                       ) : u.approval_status === "rejected" ? (
-                        <span className="badge failed" title={t("admin.rejected_hint")}>
-                          {t("admin.rejected")}
+                        <span className="cell-lines">
+                          <span className="badge failed" title={t("admin.rejected_hint")}>
+                            {t("admin.rejected")}
+                          </span>
+                          <span className="deletion-note touch-hint">{t("admin.rejected_hint")}</span>
                         </span>
                       ) : u.disabled ? (
                         <span className="badge failed">{t("admin.disabled")}</span>
@@ -196,9 +205,12 @@ export default function Admin() {
                         <span className="cell-lines">
                           <span>{t("admin.active")}</span>
                           {u.inactive_deletion_at && (
-                            <span className="deletion-note" title={t("admin.inactive_deletion_hint")}>
-                              {t("admin.inactive_deletion", { date: formatDate(u.inactive_deletion_at) })}
-                            </span>
+                            <>
+                              <span className="deletion-note" title={t("admin.inactive_deletion_hint")}>
+                                {t("admin.inactive_deletion", { date: formatDate(u.inactive_deletion_at) })}
+                              </span>
+                              <span className="deletion-note touch-hint">{t("admin.inactive_deletion_hint")}</span>
+                            </>
                           )}
                         </span>
                       )}
@@ -256,7 +268,7 @@ export default function Admin() {
           </div>
         )}
       </div>
-      <PilotSettings />
+      <PilotSettings ssoEnabled={config ? config.oidc_enabled : undefined} />
       <RetentionSettings />
     </>
   );

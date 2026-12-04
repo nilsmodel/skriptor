@@ -37,12 +37,19 @@ def _decode_pcm16(path: str) -> bytes:
     what is actually decoded into RAM. -t stops after the cap (+1 s rounding slack),
     -fs is a byte backstop that does not depend on timestamps, and the timeout ends
     a hung ffmpeg. Reaching the cut means the audio is longer than allowed.
+
+    ``-hide_banner -loglevel error``: on a failure the worker logs ffmpeg's
+    stderr, which would otherwise list the recording's metadata (title, artist,
+    comments, the location a phone recorded, the device).
     """
     limit_s = settings.max_audio_seconds + 1
     max_bytes = limit_s * _PCM_BYTES_PER_SECOND
     cmd = [
         "ffmpeg",
         "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
         "-threads",
         "0",
         "-i",

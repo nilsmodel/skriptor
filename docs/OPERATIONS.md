@@ -337,12 +337,14 @@ aktivieren“; mit `RETENTION_LOCKED=true` ist sie schreibgeschützt (Vorschau u
 gehen weiter). Auf dem Telefon werden Formular und Lauf-Verlauf einspaltig bzw. als Karten
 dargestellt.
 
-**Modus** (`RETENTION_MODE`): `off` (nichts läuft), `dry_run` bzw. `preview` (Vorschau: nur
-zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
+**Modus** (`RETENTION_MODE`): `off` (keine Fristen, auch nicht gezählt; die im Abschnitt
+„Wartungsdienst & Löschläufe“ mit „immer“ markierten Schritte laufen trotzdem), `dry_run` bzw.
+`preview` (Vorschau: nur zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
 `.env.example` setzt für Neuinstallationen `on`. Fristen in Tagen, `0` = unbegrenzt. Regeln, die
-auch die Datenbank erzwingt: erledigte Aufträge werden mindestens so lange aufbewahrt wie ihre
-Transkripte (und unbegrenzt, solange Transkripte unbegrenzt bleiben), IP-Adresse/User-Agent nicht
-länger als das Audit-Protokoll, inaktive Konten frühestens nach 30 Tagen. Widersprüchliche
+auch die Datenbank erzwingt: erfolgreich abgeschlossene Aufträge werden mindestens so lange
+aufbewahrt wie ihre Transkripte (und unbegrenzt, solange Transkripte unbegrenzt bleiben),
+IP-Adresse/User-Agent nicht länger als das Audit-Protokoll, inaktive Konten frühestens nach 30
+Tagen. Widersprüchliche
 `.env`-Werte lassen API, Worker und Migration nicht starten.
 
 **Update einer bestehenden Installation:** Hat die Datenbank beim Update schon Konten, startet die
@@ -386,9 +388,24 @@ Fußzeile) zeigt sie auch vor der Anmeldung. Ein Download gelöschter Ergebnisse
 eine Lifecycle-Regel) antwortet mit **`410 Gone`**; bisher kam `404`, eine Download-URL ins Leere
 bzw. im Proxy-Modus `500`.
 
-Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neuen Image) entfernt
-die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
-gehen dabei verloren.
+**Rückweg** auf die Version davor: Am saubersten ist der Dump von vor dem Update (siehe
+„Restore“). Sonst zuerst wartende Konten freigeben oder ablehnen und ausstehende Kontolöschungen
+abschließen (`make finish-erasures`), dann mit dem neuen Image
+`docker compose run --rm migrate alembic downgrade 0002` und erst danach die alte Version starten.
+Dabei gilt:
+
+- Die Migration bricht ab (und ändert nichts), solange ein Konto als „Löschung läuft“ markiert ist:
+  Die alte Version hat nichts, was die Löschung abschließen könnte, und würde die Markierung
+  verlieren.
+- Konten, die noch auf Freigabe warten, deaktiviert sie; ohne die Spalte `approval_status` wären sie
+  unter der alten Version voll nutzbare Konten.
+- Verloren gehen gespeicherte Fristen, Pilotmodus, Lauf-Protokoll, Aktivitätszeitpunkte und das
+  Löschjournal in der Datenbank (`0007`; die Datei im Volume `erasurejournal` bleibt).
+- `0006` lässt sich nicht rückgängig machen: E-Mail-Adressen im Audit-Protokoll bleiben
+  Referenzen, Anzeigenamen von SSO-Konten bleiben leer.
+- Das alte `minio-init` legt beim nächsten Start wieder die Lifecycle-Regeln mit 3 bzw. 30 Tagen
+  an: MinIO löscht dann wieder nach Alter, ohne Vorschau. Den Dienst `maintenance` kennt die alte
+  `docker-compose.yml` nicht; `docker compose up -d --remove-orphans` entfernt ihn.
 
 ### Pilotmodus: neue SSO-Konten erst nach Freigabe
 
@@ -466,10 +483,10 @@ anderer Clients zählen nicht). Eine Rolle aus `OIDC_ADMIN_ROLES` genügt immer,
 nicht aussperren. Ohne passende Rolle leitet die API auf `/login?error=role` um, bevor ein Konto
 angelegt oder aktualisiert wird und bevor eine Sitzung entsteht; protokolliert wird
 `login_failure` mit `reason: role_missing` (bei einem bekannten Konto mit dessen ID, sonst ohne
-Konto und ohne E-Mail-Adresse). Geprüft wird bei der Anmeldung: Entzieht der Identitätsanbieter
-die Rolle später, endet eine laufende Sitzung erst mit ihrem Ablauf oder wenn der
-Identitätsanbieter die Token nicht mehr erneuert; zum sofortigen Sperren das Konto hier
-deaktivieren. Beispiel: `OIDC_REQUIRED_ROLES=skriptor-user`, danach `docker compose up -d api`.
+Konto und ohne E-Mail-Adresse). Geprüft wird bei der Anmeldung und bei jeder Erneuerung des
+Access-Tokens (spätestens nach dessen Laufzeit, bei Keycloak standardmäßig 5 Minuten): Entzieht
+der Identitätsanbieter die Rolle, endet die laufende Sitzung bei der nächsten Erneuerung; zum
+sofortigen Sperren das Konto hier deaktivieren. Beispiel: `OIDC_REQUIRED_ROLES=skriptor-user`, danach `docker compose up -d api`.
 
 ## Wartungsdienst & Löschläufe
 
@@ -498,12 +515,23 @@ beenden Aufträge, die kein Worker mehr bearbeitet; sie laufen in jedem Modus.
 | Originalaufnahmen | zeitbasiert | 10 min nach Ende des Auftrags (bei „nach Abschluss löschen“; der Worker löscht sie im Modus `on` schon beim Ende des Auftrags, der Lauf holt nach, was dabei scheiterte) bzw. `media_max_days` nach dem Anlegen des Auftrags (Sekunden nach dem Upload); nie, solange ein unbeendeter Auftrag dieselbe Datei nutzt |
 | Transkripte | zeitbasiert | `transcript_days` nach Ende eines erfolgreichen Auftrags; mit ihnen der Dateiname |
 | Auftragseinträge | zeitbasiert | erfolgreiche nach `job_days`, fehlgeschlagene und abgebrochene nach `failed_job_days`, jeweils ab Auftragsende, mit allen Dateien |
-| Verwaiste Objekte | immer | Objekte älter als 24 h unter `uploads/<konto>/<upload>/…` bzw. `transcripts/<konto>/<auftrag>/…`, die kein Auftrag mehr braucht: Konto oder Auftrag gelöscht, Upload nie zu einem Auftrag geworden, oder nach dem Löschen der Originalaufnahme bzw. der Transkripte erneut hochgeladen. Objekte mit anderem Schlüsselaufbau bleiben unberührt |
+| Verwaiste Objekte | immer | Objekte älter als 24 h unter `uploads/<konto>/<upload>/…` bzw. `transcripts/<konto>/<auftrag>/…`, die kein Auftrag mehr braucht: Konto oder Auftrag gelöscht, Upload nie zu einem Auftrag geworden, oder nach dem Löschen der Originalaufnahme bzw. der Transkripte erneut hochgeladen. Objekte mit anderem Schlüsselaufbau bleiben unberührt. **Zurückgehalten** statt gelöscht werden sie, solange die Datenbank kein Konto oder keinen Auftrag hat, oder wenn mehr als 20 % der Objekte eines Buckets (und mindestens 20) keinen Auftrag haben (siehe unten) |
 | Lifecycle-Regeln | immer | siehe unten |
 
 Die Daten eines unbeendeten Auftrags fasst kein Schritt an. Objekte werden vor den
 Datenbankeinträgen gelöscht; ist der Objektspeicher nicht erreichbar, bleibt der Eintrag, der
 Fehler wird gezählt und der nächste Lauf versucht es erneut.
+
+**Verwaiste Objekte und eine falsche Datenbank.** „Kein Auftrag braucht es“ stimmt nur, wenn die
+Datenbank die richtige ist. Nach einem Verlust von `pgdata` (leeres Schema, höchstens der
+Bootstrap-Admin) sähe jede Aufnahme und jedes Transkript verwaist aus, nach einem älteren Dump die
+Dateien aller neueren Aufträge, und MinIO steht in keiner Sicherung. Deshalb listet der Schritt
+jeden Bucket erst vollständig und löscht nichts, solange die Datenbank kein Konto oder keinen
+Auftrag hat oder mehr als 20 % der gelisteten Objekte (und mindestens 20) keinen Auftrag haben. Der
+Lauf zählt dann einen Fehler mit „held back“ und die Anzahl unter `orphan_uploads_held` bzw.
+`orphan_transcripts_held`, und die Admin-Oberfläche erklärt das im Lauf-Verlauf. Erst wenn feststeht,
+dass die Datenbank stimmt: `make retention-run FORCE_ORPHANS=1` (`retention run --force-orphans`)
+löscht sie einmalig.
 
 **Lifecycle-Regeln (MinIO-ILM)** sind das Sicherheitsnetz, falls der Wartungsdienst ausfällt. Die
 App verwaltet sie selbst (`minio-init` legt keine mehr an): je Bucket eine Regel
@@ -541,6 +569,7 @@ CLI (im api-Container, dieselbe Sperre wie der Dienst):
 make retention-preview          # zählt, was ein Lauf mit den konfigurierten Fristen löschen würde
 make retention-run              # ein Lauf jetzt, im wirksamen Modus (Vorschau: nur zählen)
 make retention-run DRY_RUN=1    # alles nur zählen, nichts ändern (auch keine Lifecycle-Regeln)
+make retention-run FORCE_ORPHANS=1  # auch zurückgehaltene verwaiste Objekte löschen (siehe oben)
 docker compose logs maintenance
 ```
 
@@ -562,14 +591,16 @@ Einträge an die Datei im Volume `erasurejournal` an, einmal täglich (das erste
 Start) entfernt er Einträge, die älter als das Backup-Fenster plus 7 Tage sind, und warnt im Log,
 wenn das Journal Konten oder Aufträge nennt, die es wieder gibt (nach einem Restore).
 
-**Nach dem Update** (Migration `0005`, neuer Dienst): Hatte die Installation schon Konten, startet
-der Dienst in der Vorschau. Er entfernt dabei die alten Lifecycle-Regeln (3 bzw. 30 Tage) aus
-`minio-init`; bis ein Admin die Aufbewahrung aktiviert, löscht also auch MinIO nichts mehr
-selbständig. In jedem Modus erledigt er aber die mit „immer“ markierten Schritte: Er beendet
-hängende Aufträge, schließt ausstehende Kontolöschungen ab und entfernt verwaiste Objekte, etwa
-Dateien von Konten und Aufträgen, die frühere Versionen beim Löschen im Speicher zurückgelassen
-haben. Vor dem Aktivieren mit „Vorschau berechnen“ in der Admin-Oberfläche (oder
-`make retention-preview`) prüfen, was die Fristen löschen würden.
+**Nach dem Update** (Migrationen `0003` bis `0007`, neuer Dienst): Hatte die Installation schon
+Konten, startet die Aufbewahrung in der Vorschau (`0003`). Der Dienst entfernt dabei die alten
+Lifecycle-Regeln aus `minio-init` (Uploads nach 3, Transkripte nach 30 Tagen). **Bis ein Admin die
+Aufbewahrung aktiviert, verfällt damit gar nichts mehr:** Originalaufnahmen beendeter Aufträge und
+Transkripte bleiben unbegrenzt, während sie vor dem Update nach 3 bzw. 30 Tagen verschwanden. Die
+Vorschau daher bald prüfen und aktivieren. In jedem Modus erledigt der Dienst aber die mit „immer“
+markierten Schritte: Er beendet hängende Aufträge, schließt ausstehende Kontolöschungen ab und
+entfernt verwaiste Objekte, etwa Dateien von Konten und Aufträgen, die frühere Versionen beim
+Löschen im Speicher zurückgelassen haben. Vor dem Aktivieren mit „Vorschau berechnen“ in der
+Admin-Oberfläche (oder `make retention-preview`) prüfen, was die Fristen löschen würden.
 
 ## Konten löschen
 
@@ -748,7 +779,8 @@ Nur Dateien `tmp*` direkt im Verzeichnis, nie Unterverzeichnisse (Caches der ML-
 Das Profil `backup` startet den Sidecar `pg-backup`: alle `BACKUP_INTERVAL_SECONDS` (Standard
 86400, also täglich) ein `pg_dump` der App-Datenbank nach `./backups/whisperx-<Zeit>.dump`; die
 neuesten `BACKUP_KEEP` Dumps bleiben (Standard 14), ältere löscht er. Ein `BACKUP_KEEP`, das keine
-ganze Zahl ab 1 ist, lässt den Sidecar mit einer Fehlermeldung beenden, statt Dumps zu löschen.
+ganze Zahl ab 1 ist (auch mit führender Null, etwa `00` oder `014`), lässt den Sidecar mit einer
+Fehlermeldung beenden, statt Dumps zu löschen.
 
 ```bash
 COMPOSE_PROFILES=cpu,backup docker compose up -d      # bzw. backup in COMPOSE_PROFILES der .env
@@ -790,18 +822,38 @@ verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr
 
 ### Restore
 
+**Nach einem Verlust von `pgdata`** (Volume neu angelegt, Postgres neu initialisiert, falsche
+`POSTGRES_DB`): den Dienst `maintenance` angehalten lassen (`docker compose stop maintenance`), bis
+der richtige Dump eingespielt ist. Seine Läufe halten verwaiste Objekte zwar zurück, solange die
+Datenbank kein Konto oder keinen Auftrag hat (siehe „Wartungsdienst & Löschläufe“), aber MinIO steht
+in keiner Sicherung: Was er dort löscht, ist endgültig weg.
+
 1. **Vorher**, solange die Datenbank noch lesbar ist, das Journal sichern:
    `make erasure-export` (schreibt `backups/erasure-export-<Zeit>.jsonl`; oder
    `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`).
    Ist die Datenbank schon verloren, reichen die Journaldatei im Volume und ihre Kopie in
    `./backups`.
-2. Dienste anhalten, die schreiben: `docker compose stop api maintenance worker` (bzw.
-   `worker-gpu`).
-3. Dump einspielen:
-   `docker compose exec -T postgres pg_restore -U whisperx -d whisperx --clean < backups/<datei>.dump`
-4. `docker compose up -d maintenance` und die Aufbewahrung prüfen: Die eingespielte Datenbank bringt
-   ihre eigenen Einstellungen mit (etwa noch den Modus Vorschau oder andere Fristen).
-   `make retention-preview` zeigt Modus und Anzahlen.
+2. Dienste anhalten, die schreiben oder löschen:
+   `docker compose stop api maintenance worker worker-gpu`.
+3. Dump in eine **leere** Datenbank einspielen und auf den aktuellen Stand bringen:
+
+   ```bash
+   docker compose exec -T postgres psql -U whisperx -d postgres -v ON_ERROR_STOP=1 \
+     -c 'DROP DATABASE whisperx WITH (FORCE)' -c 'CREATE DATABASE whisperx OWNER whisperx'
+   docker compose exec -T postgres pg_restore -U whisperx -d whisperx --exit-on-error < backups/<datei>.dump
+   docker compose run --rm migrate
+   ```
+
+   `pg_restore --clean` reicht nicht: Es entfernt nur, was im Dump steht. Stammt der Dump von vor
+   einem Update, blieben die Tabellen der neueren Migrationen stehen, und `migrate` bräche ab (API
+   und Wartungsdienst starten dann nicht). `migrate` hebt einen älteren Dump auf den aktuellen
+   Stand: Ein Dump von vor dem Update auf diese Version kommt mit „Vorschau ausstehend“ zurück
+   (`0003`, es wird nichts nach Fristen gelöscht, bis ein Admin aktiviert), und `0007` übernimmt die
+   Löschungen, die sein Audit-Protokoll verzeichnet, ins Journal.
+4. Aufbewahrung prüfen, ohne den Dienst zu starten: Die eingespielte Datenbank bringt ihre eigenen
+   Einstellungen mit (etwa den Modus Vorschau oder andere Fristen).
+   `docker compose run --rm --no-deps maintenance python -m app.manage retention preview` zeigt
+   Modus und Anzahlen.
 5. Löschungen wiederholen, erst zählen, dann ausführen:
 
    ```bash
@@ -817,10 +869,15 @@ verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr
    `erasure_replayed` mit Anzahlen. Endcode 1, wenn etwas offen blieb: ein Konto mit laufendem
    Auftrag (der Wartungsdienst schließt es ab) oder der letzte aktive Admin (erst einen weiteren
    Admin anlegen, dann erneut ausführen).
-6. Übrige Dienste starten (`docker compose up -d`), dann `make retention-run`.
+6. **Erst jetzt** alle Dienste starten: `docker compose up -d`. Der erste Lauf des Wartungsdienstes
+   folgt sofort. Er entfernt die MinIO-Objekte aller Aufträge, die **nach dem Dump** entstanden sind:
+   Die Datenbank kennt sie nicht mehr, niemand kann sie abrufen, und auch ein später eingespielter
+   neuerer Dump bekäme sie nicht zurück. Sind es mehr als 20 % der Objekte eines Buckets (und
+   mindestens 20), hält er sie zurück und meldet „held back“ im Lauf-Verlauf; dann prüfen, ob der
+   richtige Dump eingespielt ist, und erst danach `make retention-run FORCE_ORPHANS=1`.
 
 Die Wiederholung läuft nie von selbst: Wer eine Sicherung gerade einspielt, um eine versehentliche
-Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 4 (Wartungsdienst
+Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 5 (Wartungsdienst
 noch angehalten, er schreibt dieselbe Datei) aus dem Journal: `make erasure-forget ID=<UUID>` (bzw.
 `docker compose run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id …`)
 entfernt den Eintrag aus Tabelle und Datei; aus einem Export in `./backups` die Zeile von Hand
@@ -830,8 +887,12 @@ Findet der Wartungsdienst beim Start (und danach täglich)
 Konten oder Aufträge, die laut Journal gelöscht sind, schreibt er die Warnung
 `erasure_journal_replay_needed` mit ihrer Anzahl ins Log (`docker compose logs maintenance`).
 
-`erasure-replay` läuft im Container `maintenance`, weil nur er die Journaldatei eingebunden hat; ohne
-sie zählen nur die Einträge der Datenbank und die mit `--file` übergebenen.
+`erasure-replay` und `erasure-forget` laufen in einem einmaligen Container des Dienstes
+`maintenance` (`docker compose run --rm --no-deps`), weil nur er die Journaldatei eingebunden hat;
+der Dienst selbst und seine Läufe bleiben dabei aus. Ohne die Datei zählen nur die Einträge der
+Datenbank und die mit `--file` übergebenen. Fehlt die Journaldatei (Volume neu angelegt), schreibt
+der Dienst beim nächsten Abfragen alle Einträge der Tabelle neu hinein
+(`erasure_journal_file_recreated` im Log).
 
 ## E-Mail-Benachrichtigungen (optional)
 

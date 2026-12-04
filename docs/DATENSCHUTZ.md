@@ -38,7 +38,7 @@ Standardwerte aus `.env.example`.
 | Kontodaten: E-Mail-Adresse, Rolle, Anmeldeart, SSO-Kennung (Issuer, Subject), Anlage, letzte Anmeldung und Aktivität, Status (deaktiviert, Freigabe, Löschung), Benachrichtigungswunsch | PostgreSQL `users` | Anmeldung, Rechte, Zuordnung der Aufträge | Kontolöschung (Admin oder selbst); im Modus `on` Konten ohne Anmeldung nach `inactive_account_days` (aus), nie Admins oder deaktivierte Konten | `RETENTION_INACTIVE_ACCOUNT_DAYS` |
 | Passwort-Hash (Argon2id, nur lokale Konten), 2FA-Geheimnis (verschlüsselt) | `users` | Authentifizierung | mit dem Konto; eine nicht bestätigte 2FA-Einrichtung nach 1 Tag (Modus `on`) | – |
 | Anzeigename | `users` | nur lokale Konten („Administrator“); für SSO-Konten wird keiner gespeichert | mit dem Konto | – |
-| Originalaufnahmen (Audio, Video) | MinIO `uploads/<Konto>/<Upload>/` | Transkription | Modus `on`: sobald der Auftrag endet (Standard), spätestens `media_max_days` (3) nach dem Anlegen des Auftrags; Lifecycle-Regel als Sicherheitsnetz | `RETENTION_MEDIA_DELETE_ON_COMPLETION`, `RETENTION_MEDIA_MAX_DAYS` |
+| Originalaufnahmen (Audio, Video) | MinIO `uploads/<Konto>/<Upload>/` | Transkription | Modus `on`: sobald der Auftrag endet (Standard); ohne diese Einstellung `media_max_days` (3) nach dem Anlegen des Auftrags. Nie vor dem Ende des Auftrags: Ein Auftrag, der dann noch wartet oder läuft, behält seine Aufnahme bis zu seinem Ende (höchstens 7 Tage Warteschlange plus dreimal das harte Task-Zeitlimit, dann beendet ihn der Wartungsdienst). Lifecycle-Regel als Sicherheitsnetz | `RETENTION_MEDIA_DELETE_ON_COMPLETION`, `RETENTION_MEDIA_MAX_DAYS` |
 | Temporäre Kopien der Aufnahmen | API: Volume `apicache` (nur Proxy-Uploads); Worker: `/models/tmp` | Upload, Verarbeitung | nach dem Upload bzw. dem Auftrag; Reste eines abgebrochenen Prozesses beim nächsten Start (API älter als 6 h, Worker älter als Task-Zeitlimit + 1 h) | – |
 | Transkripte (Text, Zeitstempel, Sprecherbezeichnungen `SPEAKER_00` …) | MinIO `transcripts/<Konto>/<Auftrag>/`, Tabelle `transcript_artifacts` | Ergebnis für die Nutzer | Modus `on`: `transcript_days` (30) nach Auftragsende; Lifecycle-Regel 7 Tage später | `RETENTION_TRANSCRIPT_DAYS` |
 | Auftragseinträge: Dateiname der Aufnahme, Status, Einstellungen, erkannte Sprache, Fehlermeldung, Zeitpunkte | `jobs` | Verwaltung, Anzeige | Dateiname mit den Transkripten; Eintrag nach `job_days` (30) bzw. `failed_job_days` (7) ab Auftragsende (Modus `on`) | `RETENTION_JOB_DAYS`, `RETENTION_FAILED_JOB_DAYS` |
@@ -104,10 +104,16 @@ Datenschutzhinweise:
   der Betreiber selbst nach. MinIO-Objekte sichert das Profil nicht.
 - **Nach einem Restore** sind gelöschte Konten und Aufträge wieder da. Das Löschjournal hält fest,
   was seit dem Dump gelöscht wurde; `make erasure-replay` löscht es erneut. Das geschieht bewusst
-  nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Die zeitbasierten Fristen greifen
+  nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Umgekehrt entfernt der
+  Wartungsdienst die Aufnahmen und Transkripte von Aufträgen, die nach dem Dump entstanden sind, als
+  verwaiste Objekte (bei ungewöhnlich vielen erst nach Bestätigung durch den Betreiber). Die zeitbasierten Fristen greifen
   wieder, sobald die eingespielte Datenbank im Modus `on` ist.
 - **Container-Logs**: nur nach Größe rotiert. API, Worker und Wartungsdienst schreiben weder
-  IP-Adressen noch URL-Parameter, E-Mail-Adressen oder Dateinamen hinein; Zeilen älterer Versionen
+  IP-Adressen noch URL-Parameter, E-Mail-Adressen oder Dateinamen hinein: SQL-Fehlermeldungen
+  ohne die Parameter der Anfrage, ffmpeg-Fehlerausgaben ohne die Metadaten der Aufnahme. Ausnahme:
+  Bei einzelnen Datenbankfehlern nennt schon die Meldung von PostgreSQL den betroffenen Wert (etwa
+  eine doppelte E-Mail-Adresse bei einem Eindeutigkeitsfehler); landet ein solcher Fehler im Log,
+  steht der Wert darin. Zeilen älterer Versionen
   bleiben, bis Docker sie verdrängt. Andere Dienste können personenbezogene Daten loggen, etwa
   Keycloak (Anmeldeereignisse) oder PostgreSQL in Fehlermeldungen; deren Logs gehören ins
   Löschkonzept.
@@ -121,6 +127,11 @@ Datenschutzhinweise:
 - **Hochgeladene Dateien nach einer Löschung**: Eine Upload-URL bleibt bis zu 1 h gültig. Lädt ein
   Browser danach noch hoch, entfernt der Wartungsdienst die Datei als verwaistes Objekt, sobald
   sie älter als 24 h ist.
+- **Laufender Auftrag gelöscht**: Wird ein Auftrag gelöscht, während der Worker ihn bearbeitet,
+  sind Eintrag und Dateien im Objektspeicher sofort weg; der Worker bekommt nur das Abbruch-Signal
+  und prüft es zwischen seinen Schritten. Bis dahin (bei langen Aufnahmen auch Stunden) liegt seine
+  Kopie der Aufnahme in `/models/tmp` und die Aufnahme im Arbeitsspeicher; danach löscht er die
+  Kopie, Transkripte, die er noch hochlädt, entfernt er wieder.
 - **Außerhalb von Skriptor**: das Konto beim Identitätsanbieter (eine neue SSO-Anmeldung legt ein
   neues, leeres Konto an), Postfächer und Logs des SMTP-Relays, heruntergeladene Transkripte und
   Exporte auf den Geräten der Nutzer, Browser-Verläufe. Downloads tragen `Cache-Control: no-store`,
@@ -133,7 +144,7 @@ Zeit und die Konto-UUID bleiben, bis die Audit-Frist sie löscht.
 
 | Recht | Was Skriptor bietet | Was der Betreiber selbst erledigt |
 |---|---|---|
-| Auskunft, Datenübertragbarkeit (Art. 15, 20 DSGVO) | „Daten exportieren“ auf der Kontoseite: ZIP mit Kontodaten, Aufträgen, noch gespeicherten Transkripten (in den erzeugten Formaten), eigenen Audit-Einträgen mit IP-Adresse und User-Agent und den Admin-Aktionen am Konto (JSON). Admins exportieren für jedes Konto, auch deaktivierte und solche in Löschung ([OPERATIONS.md](OPERATIONS.md), „Auskunft und Datenexport“) | Angaben zu Zwecken, Empfängern und Fristen (Datenschutzhinweise); Daten beim IdP, im SMTP-Relay, in Logs und Sicherungen; IP-Adressen bei fehlgeschlagenen Anmeldungen (im Export bewusst weggelassen, weil sie von Dritten stammen können; Entscheidung im Einzelfall); Personen in Aufnahmen ohne Konto |
+| Auskunft, Datenübertragbarkeit (Art. 15, 20 DSGVO) | „Daten exportieren“ auf der Kontoseite: ZIP mit Kontodaten, Aufträgen, noch gespeicherten Transkripten (in den erzeugten Formaten), eigenen Audit-Einträgen mit IP-Adresse und User-Agent und den Admin-Aktionen am Konto, einschließlich der Abrufe seiner Transkripte durch Admins (JSON). Admins exportieren für jedes Konto, auch deaktivierte und solche in Löschung ([OPERATIONS.md](OPERATIONS.md), „Auskunft und Datenexport“) | Angaben zu Zwecken, Empfängern und Fristen (Datenschutzhinweise); Daten beim IdP, im SMTP-Relay, in Logs und Sicherungen; IP-Adressen bei fehlgeschlagenen Anmeldungen (im Export bewusst weggelassen, weil sie von Dritten stammen können; Entscheidung im Einzelfall); Personen in Aufnahmen ohne Konto |
 | Berichtigung (Art. 16) | SSO-Konten übernehmen die bestätigte E-Mail-Adresse bei jeder Anmeldung vom IdP | E-Mail-Adresse lokaler Konten (keine Oberfläche; das Konto neu anlegen oder die Datenbank direkt ändern); Inhalte von Transkripten (Nutzer laden sie herunter und korrigieren sie außerhalb) |
 | Löschung (Art. 17) | „Konto löschen“ auf der Kontoseite und in der Nutzerverwaltung: Konto, Aufträge, Aufnahmen, Transkripte, Redis-Zähler; Audit-Einträge pseudonymisiert. Einzelne Aufträge löschen Nutzer jederzeit. Fristen löschen automatisch | Konto beim IdP; Sicherungen (Restore mit `make erasure-replay`); Postfächer; Personen in Aufnahmen ohne Konto: Auftrag in Absprache mit der hochladenden Person löschen |
 | Einschränkung (Art. 18) | „Deaktivieren“ sperrt die Anmeldung und schützt das Konto vor der Löschung wegen Inaktivität | Eine Sperre einzelner Aufträge gegen die Fristen gibt es nicht: vorher per Admin-Export sichern oder die Fristen anpassen (gilt für alle) |
@@ -149,8 +160,10 @@ Skriptor bringt diese Maßnahmen mit (Details und Grenzen in [SECURITY.md](SECUR
 - **Zugang und Zugriff**: Argon2id-Passwörter, optionale Zwei-Faktor-Anmeldung, SSO über OIDC mit
   PKCE, Schutz vor Brute-Force-Angriffen, serverseitige Sitzungen, CSRF-Schutz, Rollen `user`/`admin`.
   Jede Person sieht nur ihre eigenen Aufträge; **Admins können alle Aufträge und Transkripte
-  einsehen** (der Download fremder Transkripte wird protokolliert, das Ansehen in Liste und Detail
-  nicht).
+  einsehen**. Jeder Abruf eines fremden Transkripts wird protokolliert (Download und die Vorschau
+  auf der Auftragsseite, die das Transkript automatisch lädt; `foreign_artifact_accessed`, im
+  Datenexport der betroffenen Person ohne den Namen des Admins), Liste und Metadaten der Aufträge
+  nicht.
 - **Trennung und Minimierung**: Netzsegmentierung (Datenbank, Redis, MinIO ohne Internetzugang und
   ohne Host-Ports), E-Mail-Adressen im Audit-Protokoll und in der Kontosperre nur als pseudonyme
   Referenz, optional nur das Netz der IP-Adresse (`AUDIT_TRUNCATE_IP`), keine Anzeigenamen von SSO-Konten,

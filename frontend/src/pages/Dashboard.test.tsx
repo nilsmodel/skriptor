@@ -58,7 +58,9 @@ describe("Dashboard: deletion date line", () => {
     const line = within(kept).getByText(`gelöscht ab ${date}`);
     expect(line.closest("td")).toHaveAttribute("data-label", "Erstellt");
 
-    const purged = screen.getByText("b").closest("tr")!;
+    // The filename went with the results: the same fallback title as the job page.
+    const created = new Date("2026-11-01T10:00:00Z").toLocaleDateString();
+    const purged = screen.getByText(`Transkription vom ${created}`).closest("tr")!;
     expect(within(purged).getByText("Ergebnisse gelöscht")).toBeInTheDocument();
 
     const running = screen.getByText("running.wav").closest("tr")!;

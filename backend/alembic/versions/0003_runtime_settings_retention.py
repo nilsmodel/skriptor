@@ -194,6 +194,25 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Two states the older code cannot hold must not be dropped silently:
+    # - an account being erased (Art. 17 request confirmed) would lose its mark,
+    #   and the older code has nothing to finish the erasure with, so refuse;
+    # - an account waiting for approval (pilot mode) would become a fully
+    #   usable account, so it is disabled ("rejected" ones already are).
+    # A DO block, so the check also holds in offline (--sql) mode.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM users WHERE deletion_requested_at IS NOT NULL) THEN
+                RAISE EXCEPTION
+                    'accounts are being erased; run make finish-erasures, then downgrade';
+            END IF;
+        END
+        $$
+        """
+    )
+    op.execute("UPDATE users SET disabled = true WHERE approval_status <> 'approved'")
     op.drop_index("ix_jobs_finished_at", table_name="jobs")
     op.drop_column("jobs", "artifacts_purged_at")
     op.drop_column("jobs", "media_purged_at")

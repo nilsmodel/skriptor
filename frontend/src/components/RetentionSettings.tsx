@@ -459,7 +459,14 @@ export default function RetentionSettings() {
                             <span>
                               <span className="badge failed">{run.errors}</span>
                             </span>
-                            {run.error_summary && <span className="small muted">{run.error_summary}</span>}
+                            {run.error_summary?.includes("held back") && (
+                              <span className="small">{t("retention.orphans_held")}</span>
+                            )}
+                            {run.error_summary && (
+                              <span className="small muted">
+                                {t("retention.error_detail", { text: run.error_summary })}
+                              </span>
+                            )}
                           </span>
                         ) : (
                           "0"

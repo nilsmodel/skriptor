@@ -23,6 +23,12 @@ class Base(DeclarativeBase):
     pass
 
 
+# SQL errors render their bound parameters ("[parameters: ...]") into the
+# exception text, and every logged traceback carries that text to stdout: e-mail
+# addresses, filenames, the addresses of a person being erased. Both engines
+# leave them out (docs/DATENSCHUTZ.md, logging policy in app/logging_config.py).
+HIDE_PARAMETERS = True
+
 # ---- Async (API) --------------------------------------------------------
 async_engine = create_async_engine(
     settings.database_url_async,
@@ -30,6 +36,7 @@ async_engine = create_async_engine(
     pool_size=10,
     max_overflow=20,
     future=True,
+    hide_parameters=HIDE_PARAMETERS,
 )
 AsyncSessionLocal = async_sessionmaker(async_engine, expire_on_commit=False, class_=AsyncSession)
 
@@ -50,6 +57,7 @@ sync_engine = create_engine(
     pool_size=5,
     max_overflow=10,
     future=True,
+    hide_parameters=HIDE_PARAMETERS,
 )
 SyncSessionLocal = sessionmaker(sync_engine, expire_on_commit=False, class_=Session)
 

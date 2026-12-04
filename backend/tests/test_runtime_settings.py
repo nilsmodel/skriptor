@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, delete, inspect, select, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from alembic import command
 from alembic.config import Config
@@ -200,6 +200,33 @@ def test_migration_0003_keeps_an_explicit_off_on_upgrade(create_user, monkeypatc
         _alembic("upgrade", "head")
     row = _row()
     assert (row.retention_mode, row.retention_preview_required) == ("off", True)
+
+
+def test_migration_0003_downgrade_keeps_erasures_and_the_pilot_gate(create_user):
+    waiting = create_user(approval_status=ApprovalStatus.pending)
+    approved = create_user()
+    leaving = create_user(deletion_requested_at=datetime.now(UTC), disabled=True)
+    try:
+        # A confirmed erasure that the older code could never finish: refused, and
+        # the whole downgrade is rolled back (still at head).
+        with pytest.raises(DBAPIError, match="finish-erasures"):
+            _alembic("downgrade", "0002")
+        assert {"approval_status", "deletion_requested_by"} <= _columns("users")
+        with SyncSessionLocal() as db:
+            db.delete(db.get(User, leaving.id))  # the erasure has finished
+            db.commit()
+
+        _alembic("downgrade", "0002")
+        engine = create_engine(settings.database_url_sync)
+        try:
+            with engine.connect() as conn:
+                rows = dict(conn.execute(text("SELECT id, disabled FROM users")).all())
+        finally:
+            engine.dispose()
+        # A waiting account must not come out of the downgrade as a usable one.
+        assert rows == {waiting.id: True, approved.id: False}
+    finally:
+        _alembic("upgrade", "head")
 
 
 def test_models_match_the_migrated_schema():

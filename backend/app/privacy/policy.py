@@ -138,8 +138,9 @@ def rule_violations(values: Mapping[str, Any]) -> list[Violation]:
             Violation(
                 "retention_jobs_outlive_unlimited_transcripts",
                 ("job_days", "transcript_days"),
-                "Solange Transkripte unbegrenzt aufbewahrt werden, müssen auch erledigte "
-                "Aufträge unbegrenzt bleiben: Mit dem Auftrag werden seine Transkripte gelöscht.",
+                "Solange Transkripte unbegrenzt aufbewahrt werden, müssen auch erfolgreich "
+                "abgeschlossene Aufträge unbegrenzt bleiben: Mit dem Auftrag werden seine "
+                "Transkripte gelöscht.",
             )
         )
     elif jobs > 0 and jobs < transcripts:
@@ -147,8 +148,8 @@ def rule_violations(values: Mapping[str, Any]) -> list[Violation]:
             Violation(
                 "retention_jobs_shorter_than_transcripts",
                 ("job_days", "transcript_days"),
-                "Erledigte Aufträge müssen mindestens so lange aufbewahrt werden wie ihre "
-                "Transkripte: Mit dem Auftrag werden seine Transkripte gelöscht.",
+                "Erfolgreich abgeschlossene Aufträge müssen mindestens so lange aufbewahrt "
+                "werden wie ihre Transkripte: Mit dem Auftrag werden seine Transkripte gelöscht.",
             )
         )
     if audit > 0 and network > audit:

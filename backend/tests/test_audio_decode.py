@@ -35,9 +35,11 @@ def test_argv_mirrors_whisperx_plus_bounds(monkeypatch):
     monkeypatch.setattr(settings, "max_audio_seconds", 60)
     calls = _ffmpeg(monkeypatch, stdout=b"\0\0" * 16000)
     assert pipeline._decode_pcm16("in.mp3") == b"\0\0" * 16000
-    # whisperx 3.8.6 load_audio argv, with -t/-fs inserted as output options.
+    # whisperx 3.8.6 load_audio argv, with -t/-fs inserted as output options and
+    # without the banner and the input's metadata on stderr (logged on failure).
     assert calls[0]["cmd"] == [
-        "ffmpeg", "-nostdin", "-threads", "0", "-i", "in.mp3",
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-threads", "0", "-i", "in.mp3",
         "-t", "61", "-fs", str(62 * _BPS),
         "-f", "s16le", "-ac", "1", "-acodec", "pcm_s16le", "-ar", "16000", "-",
     ]  # fmt: skip

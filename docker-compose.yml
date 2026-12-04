@@ -690,8 +690,10 @@ services:
     command:
       - |
         export PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        # A leading zero is refused too: "00" would make the rotation below delete
+        # every dump, and sh arithmetic reads "010" as octal.
         case "$$BACKUP_KEEP" in
-          ''|*[!0-9]*|0) echo "BACKUP_KEEP must be a whole number >= 1" >&2; exit 1 ;;
+          ''|*[!0-9]*|0*) echo "BACKUP_KEEP must be a whole number >= 1 without leading zeros" >&2; exit 1 ;;
         esac
         # A copy of the erasure journal next to the dumps, refreshed every 5 minutes:
         # after restoring a dump, the deletions made since are replayed from it

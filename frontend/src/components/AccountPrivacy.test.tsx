@@ -175,6 +175,9 @@ describe("Account deletion: SSO account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Konto endgültig löschen" }));
     await waitFor(() => expect(nav.goTo).toHaveBeenCalledWith("https://sso.example.com/logout?x=1"));
     expect(requests.at(-1)?.body).toEqual({ email: "person@example.com" });
+    // The IdP's logout returns to the bare app URL: the login page finds the notice here.
+    expect(sessionStorage.getItem("skriptor.login_notice")).toBe("account_deleted");
+    sessionStorage.clear();
   });
 
   it("switches to the re-login when the server asks for it", async () => {

@@ -193,6 +193,46 @@ def test_required_roles(monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("required", "roles", "kept"),
+    [
+        ("", [], True),  # off: no check at a refresh either
+        ("skriptor-user", ["skriptor-user"], True),
+        ("skriptor-user", ["offline_access"], False),  # the role was taken away
+    ],
+)
+async def test_token_refresh_checks_the_required_roles(monkeypatch, required, roles, kept):
+    from app.security import sessions
+
+    monkeypatch.setattr(settings, "oidc_required_roles", required)
+    monkeypatch.setattr(settings, "oidc_admin_roles", "skriptor-admin")
+
+    async def _refresh(token):
+        return {"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 300}
+
+    persisted: list = []
+
+    async def _persist(sid, data):
+        persisted.append(sid)
+
+    monkeypatch.setattr(oidc, "refresh_tokens", _refresh)
+    monkeypatch.setattr(oidc, "extract_roles", lambda token: roles if token == "new-access" else [])
+    monkeypatch.setattr(sessions, "persist_session", _persist)
+    data = sessions.SessionData(
+        user_id=str(uuid.uuid4()),
+        auth_method="keycloak",
+        csrf_secret="x",
+        created_at=0.0,
+        last_seen=0.0,
+        oidc=sessions.OIDCTokens(access_token="old", refresh_token="old-refresh", expires_at=0.0),
+    )
+    assert await oidc.ensure_valid_oidc("sid-1", data) is kept
+    assert persisted == (["sid-1"] if kept else [])
+    assert data.oidc.access_token == ("new-access" if kept else "old")
+
+
+@pytest.mark.unit
 def test_admin_mail_names_nobody(monkeypatch):
     monkeypatch.setattr(settings, "smtp_from", "skriptor@example.com")
     msg = notifications.build_approval_request_message("admin@example.com", pending=3)

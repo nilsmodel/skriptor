@@ -11,8 +11,9 @@
   lockouts leave both out: whoever typed the account's e-mail address there may
   have been someone else (decision of the design review; the operator answers
   such questions individually);
-- ``account_events.json``: what admins did to the account (``detail.target``),
-  without the admin's identity or network data;
+- ``account_events.json``: what admins did to the account (``detail.target``)
+  and their reads of its transcripts (``detail.owner``), without the admin's
+  identity or network data;
 - ``README.txt`` (German and English): what is included, the formats, what is
   not included, and the transcripts that are missing.
 
@@ -146,7 +147,8 @@ def _audit_entry(row: AuditEvent, *, network: bool) -> dict[str, Any]:
         entry.update(
             source_ip=None if redacted else row.source_ip,
             user_agent=None if redacted else row.user_agent,
-            request_id=row.correlation_id,
+            # A request id can come from the client (X-Request-ID): withheld alike.
+            request_id=None if redacted else row.correlation_id,
         )
         if redacted and (row.source_ip or row.user_agent):
             entry["network_data_withheld"] = True
@@ -270,7 +272,11 @@ async def collect(db: AsyncSession, subject_id: uuid.UUID) -> ExportBundle | Non
             await db.execute(
                 select(AuditEvent)
                 .where(
-                    AuditEvent.detail["target"].astext == str(subject_id),
+                    or_(
+                        AuditEvent.detail["target"].astext == str(subject_id),
+                        # An admin read one of the account's transcripts.
+                        AuditEvent.detail["owner"].astext == str(subject_id),
+                    ),
                     or_(
                         AuditEvent.actor_user_id.is_(None),
                         AuditEvent.actor_user_id != subject_id,
@@ -378,14 +384,15 @@ def _readme(bundle: ExportBundle, missing: list[tuple[ArtifactRef, str]]) -> byt
         "  ausgelöst hat (Anmeldungen, Abmeldungen, Änderungen), mit IP-Adresse und",
         "  Browserkennung, soweit sie noch gespeichert sind.",
         "- account_events.json: Änderungen, die Administratoren am Konto vorgenommen",
-        "  haben (ohne Angaben zur Person des Administrators).",
+        "  haben, und ihre Abrufe der Transkripte des Kontos (ohne Angaben zur Person",
+        "  des Administrators).",
         "",
         "Nicht enthalten",
         "- Originalaufnahmen (Audio/Video): Sie werden nie exportiert (sie können",
         "  mehrere Gigabyte groß sein).",
         "- Passwort-Hash und 2FA-Schlüssel: Sie dienen nur der Anmeldung.",
-        "- IP-Adresse und Browserkennung bei fehlgeschlagenen Anmeldungen und",
-        "  Sperren (network_data_withheld): Sie können von Dritten stammen, die die",
+        "- IP-Adresse, Browserkennung und Request-ID bei fehlgeschlagenen Anmeldungen",
+        "  und Sperren (network_data_withheld): Sie können von Dritten stammen, die die",
         "  E-Mail-Adresse des Kontos eingegeben haben. Auskunft gibt der Betreiber.",
         "- Transkripte und Aufträge, die bereits gelöscht wurden (von Hand oder nach",
         "  Ablauf der Aufbewahrungsfrist).",
@@ -399,10 +406,11 @@ def _readme(bundle: ExportBundle, missing: list[tuple[ArtifactRef, str]]) -> byt
         "transcripts/<job id>/result.<format> (the transcripts still stored),",
         "audit_events.json (security log entries the account caused, with IP address",
         "and user agent where still stored), account_events.json (changes admins",
-        "made to the account, without the admin's identity).",
+        "made to the account and their reads of its transcripts, without the",
+        "admin's identity).",
         "Not included: source recordings (never exported, they can be gigabytes),",
-        "password hash and 2FA secret, IP address and",
-        "user agent of failed sign-ins and lockouts (they may belong to someone who",
+        "password hash and 2FA secret, IP address, user agent and request id of",
+        "failed sign-ins and lockouts (they may belong to someone who",
         "typed the account's e-mail address; ask the operator), data deleted before.",
         "Format: JSON in UTF-8, timestamps in UTC (ISO 8601).",
     ]

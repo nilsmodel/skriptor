@@ -240,7 +240,9 @@ def tokens_from_response(payload: dict):
 
 async def ensure_valid_oidc(sid: str, data) -> bool:
     """Refresh the OIDC access token if near expiry. Returns False if the Keycloak
-    session can no longer be refreshed (caller must end the app session)."""
+    session can no longer be refreshed, or if the refreshed token lacks every
+    OIDC_REQUIRED_ROLES role (the role was taken away since the sign-in); the
+    caller must then end the app session."""
     tokens = data.oidc
     if tokens is None:
         return True
@@ -252,7 +254,13 @@ async def ensure_valid_oidc(sid: str, data) -> bool:
         payload = await refresh_tokens(tokens.refresh_token)
     except OIDCError:
         return False
-    data.oidc = tokens_from_response(payload)
+    refreshed = tokens_from_response(payload)
+    if settings.oidc_required_roles_list and not has_required_role(
+        extract_roles(refreshed.access_token)
+    ):
+        log.info("oidc_required_role_lost")
+        return False
+    data.oidc = refreshed
     from app.security.sessions import persist_session
 
     await persist_session(sid, data)

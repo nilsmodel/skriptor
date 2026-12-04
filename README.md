@@ -43,7 +43,7 @@ Key characteristics:
   worker). See [docs/SECURITY.md](docs/SECURITY.md).
 - **One stack, two compute profiles** — the same Compose project runs a CPU
   worker for development and a CUDA worker for the DGX Spark.
-- **Privacy-friendly defaults** — configurable retention periods with a preview,
+- **Privacy-friendly defaults** — configurable retention periods with a preview of what a run would delete,
   source recordings deleted when their job ends, self-service data export and
   account deletion, and a privacy guide for operators. See
   [Privacy](#privacy) below.
@@ -312,9 +312,11 @@ does today:
 - **Tenant isolation.** Each user sees only their own transcriptions;
   administrators can view and manage all of them.
 - **Configurable retention.** Administrators set in the browser when
-  recordings, transcripts, job records and audit entries are deleted, with a
-  preview before anything is removed; an upgraded installation deletes nothing
-  by period until an admin activates retention.
+  recordings, transcripts, job records and audit entries are deleted. The admin
+  area shows what the next run would delete and asks before deletion is switched
+  on or a period is shortened there (periods fixed in `.env` with
+  `RETENTION_LOCKED=true` take effect on restart); an upgraded installation
+  deletes nothing by period until an admin activates retention.
 - **Recordings deleted on completion.** With retention active (the setting
   `.env.example` uses for new installations), the source recording is deleted
   as soon as its job ends.

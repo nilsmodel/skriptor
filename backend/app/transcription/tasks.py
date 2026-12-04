@@ -136,8 +136,20 @@ def _finish_owner_erasure(user_id: uuid.UUID | None) -> None:
     try:
         result = erasure.finish_user_erasure(user_id)
         log.info("owner_erasure_after_job", done=result.done, reason=result.reason)
-    except Exception:  # noqa: BLE001
-        log.exception("owner_erasure_failed")
+    except Exception as exc:  # noqa: BLE001
+        # Type only: the text of an SQL error may hold the person's addresses.
+        log.error("owner_erasure_failed", error=type(exc).__name__)
+
+
+def _remove_tmp(path: str | None) -> None:
+    """Delete the worker's copy of the recording. Called before a job's end is
+    recorded: the end may finish its owner's erasure, which must not leave the
+    copy behind on the worker's disk."""
+    if path and os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def _discard_outputs(user_id: str, job_id: str) -> None:
@@ -333,6 +345,7 @@ def transcribe(self, job_id: str) -> str:  # noqa: ARG001
         produced = writers.write_and_upload(
             result, tmp_in, user_id=user_id, job_id=job_id, formats=formats
         )
+        _remove_tmp(tmp_in)
         if not _finalize_success(job_id, language, produced):
             _discard_outputs(user_id, job_id)
             log.info("job_deleted_while_running", job_id=job_id)
@@ -340,28 +353,30 @@ def transcribe(self, job_id: str) -> str:  # noqa: ARG001
         log.info("job_succeeded", job_id=job_id, artifacts=len(produced))
         return "succeeded"
 
+    # Each end removes the recording's copy before it is recorded (_remove_tmp).
     except minio_client.ObjectTooLarge:
+        _remove_tmp(tmp_in)
         _finalize(job_id, JobStatus.failed, "Datei überschreitet das Größenlimit.")
         return "failed"
     except pipeline.Cancelled:
+        _remove_tmp(tmp_in)
         _finalize(job_id, JobStatus.canceled)
         return "canceled"
     except SoftTimeLimitExceeded:
+        _remove_tmp(tmp_in)
         _finalize(job_id, JobStatus.failed, "Zeitlimit überschritten.")
         return "failed"
     except validate.InvalidAudio as exc:
+        _remove_tmp(tmp_in)
         _finalize(job_id, JobStatus.failed, str(exc))
         return "failed"
     except Exception as exc:  # noqa: BLE001
+        _remove_tmp(tmp_in)
         _finalize(job_id, JobStatus.failed, _public_error(exc))
         log.exception("job_failed", job_id=job_id)
         return "failed"
     finally:
-        if tmp_in and os.path.exists(tmp_in):
-            try:
-                os.remove(tmp_in)
-            except OSError:
-                pass
+        _remove_tmp(tmp_in)
         model_cache.release_transient_memory()
         try:
             sync_control_redis().delete(f"{CANCEL_PREFIX}{job_id}", f"deliv:{job_id}")

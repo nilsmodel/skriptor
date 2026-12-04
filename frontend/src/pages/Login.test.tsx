@@ -20,11 +20,11 @@ vi.mock("../branding", () => ({
 vi.mock("../theme", () => ({ useTheme: () => ({ resolved: "light" }) }));
 vi.mock("../components/Controls", () => ({ Controls: () => null }));
 
-function renderLogin(config: AuthConfig | null, loading = false, path = "/login") {
+function renderLogin(config: AuthConfig | null, loading = false, path = "/login", from?: string) {
   auth.state = { config, loading };
   render(
     <I18nProvider>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[from ? { pathname: path, state: { from } } : path]}>
         <Login />
       </MemoryRouter>
     </I18nProvider>,
@@ -68,6 +68,25 @@ describe("Login page", () => {
   it("explains a refused SSO sign-in without the required role", () => {
     renderLogin({ ...SSO, local_login_enabled: false }, false, "/login?error=role");
     expect(screen.getByText(/lacks the role for this application/)).toBeInTheDocument();
+  });
+
+  it("shows a notice kept across the identity provider's logout, once", () => {
+    sessionStorage.setItem("skriptor.login_notice", "account_deleted");
+    renderLogin({ ...SSO, local_login_enabled: false });
+    expect(screen.getByText("Your account and your data have been deleted.")).toBeInTheDocument();
+    expect(sessionStorage.getItem("skriptor.login_notice")).toBeNull();
+  });
+
+  it("returns to the page that asked for the sign-in (e.g. the admins' mail link)", () => {
+    renderLogin({ ...SSO, local_login_enabled: false }, false, "/login", "/admin?approval=pending");
+    const link = screen.getByRole("button", { name: "Sign in with Example SSO" }).closest("a")!;
+    expect(link.getAttribute("href")).toMatch(/return_to=%2Fadmin%3Fapproval%3Dpending$/);
+  });
+
+  it("never returns to another host", () => {
+    renderLogin({ ...SSO, local_login_enabled: false }, false, "/login", "//evil.example.com/x");
+    const link = screen.getByRole("button", { name: "Sign in with Example SSO" }).closest("a")!;
+    expect(link.getAttribute("href")).toMatch(/return_to=%2F$/);
   });
 
   it("shows no text for an unknown notice", () => {

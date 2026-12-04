@@ -38,6 +38,8 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Migrations rewrite e-mail addresses (0006): keep them out of error texts.
+        hide_parameters=True,
     )
     with connectable.connect() as connection:
         context.configure(

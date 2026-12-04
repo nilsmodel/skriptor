@@ -143,7 +143,7 @@ describe("Admin: retention", () => {
     renderAdmin();
     const row = (await screen.findByText("idle@example.com")).closest("tr")!;
     const date = new Date("2027-02-01T10:00:00Z").toLocaleDateString();
-    expect(within(row).getByText(`Löschung ab ${date} ohne Anmeldung`)).toBeInTheDocument();
+    expect(within(row).getByText(`Wird ab ${date} gelöscht, falls keine Anmeldung erfolgt`)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Aufbewahrung & Löschung" })).toBeInTheDocument();
   });
 });

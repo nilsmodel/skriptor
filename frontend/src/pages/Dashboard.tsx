@@ -299,7 +299,7 @@ export default function Dashboard() {
                 <tbody>
                   {jobs.map((j) => (
                     <tr key={j.id} style={{ cursor: "pointer" }} onClick={() => nav(`/jobs/${j.id}`)}>
-                      <td data-label={t("dashboard.col_file")}>{j.original_filename ?? j.id.slice(0, 8)}</td>
+                      <td data-label={t("dashboard.col_file")}>{j.original_filename ?? t("job.title_from", { date: formatDate(j.created_at) })}</td>
                       <td data-label={t("dashboard.col_status")}>
                         <span className={`badge ${j.status}`}>{t(`status.${j.status}`)}</span>
                       </td>

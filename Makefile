@@ -66,15 +66,15 @@ finish-erasures: ## Finish pending account erasures now (jobs ended or past the 
 retention-preview: ## Count what a retention run would delete with the configured periods
 	$(COMPOSE) exec api python -m app.manage retention preview
 
-retention-run: ## Run retention now in the effective mode (DRY_RUN=1: count only, change nothing)
-	$(COMPOSE) exec api python -m app.manage retention run $(if $(DRY_RUN),--dry-run)
+retention-run: ## Run retention now in the effective mode (DRY_RUN=1: count only; FORCE_ORPHANS=1: delete held-back orphans)
+	$(COMPOSE) exec api python -m app.manage retention run $(if $(DRY_RUN),--dry-run) $(if $(FORCE_ORPHANS),--force-orphans)
 
 erasure-export: ## Before a DB restore: save the erasure journal to FILE (default backups/erasure-export-<time>.jsonl)
 	@mkdir -p backups
 	$(COMPOSE) exec -T api python -m app.manage erasure-journal export > "$(or $(FILE),backups/erasure-export-$(shell date +%Y%m%d-%H%M%S).jsonl)"
 
 erasure-replay: ## After a DB restore: delete again what was deleted since (FILE=export or copy; DRY_RUN=1: count only)
-	$(COMPOSE) exec -T maintenance python -m app.manage erasure-journal replay $(if $(FILE),--file - < "$(FILE)") $(if $(DRY_RUN),--dry-run)
+	$(COMPOSE) run --rm --no-deps -T maintenance python -m app.manage erasure-journal replay $(if $(FILE),--file - < "$(FILE)") $(if $(DRY_RUN),--dry-run)
 
 erasure-forget: ## Restore that undoes a deletion: take ID=<uuid> out of the erasure journal (maintenance stopped)
 	$(COMPOSE) run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id "$(ID)"

@@ -159,6 +159,19 @@ def mirror(path: Path | None = None) -> int:
     path = path or journal_file()
     if path is None:
         return 0
+    if not path.exists():
+        # The volume was lost or recreated (new host, ``down -v``, pruned): write
+        # every entry again, not only the new ones, since replaying the file is
+        # what a later loss of pgdata relies on.
+        with SyncSessionLocal() as db:
+            again = db.execute(
+                update(ErasureJournal)
+                .where(ErasureJournal.mirrored_at.is_not(None))
+                .values(mirrored_at=None)
+            ).rowcount
+            db.commit()
+        if again:
+            log.warning("erasure_journal_file_recreated", entries=again)
     written = 0
     while True:
         with SyncSessionLocal() as db:

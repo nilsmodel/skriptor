@@ -165,7 +165,7 @@ def test_pg_backup_rotation_keeps_exactly_backup_keep(tmp_path, keep):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("keep", ["0", "", "abc", "-1"])
+@pytest.mark.parametrize("keep", ["0", "", "abc", "-1", "00", "010", "08"])
 def test_pg_backup_refuses_an_invalid_backup_keep(keep):
     script = _shell("\n".join(_compose()["services"]["pg-backup"]["command"]))
     check = script[script.index('case "$BACKUP_KEEP"') : script.index("esac") + 4]
@@ -179,12 +179,13 @@ def test_pg_backup_refuses_an_invalid_backup_keep(keep):
 
 
 @pytest.mark.unit
-def test_pg_backup_accepts_a_valid_backup_keep():
+@pytest.mark.parametrize("keep", ["14", "1", "100"])
+def test_pg_backup_accepts_a_valid_backup_keep(keep):
     script = _shell("\n".join(_compose()["services"]["pg-backup"]["command"]))
     check = script[script.index('case "$BACKUP_KEEP"') : script.index("esac") + 4]
     out = subprocess.run(  # noqa: S603
         ["/bin/sh", "-c", check + "\necho ok"],
-        env={**os.environ, "BACKUP_KEEP": "14"},
+        env={**os.environ, "BACKUP_KEEP": keep},
         capture_output=True,
         text=True,
     )
@@ -307,6 +308,21 @@ def test_mirror_appends_new_entries_once(tmp_path):
     entries, bad = journal.read_entries(path)
     assert bad == 0 and [(e.kind, e.subject_id) for e in entries] == [("user", a), ("job", b)]
     assert all(e.mirrored_at is not None for e in _entries())
+
+
+def test_mirror_writes_every_entry_again_when_the_file_is_gone(tmp_path):
+    # The volume was lost or recreated: a file with only the newer deletions would
+    # be of no use once pgdata is lost as well.
+    path = tmp_path / journal.FILE_NAME
+    a, b = uuid.uuid4(), uuid.uuid4()
+    _add("user", a, T0)
+    assert journal.mirror(path) == 1
+    path.unlink()
+    _add("job", b, T0 + timedelta(minutes=1))
+    assert journal.mirror(path) == 2
+    entries, bad = journal.read_entries(path)
+    assert bad == 0 and [(e.kind, e.subject_id) for e in entries] == [("user", a), ("job", b)]
+    assert journal.mirror(path) == 0
 
 
 def test_mirror_without_a_directory_does_nothing(monkeypatch):

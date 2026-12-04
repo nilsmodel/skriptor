@@ -3,6 +3,7 @@ import { api, ApiError, reauthLoginUrl, type Me } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { goTo, startDownload } from "../navigation";
+import { rememberLoginNotice } from "../notices";
 
 // Back on the account page with the deletion form open after the SSO re-login.
 export const DELETE_RETURN_PATH = "/account?delete=1";
@@ -91,7 +92,13 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
       );
       // The session is gone already; leave the SPA (IdP logout, or the login page).
       const notice = res.status === "deleted" ? "account_deleted" : "account_deletion_pending";
-      goTo(res.logout_url || `${import.meta.env.BASE_URL}login?notice=${notice}`);
+      if (res.logout_url) {
+        // The IdP's logout returns to the bare app URL: keep the notice for the login page.
+        rememberLoginNotice(notice);
+        goTo(res.logout_url);
+      } else {
+        goTo(`${import.meta.env.BASE_URL}login?notice=${notice}`);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.reason === "reauth-required") {
         setReauthNeeded(true);

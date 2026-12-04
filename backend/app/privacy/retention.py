@@ -23,7 +23,8 @@ transcripts             time-based  transcripts of succeeded jobs, and the filen
 job_records             time-based  entries of succeeded jobs
 failed_job_records      time-based  entries of failed and canceled jobs
 orphan_uploads,         always      stored objects that no account or job refers to
-orphan_transcripts                  (older than a day)
+orphan_transcripts                  (older than a day); held back when the database
+                                    looks empty or lost (see ``orphans``)
 lifecycle               always      the bucket lifecycle rules; none outside "on"
 ======================  ==========  =============================================
 
@@ -133,6 +134,12 @@ QUIET_RUN_KEEP = timedelta(days=7)
 MIN_RUN_HISTORY_DAYS = 90
 # Accounts erased per run at most (each one is several storage calls).
 _MAX_ERASURES_PER_RUN = 1000
+# Objects without a job are held back, not deleted, when more than this share of
+# a bucket's objects (and at least ORPHAN_HOLD_MIN of them) has no job: then the
+# database is more likely lost, re-initialised or restored from an older dump
+# than the objects orphaned. ``retention run --force-orphans`` deletes them.
+ORPHAN_HOLD_SHARE = 0.2
+ORPHAN_HOLD_MIN = 20
 
 # Shown to the job's owner (fixed German text, like the worker's errors).
 STALE_JOB_ERROR = (
@@ -435,6 +442,8 @@ class _Run:
     batch_size: int
     deadline: float
     should_stop: Callable[[], bool]
+    # Delete objects without a job even when there are suspiciously many (CLI).
+    force_orphans: bool = False
     counts: dict[str, Any] = field(default_factory=dict)
     # Steps that only counted ("would delete").
     preview: list[str] = field(default_factory=list)
@@ -551,10 +560,24 @@ class _Run:
         return result.done
 
     def orphans(self) -> None:
+        """Objects no account or job refers to. "No job refers to it" is only as
+        true as the database: after pgdata was lost or re-initialised (an empty
+        schema, at most the bootstrap admin), or restored from an older dump,
+        every recording and transcript, or those of every newer job, would look
+        orphaned, and MinIO is not in the backup. So a bucket's objects are
+        listed in full first and held back (counted under ``<key>_held``, a run
+        problem, nothing deleted) while the database has no account or no job,
+        or when more than ``ORPHAN_HOLD_SHARE`` of the listed objects (and at
+        least ``ORPHAN_HOLD_MIN``) have none. ``force_orphans`` (CLI) deletes
+        them anyway."""
         self.counts["orphan_uploads"] = 0
         self.counts["orphan_transcripts"] = 0
         if self.dry_run:
             self.preview += ["orphan_uploads", "orphan_transcripts"]
+        with SyncSessionLocal() as db:
+            empty = any(
+                db.execute(select(col).limit(1)).first() is None for col in (User.id, Job.id)
+            )
         older_than = self.now - ORPHAN_GRACE
         for key, bucket, prefix, find in (
             ("orphan_uploads", settings.minio_bucket_uploads, "uploads/", _unreferenced_uploads),
@@ -565,19 +588,33 @@ class _Run:
                 _unreferenced_transcripts,
             ),
         ):
+            listed = 0
+            found: list[str] = []
             batch: list[str] = []
             try:
                 for obj in minio_client.iter_objects(bucket, prefix, older_than=older_than):
+                    listed += 1
                     batch.append(obj.key)
                     if len(batch) >= self.batch_size:
-                        # Also when nothing is found: listing a large bucket takes time.
+                        # Listing a large bucket takes time.
                         self.check_time()
-                        self._remove_orphans(key, bucket, find(batch))
+                        found += find(batch)
                         batch = []
                 if batch:
-                    self._remove_orphans(key, bucket, find(batch))
+                    found += find(batch)
             except minio_client.StorageError:
                 self.problem(f"{key}: object storage error while listing")
+                continue
+            if not found:
+                continue
+            too_many = len(found) >= ORPHAN_HOLD_MIN and len(found) > ORPHAN_HOLD_SHARE * listed
+            if (empty or too_many) and not self.force_orphans:
+                self.counts[f"{key}_held"] = len(found)
+                why = "the database has no account or no job" if empty else "too many"
+                self.problem(f"{key}: held back, {why}; nothing deleted (see --force-orphans)")
+                log.warning("orphans_held", step=key, unreferenced=len(found), listed=listed)
+                continue
+            self._remove_orphans(key, bucket, found)
 
     def _remove_orphans(self, key: str, bucket: str, keys: list[str]) -> None:
         for object_key in keys:
@@ -1056,11 +1093,13 @@ def run_retention(
     should_stop: Callable[[], bool] | None = None,
     budget: timedelta = RUN_BUDGET,
     batch_size: int | None = None,
+    force_orphans: bool = False,
 ) -> RunResult | None:
     """One retention run under the advisory lock; None when another run holds it.
 
     ``dry_run`` counts every step, the explicit ones included, and changes
-    nothing (not even the lifecycle rules)."""
+    nothing (not even the lifecycle rules). ``force_orphans`` deletes objects
+    without a job that the run would otherwise hold back (``_Run.orphans``)."""
     with run_lock() as acquired:
         if not acquired:
             log.info("retention_run_skipped", reason="another run holds the lock")
@@ -1076,6 +1115,7 @@ def run_retention(
             batch_size=batch_size or settings.retention_batch_size,
             deadline=time.monotonic() + budget.total_seconds(),
             should_stop=should_stop or (lambda: False),
+            force_orphans=force_orphans,
         )
         log.info("retention_run_started", trigger=trigger, mode=run.mode)
         run.execute()

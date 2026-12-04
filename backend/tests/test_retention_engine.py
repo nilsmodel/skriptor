@@ -460,6 +460,66 @@ def test_orphaned_objects_go_in_every_mode(create_user, create_job, fake_minio, 
     assert result.counts["orphan_transcripts"] == 2
 
 
+@pytest.mark.parametrize("mode", ["off", "on"])
+def test_orphans_are_held_back_while_the_database_is_empty(create_user, fake_minio, capsys, mode):
+    # pgdata lost or re-initialised: migrate created an empty schema (at most the
+    # bootstrap admin), while every recording and transcript is still in MinIO,
+    # which is not in the backup. The first run must not take them for orphans.
+    _settings(mode=mode)
+    old = NOW - 2 * DAY
+    uploads = sorted(f"uploads/{uuid.uuid4()}/{uuid.uuid4()}/source.wav" for _ in range(3))
+    transcripts = sorted(f"transcripts/{uuid.uuid4()}/{uuid.uuid4()}/result.txt" for _ in range(2))
+    for key in uploads:
+        fake_minio.put_object(UPLOADS, key, mtime=old)
+    for key in transcripts:
+        fake_minio.put_object(TRANSCRIPTS, key, mtime=old)
+
+    for _ in ("no account", "the bootstrap admin, but no job"):
+        result = _run()
+        assert fake_minio.keys(UPLOADS) == uploads
+        assert fake_minio.keys(TRANSCRIPTS) == transcripts
+        c = result.counts
+        assert c["orphan_uploads"] == 0 and c["orphan_transcripts"] == 0
+        assert c["orphan_uploads_held"] == 3 and c["orphan_transcripts_held"] == 2
+        assert result.errors == 2
+        assert "held back, the database has no account or no job" in result.error_summary
+        create_user(role=AppRole.admin)
+
+    # Once the operator knows the database is the right one: from the CLI only.
+    assert manage(["retention", "run", "--force-orphans"]) == 0
+    assert fake_minio.keys(UPLOADS) == [] and fake_minio.keys(TRANSCRIPTS) == []
+    capsys.readouterr()
+
+
+def test_suspiciously_many_orphans_are_held_back(create_user, create_job, fake_minio):
+    # A dump older than the objects (or a wrong database): most objects have no job.
+    _settings(mode="off")  # only the steps that run in every mode
+    user = create_user()
+    old = NOW - 2 * DAY
+    done = create_job(user, status=JobStatus.succeeded, finished_at=NOW - DAY)
+    fake_minio.put_object(UPLOADS, done.input_key, mtime=old)
+    newer = sorted(
+        f"uploads/{user.id}/{uuid.uuid4()}/source.wav" for _ in range(retention.ORPHAN_HOLD_MIN)
+    )
+    for key in newer:
+        fake_minio.put_object(UPLOADS, key, mtime=old)
+
+    result = _run()
+
+    assert fake_minio.keys(UPLOADS) == sorted([done.input_key, *newer])
+    assert result.counts["orphan_uploads_held"] == retention.ORPHAN_HOLD_MIN
+    assert "orphan_uploads: held back, too many" in result.error_summary
+
+    # Fewer than the share: an ordinary cleanup (see test_orphaned_objects_go_in_every_mode).
+    for _ in range(4 * retention.ORPHAN_HOLD_MIN):
+        job = create_job(user, status=JobStatus.succeeded, finished_at=NOW - DAY)
+        fake_minio.put_object(UPLOADS, job.input_key, mtime=old)
+    result = _run()
+    assert result.counts["orphan_uploads"] == retention.ORPHAN_HOLD_MIN
+    assert "orphan_uploads_held" not in result.counts and result.errors == 0
+    assert not set(newer) & set(fake_minio.keys(UPLOADS))
+
+
 def test_forced_dry_run_changes_nothing_at_all(create_user, create_job, fake_minio):
     _settings(mode="on")
     leaving = create_user(deletion_requested_at=NOW, disabled=True)

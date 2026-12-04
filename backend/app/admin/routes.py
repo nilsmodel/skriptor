@@ -163,7 +163,9 @@ async def update_user(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden"
         ) from None
-    target = await db.get(User, uid)
+    # Locked like "Freigeben"/"Ablehnen" and the erasure: a concurrent reject or
+    # erasure request must not be overwritten with disabled=false.
+    target = await db.get(User, uid, with_for_update=True, populate_existing=True)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
     # An account being erased stays disabled until the erasure has finished.

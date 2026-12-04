@@ -50,6 +50,15 @@ describe("Admin: pilot mode card", () => {
     expect(screen.getByText("Pilotbetrieb ausgeschaltet.")).toBeInTheDocument();
   });
 
+  it("says that pilot mode has no effect without SSO", async () => {
+    render(
+      <I18nProvider>
+        <PilotSettings ssoEnabled={false} />
+      </I18nProvider>,
+    );
+    expect(await screen.findByText(/Single Sign-on ist nicht eingerichtet/)).toBeInTheDocument();
+  });
+
   it("shows an error when the settings cannot be loaded", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "kaputt" }, 500)));
     render(

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, API_BASE, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { useBranding } from "../branding";
@@ -7,8 +7,16 @@ import { useTheme } from "../theme";
 import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
 import { LegalLinks } from "../components/LegalLinks";
+import { clearLoginNotice, storedLoginNotice } from "../notices";
 
 const NOTICES = ["account_deleted", "account_deletion_pending"];
+
+// The page that sent the browser here (App.tsx, Protected), if it is one of ours.
+function returnPath(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return "/";
+  return from.startsWith("/login") ? "/" : from;
+}
 
 export default function Login() {
   const { me, config, setMe, loading } = useAuth();
@@ -17,14 +25,20 @@ export default function Login() {
   const { t } = useI18n();
   const nav = useNavigate();
   const [params] = useSearchParams();
+  const from = returnPath(useLocation().state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // After the account deleted itself (?notice=…); only known notices are shown.
-  const notice = params.get("notice");
+  // After the account deleted itself (?notice=…, or kept across the identity
+  // provider's logout); only known notices are shown.
+  const [storedNotice] = useState(storedLoginNotice);
+  useEffect(() => {
+    if (storedNotice) clearLoginNotice();
+  }, [storedNotice]);
+  const notice = params.get("notice") ?? storedNotice;
   const noticeText = notice && NOTICES.includes(notice) ? t(`login.notices.${notice}`) : null;
   // The password form is hidden only when the server explicitly switches it off
   // (SSO-only operation); if /auth/config failed it stays (the API enforces anyway).
@@ -33,8 +47,8 @@ export default function Login() {
   const localLogin = !loading && localLoginAllowed;
 
   useEffect(() => {
-    if (!loading && me) nav("/", { replace: true });
-  }, [me, loading, nav]);
+    if (!loading && me) nav(from, { replace: true });
+  }, [me, loading, nav, from]);
 
   useEffect(() => {
     const e = params.get("error");
@@ -48,7 +62,7 @@ export default function Login() {
     try {
       const user = await api.login(email, password, totp || undefined);
       setMe(user);
-      nav(user.must_change_password ? "/change-password" : "/", { replace: true });
+      nav(user.must_change_password ? "/change-password" : from, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.reason === "totp-required") {
@@ -128,7 +142,7 @@ export default function Login() {
           {config?.oidc_enabled && (
             <>
               {localLogin && <div className="divider">{t("login.or")}</div>}
-              <a href={`${API_BASE}/auth/oidc/login?return_to=/`}>
+              <a href={`${API_BASE}/auth/oidc/login?return_to=${encodeURIComponent(from)}`}>
                 <button type="button" className={localLoginAllowed ? "secondary btn-block" : "btn-block"}>
                   {t("login.sso_button", { provider: config.oidc_display_name })}
                 </button>

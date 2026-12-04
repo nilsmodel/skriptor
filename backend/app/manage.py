@@ -9,7 +9,7 @@ Usage:
   python -m app.manage audit-ref --email someone@example.com [--list]
   python -m app.manage finish-erasures
   python -m app.manage retention preview
-  python -m app.manage retention run [--dry-run]
+  python -m app.manage retention run [--dry-run] [--force-orphans]
   python -m app.manage erasure-journal export [--output FILE]
   python -m app.manage erasure-journal replay [--file FILE|-]... [--dry-run]
   python -m app.manage erasure-journal forget --id UUID
@@ -285,12 +285,15 @@ def _retention_preview() -> int:
     return 0
 
 
-def _retention_run(dry_run: bool) -> int:
+def _retention_run(dry_run: bool, force_orphans: bool = False) -> int:
     """One retention run now, with the effective mode (``--dry-run``: count only,
-    change nothing). Shares the lock with the maintenance service."""
+    change nothing). Shares the lock with the maintenance service.
+    ``--force-orphans``: also delete objects without a job that a run holds back
+    because the database looks empty or there are suspiciously many; only once
+    the database is known to be the right one."""
     from app.privacy.retention import run_retention
 
-    result = run_retention(trigger="cli", dry_run=dry_run)
+    result = run_retention(trigger="cli", dry_run=dry_run, force_orphans=force_orphans)
     if result is None:
         print("Another retention run is in progress; try again later.", file=sys.stderr)
         return 1
@@ -434,6 +437,11 @@ def main(argv: list[str] | None = None) -> int:
     rsub.add_parser("preview", help="Count what a run would delete (configured periods)")
     rr = rsub.add_parser("run", help="Run retention now (same lock as the maintenance service)")
     rr.add_argument("--dry-run", action="store_true", help="Count only; delete and change nothing")
+    rr.add_argument(
+        "--force-orphans",
+        action="store_true",
+        help="Also delete objects without a job that runs held back (only with the right database)",
+    )
 
     ej = sub.add_parser(
         "erasure-journal", help="Deleted accounts/jobs: export before, replay after a restore"
@@ -482,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "retention":
         if args.retention_cmd == "preview":
             return _retention_preview()
-        return _retention_run(args.dry_run)
+        return _retention_run(args.dry_run, args.force_orphans)
     return 1
 
 

@@ -62,7 +62,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Pflichtrolle für SSO** (optional, `OIDC_REQUIRED_ROLES`): Ohne eine der Rollen (oder eine
   Admin-Rolle; gezählt wie bei `OIDC_ADMIN_ROLES`) weist der Callback die Anmeldung ab
   (`/login?error=role`), bevor ein Konto angelegt oder synchronisiert wird und bevor eine Sitzung
-  entsteht. Geprüft wird bei der Anmeldung, nicht bei jeder Token-Erneuerung.
+  entsteht. Bei jeder Erneuerung des Access-Tokens wird erneut geprüft; fehlt die Rolle dann,
+  endet die Sitzung.
   → `app/auth/oidc.py`, `app/auth/oidc_routes.py`
 - **Pilotmodus** (optional, Laufzeitschalter): Neue SSO-Konten ohne Admin-Rolle starten als
   `pending`. Der Guard `approved_user` (Teil von `active_user` und damit von `require_admin`)
@@ -366,9 +367,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   beim Erreichen der Schwelle schon laufen, werden noch entschieden; wer parallel aus vielen
   IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
 - **Audit-Lücken**: nicht auditiert werden `unlock`, beim SSO-Login übernommene Rollenwechsel,
-  abgelehnte SSO-Logins, Per-IP-Limit-Treffer, Uploads, Downloads eigener Transkripte (der Download
-  fremder durch Admins schon) und das Ansehen fremder Aufträge in Liste und Detailansicht durch
-  Admins (Dateiname, Status). Von den abgelehnten SSO-Logins
+  abgelehnte SSO-Logins, Per-IP-Limit-Treffer, Uploads, Downloads eigener Transkripte und das
+  Ansehen fremder Aufträge in Liste und Metadaten durch Admins (Dateiname, Status). Jeder Abruf
+  eines fremden Transkripts durch Admins wird dagegen protokolliert (`foreign_artifact_accessed`),
+  der Download ebenso wie die Vorschau auf der Auftragsseite, die das Transkript automatisch lädt. Von den abgelehnten SSO-Logins
   protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
   keine Session. `audit_events` werden nach `audit_days` gelöscht, IP-Adresse und User-Agent darin
   nach `audit_network_days`, aber nur im Aufbewahrungsmodus `on` (nach einem Update erst nach der

@@ -417,6 +417,12 @@ def get_lifecycle_status(bucket: str, rules: LifecycleRules) -> LifecycleStatus:
     except StorageError as exc:
         log.warning("lifecycle_status_failed", bucket=bucket, error=str(exc))
         return "error"
+    except ValueError as exc:
+        # minio-py cannot parse some valid rules written by other tools: the legacy
+        # <Rule><Prefix> form without <Filter>, or an empty <Filter/> (aws-cli
+        # "Filter": {}). They are not Skriptor's: reconcile_lifecycle replaces them.
+        log.warning("lifecycle_unparsable", bucket=bucket, error=type(exc).__name__)
+        return "drift"
     return lifecycle_state(config, rules)
 
 

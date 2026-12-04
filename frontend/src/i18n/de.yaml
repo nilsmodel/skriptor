@@ -25,7 +25,6 @@ nav:
   admin_badge: Admin
   open_menu: Menü öffnen
   close_menu: Menü schließen
-  pending_badge: "{n} warten auf Freigabe"
 
 footer:
   tagline: Sprache zu Text mit Sprechererkennung
@@ -60,7 +59,7 @@ login:
     unexpected: Unerwarteter Fehler.
   notices:
     account_deleted: Dein Konto und deine Daten wurden gelöscht.
-    account_deletion_pending: Dein Konto ist gesperrt. Es wird mit allen Daten gelöscht, sobald laufende Aufträge abgebrochen sind.
+    account_deletion_pending: Dein Konto ist gesperrt und wird mit allen Daten gelöscht. Was dafür noch aussteht (etwa ein laufender Auftrag), schließt der Wartungsdienst automatisch ab.
 
 dashboard:
   new_title: Neue Transkription
@@ -137,7 +136,7 @@ job:
   cancel: Abbrechen
   delete: Löschen
   delete_confirm: Diese Transkription und alle zugehörigen Dateien löschen?
-  title_fallback: Transkription
+  title_from: "Transkription vom {date}"
   not_found: Transkription nicht gefunden.
   kv_quality: Qualität
   kv_language: Sprache
@@ -182,14 +181,14 @@ account:
   retention_inactive: Derzeit werden Daten nicht automatisch nach Fristen gelöscht. Deine Transkriptionen kannst du jederzeit selbst löschen.
   retention_media: Originalaufnahmen
   retention_transcripts: Transkripte
-  retention_jobs: Einträge fertiger Aufträge
+  retention_jobs: Einträge erfolgreich abgeschlossener Aufträge
   retention_failed_jobs: Fehlgeschlagene/abgebrochene Aufträge
   retention_audit: Sicherheitsprotokoll
-  retention_audit_network: "IP-Adressen darin {days}"
+  retention_audit_network: "IP-Adressen: {days}"
   retention_account: Konto
   retention_hint: Gelöscht wird beim ersten Lauf nach Ablauf der Frist. Transkriptionen kannst du jederzeit selbst früher löschen.
   data_title: Meine Daten
-  data_desc: "Lade eine Kopie deiner Daten als ZIP-Archiv herunter: Kontodaten, Aufträge, die noch gespeicherten Transkripte und die Einträge im Sicherheitsprotokoll, die dein Konto ausgelöst hat (JSON- und Textdateien). Originalaufnahmen sind nicht enthalten."
+  data_desc: "Lade eine Kopie deiner Daten als ZIP-Archiv herunter: Kontodaten, Aufträge, die noch gespeicherten Transkripte, die Einträge im Sicherheitsprotokoll, die dein Konto ausgelöst hat, und die Aktionen der Administration an deinem Konto (JSON- und Textdateien). Originalaufnahmen sind nicht enthalten."
   export_button: Daten exportieren
   export_busy: Export wird vorbereitet …
   export_started: Der Download wurde gestartet.
@@ -252,7 +251,7 @@ admin:
   deletion_pending: Löschung läuft
   deletion_pending_hint: Das Konto ist gesperrt und wird gelöscht, sobald keine Aufträge mehr laufen.
   load_error: Fehler beim Laden.
-  inactive_deletion: "Löschung ab {date} ohne Anmeldung"
+  inactive_deletion: "Wird ab {date} gelöscht, falls keine Anmeldung erfolgt"
   inactive_deletion_hint: Meldet sich das Konto bis dahin nicht an, wird es gelöscht (Frist für inaktive Konten).
   pending_count_one: 1 wartet auf Freigabe
   pending_count_other: "{n} warten auf Freigabe"
@@ -291,12 +290,13 @@ pilot:
   saved_on: Pilotbetrieb eingeschaltet.
   saved_off: Pilotbetrieb ausgeschaltet.
   load_error: Die Einstellung konnte nicht geladen werden.
+  no_sso: "Single Sign-on ist nicht eingerichtet (OIDC_ENABLED=false): Der Pilotbetrieb betrifft nur SSO-Konten und hat so keine Wirkung."
 
 retention:
   title: Aufbewahrung & Löschung
   intro: "Wie lange Originalaufnahmen, Transkripte, Auftragseinträge und das Audit-Protokoll aufbewahrt werden. Nach diesen Fristen löscht der Wartungsdienst nur im Modus „Aktiv“; ausdrückliche Löschungen (Konto, Auftrag) schließt er in jedem Modus ab."
   load_error: Die Aufbewahrungseinstellungen konnten nicht geladen werden.
-  upgrade_banner: "Nach dem Update läuft die Aufbewahrung nur als Vorschau: Nach Fristen wird nichts gelöscht, bis du sie aktivierst. Prüfe vorher mit „Vorschau berechnen“, was der nächste Lauf löschen würde."
+  upgrade_banner: "Nach dem Update läuft die Aufbewahrung nur als Vorschau: Nach Fristen wird nichts gelöscht, bis du sie aktivierst. Auch der Objektspeicher löscht nichts mehr von selbst (die alten Regeln für 3 bzw. 30 Tage sind entfernt): Originalaufnahmen und Transkripte bleiben bis zur Aktivierung unbegrenzt. Prüfe mit „Vorschau berechnen“, was der nächste Lauf löschen würde, und aktiviere die Aufbewahrung bald."
   activate: Aufbewahrung aktivieren
   locked_no_activate: "Die Werte sind per .env festgelegt und RETENTION_MODE ist nicht „on“. Zum Aktivieren RETENTION_MODE=on in der .env setzen, die Dienste neu starten und hier aktivieren."
   locked: "Per .env festgelegt (RETENTION_LOCKED=true): Die Werte lassen sich hier nur ansehen. Vorschau und „Jetzt ausführen“ funktionieren weiterhin."
@@ -312,17 +312,17 @@ retention:
   mode_hint_pending: "Gilt erst nach der Aktivierung: „Speichern“ mit „Aktiv“ zeigt vorher, was der nächste Lauf löschen würde, und fragt nach."
   media_title: Originalaufnahmen
   media_delete_on_completion: Nach Abschluss des Auftrags löschen
-  media_delete_on_completion_hint: 10 Minuten nach Ende des Auftrags (fertig, fehlgeschlagen oder abgebrochen).
+  media_delete_on_completion_hint: Sobald der Auftrag endet (erfolgreich, fehlgeschlagen oder abgebrochen); was dabei scheitert, holt der nächste Lauf nach.
   field:
     media_max_days: Originalaufnahmen höchstens (Tage)
     transcript_days: Transkripte (Tage)
-    job_days: Einträge erledigter Aufträge (Tage)
+    job_days: Einträge erfolgreich abgeschlossener Aufträge (Tage)
     failed_job_days: Fehlgeschlagene und abgebrochene Aufträge (Tage)
     audit_days: Audit-Protokoll (Tage)
     audit_network_days: IP-Adresse und User-Agent im Audit-Protokoll (Tage)
     inactive_account_days: Inaktive Konten löschen nach (Tagen)
   hint:
-    media_max_days: Ab dem Start des Auftrags. 0 = unbegrenzt.
+    media_max_days: Ab dem Anlegen des Auftrags; läuft er länger, mit seinem Ende. 0 = unbegrenzt.
     transcript_days: Ab Ende des Auftrags; mit den Transkripten wird der Dateiname gelöscht. 0 = unbegrenzt.
     job_days: Ab Ende des Auftrags, mit allen Dateien; mindestens so lang wie die Transkripte. 0 = unbegrenzt.
     failed_job_days: Ab Ende des Auftrags. 0 = unbegrenzt.
@@ -331,8 +331,8 @@ retention:
     inactive_account_days: Ohne Anmeldung seit so vielen Tagen; nie Admins und deaktivierte Konten. 0 = nie, sonst mindestens 30.
   rule:
     days_out_of_range: Alle Fristen sind ganze Zahlen zwischen 0 (unbegrenzt) und 3650 Tagen.
-    jobs_outlive_unlimited_transcripts: "Solange Transkripte unbegrenzt aufbewahrt werden, müssen auch erledigte Aufträge unbegrenzt bleiben: Mit dem Auftrag werden seine Transkripte gelöscht."
-    jobs_shorter_than_transcripts: "Erledigte Aufträge müssen mindestens so lange aufbewahrt werden wie ihre Transkripte: Mit dem Auftrag werden seine Transkripte gelöscht."
+    jobs_outlive_unlimited_transcripts: "Solange Transkripte unbegrenzt aufbewahrt werden, müssen auch erfolgreich abgeschlossene Aufträge unbegrenzt bleiben: Mit dem Auftrag werden seine Transkripte gelöscht."
+    jobs_shorter_than_transcripts: "Erfolgreich abgeschlossene Aufträge müssen mindestens so lange aufbewahrt werden wie ihre Transkripte: Mit dem Auftrag werden seine Transkripte gelöscht."
     network_longer_than_audit: IP-Adressen und User-Agents können nicht länger aufbewahrt werden als das Audit-Protokoll selbst.
     inactive_accounts_too_short: Inaktive Konten werden frühestens nach 30 Tagen gelöscht (0 = nie).
   save: Speichern
@@ -362,15 +362,15 @@ retention:
     totp_cleared: Unbestätigte 2FA-Einrichtungen
     media: Originalaufnahmen
     transcripts: Transkripte
-    job_records: Erledigte Aufträge
+    job_records: Erfolgreich abgeschlossene Aufträge
     failed_job_records: Fehlgeschlagene/abgebrochene Aufträge
     orphan_uploads: Verwaiste Uploads
     orphan_transcripts: Verwaiste Transkriptdateien
     orphans_last_run: Verwaiste Objekte (letzter Lauf)
   runs_title: Läufe
   run_now: Jetzt ausführen
-  run_now_hint_on: Der Wartungsdienst startet den Lauf innerhalb von 30 Sekunden und löscht, was eine Frist erreicht hat.
-  run_now_hint_preview: Der Wartungsdienst startet den Lauf innerhalb von 30 Sekunden. Solange die Aufbewahrung nicht aktiv ist, löscht er nichts nach Fristen; hängende Aufträge, ausstehende Kontolöschungen und verwaiste Objekte erledigt er in jedem Modus.
+  run_now_hint_on: Der Wartungsdienst startet den Lauf in der Regel innerhalb von 30 Sekunden (läuft gerade einer, danach) und löscht, was eine Frist erreicht hat.
+  run_now_hint_preview: Der Wartungsdienst startet den Lauf in der Regel innerhalb von 30 Sekunden (läuft gerade einer, danach). Solange die Aufbewahrung nicht aktiv ist, löscht er nichts nach Fristen; hängende Aufträge, ausstehende Kontolöschungen und verwaiste Objekte erledigt er in jedem Modus.
   run_requested_on: Lauf angefordert.
   run_requested_preview: Lauf angefordert. Nach Fristen wird dabei nichts gelöscht.
   run_waiting: "Lauf angefordert um {time}; er startet in Kürze."
@@ -389,6 +389,8 @@ retention:
   run_changed: "Gelöscht/geändert: {list}"
   run_would: "Nur gezählt: {list}"
   run_incomplete: Zeitbudget erreicht; der nächste Lauf macht weiter.
+  error_detail: "Technische Angabe: {text}"
+  orphans_held: "Verwaiste Objekte nicht gelöscht: Die Datenbank hat kein Konto oder keinen Auftrag, oder ungewöhnlich viele Objekte haben keinen Auftrag (etwa nach einem Restore). Erst wenn feststeht, dass die Datenbank stimmt: make retention-run FORCE_ORPHANS=1."
   lifecycle_title: Lifecycle-Regeln im Objektspeicher
   area_uploads: Uploads
   area_transcripts: Transkripte
@@ -398,7 +400,7 @@ retention:
   lifecycle_missing: fehlt
   lifecycle_drift: weicht ab
   lifecycle_error: nicht lesbar
-  lifecycle_hint_on: "Sicherheitsnetz, falls der Wartungsdienst ausfällt: Objekte verschwinden einige Tage nach der Frist auch ohne ihn. Abweichungen gleicht der Dienst innerhalb von 30 Sekunden an; von Hand angelegte Regeln in diesen Buckets ersetzt er."
+  lifecycle_hint_on: "Sicherheitsnetz, falls der Wartungsdienst ausfällt: Objekte verschwinden einige Tage nach der Frist auch ohne ihn. Nach einer Änderung der Fristen passt der Dienst die Regeln innerhalb von 30 Sekunden an, sonst beim nächsten Lauf; von Hand angelegte Regeln in diesen Buckets ersetzt er."
   lifecycle_hint_off: "Solange die Aufbewahrung nicht aktiv ist, haben die Buckets keine Lifecycle-Regel: Nichts verschwindet von selbst."
   lifecycle_unknown: Zustand unbekannt.
   backup_title: Datenbank-Sicherungen
@@ -419,10 +421,10 @@ retention:
   after_end: "{days} nach Ende des Auftrags"
   unlimited: unbegrenzt
   media_on_completion: kurz nach Ende des Auftrags
-  media_on_completion_max: "kurz nach Ende des Auftrags, spätestens {days} nach dem Start"
-  media_after_upload: "{days} nach dem Start des Auftrags"
+  media_on_completion_max: "kurz nach Ende des Auftrags, spätestens {days} nach seinem Anlegen; läuft er länger, mit seinem Ende"
+  media_after_upload: "{days} nach dem Anlegen des Auftrags; läuft er länger, mit seinem Ende"
   account_kept: wird nicht wegen Inaktivität gelöscht
-  account_until: "ohne Anmeldung bis dahin ab {date} gelöscht"
+  account_until: "wird ab {date} gelöscht, wenn du dich bis dahin nicht anmeldest"
   account_kept_admin: Admin-Konten werden nicht wegen Inaktivität gelöscht
   account_after: "nach {days} ohne Anmeldung gelöscht"
 

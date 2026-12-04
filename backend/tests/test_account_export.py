@@ -14,7 +14,13 @@ import zipfile
 import pytest
 from sqlalchemy import select
 
-from app.audit import DATA_EXPORTED, LOGIN_FAILURE, LOGIN_SUCCESS, ROLE_CHANGED
+from app.audit import (
+    DATA_EXPORTED,
+    FOREIGN_ARTIFACT_ACCESSED,
+    LOGIN_FAILURE,
+    LOGIN_SUCCESS,
+    ROLE_CHANGED,
+)
 from app.config import settings
 from app.db import SyncSessionLocal
 from app.models import AppRole, AuditEvent, JobStatus
@@ -167,6 +173,9 @@ async def test_failed_sign_ins_are_exported_without_network_data(
     user = create_user()
     _add_audit(LOGIN_FAILURE, actor=user.id, detail={"email": user.email, "reason": "bad_password"})
     _add_audit(ROLE_CHANGED, actor=admin.id, detail={"target": user.id_str, "role": "user"})
+    job_id = str(uuid.uuid4())
+    read = {"job_id": job_id, "owner": user.id_str, "kind": "txt"}
+    _add_audit(FOREIGN_ARTIFACT_ACCESSED, actor=admin.id, detail=read)
     assert (await login(client, user)).status_code == 200
 
     _, resp = await _export(client, csrf_headers)
@@ -174,16 +183,22 @@ async def test_failed_sign_ins_are_exported_without_network_data(
     events = _read_json(archive, "audit_events.json")
     failure = next(e for e in events if e["event_type"] == LOGIN_FAILURE)
     assert failure["source_ip"] is None and failure["user_agent"] is None
+    # The request id may come from the client too (X-Request-ID).
+    assert failure["request_id"] is None
     assert failure["network_data_withheld"] is True
     assert failure["detail"]["reason"] == "bad_password"
     success = next(e for e in events if e["event_type"] == LOGIN_SUCCESS)
     assert success["source_ip"] is not None  # the login of this test
     assert "network_data_withheld" not in success
 
-    (by_admin,) = _read_json(archive, "account_events.json")
+    by_admin, admin_read = _read_json(archive, "account_events.json")
     assert by_admin["event_type"] == ROLE_CHANGED
     assert by_admin["detail"] == {"target": user.id_str, "role": "user"}
     assert set(by_admin) == {"ts", "event_type", "detail"}  # no admin id, IP or UA
+    # An admin read one of the account's transcripts (Art. 15: who had access).
+    assert admin_read["event_type"] == FOREIGN_ARTIFACT_ACCESSED
+    assert admin_read["detail"] == read
+    assert set(admin_read) == {"ts", "event_type", "detail"}
     assert admin.id_str.encode() not in archive.read("account_events.json")
 
 
