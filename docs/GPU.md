@@ -47,6 +47,13 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
 - Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
   und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.
 
+Der CPU-Worker (`backend/Dockerfile`) installiert whisperx ebenfalls mit `--no-deps`, aber ohne
+Lock: Den torch-Stack gibt `TORCH_SPEC` vor (torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0 aus
+dem CPU-Index), den Rest von `[worker]` löst pip dagegen auf, und ein `pip check` im Build schlägt
+fehl, wenn `[worker]` eine Laufzeit-Abhängigkeit von whisperx nicht abdeckt. Beide Worker teilen die
+ML-Pins aus `[worker]`, nicht aber torch (NGC-torch 2.9 hier, torch 2.15 dort): Ein Lauf des
+CPU-Workers sagt nichts darüber, ob der GPU-Worker mit einem neuen Pin noch läuft.
+
 > **GPU-Architektur (wichtige Stolperfalle).** CTranslate2 4.8.1 konfiguriert CUDA über das
 > *veraltete* `FindCUDA`-Modul (CMP0146-Warnung). Das ignoriert `CMAKE_CUDA_ARCHITECTURES` und
 > nutzt stattdessen `CUDA_ARCH_LIST` → `cuda_select_nvcc_arch_flags`. Dieser Helfer versteht nur

@@ -42,14 +42,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Installed only in the worker image. torch/torchaudio come from a variant-specific
-# index (see backend/Dockerfile ARG TORCH_INDEX_URL). The full ML stack is pinned
-# here for reproducible builds.
-# NOTE: the GPU image cannot resolve this list on the NGC base: it installs whisperx
-# with --no-deps (it pins torch~=2.8.0, which conflicts with the NGC torch) and the
-# rest from the hashed requirements-gpu.lock (no constraints file — see the comment
-# in Dockerfile.gpu). Keep the lock (`make lock-gpu`) and Dockerfile.gpu's whisperx
-# pin in sync with this list; tests/test_dependency_lock.py checks both.
+# Installed only in the worker images: whisperx and its runtime dependencies, pinned
+# for reproducible builds. The torch stack is not in this list: TORCH_SPEC in
+# backend/Dockerfile (CPU worker, from a variant-specific index) or the NGC base (GPU
+# worker) provides it.
+# NOTE: neither image resolves this list as a whole. whisperx 3.8.7rc1 pins
+# torch~=2.8.0 (torchaudio, torchvision and torchcodec to match), which would replace
+# their torch, so both install whisperx with --no-deps: the CPU image the rest of this
+# list against TORCH_SPEC (a pip check in the build fails when the list misses a
+# runtime dependency of whisperx), the GPU image the hashed requirements-gpu.lock (no
+# constraints file — see the comment in Dockerfile.gpu). Keep the lock
+# (`make lock-gpu`) and both Dockerfiles' whisperx pin in sync with this list;
+# tests/test_dependency_lock.py checks them. Developers: CONTRIBUTING.md.
 worker = [
     # 3.8.7rc1 ships the same code as 3.8.6; it only drops 3.8.6's
     # huggingface-hub<1.0 cap, which rules out transformers 5 (hub >= 1.31).
@@ -61,7 +65,7 @@ worker = [
     "pandas==3.0.5",
     "nltk==3.10.4",
     "onnxruntime==1.28.0",
-    # A whisperx dependency; pinned explicitly because the GPU image installs
+    # A whisperx dependency; pinned explicitly because both worker images install
     # whisperx with --no-deps and would otherwise miss it at runtime.
     "omegaconf==2.3.1",
 ]

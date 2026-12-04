@@ -2,7 +2,8 @@
 
 Every direct pin in pyproject.toml must appear in the lock at the same version,
 every locked package must carry hashes, and the lock may hold nothing else.
-Regenerate with ``make lock``.
+Regenerate with ``make lock``. The workers' ML stack: the GPU lock mirrors the
+[worker] extra, and both worker images install whisperx without its torch pins.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import re
 import tomllib
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -102,14 +104,127 @@ def test_gpu_image_installs_the_lock_without_resolving():
     )
 
 
-def test_gpu_image_installs_the_worker_whisperx():
-    # whisperx has its own --no-deps step in Dockerfile.gpu, outside the lock.
-    extra = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"][
+def _worker_extra() -> list[str]:
+    return tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"][
         "optional-dependencies"
     ]["worker"]
-    pin = next(d for d in extra if (m := _PIN.match(d)) and _norm(m[1]) == "whisperx")
-    dockerfile = (_ROOT / "Dockerfile.gpu").read_text()
-    assert f"pip install --no-deps {pin} " in dockerfile, f"Dockerfile.gpu must install {pin}"
+
+
+@pytest.mark.parametrize("dockerfile", ["Dockerfile", "Dockerfile.gpu"])
+def test_worker_images_install_the_worker_whisperx_without_deps(dockerfile):
+    # whisperx 3.8.7rc1 pins torch~=2.8.0 (and torchaudio, torchvision, torchcodec to
+    # match): resolved, it would replace the worker's torch. Both images install it
+    # with --no-deps, the GPU image outside its lock.
+    pin = next(d for d in _worker_extra() if (m := _PIN.match(d)) and _norm(m[1]) == "whisperx")
+    text = (_ROOT / dockerfile).read_text()
+    assert f"pip install --no-deps {pin} " in text, f"{dockerfile} must install {pin}"
+
+
+# The torch stack: TORCH_SPEC in the CPU worker, the NGC base (+ torchaudio) in the GPU
+# worker. whisperx's own pins on these are what --no-deps leaves out.
+_TORCH_STACK = {"torch", "torchaudio", "torchvision", "torchcodec", "triton"}
+
+
+def _cpu_worker_steps() -> list[str]:
+    """RUN/ARG instructions of the worker stage, continuation lines joined."""
+    steps, current = [], ""
+    for line in (_ROOT / "Dockerfile").read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#") or (not stripped and not current):
+            continue
+        if stripped.endswith("\\"):
+            current += stripped[:-1] + " "
+            continue
+        steps.append(current + stripped)
+        current = ""
+    start = steps.index("FROM base AS worker")
+    return steps[start + 1 :]
+
+
+def _cpu_worker_arg(name: str) -> str:
+    (arg,) = [s for s in _cpu_worker_steps() if s.startswith(f"ARG {name}=")]
+    return arg.split("=", 1)[1].strip('"')
+
+
+def test_worker_extra_leaves_the_torch_stack_to_the_images():
+    # A pin here would contradict TORCH_SPEC (CPU) or the NGC torch (GPU), and for a
+    # plain `pip install ".[worker]"` also whisperx's own pins.
+    names = {_norm(m[1]) for d in _worker_extra() if (m := _PIN.match(d))}
+    assert not names & _TORCH_STACK
+
+
+def test_cpu_worker_never_resolves_the_whisperx_metadata():
+    # Neither the whole extra nor whisperx without --no-deps: either would let pip
+    # resolve torch~=2.8.0 (against the TORCH_SPEC constraints: a failed build).
+    for step in _cpu_worker_steps():
+        assert '".[worker]"' not in step and "'.[worker]'" not in step, step
+        for m in re.finditer(r"pip install ([^&|;]*)", step):
+            if "whisperx==" in m[1]:
+                assert "--no-deps" in m[1], step
+
+
+def test_cpu_worker_torch_spec_is_pinned_and_matches_compose():
+    # CI builds and scans the worker with the Dockerfile's defaults, compose builds it
+    # with its own args: both must be the same torch stack.
+    spec = _cpu_worker_arg("TORCH_SPEC").split()
+    pins = dict(s.split("==") for s in spec)
+    assert set(pins) == {"torch", "torchaudio", "torchcodec"}, spec
+    assert all(pins.values()), spec
+    worker = yaml.safe_load((_ROOT.parent / "docker-compose.yml").read_text())["services"]["worker"]
+    args = worker["build"]["args"]
+    assert args["TORCH_SPEC"] == _cpu_worker_arg("TORCH_SPEC")
+    assert args["TORCH_INDEX_URL"] == _cpu_worker_arg("TORCH_INDEX_URL")
+
+
+def test_cpu_worker_installs_the_torch_spec_as_constraints():
+    steps = _cpu_worker_steps()
+    # Only the TORCH_SPEC wheels come from the variant index; torch's own
+    # dependencies come from PyPI with the ML step (the index's copies lag behind).
+    assert any(
+        'pip install --no-deps --index-url "${TORCH_INDEX_URL}" ${TORCH_SPEC}' in s for s in steps
+    )
+    (ml,) = [s for s in steps if "pip install --no-deps whisperx==" in s]
+    assert "printf '%s\\n' ${TORCH_SPEC} > /tmp/torch.txt" in ml
+    assert re.search(r"pip install -r /tmp/worker\.txt -c /tmp/torch\.txt", ml)
+
+
+def _pip_check_filter() -> re.Pattern[str]:
+    (step,) = [s for s in _cpu_worker_steps() if "pip check" in s]
+    return re.compile(re.search(r"grep -vE '([^']+)'", step)[1])
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "No broken requirements found.",
+        "whisperx 3.8.7rc1 has requirement torch~=2.8.0, but you have torch 2.15.0+cpu.",
+        "whisperx 3.8.7rc1 has requirement torchaudio~=2.8.0, but you have torchaudio 2.11.1.",
+        'whisperx 3.8.7rc1 has requirement torchcodec<0.8.0,>=0.6.0; (sys_platform == "linux"'
+        ' and platform_machine == "x86_64") or sys_platform == "darwin" or sys_platform =='
+        ' "win32", but you have torchcodec 0.17.0+cpu.',
+        "whisperx 3.8.7rc1 requires torchvision, which is not installed.",
+        "whisperx 3.8.7rc1 requires triton, which is not installed.",
+    ],
+)
+def test_cpu_worker_pip_check_accepts_only_the_replaced_torch_pins(line):
+    assert _pip_check_filter().search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # whisperx gained a dependency the [worker] extra lacks
+        "whisperx 3.9.0 requires librosa, which is not installed.",
+        "whisperx 3.8.7rc1 requires nltk, which is not installed.",
+        "whisperx 3.8.7rc1 has requirement torchmetrics>=2, but you have torchmetrics 1.9.0.",
+        # anything else that does not fit together
+        "pyannote-audio 4.0.7 has requirement torch>=2.8.0, but you have torch 2.7.0.",
+        "pyannote-audio 4.0.7 requires torchcodec, which is not installed.",
+        "faster-whisper 1.2.1 has requirement ctranslate2<5,>=4.0, but you have ctranslate2 5.0.0.",
+    ],
+)
+def test_cpu_worker_pip_check_fails_on_anything_else(line):
+    assert not _pip_check_filter().search(line)
 
 
 def test_kombu_accepts_the_pinned_redis_client():

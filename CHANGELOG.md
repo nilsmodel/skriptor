@@ -104,6 +104,19 @@ installation.
   ReDoS in the trace-context header parsers; the SDK is switched off in the
   workers), with yarl 1.25.1 for aiohttp. pip-audit reports no known
   vulnerability in the GPU lock any more.
+- CPU worker: torch 2.8.0 → 2.15.0 (see Changed), which whisperx's own
+  `torch~=2.8.0` pin had held back. Fixes GHSA-63cw-57p8-fm3p
+  (CVE-2026-24747: code execution when loading a crafted checkpoint),
+  GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx and GHSA-rrmf-rvhw-rf47 (memory
+  corruption in `torch.lstm_cell`, `unpack_sequence` and `torch.jit.script`;
+  the last one is fixed only from 2.13) and PYSEC-2025-203, -204 and -206
+  (`torch.linalg.lu`, `rot90`/`randn_like`, `nan_to_num`). The worker loads
+  only the models it downloads from their usual sources and compiles no
+  TorchScript. No advisory is known for torch 2.15.0. torch's own
+  dependencies now come from PyPI rather than from the PyTorch index, whose
+  copy of setuptools (78.1.0, GHSA-5rjg-fvgr-3xxf: path traversal in
+  `PackageIndex.download`) the image carried; it now gets the current
+  setuptools.
 - Bundled Keycloak 26.8.0 → 26.8.2: 26.8.1 and 26.8.2 fix more than 50
   CVEs, among them a stored XSS on the login page (CVE-2026-107889), session
   takeover through an injected `id_token_hint` on logout (CVE-2026-107124),
@@ -1007,6 +1020,34 @@ installation.
     Build the image on the target and run a job with alignment and
     diarization before relying on it (docs/GPU.md); to go back, rebuild the
     GPU worker from the previous version.
+- **CPU worker torch stack:** torch 2.8.0 → 2.15.0 and torchaudio 2.8.0 →
+  2.11.1 from the PyTorch CPU index, with torchcodec pinned at 0.17.0
+  (`TORCH_SPEC` in `backend/Dockerfile` and in the `worker` build args of
+  `docker-compose.yml`; a test keeps both equal). whisperx 3.8.7rc1 still
+  pins `torch~=2.8.0`, so the CPU worker now installs it like the GPU worker,
+  with `--no-deps`, and the rest of the `[worker]` extra against the installed
+  torch stack, which the build passes as constraints so nothing can swap it.
+  A `pip check` in the build fails when `[worker]` no longer covers a runtime
+  dependency of whisperx; it accepts only whisperx's replaced torch pins.
+  torchaudio 2.11.1 and torchcodec 0.17 load with every torch from 2.11 on.
+  Only these three wheels come from the PyTorch index; torch's own
+  dependencies (sympy, networkx, setuptools …) come from PyPI like the rest.
+  torchvision and (on amd64) triton, which only whisperx's metadata asked
+  for, are no longer installed. No configuration change; the model cache
+  stays valid. `pip install ".[worker]"` on a developer machine still
+  resolves whisperx's own pins (torch 2.8); CONTRIBUTING.md shows how to
+  install the image's stack instead.
+  - Checked on arm64 (Docker Desktop on Apple Silicon): the build's new
+    `pip check` and import steps pass, and a one-off container of the image
+    transcribes a 6-second English recording made with macOS `say` through
+    the worker's own pipeline (`app/transcription/pipeline.py`: Whisper
+    `tiny`, int8, pyannote VAD, word alignment with torchaudio's wav2vec2
+    model); every word is recognised and all 17 are aligned. Diarization was
+    not run (it needs a Hugging Face token). For amd64 only the dependency
+    resolution was checked; CI builds that image. Trivy 0.76.2 with CI's
+    settings finds no fixable HIGH or CRITICAL vulnerability in the Debian
+    packages or the ML stack; its only findings are the copies of msgpack,
+    setuptools and urllib3 that pip vendors (the worker image keeps pip).
 - **Frontend dependencies:** @testing-library/react 16.3.2 → 16.3.3 and
   @types/react 18.3.31 → 18.3.32; `frontend/package-lock.json` takes the
   current patch and minor releases of the build and test tree (Rollup 4.68.8,

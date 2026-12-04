@@ -5,10 +5,10 @@
 #   target=api     -> slim FastAPI/BFF image (no ML stack)
 #   target=worker  -> Celery worker with torch + whisperx + ffmpeg
 #
-# The torch variant is selected at build time:
+# The torch variant is selected at build time (the index must carry TORCH_SPEC's versions):
 #   CPU (dev / Apple Silicon):  --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
-#   CUDA (DGX Spark / Blackwell): --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
-#   (Blackwell sm_120/sm_121 may need cu130 + a matching ctranslate2 build — see docs/GPU.md)
+#   CUDA (x86_64):              --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu132
+#   (the DGX Spark, aarch64 + Blackwell, uses Dockerfile.gpu instead — see docs/GPU.md)
 #
 # The syntax line pins the BuildKit frontend that parses this file by its multi-arch
 # index digest, like the base image. Dependabot does not read that line: bump tag and
@@ -97,7 +97,12 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-
 FROM base AS worker
 
 ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
-ARG TORCH_SPEC="torch==2.8.0 torchaudio==2.8.0"
+# The torch stack in place of whisperx's own pins (torch~=2.8.0, torchaudio~=2.8.0,
+# torchvision~=0.23.0, torchcodec<0.8), which whisperx is installed without (below).
+# torchaudio 2.11.1 and torchcodec >= 0.12 load with every torch from 2.11 on;
+# torchcodec is pyannote's decoder, torchvision and triton are not used. Same value
+# as the worker's build args in docker-compose.yml (tests/test_dependency_lock.py).
+ARG TORCH_SPEC="torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0"
 
 # ffmpeg is required by whisperx (audio decoding) and by our validation stage.
 # The apt lists live in a cache mount (not in the final image), so we must NOT
@@ -106,13 +111,41 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends ffmpeg
 
-# torch/torchaudio from the variant-specific index BEFORE whisperx, so whisperx
-# resolves against the already-installed build.
+# The torch stack from the variant-specific index BEFORE the ML stack, so the
+# stack resolves against the already-installed build. Only these wheels: torch's own
+# dependencies come from PyPI with the next step, as everything else (the index's
+# copies lag behind, e.g. setuptools 78.1.0 with GHSA-5rjg-fvgr-3xxf).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --index-url "${TORCH_INDEX_URL}" ${TORCH_SPEC}
+    pip install --no-deps --index-url "${TORCH_INDEX_URL}" ${TORCH_SPEC}
 
-# whisperx and the rest of the ML stack.
-RUN --mount=type=cache,target=/root/.cache/pip pip install ".[worker]"
+# The ML stack, as in Dockerfile.gpu: whisperx with --no-deps, because its torch pins
+# would replace the torch stack above. Its runtime dependencies are the rest of the
+# [worker] extra, resolved against the installed torch stack (with torch's own
+# dependencies); TORCH_SPEC as constraints makes a dependency that wants another
+# torch fail the build instead of swapping it.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c "import tomllib; w = tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['worker']; print(*(d for d in w if not d.startswith('whisperx==')), sep='\n')" > /tmp/worker.txt \
+ && printf '%s\n' ${TORCH_SPEC} > /tmp/torch.txt \
+ && pip install -r /tmp/worker.txt -c /tmp/torch.txt \
+ && pip install --no-deps whisperx==3.8.7rc1 \
+ && rm /tmp/worker.txt /tmp/torch.txt
+
+# Fails the build when the [worker] extra no longer covers a runtime dependency of
+# whisperx (or of anything else): pip check, minus whisperx's torch-stack pins that
+# TORCH_SPEC replaces on purpose.
+RUN { pip check || true; } \
+  | grep -vE '^(No broken requirements found\.|whisperx [^ ]+ (has requirement (torch|torchaudio|torchvision|torchcodec)[^a-z0-9_.-].*, but you have .*|requires (torchvision|triton), which is not installed\.))$' \
+  | { ! grep .; }
+
+# Imports the stack with this torch: transformers.Pipeline is a lazy attribute
+# (WhisperX's batched ASR subclasses it), the torchaudio bundle is the English
+# alignment model, torchcodec pyannote's decoder. Nothing is downloaded.
+RUN python -c "\
+import torch, torchaudio, torchcodec.decoders, transformers, pyannote.audio, \
+    whisperx, whisperx.asr, whisperx.alignment, whisperx.diarize; \
+transformers.Pipeline; torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H; \
+print('torch', torch.__version__, '| torchaudio', torchaudio.__version__, \
+      '| torchcodec', torchcodec.__version__, '| transformers', transformers.__version__)"
 
 # Pre-download NLTK tokenizer data used by whisperx alignment into a system path
 # on nltk's search list, so no runtime download (works read-only / offline).

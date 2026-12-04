@@ -62,8 +62,25 @@ cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install --require-hashes -r requirements.lock  # exact base deps = what the API image ships
 pip install ".[dev]"          # base + dev tools (ruff, pytest, testcontainers)
-# For the ML/worker stack (heavy): pip install ".[worker]"
 ```
+
+For the ML/worker stack (heavy), install it the way the CPU worker image does
+(the worker stage of `backend/Dockerfile`): the torch stack of `TORCH_SPEC`, the
+rest of the `[worker]` extra, and whisperx without its own dependencies:
+
+```bash
+pip install --index-url https://download.pytorch.org/whl/cpu \
+  torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0          # = TORCH_SPEC
+python -c "import tomllib; w = tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['worker']; print(*(d for d in w if not d.startswith('whisperx==')), sep='\n')" > worker.txt
+pip install -r worker.txt && rm worker.txt
+pip install --no-deps whisperx==3.8.7rc1
+```
+
+A plain `pip install ".[worker]"` still installs, but it resolves the torch pins that
+whisperx 3.8.7rc1 declares (torch 2.8, which has known vulnerabilities, torchvision
+0.23, torchcodec below 0.8) instead of `TORCH_SPEC`. Change `TORCH_SPEC` in
+`backend/Dockerfile` and in the `worker` build args of `docker-compose.yml` together
+(a test checks both).
 
 Base dependencies are pinned in `pyproject.toml` **and** locked with hashes (full
 tree) in `backend/requirements.lock`, which the API image installs with

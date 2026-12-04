@@ -489,8 +489,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `backup` (age). Postgres, MinIO, Redis und Logs liegen im Klartext auf dem Host;
   Datenträgerverschlüsselung ist Sache des Betreibers ([DATENSCHUTZ.md](DATENSCHUTZ.md),
   Abschnitt 6).
-- **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch und der
-  `[worker]`-Stack im CPU-Worker (ohne Constraints gegen den Lock, ohne `pip check`), im GPU-Image
+- **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch (`TORCH_SPEC`) und
+  der `[worker]`-Stack im CPU-Worker (gegen diesen torch aufgelöst, whisperx ohne Abhängigkeiten;
+  ein `pip check` im Build prüft nur, dass alles zusammenpasst), im GPU-Image
   die Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und
   ohne Auflösung aus `backend/requirements-gpu.lock`, auf dem auf der Zielhardware verifizierten
   Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen
