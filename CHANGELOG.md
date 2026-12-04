@@ -93,6 +93,17 @@ installation.
   GHSA-x99w-6fgc-pmfw and GHSA-m4rf-3fr8-xwx3, mostly in corpus readers,
   parsers, external-tool wrappers and the downloader; the workers use nltk
   only to split sentences with the punkt_tab data built into the image).
+- GPU worker lock (`backend/requirements-gpu.lock`), which still held the
+  July versions while the CPU worker resolves current ones at build time:
+  aiohttp 3.14.3 → 3.14.5 (16 advisories, e.g. GHSA-5wr8-gcqf-gqf3, in its
+  HTTP server, cookie and WebSocket code; it comes in through fsspec, and the
+  workers run no aiohttp server), lightning and pytorch-lightning 2.6.5 →
+  2.6.6 (GHSA-qqmf-gpg7-g8gw: code execution when loading a crafted
+  checkpoint), multidict 6.7.1 → 6.9.1 (GHSA-54p9-h82j-f925) and
+  OpenTelemetry 1.44.0 → 1.45.2 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg:
+  ReDoS in the trace-context header parsers; the SDK is switched off in the
+  workers), with yarl 1.25.1 for aiohttp. pip-audit reports no known
+  vulnerability in the GPU lock any more.
 - Bundled Keycloak 26.8.0 → 26.8.2: 26.8.1 and 26.8.2 fix more than 50
   CVEs, among them a stored XSS on the login page (CVE-2026-107889), session
   takeover through an injected `id_token_hint` on logout (CVE-2026-107124),

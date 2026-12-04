@@ -12,7 +12,7 @@ operator's explicit value wins.
   (``pyannote/audio/telemetry``); every value but ``true``/``1`` switches it
   off. Not only diarisation uses pyannote: WhisperX can use a pyannote model for
   voice activity detection, too.
-- ``OTEL_SDK_DISABLED=true``: the OpenTelemetry SDK (1.44.0, a pyannote
+- ``OTEL_SDK_DISABLED=true``: the OpenTelemetry SDK (1.45.2, a pyannote
   dependency) then hands out no-op tracers, so nothing is exported even if a
   library ignores its own switch.
 - ``HF_HUB_DISABLE_TELEMETRY=1``, ``DO_NOT_TRACK=1``: no usage pings from
