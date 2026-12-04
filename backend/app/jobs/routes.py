@@ -29,6 +29,7 @@ from app.jobs.schemas import (
     UploadResponse,
 )
 from app.models import AppRole, Job, JobStatus, User
+from app.privacy import erasure
 from app.redis_client import ratelimit_redis, request_cancel
 from app.security.ratelimit import enforce_user_rate
 from app.storage import minio_client
@@ -437,22 +438,29 @@ async def delete_job(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job nicht gefunden")
 
-    # Stop a still-running worker first so it can't write artifacts referencing a
-    # deleted job (FK error) or leave orphaned objects.
+    # Stop a still-running worker first. If it still uploads transcripts, it finds
+    # the row gone and removes them again (app/transcription/tasks.py).
     if job.status not in _TERMINAL:
         await request_cancel(str(job.id))
         celery_app.control.revoke(str(job.id))
 
-    # Best-effort storage cleanup (only THIS job's objects), then remove the row.
-    upload_prefix = job.input_key.rsplit("/", 1)[0] + "/"
-    await run_in_threadpool(
-        minio_client.remove_prefix, settings.minio_bucket_uploads, upload_prefix
-    )
-    await run_in_threadpool(
-        minio_client.remove_prefix,
-        settings.minio_bucket_transcripts,
-        f"transcripts/{job.user_id}/{job.id}/",
-    )
+    # Objects first (only THIS job's; the source media stays while another job uses
+    # the same upload), then the row: a storage error keeps the job, so nothing is
+    # left behind without a row that points at it.
+    keep_media = await repo.media_shared(db, job)
+    try:
+        await run_in_threadpool(
+            erasure.remove_job_objects,
+            job.user_id,
+            job.id,
+            job.input_key,
+            keep_media=keep_media,
+        )
+    except minio_client.StorageError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Der Speicher ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+        ) from None
     await repo.delete_job(db, job)
     await record_audit(
         event_type=JOB_DELETED,

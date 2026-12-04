@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type AdminUser } from "../api";
+import { api, ApiError, type AdminUser, type DeletionPending } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
@@ -8,6 +8,7 @@ export default function Admin() {
   const { t } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -24,8 +25,31 @@ export default function Admin() {
 
   async function act(fn: () => Promise<unknown>) {
     setError(null);
+    setInfo(null);
     try {
       await fn();
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+    }
+  }
+
+  function confirmDelete(u: AdminUser): boolean {
+    let text = t("admin.delete_confirm", { email: u.email });
+    if (u.identity_provider === "keycloak") text += "\n\n" + t("admin.delete_confirm_sso");
+    return confirm(text);
+  }
+
+  async function remove(u: AdminUser) {
+    if (!confirmDelete(u)) return;
+    setError(null);
+    setInfo(null);
+    try {
+      const pending: DeletionPending | undefined = await api.adminDeleteUser(u.id);
+      if (pending) {
+        const key = pending.reason === "active_jobs" ? "admin.delete_pending_jobs" : "admin.delete_pending_retry";
+        setInfo(t(key, { email: u.email }));
+      }
       await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("account.err_generic"));
@@ -36,6 +60,7 @@ export default function Admin() {
     <div className="card">
       <h2>{t("admin.title")}</h2>
       {error && <div className="alert error">{error}</div>}
+      {info && <div className="alert info">{info}</div>}
       <div className="table-wrap">
         <table className="table-cards">
           <thead>
@@ -67,11 +92,19 @@ export default function Admin() {
                 </td>
                 <td data-label={t("admin.col_2fa")}>{u.totp_enabled ? "✓" : "—"}</td>
                 <td data-label={t("admin.col_status")}>
-                  {u.disabled ? <span className="badge failed">{t("admin.disabled")}</span> : t("admin.active")}
+                  {u.deletion_pending ? (
+                    <span className="badge canceled" title={t("admin.deletion_pending_hint")}>
+                      {t("admin.deletion_pending")}
+                    </span>
+                  ) : u.disabled ? (
+                    <span className="badge failed">{t("admin.disabled")}</span>
+                  ) : (
+                    t("admin.active")
+                  )}
                 </td>
                 <td data-label={t("admin.col_actions")}>
                   <div className="tag-list">
-                    {u.identity_provider === "keycloak" ? (
+                    {u.deletion_pending ? null : u.identity_provider === "keycloak" ? (
                       <span className="small muted">{t("admin.role_via_sso")}</span>
                     ) : (
                       <button
@@ -83,21 +116,17 @@ export default function Admin() {
                         {u.role === "admin" ? t("admin.to_user") : t("admin.to_admin")}
                       </button>
                     )}
-                    <button
-                      className="secondary small"
-                      onClick={() => act(() => api.adminUpdateUser(u.id, { disabled: !u.disabled }))}
-                    >
-                      {u.disabled ? t("admin.activate") : t("admin.deactivate")}
-                    </button>
-                    {u.id !== me?.id && (
+                    {!u.deletion_pending && (
                       <button
-                        className="danger small"
-                        onClick={() =>
-                          confirm(t("admin.delete_confirm", { email: u.email })) &&
-                          act(() => api.adminDeleteUser(u.id))
-                        }
+                        className="secondary small"
+                        onClick={() => act(() => api.adminUpdateUser(u.id, { disabled: !u.disabled }))}
                       >
-                        {t("admin.delete")}
+                        {u.disabled ? t("admin.activate") : t("admin.deactivate")}
+                      </button>
+                    )}
+                    {u.id !== me?.id && (
+                      <button className="danger small" onClick={() => remove(u)}>
+                        {u.deletion_pending ? t("admin.delete_retry") : t("admin.delete")}
                       </button>
                     )}
                   </div>

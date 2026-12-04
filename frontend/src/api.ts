@@ -57,6 +57,16 @@ export interface AdminUser {
   totp_enabled: boolean;
   created_at: string;
   last_login_at: string | null;
+  last_activity_at: string | null;
+  // Erasure requested but not finished yet (a job was still running, or storage failed).
+  deletion_pending: boolean;
+  deletion_requested_at: string | null;
+}
+
+// 202 of DELETE /admin/users/{id}: the account is locked out, the rest follows.
+export interface DeletionPending {
+  status: "pending";
+  reason: "active_jobs" | "storage" | "last_admin" | "busy" | null;
 }
 
 export interface Capabilities {
@@ -179,7 +189,9 @@ export const api = {
   adminUsers: () => req<AdminUser[]>("/admin/users"),
   adminUpdateUser: (id: string, patch: { role?: Role; disabled?: boolean }) =>
     req<AdminUser>(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
-  adminDeleteUser: (id: string) => req<void>(`/admin/users/${id}`, { method: "DELETE" }),
+  // undefined (204) when the account is erased, DeletionPending (202) otherwise.
+  adminDeleteUser: (id: string) =>
+    req<DeletionPending | undefined>(`/admin/users/${id}`, { method: "DELETE" }),
 };
 
 // PUT the file to object storage. Presigned mode: raw PUT to MinIO (no creds).

@@ -327,7 +327,9 @@ def _track_threads(monkeypatch, fake_minio, *names: str) -> dict[str, int]:
 async def test_storage_calls_run_off_event_loop(
     client, create_user, login, csrf_headers, fake_minio, monkeypatch
 ):
-    seen = _track_threads(monkeypatch, fake_minio, "ensure_buckets", "stat_size", "remove_prefix")
+    seen = _track_threads(
+        monkeypatch, fake_minio, "ensure_buckets", "stat_size", "remove_prefix_strict"
+    )
     loop_thread = threading.get_ident()
     user = create_user()
     await login(client, user)
@@ -342,7 +344,7 @@ async def test_storage_calls_run_off_event_loop(
     r = await client.delete(f"/api/jobs/{r.json()['id']}", headers=csrf_headers(client))
     assert r.status_code == 204
 
-    assert set(seen) == {"ensure_buckets", "stat_size", "remove_prefix"}
+    assert set(seen) == {"ensure_buckets", "stat_size", "remove_prefix_strict"}
     assert loop_thread not in seen.values()
 
 

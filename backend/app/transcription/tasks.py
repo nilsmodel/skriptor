@@ -5,6 +5,11 @@ transcribe/align/diarize -> write artifacts. State transitions use SHORT-LIVED D
 sessions (never a connection held across the multi-minute/hour ML stages), so a
 dropped idle connection can't strand a job. Terminal jobs are never re-run on
 Celery redelivery, and CUDA-OOM is never auto-retried.
+
+When a job ends whose owner is being erased (app/privacy/erasure.py), the worker
+finishes that erasure right away instead of leaving it to the next
+``finish_pending_erasures``. Transcripts of a job deleted while it ran are
+removed, not left behind.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from app.db import SyncSessionLocal
 from app.logging_config import get_logger
 from app.models import ArtifactKind, Job, JobStatus, TranscriptArtifact, User
 from app.notifications import send_job_done_email
+from app.privacy import erasure
 from app.redis_client import CANCEL_PREFIX, cancel_requested_sync, sync_control_redis
 from app.storage import minio_client
 from app.transcription import model_cache, pipeline, validate, writers
@@ -86,6 +92,36 @@ def _update(job_id: str, **fields) -> None:
         db.commit()
 
 
+def _owner_being_erased(db, job: Job) -> uuid.UUID | None:
+    user = db.get(User, job.user_id)
+    return user.id if user is not None and user.deletion_requested_at is not None else None
+
+
+def _finish_owner_erasure(user_id: uuid.UUID | None) -> None:
+    """The job's owner is being erased and the erasure may have waited for this
+    job: finish it now. Never fails the task; ``finish_pending_erasures`` (or a
+    repeated admin delete) retries a failed attempt."""
+    if user_id is None:
+        return
+    try:
+        result = erasure.finish_user_erasure(user_id)
+        log.info("owner_erasure_after_job", done=result.done, reason=result.reason)
+    except Exception:  # noqa: BLE001
+        log.exception("owner_erasure_failed")
+
+
+def _discard_outputs(user_id: str, job_id: str) -> None:
+    """The job row was deleted while the worker ran: its transcripts must not
+    outlive it. On failure they are left to the cleanup of objects without a job
+    and to the bucket lifecycle rule."""
+    try:
+        minio_client.remove_prefix_strict(
+            settings.minio_bucket_transcripts, f"transcripts/{user_id}/{job_id}/"
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("discard_outputs_failed", job_id=job_id, error=str(exc))
+
+
 def _begin(job_id: str) -> dict | None:
     """Transition to running and return job inputs, or None if it must not run."""
     with SyncSessionLocal() as db:
@@ -101,30 +137,38 @@ def _begin(job_id: str) -> dict | None:
             job.stage = "canceled"
             job.finished_at = _now()
             db.commit()
-            return None
-        # Poison-pill guard: acks_late + reject_on_worker_lost redeliver a job whose
-        # worker died natively (segfault/OOM-kill). Cap redeliveries so it can't loop.
-        try:
-            deliveries = sync_control_redis().incr(f"deliv:{job_id}")
-            if deliveries == 1:
-                sync_control_redis().expire(f"deliv:{job_id}", 86400)
-        except Exception:  # noqa: BLE001
-            deliveries = 1
-        if deliveries > _MAX_DELIVERIES:
+            leaving = _owner_being_erased(db, job)
+        else:
+            # Poison-pill guard: acks_late + reject_on_worker_lost redeliver a job whose
+            # worker died natively (segfault/OOM-kill). Cap redeliveries so it can't loop.
+            try:
+                deliveries = sync_control_redis().incr(f"deliv:{job_id}")
+                if deliveries == 1:
+                    sync_control_redis().expire(f"deliv:{job_id}", 86400)
+            except Exception:  # noqa: BLE001
+                deliveries = 1
+            if deliveries <= _MAX_DELIVERIES:
+                job.status = JobStatus.running
+                job.started_at = _now()
+                job.progress = 5
+                job.stage = "download"
+                job.error = None
+                db.commit()
+                return {
+                    "params": dict(job.params),
+                    "user_id": str(job.user_id),
+                    "input_key": job.input_key,
+                }
             job.status = JobStatus.failed
             job.error = "Job wiederholt abgebrochen (möglicher Worker-Absturz)."
             job.stage = "failed"
             job.finished_at = _now()
             db.commit()
             log.warning("job_poison_pill", job_id=job_id, deliveries=deliveries)
-            return None
-        job.status = JobStatus.running
-        job.started_at = _now()
-        job.progress = 5
-        job.stage = "download"
-        job.error = None
-        db.commit()
-        return {"params": dict(job.params), "user_id": str(job.user_id), "input_key": job.input_key}
+            leaving = _owner_being_erased(db, job)
+    # Ended before it ran (canceled, or redelivered too often).
+    _finish_owner_erasure(leaving)
+    return None
 
 
 def _collect_notify(db, job: Job, status: str) -> dict | None:
@@ -137,17 +181,22 @@ def _collect_notify(db, job: Job, status: str) -> dict | None:
     user = db.get(User, job.user_id)
     if user is None or not user.email:
         return None
+    # No mail to an account an admin disabled or that is being erased.
+    if user.disabled or user.deletion_requested_at is not None:
+        return None
     return {"email": user.email, "filename": job.original_filename}
 
 
 def _finalize_success(
     job_id: str, language: str | None, produced: list[tuple[str, str, int]]
-) -> None:
+) -> bool:
+    """Record the result; False when the job row no longer exists (deleted while
+    it ran), so the caller removes the transcripts it just uploaded."""
     notify = None
     with SyncSessionLocal() as db:
         job = db.get(Job, uuid.UUID(job_id))
         if job is None:
-            return
+            return False
         # Idempotent on redelivery: clear any artifacts from a previous run.
         db.execute(delete(TranscriptArtifact).where(TranscriptArtifact.job_id == job.id))
         job.output_keys = {kind: key for kind, key, _ in produced}
@@ -164,10 +213,13 @@ def _finalize_success(
         job.finished_at = _now()
         db.commit()
         notify = _collect_notify(db, job, "succeeded")
+        leaving = _owner_being_erased(db, job)
     if notify:
         send_job_done_email(
             notify["email"], job_id=job_id, filename=notify["filename"], status="succeeded"
         )
+    _finish_owner_erasure(leaving)
+    return True
 
 
 def _finalize(job_id: str, status: JobStatus, error: str | None = None) -> None:
@@ -182,10 +234,12 @@ def _finalize(job_id: str, status: JobStatus, error: str | None = None) -> None:
         job.finished_at = _now()
         db.commit()
         notify = _collect_notify(db, job, status.value)
+        leaving = _owner_being_erased(db, job)
     if notify:
         send_job_done_email(
             notify["email"], job_id=job_id, filename=notify["filename"], status=status.value
         )
+    _finish_owner_erasure(leaving)
 
 
 def _download_with_retry(key: str, dest: str, attempts: int = 3) -> None:
@@ -235,7 +289,10 @@ def transcribe(self, job_id: str) -> str:  # noqa: ARG001
         produced = writers.write_and_upload(
             result, tmp_in, user_id=user_id, job_id=job_id, formats=formats
         )
-        _finalize_success(job_id, language, produced)
+        if not _finalize_success(job_id, language, produced):
+            _discard_outputs(user_id, job_id)
+            log.info("job_deleted_while_running", job_id=job_id)
+            return "deleted"
         log.info("job_succeeded", job_id=job_id, artifacts=len(produced))
         return "succeeded"
 

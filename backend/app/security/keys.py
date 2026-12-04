@@ -18,6 +18,8 @@ from app.config import settings
 TOTP_FERNET = "totp-fernet/v1"
 # HMAC key for the double-submit CSRF tokens.
 CSRF_HMAC = "csrf-hmac/v1"
+# HMAC key for pseudonymous e-mail references (app/security/pseudonym.py).
+AUDIT_EMAIL_REF = "audit-email/v1"
 
 
 def subkey(purpose: str, length: int = 32) -> bytes:

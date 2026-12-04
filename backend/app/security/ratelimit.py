@@ -7,6 +7,8 @@ Implemented as FastAPI dependencies / helpers using atomic Redis counters
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from fastapi import HTTPException, Request, status
 
 from app.config import settings
@@ -117,3 +119,15 @@ def unlock_counters(
         for pattern in ("lockout:*", "rl:*"):
             keys += r.scan_iter(match=pattern, count=500)
     return int(r.delete(*keys)) if keys else 0
+
+
+# ---- Erasure (app/privacy/erasure.py) -------------------------------------
+def forget_user_counters(r, *, user_id: str, emails: Iterable[str]) -> int:
+    """Delete what the rate-limit DB keeps about an erased account, using a SYNC
+    client: the lockout counter of each of its addresses, its hourly per-user
+    counters (``rl:<action>:hour:<id>``) and its TOTP replay marker. Per-IP
+    counters are not per person and expire on their own. Returns the keys removed."""
+    keys = [_lockout_key(e) for e in emails]
+    keys += r.scan_iter(match=f"rl:*:hour:{user_id}", count=500)
+    keys.append(f"totp_used:{user_id}")
+    return int(r.delete(*keys))

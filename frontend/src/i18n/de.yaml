@@ -198,5 +198,11 @@ admin:
   activate: Aktivieren
   deactivate: Deaktivieren
   delete: Löschen
-  delete_confirm: "Nutzer {email} wirklich löschen?"
+  delete_retry: Löschung erneut versuchen
+  delete_confirm: "Nutzer {email} wirklich löschen? Das Konto wird mit allen Aufträgen, hochgeladenen Dateien und Transkripten endgültig gelöscht; laufende Aufträge werden abgebrochen. Das lässt sich nicht rückgängig machen."
+  delete_confirm_sso: "Hinweis: Das Konto beim Identitätsanbieter bleibt bestehen. Meldet sich die Person erneut per SSO an, entsteht ein neues, leeres Konto. Um den Zugang zu sperren, das Konto beim Identitätsanbieter sperren oder hier „Deaktivieren“ statt „Löschen“ wählen."
+  delete_pending_jobs: "{email} ist gesperrt; laufende Aufträge werden abgebrochen. Die Löschung wird abgeschlossen, sobald sie beendet sind."
+  delete_pending_retry: "{email} ist gesperrt, die Löschung ist aber noch nicht abgeschlossen (z. B. Speicher nicht erreichbar). Bitte später „Löschung erneut versuchen“ wählen."
+  deletion_pending: Löschung läuft
+  deletion_pending_hint: Das Konto ist gesperrt und wird gelöscht, sobald keine Aufträge mehr laufen.
   load_error: Fehler beim Laden.

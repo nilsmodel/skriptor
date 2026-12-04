@@ -6,14 +6,17 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import ROLE_CHANGED, USER_DISABLED, record_audit
+from app.audit import ROLE_CHANGED, USER_DISABLED, audit_meta, record_audit
 from app.auth.deps import require_admin, require_csrf
 from app.db import get_db
 from app.models import AppRole, IdentityProvider, User
+from app.privacy import erasure
 from app.security.sessions import destroy_all_user_sessions
 
 router = APIRouter(tags=["admin"], prefix="/admin")
@@ -29,6 +32,18 @@ class AdminUserResponse(BaseModel):
     totp_enabled: bool
     created_at: datetime
     last_login_at: datetime | None
+    last_activity_at: datetime | None
+    # Erasure requested, not finished yet (a job was still running, or storage failed).
+    deletion_pending: bool
+    deletion_requested_at: datetime | None
+
+
+class DeletionPendingResponse(BaseModel):
+    """202 of DELETE /admin/users/{id}: the account is locked out and its jobs are
+    stopped, the deletion itself still waits (reasons in app/privacy/erasure.py)."""
+
+    status: str = "pending"
+    reason: erasure.PendingReason | None
 
 
 class UpdateUserRequest(BaseModel):
@@ -47,6 +62,9 @@ def _to_admin_user(u: User) -> AdminUserResponse:
         totp_enabled=u.totp_enabled,
         created_at=u.created_at,
         last_login_at=u.last_login_at,
+        last_activity_at=u.last_activity_at,
+        deletion_pending=u.deletion_requested_at is not None,
+        deletion_requested_at=u.deletion_requested_at,
     )
 
 
@@ -152,13 +170,21 @@ async def update_user(
     return _to_admin_user(target)
 
 
-@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/users/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={202: {"model": DeletionPendingResponse}},
+)
 async def delete_user(
+    request: Request,
     user_id: str,
     admin: User = Depends(require_admin),
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
+    """Erase an account with its jobs, files and transcripts: 204 when done, 202
+    while it waits for a running job (the worker finishes it when the job ends)
+    or could not reach storage. Repeating the call retries a pending erasure."""
     try:
         uid = uuid.UUID(user_id)
     except ValueError:
@@ -172,9 +198,22 @@ async def delete_user(
     target = await db.get(User, uid)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
-    if target.app_role == AppRole.admin and await _active_admin_count(db) <= 1:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Letzter Admin")
-    await destroy_all_user_sessions(str(target.id))
-    await db.delete(target)
-    await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    admin_id = admin.id
+    # The storage work happens in the threadpool; hand the connection back first.
+    await db.close()
+    try:
+        result = await run_in_threadpool(
+            erasure.erase_user, uid, by="admin", actor_id=admin_id, meta=audit_meta(request)
+        )
+    except erasure.UserNotFound:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden"
+        ) from None
+    except erasure.LastActiveAdmin:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Letzter Admin") from None
+    if result.done:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content=DeletionPendingResponse(reason=result.reason).model_dump(),
+    )

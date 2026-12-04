@@ -32,7 +32,7 @@ celery_app.conf.update(
     worker_max_tasks_per_child=None,
     result_expires=3600,
     broker_connection_retry_on_startup=True,
-    task_soft_time_limit=settings.max_audio_seconds + 1800,
-    task_time_limit=settings.max_audio_seconds + 2400,
+    task_soft_time_limit=settings.task_soft_time_limit_seconds,
+    task_time_limit=settings.task_time_limit_seconds,
     timezone="UTC",
 )

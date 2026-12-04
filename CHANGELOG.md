@@ -96,6 +96,36 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (password or SSO), lose open sessions on their next request, and can be
   neither enabled, changed nor promoted (`PATCH /api/admin/users/…` answers
   `409`, `create-admin` refuses).
+- **Deleting an account now erases its data.** `DELETE /api/admin/users/{id}`
+  used to remove only the database row: the account's files and transcripts
+  stayed in MinIO, its running jobs went on, its lockout counters stayed in
+  Redis, its IP addresses and e-mail addresses stayed in the audit log, and
+  the deletion itself was not audited. It now works in two phases
+  (`app/privacy/erasure.py`, docs/OPERATIONS.md, "Konten löschen"). Phase 1
+  locks the account (disabled, `deletion_requested_at`), cancels its waiting
+  jobs, sets the cancel flag of running ones and ends its sessions. Phase 2
+  runs once no job of the account is running any more (a job "running" for
+  longer than the hard task time limit plus one hour has no worker left and
+  does not hold it up): it deletes `uploads/<id>/` and `transcripts/<id>/`
+  in object storage first, then, in one transaction, strips IP address, user
+  agent, request id and e-mail address (or e-mail reference) from the
+  account's audit rows (also rows without an actor that carry its current or
+  an earlier address; the events themselves stay), deletes the account with
+  its jobs and writes `user_deleted`; last, its lockout, hourly and TOTP
+  counters leave Redis. Both phases are audited (`user_deletion_requested`,
+  `user_deleted`) without the e-mail address and run in every retention mode.
+  When the last running job ends, the worker finishes the erasure itself;
+  `python -m app.manage finish-erasures` (`make finish-erasures`) finishes
+  every pending erasure that can be finished, and `list-users` marks them as
+  `deletion-pending`. The last enabled admin cannot be deleted, also not by
+  two admins deleting each other at the same moment. Database migration
+  `0004` adds `users.deletion_requested_by` (`admin`, `self` or `retention`);
+  `alembic downgrade 0003` removes it again.
+- User management shows accounts being deleted ("Löschung läuft") without the
+  buttons that would change them, offers to retry the deletion, and the delete
+  confirmation names what is deleted and, for SSO accounts, that the identity
+  provider account remains (the next SSO sign-in creates a new, empty
+  account).
 - `python -m app.manage reset-totp --email …` and `make reset-totp` switch
   off 2FA for a local account whose authenticator is lost (audit event
   `totp_disabled` with `via: cli`); the user then signs in with the password
@@ -108,6 +138,18 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `DELETE /api/admin/users/{id}` answers `202` with
+  `{"status": "pending", "reason": …}` while the erasure waits for a running
+  job (`active_jobs`) or could not reach object storage or Redis (`storage`;
+  nothing is deleted then, the account stays locked); `204` still means the
+  account is gone. Repeating the call retries a pending erasure.
+- Deleting a job removes its objects before its database row and no longer
+  ignores storage errors: if MinIO is unreachable the API answers `503` and the
+  job stays, instead of leaving its files behind without a job. The source
+  file stays while another job of the same user references the same upload.
+  Transcripts a worker uploads after its job was deleted are removed again.
+- The worker sends no completion e-mail to accounts that are disabled or being
+  deleted.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
 - Responsive layout: below 1180px the navigation collapses behind a menu
   button (links, language, theme, account and sign-out in one panel; closes on

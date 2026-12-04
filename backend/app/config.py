@@ -302,6 +302,16 @@ class Settings(BaseSettings):
         return self.local_login_enabled or not self.oidc_enabled
 
     @property
+    def task_soft_time_limit_seconds(self) -> int:
+        return self.max_audio_seconds + 1800
+
+    @property
+    def task_time_limit_seconds(self) -> int:
+        """Hard limit of one transcription task: Celery kills the worker process
+        after it, so no worker holds a job longer (app/privacy/erasure.py)."""
+        return self.max_audio_seconds + 2400
+
+    @property
     def allowed_models_list(self) -> list[str]:
         return [m.strip() for m in self.whisperx_allowed_models.split(",") if m.strip()]
 

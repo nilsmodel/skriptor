@@ -68,7 +68,8 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 - **users**: id, email (unique), identity_provider (`local`/`keycloak`), external_issuer/subject
   (unique), app_role, password_hash (Argon2id, nur lokal), totp_*, must_change_password, disabled,
   last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
-  (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar), notify_on_completion,
+  (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar) und deletion_requested_by
+  (`admin`/`self`/`retention`), notify_on_completion,
   approval_status (`pending`/`approved`/`rejected`, Pilotmodus).
 - **jobs**: id, user_id, status, params (JSONB), input_key, output_keys, progress, stage,
   detected_language, error, idempotency_key (unique je user), Zeitstempel, media_purged_at,

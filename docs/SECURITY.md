@@ -35,7 +35,7 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Session-Rotation**: neue Session-ID bei jedem Login; eine vom Browser mitgeschickte ältere
   Session verwirft die App dabei serverseitig (lokal und SSO). **Invalidierung aller Sessions** bei
   Passwortänderung, bei Rollenwechsel oder Deaktivierung durch einen Admin und beim Löschen eines
-  Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`
+  Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`, `app/privacy/erasure.py`
 - **First-Run-Admin** ohne hartkodiertes Passwort; Passwortwechsel beim ersten Login erzwungen;
   Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
 - **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktivieren (Bestätigung des
@@ -131,6 +131,25 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Browser-Aufnahmen) werden erst dort gekappt. → `app/transcription/validate.py`, `pipeline.py`
 - Downloads erst nach Ownership-Check (Presigned-GET 15 min; im Proxy-Modus streamt die API).
   Lifecycle in MinIO: Uploads 3, Transkripte 30 Tage (best-effort von `minio-init` gesetzt).
+- **Löschen ohne Reste**: Beim Löschen eines Jobs entfernt die API zuerst seine Objekte (Upload-Ordner
+  und Transkripte; die Quelldatei bleibt, solange ein anderer Job desselben Nutzers sie nutzt) und
+  erst danach die Zeile; ist der Speicher nicht erreichbar, bleibt der Job (`503`). Lädt ein Worker
+  nach dem Löschen noch Transkripte hoch, entfernt er sie wieder. Löschfunktionen des Speichers
+  wiederholen vorübergehende Fehler und melden bleibende, statt sie zu verschlucken; sie löschen
+  nie einen ganzen Bucket oder Bereich, nur `<bereich>/<id>/…`.
+  → `app/storage/minio_client.py`, `app/privacy/erasure.py`, `app/transcription/tasks.py`
+- **Konto löschen** (Admin, `DELETE /api/admin/users/{id}`) in zwei Phasen: Phase 1 sperrt das
+  Konto (`disabled`, `deletion_requested_at`; keine Anmeldung, nicht wieder aktivierbar), bricht
+  wartende Jobs ab, setzt laufenden das Cancel-Flag und beendet alle Sessions. Phase 2 läuft erst,
+  wenn kein Job des Kontos mehr läuft (ein Job, der länger als das harte Task-Zeitlimit plus 1 h
+  „läuft“, hat keinen Worker mehr und hält nicht auf): Sessions erneut beenden, beide
+  Objekt-Präfixe des Kontos löschen, dann in einer Transaktion die Audit-Einträge
+  pseudonymisieren (IP, User-Agent, Request-ID und E-Mail bzw. E-Mail-Referenz entfernt; auch
+  Einträge ohne Akteur, die eine frühere Adresse des Kontos tragen), Konto samt Jobs löschen und
+  `user_deleted` schreiben; zuletzt Lockout-, Stunden- und TOTP-Zähler in Redis. Beide Phasen
+  laufen unabhängig vom Aufbewahrungsmodus. Der letzte aktive Admin kann nicht gelöscht werden
+  (auch nicht durch zwei Admins, die sich gleichzeitig gegenseitig löschen).
+  → `app/privacy/erasure.py`, `app/admin/routes.py`
 - **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`,
   schon bei `POST /uploads` geprüft), Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`,
   `JOB_RATE_PER_HOUR`), `batch_size`-Cap (`USER_MAX_BATCH_SIZE`).
@@ -251,7 +270,7 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   gelesen, ein Fehlversuch erst danach gezählt (Login wie Prüfungen in der Session). Versuche, die
   beim Erreichen der Schwelle schon laufen, werden noch entschieden; wer parallel aus vielen
   IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
-- **Audit-Lücken**: nicht auditiert werden Löschen von Nutzern, lokales Anlegen/Befördern
+- **Audit-Lücken**: nicht auditiert werden lokales Anlegen/Befördern
   (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
   SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Von den abgelehnten SSO-Logins
   protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
@@ -331,7 +350,9 @@ begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und Image-Pins) und p
 Integrationstests gegen echtes PostgreSQL 17 + Redis 7 (testcontainers, gepinnte Compose-Images; MinIO
 und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, CSRF-/Origin-Durchsetzung,
 RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),
-SSO-Provisionierung, `create-admin`, Quoten und Jobs-API. CI (`.github/workflows/ci.yml`): ruff-Lint +
+SSO-Provisionierung, `create-admin`, Quoten, Jobs-API und das Löschen von Jobs und Konten (zwei
+Phasen, laufende Jobs, Speicherfehler, Audit-Pseudonymisierung, Redis-Reste; die strikten
+Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile, `caddy validate` beider Caddyfiles,
 `scripts/test-kc-admin-block.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“. Der

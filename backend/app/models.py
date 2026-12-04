@@ -77,6 +77,10 @@ class User(Base):
     __table_args__ = (
         UniqueConstraint("email", name="uq_users_email"),
         UniqueConstraint("external_issuer", "external_subject", name="uq_users_external_identity"),
+        CheckConstraint(
+            "deletion_requested_by IN ('admin', 'self', 'retention')",
+            name="ck_users_deletion_requested_by",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=_uuid)
@@ -118,6 +122,8 @@ class User(Base):
     )
     # Set while the account is being erased: it can neither sign in nor be enabled again.
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Who asked for it: admin, self or retention (inactive account); app/privacy/erasure.py.
+    deletion_requested_by: Mapped[str | None] = mapped_column(String(16))
     notify_on_completion: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )

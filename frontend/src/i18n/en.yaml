@@ -198,5 +198,11 @@ admin:
   activate: Activate
   deactivate: Deactivate
   delete: Delete
-  delete_confirm: "Really delete user {email}?"
+  delete_retry: Retry deletion
+  delete_confirm: "Really delete user {email}? The account is deleted for good together with all its jobs, uploaded files and transcripts; running jobs are canceled. This cannot be undone."
+  delete_confirm_sso: "Note: the account at the identity provider remains. If the person signs in with SSO again, a new, empty account is created. To block access, lock the account at the identity provider or choose “Deactivate” here instead of “Delete”."
+  delete_pending_jobs: "{email} is locked; running jobs are being canceled. The deletion completes once they have ended."
+  delete_pending_retry: "{email} is locked, but the deletion has not completed yet (e.g. storage unavailable). Please choose “Retry deletion” later."
+  deletion_pending: Deletion in progress
+  deletion_pending_hint: The account is locked and will be deleted as soon as no jobs are running.
   load_error: Failed to load.

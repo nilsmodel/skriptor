@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -118,6 +118,14 @@ async def mark_queued(db: AsyncSession, job: Job, celery_task_id: str) -> None:
     job.status = JobStatus.queued
     job.celery_task_id = celery_task_id
     await db.commit()
+
+
+async def media_shared(db: AsyncSession, job: Job) -> bool:
+    """Another job references the same upload (its source media must stay)."""
+    stmt = select(
+        exists().where(Job.input_key == job.input_key, Job.id != job.id, Job.user_id == job.user_id)
+    )
+    return bool((await db.execute(stmt)).scalar_one())
 
 
 async def delete_job(db: AsyncSession, job: Job) -> None:

@@ -16,7 +16,7 @@ from fastapi import Request, Response
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.redis_client import session_redis
+from app.redis_client import session_redis, sync_session_redis
 from app.security.csrf import CSRF_KEY_VERSION
 
 SESSION_PREFIX = "sess:"
@@ -153,6 +153,17 @@ async def destroy_all_user_sessions(user_id: str) -> None:
     if sids:
         await r.delete(*[_key(s) for s in sids])
     await r.delete(idx)
+
+
+def destroy_all_user_sessions_sync(user_id: str) -> int:
+    """Sync twin of ``destroy_all_user_sessions`` (erasure service, worker, CLI).
+    Returns the number of sessions ended."""
+    r = sync_session_redis()
+    idx = _user_index(user_id)
+    sids = r.smembers(idx)
+    ended = int(r.delete(*[_key(s) for s in sids])) if sids else 0
+    r.delete(idx)
+    return ended
 
 
 # ---- Cookie helpers -----------------------------------------------------

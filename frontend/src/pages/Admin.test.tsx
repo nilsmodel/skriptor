@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { AdminUser, Me } from "../api";
+import { I18nProvider } from "../i18n";
+import Admin from "./Admin";
+
+const { me } = vi.hoisted(() => ({
+  me: {
+    id: "admin-1",
+    email: "admin@example.com",
+    display_name: null,
+    role: "admin",
+    auth_method: "local",
+    must_change_password: false,
+    totp_enabled: true,
+  } as Me,
+}));
+
+vi.mock("../auth", () => ({ useAuth: () => ({ me, setMe: vi.fn() }) }));
+
+function user(over: Partial<AdminUser>): AdminUser {
+  return {
+    id: "u",
+    email: "user@example.com",
+    display_name: null,
+    role: "user",
+    identity_provider: "local",
+    disabled: false,
+    totp_enabled: false,
+    created_at: "2026-11-01T10:00:00Z",
+    last_login_at: null,
+    last_activity_at: "2026-11-01T10:00:00Z",
+    deletion_pending: false,
+    deletion_requested_at: null,
+    ...over,
+  };
+}
+
+let users: AdminUser[] = [];
+let deleteResponse: Response;
+const calls: { method: string; path: string }[] = [];
+
+beforeEach(() => {
+  localStorage.setItem("skriptor.locale", "de");
+  calls.length = 0;
+  users = [
+    user({ id: "admin-1", email: "admin@example.com", role: "admin" }),
+    user({ id: "u-sso", email: "sso@example.com", identity_provider: "keycloak" }),
+    user({
+      id: "u-pending",
+      email: "leaving@example.com",
+      disabled: true,
+      deletion_pending: true,
+      deletion_requested_at: "2026-12-01T10:00:00Z",
+    }),
+  ];
+  deleteResponse = new Response(null, { status: 204 });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = url.replace(/^.*\/api/, "");
+      const method = (init.method || "GET").toUpperCase();
+      calls.push({ method, path });
+      if (method === "DELETE") return deleteResponse;
+      return new Response(JSON.stringify(users), { status: 200 });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function renderAdmin() {
+  render(
+    <I18nProvider>
+      <Admin />
+    </I18nProvider>,
+  );
+}
+
+describe("Admin: account deletion", () => {
+  it("marks accounts being deleted and offers no way to enable them", async () => {
+    renderAdmin();
+    const row = (await screen.findByText("leaving@example.com")).closest("tr")!;
+    expect(within(row).getByText("Löschung läuft")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Aktivieren" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Zu Admin" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Löschung erneut versuchen" })).toBeInTheDocument();
+  });
+
+  it("warns that an SSO account can come back, and reports a pending deletion", async () => {
+    const confirm = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", confirm);
+    deleteResponse = new Response(JSON.stringify({ status: "pending", reason: "active_jobs" }), {
+      status: 202,
+    });
+    renderAdmin();
+    const row = (await screen.findByText("sso@example.com")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Löschen" }));
+
+    const text = String(confirm.mock.calls[0]?.[0] ?? "");
+    expect(text).toContain("sso@example.com");
+    expect(text).toContain("Identitätsanbieter");
+    await waitFor(() => expect(screen.getByText(/laufende Aufträge werden abgebrochen/)).toBeInTheDocument());
+    expect(calls).toContainEqual({ method: "DELETE", path: "/admin/users/u-sso" });
+  });
+
+  it("does not delete without confirmation, and has no SSO note for local accounts", async () => {
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal("confirm", confirm);
+    users.push(user({ id: "u-local", email: "local@example.com" }));
+    renderAdmin();
+    const row = (await screen.findByText("local@example.com")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Löschen" }));
+    expect(String(confirm.mock.calls[0]?.[0])).not.toContain("Identitätsanbieter");
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("asks to retry when storage was unavailable", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    deleteResponse = new Response(JSON.stringify({ status: "pending", reason: "storage" }), { status: 202 });
+    renderAdmin();
+    const row = (await screen.findByText("leaving@example.com")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Löschung erneut versuchen" }));
+    await waitFor(() => expect(screen.getByText(/noch nicht abgeschlossen/)).toBeInTheDocument());
+  });
+});

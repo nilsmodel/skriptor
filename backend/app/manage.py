@@ -5,6 +5,7 @@ Usage:
   python -m app.manage list-users
   python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
   python -m app.manage reset-totp --email you@example.com
+  python -m app.manage finish-erasures
 """
 
 from __future__ import annotations
@@ -94,6 +95,8 @@ def _list_users() -> int:
                 flags.append("must-change-pw")
             if u.totp_enabled:
                 flags.append("2fa")
+            if u.deletion_requested_at is not None:
+                flags.append("deletion-pending")
             print(
                 f"{u.email:40s} {u.app_role.value:6s} {u.identity_provider.value:9s} "
                 f"{' '.join(flags)}"
@@ -144,6 +147,16 @@ def _reset_totp(email: str) -> int:
     return 0
 
 
+def _finish_erasures() -> int:
+    """Finish pending account erasures now (normally the worker or the maintenance
+    service does it): those whose jobs have ended, or run past the time limit."""
+    from app.privacy.erasure import finish_pending_erasures
+
+    counts = finish_pending_erasures(limit=1000)
+    print(f"Erasures finished: {counts['finished']}, still pending: {counts['pending']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.manage")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -162,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     rt = sub.add_parser("reset-totp", help="Switch off 2FA for a local user (lost authenticator)")
     rt.add_argument("--email", required=True)
 
+    sub.add_parser("finish-erasures", help="Finish pending account erasures now")
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
@@ -173,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         return _unlock(args.email, args.ip, args.everything)
     if args.cmd == "reset-totp":
         return _reset_totp(args.email)
+    if args.cmd == "finish-erasures":
+        return _finish_erasures()
     return 1
 
 

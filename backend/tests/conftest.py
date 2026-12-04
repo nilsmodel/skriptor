@@ -266,6 +266,7 @@ def create_user():
         totp_secret_enc: bytes | None = None,
         last_activity_at=None,
         deletion_requested_at=None,
+        deletion_requested_by=None,
         approval_status=None,
     ):
         from app.db import SyncSessionLocal
@@ -288,6 +289,8 @@ def create_user():
                 totp_enabled=totp_enabled,
                 totp_secret_enc=totp_secret_enc,
                 deletion_requested_at=deletion_requested_at,
+                deletion_requested_by=deletion_requested_by
+                or ("admin" if deletion_requested_at is not None else None),
                 approval_status=approval_status or ApprovalStatus.approved,
             )
             if last_activity_at is not None:
@@ -430,10 +433,17 @@ class FakeMinio:
     def __init__(self) -> None:
         self.sizes: dict[tuple[str, str], int] = {}
         self.objects: dict[tuple[str, str], bytes] = {}
+        self.mtimes: dict[tuple[str, str], object] = {}
         self.opened: list[_FakeObject] = []
         self.presigned_puts: list[tuple[str, str]] = []
         self.presigned_gets: list[tuple[str, str, str | None]] = []
+        # Strict deletions that succeeded: (bucket, prefix) / (bucket, key).
         self.removed_prefixes: list[tuple[str, str]] = []
+        self.removed_objects: list[tuple[str, str]] = []
+        # Error injection: deletions under these prefixes raise StorageError.
+        self.fail_prefixes: set[str] = set()
+        # Lifecycle recorder: bucket -> (prefix, days); days None = no rule.
+        self.lifecycle: dict[str, tuple[str, int | None]] = {}
         self.fput_calls: list[tuple[str, str, str]] = []
         self.ensure_buckets_calls = 0
 
@@ -460,8 +470,68 @@ class FakeMinio:
     def set_size(self, bucket: str, key: str, size: int) -> None:
         self.sizes[(bucket, key)] = size
 
-    def remove_prefix(self, bucket: str, prefix: str) -> None:
+    def _check_failure(self, key_or_prefix: str) -> None:
+        from app.storage.minio_client import StorageError
+
+        if any(key_or_prefix.startswith(p) for p in self.fail_prefixes):
+            raise StorageError("injected storage failure")
+
+    def remove_prefix_strict(self, bucket: str, prefix: str) -> int:
+        from app.storage.minio_client import _check_prefix
+
+        _check_prefix(prefix)  # the real guard against deleting a whole bucket
+        self._check_failure(prefix)
+        gone = [
+            k for k in {*self.objects, *self.sizes} if k[0] == bucket and k[1].startswith(prefix)
+        ]
+        for k in gone:
+            self.objects.pop(k, None)
+            self.sizes.pop(k, None)
+            self.mtimes.pop(k, None)
         self.removed_prefixes.append((bucket, prefix))
+        return len(gone)
+
+    def remove_object(self, bucket: str, key: str) -> None:
+        self._check_failure(key)
+        for store in (self.objects, self.sizes, self.mtimes):
+            store.pop((bucket, key), None)
+        self.removed_objects.append((bucket, key))
+
+    def iter_objects(self, bucket: str, prefix: str, *, older_than=None):
+        from app.storage.minio_client import StoredObject
+
+        for b, key in sorted({*self.objects, *self.sizes}):
+            if b != bucket or not key.startswith(prefix):
+                continue
+            mtime = self.mtimes.get((b, key))
+            if older_than is not None and (mtime is None or mtime >= older_than):
+                continue
+            size = self.sizes.get((b, key), len(self.objects.get((b, key), b"")))
+            yield StoredObject(key, size, mtime)
+
+    def get_lifecycle_status(self, bucket: str, prefix: str, days: int | None) -> str:
+        current = self.lifecycle.get(bucket)
+        if days is None:
+            return "ok" if current is None or current[1] is None else "drift"
+        if current is None or current[1] is None:
+            return "missing"
+        return "ok" if current == (prefix, days) else "drift"
+
+    def reconcile_lifecycle(self, bucket: str, prefix: str, days: int | None) -> str:
+        self.lifecycle[bucket] = (prefix, days)
+        return "ok"
+
+    def put_object(self, bucket: str, key: str, data: bytes = b"x", mtime=None) -> None:
+        """Seed a stored object (the worker's upload, a browser's PUT)."""
+        self.objects[(bucket, key)] = data
+        self.sizes[(bucket, key)] = len(data)
+        if mtime is not None:
+            self.mtimes[(bucket, key)] = mtime
+
+    def keys(self, bucket: str, prefix: str = "") -> list[str]:
+        return sorted(
+            k for b, k in {*self.objects, *self.sizes} if b == bucket and k.startswith(prefix)
+        )
 
     def fput(
         self, bucket: str, key: str, src_path: str, content_type: str = "application/octet-stream"
@@ -487,7 +557,11 @@ def fake_minio(monkeypatch):
         "presigned_put",
         "presigned_get",
         "stat_size",
-        "remove_prefix",
+        "remove_prefix_strict",
+        "remove_object",
+        "iter_objects",
+        "get_lifecycle_status",
+        "reconcile_lifecycle",
         "fput",
         "open_object",
     ):

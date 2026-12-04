@@ -356,6 +356,56 @@ Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neue
 die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
 gehen dabei verloren.
 
+## Konten löschen
+
+„Löschen“ in der Nutzerverwaltung (`DELETE /api/admin/users/{id}`) löscht ein Konto mit allen
+Aufträgen, hochgeladenen Dateien und Transkripten. Es läuft in zwei Phasen, damit kein Worker
+mitten in einem Auftrag die Daten verliert:
+
+1. **Sperren:** Das Konto wird deaktiviert und als „Löschung läuft“ markiert. Es kann sich nicht
+   mehr anmelden (Passwort und SSO), offene Sitzungen enden, und es lässt sich nicht wieder
+   aktivieren, ändern oder per `create-admin` befördern. Wartende Aufträge werden abgebrochen,
+   laufende bekommen das Abbruch-Signal (der Worker prüft es zwischen seinen Schritten).
+2. **Löschen**, sobald kein Auftrag des Kontos mehr läuft: Dateien im Objektspeicher
+   (`uploads/<id>/`, `transcripts/<id>/`), dann Konto, Aufträge und Transkript-Einträge.
+   Audit-Einträge des Kontos bleiben als Ereignis (Typ, Zeit, Konto-UUID) erhalten, verlieren aber
+   IP-Adresse, User-Agent, Request-ID und E-Mail-Adresse; das gilt auch für Einträge ohne Akteur
+   (z. B. gesperrte Anmeldeversuche) mit der aktuellen oder einer früheren Adresse des Kontos.
+   Lockout- und Stundenzähler in Redis werden entfernt. Protokolliert wird
+   `user_deletion_requested` (wer, wann) und `user_deleted` (Konto-UUID, Anzahl Aufträge), ohne
+   E-Mail-Adresse.
+
+Läuft nichts, antwortet die API mit `204` und die Löschung ist abgeschlossen. Sonst antwortet sie
+mit `202` und `{"status": "pending", "reason": …}`:
+
+| `reason` | Bedeutung | Abschluss |
+|---|---|---|
+| `active_jobs` | ein Auftrag läuft noch | automatisch, sobald der Worker ihn beendet |
+| `storage` | Objektspeicher oder Redis nicht erreichbar; nichts wurde gelöscht | „Löschung erneut versuchen“ bzw. `make finish-erasures` |
+| `last_admin` | es gäbe danach keinen aktiven Admin mehr | nach dem Anlegen eines weiteren Admins erneut versuchen |
+| `busy` | ein anderer Prozess schließt dieselbe Löschung gerade ab | erneut versuchen |
+
+Ein Auftrag, der länger als das harte Zeitlimit eines Tasks (`MAX_AUDIO_SECONDS` + 40 min) plus
+eine Stunde als „läuft“ gilt, hat keinen Worker mehr (etwa nach einem Absturz) und hält die
+Löschung nicht mehr auf. `make finish-erasures` (`python -m app.manage finish-erasures`) schließt
+alle offenen Löschungen ab, bei denen das möglich ist; `list-users` markiert sie mit
+`deletion-pending`. Löschungen hängen nicht vom Aufbewahrungsmodus ab (auch nicht bei `off` oder
+`dry_run`).
+
+Grenzen: Das Konto beim Identitätsanbieter bleibt bestehen; meldet sich die Person erneut per SSO
+an, entsteht ein neues, leeres Konto. Den Zugang sperrt man beim Identitätsanbieter oder hier mit
+„Deaktivieren“. Eine vor der Löschung ausgestellte Upload-URL bleibt bis zu ihrem Ablauf
+(`UPLOAD_URL_TTL`, Standard 1 h) gültig; ein dann noch laufender Browser-Upload legt seine Datei
+unter `uploads/<id>/` ab, die erst die Lifecycle-Regel des Buckets entfernt. Kopien in Backups
+bleiben, bis die Backups rotieren.
+
+Beim Löschen eines einzelnen Auftrags entfernt die API zuerst dessen Dateien und dann den
+Eintrag; ist der Objektspeicher nicht erreichbar, antwortet sie mit `503` und der Auftrag bleibt
+bestehen.
+
+Migration `0004` ergänzt `users.deletion_requested_by` (wer die Löschung angestoßen hat);
+`alembic downgrade 0003` entfernt die Spalte wieder.
+
 ## Backups
 
 `backup`-Profil startet einen `pg_dump`-Sidecar (Intervall via `BACKUP_INTERVAL_SECONDS`,
@@ -388,6 +438,7 @@ NOTIFY_MIN_SECONDS=120
 ```
 
 Der Versand ist best-effort: schlägt er fehl, wird das geloggt, der Job bleibt davon unberührt.
+Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine Benachrichtigung.
 
 ## Observability
 
