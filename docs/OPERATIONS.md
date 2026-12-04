@@ -1593,7 +1593,9 @@ Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix f
   `SETUID` und `SETGID` (die Wegwerf-PostgreSQL läuft als Nutzer `postgres`; „Backups“).
 - **Dateirechte:** Ohne `DAC_OVERRIDE` liest root nur, was ihm gehört oder world-readable ist. Die
   Secret-Dateien müssen deshalb wie dokumentiert `0644` sein (Abschnitt „Secrets“), und
-  `redis/redis.conf` muss world-readable sein, weil Redis sie als uid 999 liest. MinIO startet bei
+  `redis/redis.conf` muss world-readable sein, weil Redis sie als uid 999 liest (sonst bricht Redis
+  mit `can't open config file … Permission denied` ab; `chmod 644 redis/redis.conf`, Standard bei
+  `git clone` mit umask `022`). MinIO startet bei
   leeren oder unlesbaren Zugangsdaten nicht, statt auf die bekannten Default-Zugangsdaten
   zurückzufallen.
 - **Limits:** PID-Limits zählen Prozesse und Threads. Die festen Werte liegen weit über dem

@@ -664,6 +664,7 @@ services:
     # Through the image entrypoint, so redis-server steps down from root to the
     # redis user (uid 999). The entrypoint chowns /data first, which also takes
     # over files that earlier versions of this file let redis write as root.
+    # A bare `exec redis-server` would run Redis as root (tests/test_redis_container.py).
     command: >
       sh -c 'exec docker-entrypoint.sh redis-server /usr/local/etc/redis/redis.conf
       --requirepass "$$(cat /run/secrets/redis_password)"'

@@ -558,7 +558,9 @@ einen nachgebildeten MinIO-Client), das Löschjournal (Eintrag je Löschung, Spi
 Datei, Wiederholen nach einem Restore, Migration `0007`), die Rechte der eingeschränkten DB-Rolle
 (`POSTGRES_APP_USER`) und den Backup-Dienst (`skriptor-backup` und `restore-probe` gegen Stubs:
 Verschlüsselung jeder Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des
-Löschjournals, Abbruch ohne Klartext-Reste, Healthcheck). CI (`.github/workflows/ci.yml`): ruff-Lint +
+Löschjournals, Abbruch ohne Klartext-Reste, Healthcheck). Ein weiterer Integrationstest startet
+das gepinnte Redis-Image mit Kommando und Härtung aus `docker-compose.yml`: Redis läuft als `redis`
+ohne Capabilities und übernimmt root-eigene Altdaten. CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
 `caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,

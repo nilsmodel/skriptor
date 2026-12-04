@@ -267,8 +267,10 @@ installation.
   unreadable credentials instead of falling back to its well-known default
   credentials. Caddy no longer tries to install its internal CA into its own
   container's trust store (`skip_install_trust`). `secrets/*` must stay `0644`
-  and `redis/redis.conf` world-readable; before updating a GPU host, test the
-  read-only worker as described in docs/OPERATIONS.md "Container-Härtung".
+  and `redis/redis.conf` world-readable (otherwise Redis stops with "can't
+  open config file"; `chmod 644 redis/redis.conf`); before updating a GPU
+  host, test the read-only worker as described in docs/OPERATIONS.md
+  "Container-Härtung".
 - The SSO callback now really deletes the login's state cookie in multi-host
   mode: browsers ignore a `__Host-` cookie without `Secure`, and the deletion
   lacked it, so `__Host-oidc_state` stayed for up to 10 minutes (harmless, the
