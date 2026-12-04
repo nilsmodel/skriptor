@@ -383,7 +383,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 
 ## Bekannte Einschränkungen
 
-- **Gebündelte Keycloak** läuft immer mit `start-dev`. Das mitgelieferte Realm ist ein Dev-Realm
+- **Gebündelte Keycloak** läuft im Produktionsmodus (`start --optimized`, vorgebautes Image aus
+  `keycloak/Dockerfile`, `KC_HOSTNAME_STRICT`), aber als einzelner Knoten ohne Cluster
+  (`KC_CACHE=local`). Das mitgelieferte Realm ist ein Dev-Realm
   (Callbacks auf `app.localhost`, Demo-Nutzer `sso-admin` mit Admin-Rolle und `sso-user`; Secret und
   Demo-Passwort füllt Keycloak beim **ersten** Import aus `secrets/`). `scripts/patch-keycloak-realm.py`
   erzeugt ein eigenes Realm (Callbacks ersetzt, Demo-Nutzer entfernt; `--keep-demo-users` behält sie
@@ -453,7 +455,7 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Redis (der
   Entrypoint wechselt zu uid 999), Postgres und Keycloak-DB (der Entrypoint wechselt zum Nutzer
   `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`). Keycloak hat kein `read_only`-Rootfs
-  (`start-dev` baut bei jedem Start neu). Den read-only-Betrieb des GPU-Workers kann die CI nicht
+  (im Produktionsmodus noch nicht read-only geprüft). Den read-only-Betrieb des GPU-Workers kann die CI nicht
   prüfen (Rückfall `WORKER_GPU_READ_ONLY=false`); sein Image enthält die Compiler-Toolchain
   (torch.compile/Triton), und die CI kann es weder bauen noch scannen. Postgres, Redis, MinIO und
   Keycloak haben kein Speicherlimit. Prometheus hat keinen Healthcheck; ein

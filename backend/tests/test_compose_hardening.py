@@ -32,7 +32,7 @@ CAP_ADD = {
     "redis": ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"],
     "pg-backup": ["DAC_OVERRIDE"],
 }
-# Keycloak start-dev rebuilds the server into /opt/keycloak/lib/quarkus on start.
+# Keycloak (start --optimized) is not verified with a read-only rootfs yet.
 WRITABLE_ROOTFS = {"keycloak"}
 # Read-only by default, with a rollback switch for NVIDIA runtimes that need it.
 SWITCHED_READ_ONLY = {"worker-gpu": "${WORKER_GPU_READ_ONLY:-true}"}

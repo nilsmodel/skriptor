@@ -129,7 +129,7 @@ jobs:
           # skriptor/* are built here, FROM <stage> has neither ':' nor '/'.
           unpinned="$( { COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --images
             grep -hE '^FROM ' backend/Dockerfile backend/Dockerfile.gpu frontend/Dockerfile backup/Dockerfile \
-              | awk '{print $2}'; } \
+              keycloak/Dockerfile | awk '{print $2}'; } \
             | grep -E '[:/]' | grep -v -e '^skriptor/' -e '@' || true)"
           if [ -n "$unpinned" ]; then echo "::error::not digest-pinned: $unpinned"; exit 1; fi
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
@@ -213,6 +213,8 @@ jobs:
         run: bash scripts/test-caddy-log-redaction.sh
       - name: MinIO API block on the S3 site (Caddy)
         run: bash scripts/test-s3-minio-block.sh
+      - name: Keycloak production mode (build + start, multihost and subpath)
+        run: bash scripts/test-keycloak-prod.sh
       # The GPU image clones CTranslate2 v$CT2_VERSION (compose build arg from .env).
       # Tags can be moved, and a branch of the same name wins in `git clone --branch`:
       # require exactly the audited commit behind the tag and no such branch.

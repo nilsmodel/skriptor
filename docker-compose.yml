@@ -4,7 +4,7 @@
 # Profiles:
 #   cpu            -> CPU worker (dev / Apple Silicon)
 #   gpu            -> CUDA worker (prod / DGX Spark)     [mutually exclusive with cpu]
-#   keycloak       -> bundled dev Keycloak + its Postgres
+#   keycloak       -> bundled Keycloak (dev/test IdP, production mode) + its Postgres
 #   observability  -> Prometheus (internal scrapes)
 #   backup         -> periodic encrypted backups (databases + transcripts bucket)
 #
@@ -827,14 +827,20 @@ services:
     networks: [data]
 
   # ------------------------------------------------------------------ #
-  # Keycloak (bundled dev IdP) — profile: keycloak
+  # Keycloak (bundled IdP, production mode) — profile: keycloak
   # ------------------------------------------------------------------ #
   keycloak:
     <<: *hardened
     profiles: [keycloak]
+    # Built from keycloak/Dockerfile (version pin + build-time options such as
+    # the relative path), started with `start --optimized`. Rebuild after
+    # changing KC_RELATIVE_PATH or the version: docker compose build keycloak.
     # A Keycloak upgrade migrates the keycloak-db schema irreversibly on first
     # start; going back needs a dump taken before (docs/OPERATIONS.md).
-    image: quay.io/keycloak/keycloak:26.8.0@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
+    build:
+      context: ./keycloak
+      args:
+        KC_HTTP_RELATIVE_PATH: ${KC_RELATIVE_PATH:-/}
     depends_on:
       keycloak-db:
         condition: service_healthy
@@ -850,22 +856,28 @@ services:
         if [ -z "$$SKRIPTOR_OIDC_CLIENT_SECRET" ] || [ -z "$$SKRIPTOR_DEMO_PASSWORD" ]; then
           echo "secrets/oidc_client_secret or keycloak_demo_password is empty" >&2; exit 1
         fi
-        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+        exec /opt/keycloak/bin/kc.sh start --optimized --import-realm
+    # Database vendor and health endpoint are build-time options (keycloak/Dockerfile).
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
-      KC_DB: postgres
       KC_DB_URL_HOST: keycloak-db
       KC_DB_URL_DATABASE: keycloak
       KC_DB_USERNAME: keycloak
       # multihost: https://auth.localhost ; subpath: https://app.localhost + relative path
       KC_HOSTNAME: ${KC_HOSTNAME_URL:-https://auth.localhost}
+      # Public URLs (issuer, redirects) only from KC_HOSTNAME, never from the
+      # request's Host header (the production default, stated explicitly).
+      KC_HOSTNAME_STRICT: "true"
+      # Same value as the build arg above: on a mismatch Keycloak refuses to start
+      # instead of serving under the old path.
       KC_HTTP_RELATIVE_PATH: ${KC_RELATIVE_PATH:-/}
-      # The management port (9000, health) would inherit the relative path; keep
-      # it at /health/* so the healthcheck below also passes in subpath mode.
-      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      # TLS ends at Caddy, which talks plain HTTP to Keycloak on the data network.
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      KC_HEALTH_ENABLED: "true"
+      # One node, no cluster: the production default (ispn) would form one over
+      # the database and open JGroups ports, and after an unclean stop it waits
+      # ~20 s for the dead peer. User sessions are stored in the database anyway.
+      KC_CACHE: local
     secrets:
       - keycloak_admin_password
       - kc_db_password
@@ -875,8 +887,9 @@ services:
       # Imported on the FIRST start only (empty kcdata). For your own host generate
       # one with scripts/patch-keycloak-realm.py and set KEYCLOAK_REALM_FILE.
       - ${KEYCLOAK_REALM_FILE:-./keycloak/realm-skriptor.json}:/opt/keycloak/data/import/realm-skriptor.json:ro
-    # uid 1000, ports > 1024: no capabilities. No read-only rootfs: start-dev
-    # rebuilds the server into /opt/keycloak/lib/quarkus on every start.
+    # uid 1000, ports > 1024: no capabilities. Rootfs stays writable: the
+    # optimized start no longer rebuilds the server, but Keycloak has not been
+    # verified with a read-only rootfs (it writes below /opt/keycloak/data).
     deploy:
       resources:
         limits:

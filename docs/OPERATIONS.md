@@ -11,7 +11,7 @@ Wartung und Störungen (Worker drainen, Secrets rotieren, Wiederherstellung, Bet
 |---|---|
 | `cpu` | CPU-Worker (Dev / Apple Silicon) |
 | `gpu` | CUDA-Worker (DGX Spark) — siehe [GPU.md](GPU.md) |
-| `keycloak` | gebündelte Dev-Keycloak (+ eigene Postgres) |
+| `keycloak` | gebündelte Keycloak für Dev und Tests, im Produktionsmodus (+ eigene Postgres) |
 | `observability` | Prometheus (interne Scrapes) |
 | `backup` | verschlüsselte Backups: App-DB, Keycloak-DB, Bucket `transcripts` (siehe „Backups“) |
 
@@ -19,7 +19,8 @@ Kernservices (Proxy, API, Wartungsdienst `maintenance`, Postgres, Redis, MinIO) 
 
 ## Externe Keycloak in Produktion
 
-Die gebündelte Keycloak ist nur für Dev. In Produktion eine gehärtete, externe Keycloak nutzen:
+Die gebündelte Keycloak ist für Dev und Tests gedacht (ein Knoten, Dev-Realm). In Produktion eine
+gehärtete, externe Keycloak nutzen:
 
 1. `keycloak`-Profil **weglassen**.
 2. In `.env` setzen:
@@ -97,12 +98,15 @@ OIDC_INTERNAL_URL=https://sso.example.com/realms/your-realm
 # Alternativ die gebündelte Keycloak — nur gehärtet (scripts/patch-keycloak-realm.py):
 #   COMPOSE_PROFILES=gpu,keycloak
 #   KC_HOSTNAME_URL=https://your-host.example/skriptor/auth   # VOLLE URL inkl. Pfad
-#   KC_RELATIVE_PATH=/skriptor/auth
+#   KC_RELATIVE_PATH=/skriptor/auth                           # Build-Argument (s. u.)
 #   OIDC_ISSUER=https://your-host.example/skriptor/auth/realms/skriptor
 #   OIDC_INTERNAL_URL=http://keycloak:8080/skriptor/auth/realms/skriptor
 ```
 Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PATH` ist ein
 **Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
+Dasselbe gilt für `KC_RELATIVE_PATH` und das Keycloak-Image (`docker compose build keycloak`);
+ohne Neubau verweigert die gebündelte Keycloak den Start (`build time options have values that
+differ from what is persisted`).
 Einen eigenen Modus-Schalter gibt es nicht: Den Subpfad-Modus ergeben `CADDYFILE`,
 `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` und `STORAGE_PROXY_MODE` zusammen. Ein
 `DEPLOY_MODE` aus älteren `.env`-Dateien wurde nie ausgewertet und kann entfallen.
@@ -207,6 +211,17 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
 
 ### Gebündelte Keycloak härten
 
+- **Produktionsmodus:** Die Keycloak startet mit `kc.sh start --optimized` aus einem lokal
+  gebauten Image (`keycloak/Dockerfile`: Versions-Pin, Datenbank, Health-Endpunkt und
+  `KC_RELATIVE_PATH` als Build-Optionen). Öffentliche URLs kommen nur aus `KC_HOSTNAME_URL`
+  (`KC_HOSTNAME_STRICT=true`), TLS endet an Caddy (`KC_HTTP_ENABLED`,
+  `KC_PROXY_HEADERS=xforwarded`), und `KC_CACHE=local` hält den einzelnen Knoten aus jedem Cluster
+  heraus; Sitzungen liegen in der Datenbank und überstehen Neustarts. Nach einer Änderung an
+  `KC_RELATIVE_PATH` oder `keycloak/Dockerfile`: `docker compose up -d --build keycloak`
+  (`docker compose pull` überspringt den Dienst). Bestehende Installationen von `start-dev`
+  wechseln ohne Migration: gleiche Keycloak-Version, gleiche Datenbank; Realm, Nutzer und
+  Sitzungen bleiben. `scripts/test-keycloak-prod.sh` baut und startet sie für Multihost und
+  Subpfad (CI).
 - **Admin-Konsole / Master-Realm:** Caddy beantwortet `…/admin/*` und `…/realms/master/*`
   mit `403`, außer für Client-IPs aus `KC_ADMIN_ALLOW` (CIDRs, leerzeichengetrennt;
   Default `private_ranges`) — z. B. nur das VPN-Netz der Admins. Im Subpath-Modus sieht
@@ -381,8 +396,8 @@ docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
 ## Image-Pinning
 
 Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
-`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile` und
-`backup/Dockerfile`.
+`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile`,
+`backup/Dockerfile` und `keycloak/Dockerfile`.
 Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
 Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
 Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
@@ -409,6 +424,9 @@ migriert sein Datenbankschema beim ersten Start einer neuen Version irreversibel
 docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
 ```
 
+Die Version steht in der `FROM`-Zeile von `keycloak/Dockerfile`; nach dem Anheben
+`docker compose up -d --build keycloak` (ein `up` ohne `--build` behält das gebaute Image).
+
 Das Image allein zurückzusetzen reicht **nicht**: Die alte Version startet auf dem migrierten
 Schema scheinbar gesund, der Login endet aber mit HTTP 500. Rückweg nur mit dem Dump (Änderungen
 seit dem Upgrade gehen verloren):
@@ -418,8 +436,8 @@ docker compose stop keycloak
 docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP=1 \
   -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
 docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error < kc-<datum>.dump
-# alte image:-Zeile von keycloak wiederherstellen, dann:
-docker compose up -d keycloak
+# alte FROM-Zeile in keycloak/Dockerfile wiederherstellen, dann:
+docker compose up -d --build keycloak
 ```
 
 Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
@@ -430,7 +448,9 @@ Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
 Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),
 `skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend` und `skriptor/backup` tragen
 gemeinsam den Tag `IMAGE_TAG`; ohne Eintrag in `.env` ist das die Release-Version aus
-`docker-compose.yml`. Wird ein Update unter einem
+`docker-compose.yml`. Die gebündelte Keycloak (`keycloak/Dockerfile`) baut Compose dagegen
+ohne `IMAGE_TAG` als `skriptor-keycloak`; ein Rollback baut sie aus dem alten Stand neu, wenn
+sich Keycloak geändert hat (Schritt 4). Wird ein Update unter einem
 **neuen** Tag gebaut, bleiben die Images des Vorgängers liegen, und ein Rollback schaltet nur den
 Tag zurück, ohne Neubau (wichtig für das GPU-Image). Der Tag-Name ändert den Build-Cache nicht:
 Neu gebaut wird nur, was sich am Quellstand geändert hat.
@@ -494,7 +514,8 @@ git status --porcelain --untracked-files=no                   # muss leer sein, 
 for i in $(docker compose config --images | grep '^skriptor/' | cut -d: -f1 | sort -u); do
   docker image inspect "$i:$OLD_TAG" >/dev/null || echo "FEHLT: $i:$OLD_TAG"   # dann abbrechen
 done
-git diff "$OLD_REF" -- docker-compose.yml | grep '^[-+].*keycloak/keycloak:'  # Treffer: Schritt 3
+git diff "$OLD_REF" -- docker-compose.yml keycloak/Dockerfile \
+  | grep '^[-+].*keycloak/keycloak:'                          # Treffer: Schritt 3 und 4
 ls -l "$DUMP"-*.dump                                          # für Schritt 3 und den Notweg (s. u.)
 # 2. Nur wenn `alembic current` nicht OLD_REV zeigt: mit dem NEUEN Image zurückführen
 #    (laufende Aufträge vorher drainen, s. „Drain“)
@@ -507,9 +528,10 @@ docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP
   -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
 docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error \
   < "$DUMP-kc.dump"
-# 4. Alten Stand auschecken, Tag zurückschalten, ohne Build starten
+# 4. Alten Stand auschecken, Tag zurückschalten, ohne Build der App-Images starten
 git checkout "$OLD_REF"
 # .env: IMAGE_TAG=<OLD_TAG> (Stände bis 0.2.0: ohne Wirkung, Tag fest in docker-compose.yml)
+docker compose build keycloak                     # nur mit keycloak-Profil und Treffer in Schritt 1
 docker compose up -d --no-build
 docker compose restart caddy
 ```
@@ -1539,8 +1561,9 @@ Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix f
   gemessenen Leerlauf (Keycloak ≈ 55, MinIO ≈ 15, Caddy ≈ 13, Postgres ≈ 7 plus ein Prozess je
   Verbindung); ändern per `docker-compose.override.yml`. Speicherlimits haben nur api, maintenance
   und Worker: Ein OOM-Kill von Postgres, Redis, MinIO oder Keycloak wöge schwerer als der Schutz.
-- **Keycloak** behält ein beschreibbares Rootfs: `start-dev` baut den Server bei jedem Start nach
-  `/opt/keycloak/lib/quarkus` neu.
+- **Keycloak** behält ein beschreibbares Rootfs: Im Produktionsmodus (`start --optimized`) baut
+  sie den Server zwar nicht mehr bei jedem Start neu, der Betrieb mit read-only-Rootfs ist aber noch
+  nicht geprüft (sie schreibt unter `/opt/keycloak/data`).
 
 **Update einer bestehenden Installation:** Vorher `stat -c '%a %n' secrets/* redis/redis.conf`
 prüfen (überall `644`). `docker compose up -d` erstellt die geänderten Dienste neu, auf einem

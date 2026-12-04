@@ -45,7 +45,12 @@ def test_compose_images_share_image_tag_defaulting_to_the_version():
     # Every self-built service, and every service reusing such an image, is tagged
     # ${IMAGE_TAG:-<version>}: a new tag per update keeps the previous images for a
     # rollback without rebuild (docs/OPERATIONS.md, "Updates & Rollback").
+    # The bundled Keycloak is the exception: built from keycloak/Dockerfile without
+    # image:, Compose names it after the project and a rollback rebuilds it from the
+    # old checkout (same section).
     services = yaml.safe_load(_read("docker-compose.yml"))["services"]
+    keycloak = services.pop("keycloak")
+    assert "build" in keycloak and "image" not in keycloak
     own = {
         name: svc.get("image", "")
         for name, svc in services.items()

@@ -646,6 +646,18 @@ installation.
 - Canceling a job that had not started yet sets its end time
   (`finished_at`); retention periods and the shown deletion date count from
   it.
+- **Bundled Keycloak runs in production mode** (`kc.sh start --optimized`
+  instead of `start-dev`). Compose builds a local image from the new
+  `keycloak/Dockerfile`, which now holds the Keycloak pin (still 26.8.0) and
+  bakes in the database vendor, the health endpoint and `KC_RELATIVE_PATH`.
+  Public URLs come only from `KC_HOSTNAME_URL` (`KC_HOSTNAME_STRICT=true`), and
+  `KC_CACHE=local` keeps the single node out of clustering. Realm, users and
+  sessions stay; there is no data migration. Switch with
+  `docker compose up -d --build keycloak`, and do the same after changing
+  `KC_RELATIVE_PATH` or the Keycloak version: otherwise Keycloak refuses to
+  start ("build time options have values that differ"). `docker compose pull`
+  now skips the `keycloak` service. `scripts/test-keycloak-prod.sh` (CI)
+  builds and starts it for multihost and subpath.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
 - After signing in, the app returns to the page that asked for it (for SSO
   through `return_to`), e.g. the admins' mail link `/admin?approval=pending`.

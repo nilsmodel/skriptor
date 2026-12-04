@@ -60,9 +60,11 @@ updates:
 
   # Dockerfile FROM lines, pinned as tag@digest: Dependabot bumps both and
   # refreshes the digest when a tag is rebuilt. The ARG-templated NGC base in
-  # Dockerfile.gpu is not parsed by Dependabot.
+  # Dockerfile.gpu is not parsed by Dependabot. Keycloak (keycloak/Dockerfile)
+  # migrates its DB schema irreversibly on upgrade: back up the Keycloak
+  # database before deploying such a PR (docs/OPERATIONS.md).
   - package-ecosystem: docker
-    directories: [/backend, /frontend, /backup]
+    directories: [/backend, /frontend, /backup, /keycloak]
     schedule:
       interval: weekly
     cooldown:
@@ -86,9 +88,6 @@ updates:
     groups:
       compose-minor-patch:
         patterns: ["*"]
-        # Keycloak upgrades migrate its DB schema irreversibly: own PR, and back
-        # up the Keycloak database before deploying one (docs/OPERATIONS.md).
-        exclude-patterns: ["keycloak/keycloak"]
         update-types: [minor, patch]
     ignore:
       - dependency-name: "*"
