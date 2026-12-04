@@ -24,11 +24,11 @@ installation.
    MinIO service user) and the optional `secrets/smtp_password` (`make
    secrets` adds missing files and overwrites none); without them Compose
    does not start the stack, so with plain `docker compose` run `make secrets`
-   first. The image tags stay `skriptor/*:0.2.0` until the release, and
-   Compose does not rebuild an existing tag without `--build`: a plain
-   `docker compose up -d` would start `maintenance` from the old API image (it
-   restarts with `No module named app.maintenance`) and leave the database at
-   `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with the
+   first. The image tags stay `skriptor/*:0.2.0` until the release; the new
+   `docker-compose.yml` rebuilds Skriptor's own images on every `up`
+   (`pull_policy: build`), but with `--no-build` Compose would start
+   `maintenance` from the old API image (it restarts with `No module named
+   app.maintenance`) and leave the database at `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with the
    `backup` profile, `pg-backup` are (re)created with the new volume. If a
    job is running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
    old containers still get Docker's 10-second stop timeout.
@@ -288,6 +288,19 @@ installation.
   other realm roles, add them to that block first: SSO admins would lose the
   admin role at their next login, and sign-ins that need a required role
   would be refused.
+- **Compose never pulls Skriptor's own images:** every service with a
+  `skriptor/*` image (`migrate`, `api`, `maintenance`, `worker`, `worker-gpu`,
+  `frontend` and, with the `backup` profile, `pg-backup`) sets
+  `pull_policy: build`. Their names resolve to the `skriptor` namespace on
+  Docker Hub, which this project does not own; `docker compose pull`, and `up`
+  without `--build` while an image was missing locally, would fetch an image
+  of that name from there and run it with the stack's secrets. `docker compose
+  pull` now skips these services, and every `docker compose up`/`run` rebuilds
+  them as `--build` (and `make up`) always did, usually from the build cache.
+  `--no-build` starts the existing images without building, as the rollback
+  in docs/OPERATIONS.md does; `--pull always` without `--build` overrides the
+  policy, so do not use it (docs/OPERATIONS.md, "Image-Pinning"). The bundled
+  Keycloak has no image name and is never pulled either.
 
 ### Added
 
@@ -858,7 +871,7 @@ installation.
   used rises from 8 to the configured one (default 16), so the ASR step needs
   more GPU memory; to keep the previous behaviour set `WHISPERX_BATCH_SIZE=8`
   and recreate only the worker (drain it first, docs/OPERATIONS.md):
-  `docker compose up -d worker-gpu`.
+  `docker compose up -d --no-build worker-gpu`.
 
 ### Removed
 

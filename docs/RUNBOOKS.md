@@ -451,6 +451,11 @@ Richtwerte; die Ziele legt der Betreiber fest und prüft sie mit einer Restore-P
   gunzip -c "worker-gpu-$TAG.tar.gz" | docker image load             # auf dem neuen Host
   ```
 
+  Auf dem neuen Host dann nur die übrigen eigenen Images bauen (`docker compose build api frontend`,
+  mit den Profilen auch `keycloak` bzw. `pg-backup`) und mit `docker compose up -d --no-build`
+  starten: Ein `up` ohne `--no-build` baut auch das geladene GPU-Image neu (`pull_policy: build`,
+  OPERATIONS.md, „Image-Pinning“).
+
 ### Durchsatz und Kapazität
 
 - **Ein Worker, ein Job zur Zeit** (`--concurrency=1`): Jobs laufen strikt nacheinander, die

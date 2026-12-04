@@ -440,6 +440,25 @@ Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Pyth
 Prometheus außerhalb der LTS-Linie und `minio/minio`/`minio/mc` (nur per Digest gepinnt). Die
 CI lehnt Fremd-Images ohne Digest ab.
 
+Die eigenen Images (`skriptor/api`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
+`skriptor/frontend`, `skriptor/backup`) baut Compose immer aus dem Quellcode und lädt sie nie
+(`pull_policy: build`). Der Name `skriptor/…` zeigt auf Docker Hub, der Namensraum `skriptor`
+dort gehört nicht zu diesem Projekt: Ohne die Einstellung würde `docker compose pull` (und `up`,
+solange das Image lokal fehlt) ein fremdes Image dieses Namens laden und mit den Secrets starten.
+Folgen:
+
+- `docker compose pull` meldet diese Dienste als `Skipped` und lädt nur die Fremd-Images.
+- Jedes `docker compose up` und `docker compose run` baut sie neu, wie `--build` (das `make up`
+  ohnehin setzt). Aus dem Build-Cache dauert das Sekunden; nach `docker builder prune` baut der
+  GPU-Worker auch CTranslate2 neu. `--no-build` startet mit den vorhandenen Images, ohne zu bauen
+  (so startet der Rollback unter „Updates & Rollback“ die Images des alten Tags).
+- `--pull always` an `up` oder `run` ohne `--build` hebt `pull_policy` auf und lädt die
+  `skriptor/*`-Images doch von Docker Hub: nicht verwenden.
+- Die gebündelte Keycloak (`keycloak/Dockerfile`) hat keinen Image-Namen, Compose lädt sie also
+  ebenfalls nie. Sie hat bewusst kein `pull_policy: build`: Ein `up` ohne `--build` behält ihr
+  gebautes Image, eine angehobene Keycloak-Version (irreversible Schema-Migration) startet erst
+  mit `--build` (s. u.).
+
 Von Hand erneuern (Tag und Digest immer gemeinsam ändern, die drei `postgres`-Pins gleich halten):
 
 ```bash
@@ -496,10 +515,14 @@ Neu gebaut wird nur, was sich am Quellstand geändert hat.
   eigenen Tag überschreibt ein Zwischenstand die Images des Releases, auf dem er aufbaut.
 - **`IMAGE_TAG` gehört in die `.env`**, nicht nur in die Shell: Jeder spätere Aufruf
   (`docker compose up`, `run --rm migrate`, `make migrate`) muss denselben Tag auflösen, sonst
-  startet er wieder die Images des Default-Tags. Umgekehrt hat ein in der Shell exportiertes
+  baut und startet er die Images unter dem Default-Tag (`pull_policy: build`, „Image-Pinning“) und
+  überschreibt dabei die des Releases. Umgekehrt hat ein in der Shell exportiertes
   `IMAGE_TAG` Vorrang vor der `.env` (`unset IMAGE_TAG`). Eine `image:`-Zeile für diese Dienste
   in einem `docker-compose.override.yml` setzt `IMAGE_TAG` ebenfalls außer Kraft.
   `docker compose config --images` zeigt die Images, die Compose tatsächlich verwendet.
+- **Zwischen `git pull` und dem neuen `IMAGE_TAG`** kein `docker compose up` oder `run` ohne
+  `--no-build`: Compose baut die eigenen Images bei jedem Aufruf und würde den neuen Stand unter dem
+  alten Tag bauen, also die Images für einen Rollback überschreiben.
 - In Ständen ohne `IMAGE_TAG` (bis einschließlich 0.2.0) steht der Tag fest in
   `docker-compose.yml`. Ein Rollback auf sie läuft genauso, `IMAGE_TAG` wirkt dort nur nicht.
 
@@ -572,9 +595,10 @@ docker compose up -d --no-build
 docker compose restart caddy
 ```
 
-`--no-build` verhindert, dass Compose ein fehlendes Image aus dem gerade ausgecheckten Quellstand
-unter dem alten Tag neu baut; ohne den Schalter versucht Compose zuerst einen Pull aus der Registry
-und baut danach. Mit dem Schalter bricht `up` bei einem fehlenden Image ab (Compose v5:
+`--no-build` verhindert, dass Compose die eigenen Images aus dem gerade ausgecheckten Quellstand
+unter dem alten Tag neu baut; ohne den Schalter baut Compose sie neu (Stände mit
+`pull_policy: build`, „Image-Pinning“) bzw. versucht bei einem fehlenden Image zuerst einen Pull aus
+der Registry (ältere Stände wie 0.2.0). Mit dem Schalter bricht `up` bei einem fehlenden Image ab (Compose v5:
 `No such image`), ältere Compose-Versionen können vorher einen Pull versuchen. Schritt 1 findet
 fehlende Images deshalb, bevor etwas gestoppt ist. Compose-Datei und Caddyfiles kommen aus dem
 Arbeitsverzeichnis und gehören deshalb mit zum Rollback. Ohne Git auf dem Server (kopierter Stand)
