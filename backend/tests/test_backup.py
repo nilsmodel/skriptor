@@ -151,6 +151,9 @@ def env(tmp_path):
         "STUB_LOG": str(tmp_path / "log"),
         "STUB_FAIL": "",
         "TMPDIR": str(tmp_path / "tmp"),
+        # macOS bsdtar would add AppleDouble `._*` entries to the archives (GNU tar
+        # ignores the variable).
+        "COPYFILE_DISABLE": "1",
     }
 
 
