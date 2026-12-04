@@ -470,6 +470,10 @@ class FakeMinio:
     def stat_size(self, bucket: str, key: str) -> int | None:
         return self.sizes.get((bucket, key))
 
+    def object_exists(self, bucket: str, key: str) -> bool:
+        self._check_failure(key)
+        return (bucket, key) in self.objects or (bucket, key) in self.sizes
+
     def set_size(self, bucket: str, key: str, size: int) -> None:
         self.sizes[(bucket, key)] = size
 
@@ -554,6 +558,10 @@ class FakeMinio:
         self.objects[(bucket, key)] = data
 
     def open_object(self, bucket: str, key: str) -> _FakeObject:
+        from app.storage.minio_client import ObjectGone
+
+        if (bucket, key) not in self.objects:
+            raise ObjectGone(bucket)
         obj = _FakeObject(self.objects[(bucket, key)])
         self.opened.append(obj)
         return obj
@@ -569,6 +577,7 @@ def fake_minio(monkeypatch):
         "presigned_put",
         "presigned_get",
         "stat_size",
+        "object_exists",
         "remove_prefix_strict",
         "remove_object",
         "iter_objects",

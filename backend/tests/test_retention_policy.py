@@ -275,6 +275,41 @@ def test_no_expiry_dates_for_unfinished_jobs_or_unlimited_periods():
     ) == (None, None)
 
 
+def test_job_dates_drop_the_results_date_once_purged():
+    eff = _eff(transcript_days=30, job_days=45)
+    kw = {"status": "succeeded", "finished_at": _END, "updated_at": _END}
+    assert policy.job_dates(eff, artifacts_purged_at=None, **kw) == (
+        _END + timedelta(days=30),
+        _END + timedelta(days=45),
+    )
+    assert policy.job_dates(eff, artifacts_purged_at=_END + timedelta(days=30), **kw) == (
+        None,
+        _END + timedelta(days=45),
+    )
+
+
+def test_inactive_deletion_date():
+    eff = _eff(inactive_account_days=60)
+    kw = {"is_admin": False, "disabled": False, "deletion_pending": False}
+    assert policy.inactive_deletion_date(eff, last_activity_at=_END, **kw) == _END + timedelta(
+        days=60
+    )
+    # Never selected by retention: no date.
+    for flag in ("is_admin", "disabled", "deletion_pending"):
+        assert (
+            policy.inactive_deletion_date(eff, last_activity_at=_END, **{**kw, flag: True}) is None
+        )
+    # Nothing scheduled: period 0, or retention not active.
+    assert policy.inactive_deletion_date(_eff(), last_activity_at=_END, **kw) is None
+    for mode in ("off", "dry_run"):
+        not_on = _eff(mode=mode, inactive_account_days=60)
+        assert policy.inactive_deletion_date(not_on, last_activity_at=_END, **kw) is None
+    # The upgrade preview caps the mode: no date either.
+    p = _policy(inactive_account_days=60)
+    pending = policy.resolve(stored=p, env=p, locked=False, preview_required=True)
+    assert policy.inactive_deletion_date(pending, last_activity_at=_END, **kw) is None
+
+
 # ---- Bucket lifecycle backstop ------------------------------------------------------
 def test_lifecycle_days_add_a_grace_to_both_buckets():
     days = policy.lifecycle_days(_policy(media_max_days=3, transcript_days=30))

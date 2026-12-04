@@ -49,6 +49,8 @@ USER_DELETED = "user_deleted"
 # A retention run that changed or deleted something, or failed somewhere
 # (app/privacy/retention.py). Counts only; no actor, no request data.
 RETENTION_RUN = "retention_run"
+# An admin asked the maintenance service for a run now ("Jetzt ausführen").
+RETENTION_RUN_REQUESTED = "retention_run_requested"
 
 
 @dataclass(frozen=True)

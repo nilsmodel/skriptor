@@ -34,7 +34,9 @@ from app.auth.schemas import (
 from app.auth.service import get_user_by_email, normalize_email
 from app.config import settings
 from app.db import get_db
-from app.models import IdentityProvider, User
+from app.models import AppRole, IdentityProvider, User
+from app.privacy import policy
+from app.runtime_settings import get_effective_retention
 from app.security import csrf
 from app.security.passwords import (
     hash_password,
@@ -88,7 +90,14 @@ def _account_locked() -> HTTPException:
     )
 
 
-def _me(user: User, auth_method: str) -> MeResponse:
+async def _me(db: AsyncSession, user: User, auth_method: str) -> MeResponse:
+    inactive_after = policy.inactive_deletion_date(
+        await get_effective_retention(db),
+        last_activity_at=user.last_activity_at,
+        is_admin=user.app_role == AppRole.admin,
+        disabled=user.disabled,
+        deletion_pending=user.deletion_requested_at is not None,
+    )
     return MeResponse(
         id=str(user.id),
         email=user.email,
@@ -97,6 +106,8 @@ def _me(user: User, auth_method: str) -> MeResponse:
         auth_method=auth_method,
         must_change_password=user.must_change_password,
         totp_enabled=user.totp_enabled,
+        notify_on_completion=user.notify_on_completion,
+        inactive_deletion_after=inactive_after,
     )
 
 
@@ -216,16 +227,17 @@ async def local_login(
     sid, data = await create_session(response, user_id=str(user.id), auth_method="local", amr=amr)
     _issue_csrf(response, sid, data.csrf_secret)
     await record_audit(event_type=LOGIN_SUCCESS, actor_user_id=user.id, request=request)
-    return _me(user, "local")
+    return await _me(db, user, "local")
 
 
 @router.get("/auth/me", response_model=MeResponse)
 async def me(
     session: tuple[str, object] = Depends(current_session),
     user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> MeResponse:
     _, data = session
-    return _me(user, data.auth_method)  # type: ignore[attr-defined]
+    return await _me(db, user, data.auth_method)  # type: ignore[attr-defined]
 
 
 @router.post("/auth/logout", status_code=status.HTTP_200_OK)
@@ -328,7 +340,7 @@ async def change_password(
     )
     _issue_csrf(response, sid, data.csrf_secret)
     await record_audit(event_type=PASSWORD_CHANGED, actor_user_id=user.id, request=request)
-    return _me(user, "local")
+    return await _me(db, user, "local")
 
 
 # ---- TOTP (2FA) for local accounts -------------------------------------
@@ -390,7 +402,7 @@ async def totp_enable(
     user.totp_setup_at = None
     await db.commit()
     await record_audit(event_type=TOTP_ENABLED, actor_user_id=user.id, request=request)
-    return _me(user, "local")
+    return await _me(db, user, "local")
 
 
 @router.post("/auth/totp/disable", response_model=MeResponse)
@@ -419,4 +431,4 @@ async def totp_disable(
     user.totp_setup_at = None
     await db.commit()
     await record_audit(event_type=TOTP_DISABLED, actor_user_id=user.id, request=request)
-    return _me(user, "local")
+    return await _me(db, user, "local")

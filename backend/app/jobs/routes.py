@@ -11,6 +11,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import JOB_CANCELED, JOB_CREATED, JOB_DELETED, record_audit
@@ -29,8 +30,9 @@ from app.jobs.schemas import (
     UploadResponse,
 )
 from app.models import AppRole, Job, JobStatus, User
-from app.privacy import erasure
+from app.privacy import erasure, policy
 from app.redis_client import ratelimit_redis, request_cancel
+from app.runtime_settings import get_effective_retention
 from app.security.ratelimit import enforce_user_rate
 from app.storage import minio_client
 from app.transcription.celery_app import QUEUE, celery_app
@@ -52,13 +54,31 @@ def _too_many_active() -> HTTPException:
     )
 
 
+def _storage_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Der Speicher ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+    )
+
+
 def _safe_ext(filename: str) -> str:
     m = _EXT_RE.search(filename or "")
     return m.group(0).lower() if m else ""
 
 
-def _to_response(job: Job, artifacts: list | None = None) -> JobResponse:
+def _to_response(
+    job: Job, artifacts: list | None = None, eff: policy.EffectiveRetention | None = None
+) -> JobResponse:
     arts = artifacts if artifacts is not None else []
+    results_until, entry_until = (None, None)
+    if eff is not None:
+        results_until, entry_until = policy.job_dates(
+            eff,
+            status=job.status,
+            finished_at=job.finished_at,
+            updated_at=job.updated_at,
+            artifacts_purged_at=job.artifacts_purged_at,
+        )
     return JobResponse(
         id=str(job.id),
         status=job.status,
@@ -72,6 +92,23 @@ def _to_response(job: Job, artifacts: list | None = None) -> JobResponse:
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+        media_purged_at=job.media_purged_at,
+        artifacts_purged_at=job.artifacts_purged_at,
+        artifacts_expire_at=results_until,
+        expires_at=entry_until,
+    )
+
+
+def _results_purged() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Die Ergebnisse wurden gemäß der Aufbewahrungsfrist gelöscht",
+    )
+
+
+def _object_gone() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_410_GONE, detail="Die Datei ist nicht mehr vorhanden"
     )
 
 
@@ -299,7 +336,8 @@ async def list_jobs(
         status=status_filter,
         all_users=(scope == "all"),
     )
-    return JobListResponse(jobs=[_to_response(j, j.artifacts) for j in jobs], total=total)
+    eff = await get_effective_retention(db)
+    return JobListResponse(jobs=[_to_response(j, j.artifacts, eff) for j in jobs], total=total)
 
 
 @router.get("/jobs/{job_id}", response_model=JobResponse)
@@ -311,7 +349,7 @@ async def get_job(
     job = await repo.get_job(db, job_id, user_id=user.id, is_admin=user.app_role == AppRole.admin)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job nicht gefunden")
-    return _to_response(job, job.artifacts)
+    return _to_response(job, job.artifacts, await get_effective_retention(db))
 
 
 @router.get("/jobs/{job_id}/download/{kind}", response_model=DownloadResponse)
@@ -324,15 +362,30 @@ async def download_artifact(
     job = await repo.get_job(db, job_id, user_id=user.id, is_admin=user.app_role == AppRole.admin)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job nicht gefunden")
+    # Before the artifact lookup: retention deletes the artifact rows with the objects.
+    if job.artifacts_purged_at is not None:
+        raise _results_purged()
     artifact = next((a for a in job.artifacts if a.kind.value == kind), None)
     if artifact is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artefakt nicht gefunden")
 
     if settings.storage_proxy_mode:
-        # Same-origin API URL that streams the object (cookie-authenticated).
+        # Same-origin API URL that streams the object (cookie-authenticated); the
+        # stream answers 410 itself when the object is gone.
         return DownloadResponse(
             url=f"{settings.base_path}/api/jobs/{job_id}/artifact/{kind}", expires_in=0
         )
+
+    # The object may be gone while its row is not (a lifecycle rule, a deletion by
+    # hand): 410 instead of a URL that only fails in the browser.
+    try:
+        exists = await run_in_threadpool(
+            minio_client.object_exists, settings.minio_bucket_transcripts, artifact.object_key
+        )
+    except minio_client.StorageError:
+        raise _storage_unavailable() from None
+    if not exists:
+        raise _object_gone()
 
     base = (job.original_filename or "transcript").rsplit(".", 1)[0]
     url = minio_client.presigned_get(
@@ -365,13 +418,18 @@ async def stream_artifact(
     job = await repo.get_job(db, job_id, user_id=user.id, is_admin=user.app_role == AppRole.admin)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job nicht gefunden")
+    if job.artifacts_purged_at is not None:
+        raise _results_purged()
     artifact = next((a for a in job.artifacts if a.kind.value == kind), None)
     if artifact is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artefakt nicht gefunden")
 
-    resp = await run_in_threadpool(
-        minio_client.open_object, settings.minio_bucket_transcripts, artifact.object_key
-    )
+    try:
+        resp = await run_in_threadpool(
+            minio_client.open_object, settings.minio_bucket_transcripts, artifact.object_key
+        )
+    except minio_client.ObjectGone:
+        raise _object_gone() from None
 
     # StreamingResponse drives this sync generator via iterate_in_threadpool, so the
     # chunked MinIO reads already run off the event loop.
@@ -407,14 +465,18 @@ async def cancel_job(
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job nicht gefunden")
     if job.status in _TERMINAL:
-        return _to_response(job, job.artifacts)
+        return _to_response(job, job.artifacts, await get_effective_retention(db))
 
     await request_cancel(str(job.id))
     if job.status in (JobStatus.pending, JobStatus.queued):
         # Not started yet — revoke from the queue and finalize immediately.
         celery_app.control.revoke(str(job.id))
         job.status = JobStatus.canceled
+        # The job's end: retention periods and the shown deletion date count from it.
+        job.finished_at = func.now()
         await db.commit()
+        # Both timestamps come from the database clock.
+        await db.refresh(job, attribute_names=["finished_at", "updated_at"])
     # If running, the worker observes the cancel flag cooperatively.
 
     await record_audit(
@@ -423,7 +485,7 @@ async def cancel_job(
         request=request,
         detail={"job_id": str(job.id)},
     )
-    return _to_response(job, job.artifacts)
+    return _to_response(job, job.artifacts, await get_effective_retention(db))
 
 
 @router.delete("/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -457,10 +519,7 @@ async def delete_job(
             keep_media=keep_media,
         )
     except minio_client.StorageError:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Der Speicher ist gerade nicht erreichbar. Bitte später erneut versuchen.",
-        ) from None
+        raise _storage_unavailable() from None
     await repo.delete_job(db, job)
     await record_audit(
         event_type=JOB_DELETED,

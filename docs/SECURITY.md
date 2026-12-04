@@ -130,6 +130,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Metadaten fehlen oder lügen können; Dateien ohne ermittelbare Dauer (z. B. WebM aus
   Browser-Aufnahmen) werden erst dort gekappt. → `app/transcription/validate.py`, `pipeline.py`
 - Downloads erst nach Ownership-Check (Presigned-GET 15 min; im Proxy-Modus streamt die API).
+  Presigned-GETs tragen `Cache-Control: no-store`, damit gelöschte Transkripte nicht im
+  Browser-Cache bleiben. Hat die Aufbewahrung die Ergebnisse gelöscht oder fehlt das Objekt im
+  Speicher, antworten Download und Stream mit `410 Gone`.
 - **Aufbewahrung** setzt der Dienst `maintenance` um (Läufe standardmäßig stündlich,
   Postgres-Advisory-Sperre, Objekte vor Datenbankeinträgen, Daten unbeendeter Aufträge nie):
   zeitbasierte Löschungen nur im Modus `on`, nach einem Update erst nach der Aktivierung durch einen
@@ -137,8 +140,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   ausstehende Kontolöschungen ab und entfernt Objekte, die kein Auftrag mehr braucht (älter als 24
   h). Die Lifecycle-Regeln der Buckets verwaltet die App als Sicherheitsnetz (Uploads mindestens so
   lange, wie ein Auftrag unbeendet sein kann; Transkripte Frist + 7 Tage), außerhalb von `on` keine.
-  Lauf-Protokoll und Audit-Ereignis `retention_run` enthalten nur Anzahlen.
-  → `app/privacy/retention.py`, `app/maintenance.py`, docs/OPERATIONS.md
+  Lauf-Protokoll und Audit-Ereignis `retention_run` enthalten nur Anzahlen. Die Admin-Oberfläche
+  zeigt vor dem Einschalten oder Verkürzen, was der nächste Lauf löschen würde; Vorschau und
+  „Jetzt ausführen“ (`retention_run_requested`) löschen selbst nichts. Die Vorschau nennt die wegen
+  Inaktivität betroffenen Konten nur in der Antwort an den Admin, nie im Log.
+  → `app/privacy/retention.py`, `app/maintenance.py`, `app/admin/retention_routes.py`,
+  docs/OPERATIONS.md
 - **Löschen ohne Reste**: Beim Löschen eines Jobs entfernt die API zuerst seine Objekte (Upload-Ordner
   und Transkripte; die Quelldatei bleibt, solange ein anderer Job desselben Nutzers sie nutzt) und
   erst danach die Zeile; ist der Speicher nicht erreichbar, bleibt der Job (`503`). Lädt ein Worker
@@ -286,7 +293,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
   SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Von den abgelehnten SSO-Logins
   protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
-  keine Session. `audit_events` hat keine Aufbewahrungsfrist (Löschfristen legt der Betreiber fest).
+  keine Session. `audit_events` werden nach `audit_days` gelöscht, IP-Adresse und User-Agent darin
+  nach `audit_network_days`, aber nur im Aufbewahrungsmodus `on` (nach einem Update erst nach der
+  Aktivierung durch einen Admin).
 - **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
   die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
   per Signatur geschützt. Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar; parallele

@@ -70,6 +70,15 @@ class JobResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # Retention (app/privacy/policy.py). Set once retention deleted the source
+    # media / the results (transcripts, and with them the filename):
+    media_purged_at: datetime | None = None
+    artifacts_purged_at: datetime | None = None
+    # When the results / the whole entry will be deleted: lower bounds (the first
+    # retention run after them deletes), computed from the periods that apply now.
+    # Null while nothing is scheduled (retention not active, period 0, job unfinished).
+    artifacts_expire_at: datetime | None = None
+    expires_at: datetime | None = None
 
 
 class JobListResponse(BaseModel):

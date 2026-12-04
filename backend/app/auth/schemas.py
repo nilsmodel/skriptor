@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, EmailStr, Field
 
 from app.models import AppRole
@@ -45,6 +47,11 @@ class MeResponse(BaseModel):
     auth_method: str
     must_change_password: bool
     totp_enabled: bool
+    # Completion e-mails for this account (sent only when SMTP is configured).
+    notify_on_completion: bool = True
+    # Without a sign-in until then, retention erases the account (lower bound);
+    # null while nothing is scheduled (app/privacy/policy.py, inactive_deletion_date).
+    inactive_deletion_after: datetime | None = None
 
 
 class TOTPSetupResponse(BaseModel):

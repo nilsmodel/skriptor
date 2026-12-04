@@ -342,6 +342,45 @@ def preview(candidate: policy.RetentionPolicy, *, now: datetime | None = None) -
     return counts
 
 
+@dataclass(frozen=True)
+class InactiveAccount:
+    id: uuid.UUID
+    email: str
+    last_activity_at: datetime
+
+
+@dataclass(frozen=True)
+class PreviewReport:
+    now: datetime
+    counts: dict[str, int]
+    # The accounts the inactivity period selects, longest inactive first (capped).
+    accounts: list[InactiveAccount]
+
+    @property
+    def deletions(self) -> int:
+        """Rows the time-based steps would delete or change."""
+        return sum(self.counts.get(k, 0) for k in PREVIEW_DELETION_KEYS)
+
+
+def preview_report(candidate: policy.RetentionPolicy, *, account_limit: int = 50) -> PreviewReport:
+    """``preview`` plus the accounts it would erase for inactivity, for the admin
+    UI. The e-mail addresses go to the admin's screen only: never into a log, the
+    run log or the audit log."""
+    with SyncSessionLocal() as db:
+        now = db.execute(select(func.now())).scalar_one()
+        accounts: list[InactiveAccount] = []
+        criteria = _inactive_accounts(candidate, now)
+        if criteria and account_limit > 0:
+            rows = db.execute(
+                select(User.id, User.email, User.last_activity_at)
+                .where(*criteria)
+                .order_by(User.last_activity_at, User.id)
+                .limit(account_limit)
+            ).all()
+            accounts = [InactiveAccount(r.id, r.email, r.last_activity_at) for r in rows]
+    return PreviewReport(now=now, counts=preview(candidate, now=now), accounts=accounts)
+
+
 # ---- Run log -----------------------------------------------------------------------
 _TIME_BASED = (
     "accounts",
@@ -365,6 +404,8 @@ _ALWAYS = (
 _CHANGES = tuple(
     k for k in (*_ALWAYS, *_TIME_BASED) if k not in ("erasures_pending", "transcript_bytes")
 )
+# The time-based counts that are deletions or changes (a preview's total).
+PREVIEW_DELETION_KEYS = tuple(k for k in _TIME_BASED if k != "transcript_bytes")
 
 
 @dataclass
@@ -857,6 +898,27 @@ def apply_lifecycle(
             if area_bucket == bucket:
                 status[area] = state
     return status, failed
+
+
+@dataclass(frozen=True)
+class LifecycleArea:
+    area: str
+    bucket: str
+    # Expiry the app wants for the area; None = no rule (mode not "on", or period 0).
+    days: int | None
+    # ok | missing | drift | error, as get_lifecycle_status reports it.
+    state: str
+
+
+def lifecycle_overview(eff: policy.EffectiveRetention) -> list[LifecycleArea]:
+    """The wanted lifecycle rule of each area and whether the bucket has it now
+    (reads the buckets, changes nothing)."""
+    wanted = wanted_lifecycle(eff)
+    status, _ = apply_lifecycle(eff, check_only=True)
+    return [
+        LifecycleArea(area, bucket, wanted[bucket].get(f"{area}/"), status[area])
+        for area, bucket in _areas()
+    ]
 
 
 def _remove_media(user_id: uuid.UUID, input_key: str) -> None:

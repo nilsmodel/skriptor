@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, type Job } from "../api";
+import { api, ApiError, errorText, type Job } from "../api";
+import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 
 const TERMINAL = ["succeeded", "failed", "canceled"];
@@ -13,6 +14,9 @@ export default function JobDetail() {
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
+  // 410 Gone: the result file no longer exists (retention, a lifecycle rule).
+  const [transcriptGone, setTranscriptGone] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -34,7 +38,7 @@ export default function JobDetail() {
   }, [job, load]);
 
   useEffect(() => {
-    if (!id || !job || job.status !== "succeeded") return;
+    if (!id || !job || job.status !== "succeeded" || job.artifacts_purged_at) return;
     const kind = job.artifacts.find((a) => a.kind === "txt")
       ? "txt"
       : job.artifacts.find((a) => a.kind === "vtt")
@@ -46,10 +50,15 @@ export default function JobDetail() {
       setTranscriptLoading(true);
       try {
         const { url } = await api.download(id, kind);
-        const text = await (await fetch(url)).text();
+        const resp = await fetch(url);
+        if (!resp.ok) throw new ApiError(resp.status, String(resp.status), null, null);
+        const text = await resp.text();
         if (!cancelled) setTranscript(text);
-      } catch {
-        if (!cancelled) setTranscript(null);
+      } catch (e) {
+        if (!cancelled) {
+          setTranscript(null);
+          setTranscriptGone(e instanceof ApiError && (e.status === 410 || e.status === 404));
+        }
       } finally {
         if (!cancelled) setTranscriptLoading(false);
       }
@@ -61,8 +70,17 @@ export default function JobDetail() {
 
   async function download(kind: string) {
     if (!id) return;
-    const { url } = await api.download(id, kind);
-    window.open(url, "_blank");
+    setNotice(null);
+    try {
+      const { url } = await api.download(id, kind);
+      window.open(url, "_blank");
+    } catch (e) {
+      setNotice(
+        e instanceof ApiError && e.status === 410
+          ? t("retention.file_gone")
+          : errorText(e, t("account.err_generic")),
+      );
+    }
   }
 
   async function cancel() {
@@ -82,6 +100,7 @@ export default function JobDetail() {
   const params = job.params as Record<string, unknown>;
   const active = !TERMINAL.includes(job.status);
   const modelKey = String(params.model ?? "");
+  const purged = !!job.artifacts_purged_at;
 
   return (
     <>
@@ -131,10 +150,37 @@ export default function JobDetail() {
           <span>{job.detected_language ?? String(params.language ?? t("job.kv_language_auto"))}</span>
           <span className="k">{t("job.kv_diarization")}</span>
           <span>{params.diarize ? t("job.diarization_on") : t("job.diarization_off")}</span>
+          {job.artifacts_expire_at && !purged && (
+            <>
+              <span className="k">{t("retention.kv_results_until")}</span>
+              <span>{formatDate(job.artifacts_expire_at)}</span>
+            </>
+          )}
+          {job.expires_at && (
+            <>
+              <span className="k">{t("retention.kv_entry_until")}</span>
+              <span>{t("retention.from_date", { date: formatDate(job.expires_at) })}</span>
+            </>
+          )}
+          {job.media_purged_at && (
+            <>
+              <span className="k">{t("retention.kv_media")}</span>
+              <span>{t("retention.media_deleted_on", { date: formatDate(job.media_purged_at) })}</span>
+            </>
+          )}
         </div>
+        {(job.artifacts_expire_at || job.expires_at) && (
+          <p className="hint">{t("retention.dates_hint")}</p>
+        )}
       </div>
 
-      {job.status === "succeeded" && (
+      {purged && (
+        <div className="alert info" role="status">
+          {t("retention.results_purged", { date: formatDate(job.artifacts_purged_at!) })}
+        </div>
+      )}
+
+      {job.status === "succeeded" && !purged && (
         <div className="card">
           <h2>{t("job.transcript_title")}</h2>
           {transcriptLoading ? (
@@ -142,14 +188,15 @@ export default function JobDetail() {
           ) : transcript ? (
             <pre className="transcript">{transcript}</pre>
           ) : (
-            <p className="muted">{t("job.transcript_empty")}</p>
+            <p className="muted">{transcriptGone ? t("retention.file_gone") : t("job.transcript_empty")}</p>
           )}
         </div>
       )}
 
-      {job.status === "succeeded" && (
+      {job.status === "succeeded" && !purged && (
         <div className="card">
           <h2>{t("job.download_title")}</h2>
+          {notice && <div className="alert error">{notice}</div>}
           {job.artifacts.length === 0 ? (
             <p className="muted">{t("job.download_empty")}</p>
           ) : (

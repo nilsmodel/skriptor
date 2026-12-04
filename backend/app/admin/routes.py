@@ -16,7 +16,8 @@ from app.audit import ROLE_CHANGED, USER_DISABLED, audit_meta, record_audit
 from app.auth.deps import require_admin, require_csrf
 from app.db import get_db
 from app.models import AppRole, IdentityProvider, User
-from app.privacy import erasure
+from app.privacy import erasure, policy
+from app.runtime_settings import get_effective_retention
 from app.security.sessions import destroy_all_user_sessions
 
 router = APIRouter(tags=["admin"], prefix="/admin")
@@ -36,6 +37,9 @@ class AdminUserResponse(BaseModel):
     # Erasure requested, not finished yet (a job was still running, or storage failed).
     deletion_pending: bool
     deletion_requested_at: datetime | None
+    # Retention erases the account from then on unless it signs in (lower bound);
+    # null while nothing is scheduled (never admins or disabled accounts).
+    inactive_deletion_at: datetime | None = None
 
 
 class DeletionPendingResponse(BaseModel):
@@ -51,7 +55,16 @@ class UpdateUserRequest(BaseModel):
     disabled: bool | None = None
 
 
-def _to_admin_user(u: User) -> AdminUserResponse:
+def _to_admin_user(u: User, eff: policy.EffectiveRetention | None = None) -> AdminUserResponse:
+    inactive_at = None
+    if eff is not None:
+        inactive_at = policy.inactive_deletion_date(
+            eff,
+            last_activity_at=u.last_activity_at,
+            is_admin=u.app_role == AppRole.admin,
+            disabled=u.disabled,
+            deletion_pending=u.deletion_requested_at is not None,
+        )
     return AdminUserResponse(
         id=str(u.id),
         email=u.email,
@@ -65,6 +78,7 @@ def _to_admin_user(u: User) -> AdminUserResponse:
         last_activity_at=u.last_activity_at,
         deletion_pending=u.deletion_requested_at is not None,
         deletion_requested_at=u.deletion_requested_at,
+        inactive_deletion_at=inactive_at,
     )
 
 
@@ -88,7 +102,8 @@ async def list_users(
     db: AsyncSession = Depends(get_db),
 ) -> list[AdminUserResponse]:
     users = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
-    return [_to_admin_user(u) for u in users]
+    eff = await get_effective_retention(db)
+    return [_to_admin_user(u, eff) for u in users]
 
 
 @router.patch("/users/{user_id}", response_model=AdminUserResponse)
@@ -167,7 +182,7 @@ async def update_user(
             request=request,
             detail={"target": str(target.id), "disabled": changed["disabled"]},
         )
-    return _to_admin_user(target)
+    return _to_admin_user(target, await get_effective_retention(db))
 
 
 @router.delete(

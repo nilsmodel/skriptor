@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, uploadToStorage, type Capabilities, type Job } from "../api";
+import { formatBytes, formatDate } from "../format";
 import { useI18n } from "../i18n";
+import { deletionDate } from "../retention";
 
 const ALL_FORMATS = ["txt", "srt", "vtt", "tsv", "json"];
 const PAGE_SIZE = 20;
 const ACTIVE = ["running", "queued", "pending"];
 
-function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+// Under the created date: when retention deletes the job's results (and with them
+// the filename) or its entry, or that the results are already gone.
+export function DeletionNote({ job }: { job: Job }) {
+  const { t } = useI18n();
+  if (job.artifacts_purged_at) return <span className="deletion-note">{t("retention.results_deleted")}</span>;
+  const date = deletionDate(job);
+  if (!date) return null;
+  return <span className="deletion-note">{t("retention.deleted_from", { date: formatDate(date) })}</span>;
 }
 
 export default function Dashboard() {
@@ -153,7 +158,7 @@ export default function Dashboard() {
               <div>
                 <strong>{file.name}</strong>
                 <div className="small muted">
-                  {fmtBytes(file.size)} · {t("dashboard.dropzone_change")}
+                  {formatBytes(file.size)} · {t("dashboard.dropzone_change")}
                 </div>
               </div>
             ) : (
@@ -303,7 +308,10 @@ export default function Dashboard() {
                       </td>
                       <td data-label={t("dashboard.col_language")}>{j.detected_language ?? "—"}</td>
                       <td data-label={t("dashboard.col_created")} className="small muted">
-                        {new Date(j.created_at).toLocaleString()}
+                        <span className="cell-lines">
+                          <span>{new Date(j.created_at).toLocaleString()}</span>
+                          <DeletionNote job={j} />
+                        </span>
                       </td>
                     </tr>
                   ))}

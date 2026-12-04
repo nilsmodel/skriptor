@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AdminUser, Me } from "../api";
 import { I18nProvider } from "../i18n";
+import { adminSettings, json, NO_RULES, NO_RUNS } from "../test/retentionFixtures";
 import Admin from "./Admin";
 
 const { me } = vi.hoisted(() => ({
@@ -62,7 +63,10 @@ beforeEach(() => {
       const method = (init.method || "GET").toUpperCase();
       calls.push({ method, path });
       if (method === "DELETE") return deleteResponse;
-      return new Response(JSON.stringify(users), { status: 200 });
+      if (path === "/admin/settings") return json(adminSettings());
+      if (path.startsWith("/admin/settings/retention/runs")) return json(NO_RUNS);
+      if (path === "/admin/settings/retention/lifecycle") return json(NO_RULES);
+      return json(users);
     }),
   );
 });
@@ -125,5 +129,18 @@ describe("Admin: account deletion", () => {
     const row = (await screen.findByText("leaving@example.com")).closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: "Löschung erneut versuchen" }));
     await waitFor(() => expect(screen.getByText(/noch nicht abgeschlossen/)).toBeInTheDocument());
+  });
+});
+
+describe("Admin: retention", () => {
+  it("shows when an inactive account would be erased, and the retention card", async () => {
+    users.push(
+      user({ id: "u-idle", email: "idle@example.com", inactive_deletion_at: "2027-02-01T10:00:00Z" }),
+    );
+    renderAdmin();
+    const row = (await screen.findByText("idle@example.com")).closest("tr")!;
+    const date = new Date("2027-02-01T10:00:00Z").toLocaleDateString();
+    expect(within(row).getByText(`Löschung ab ${date} ohne Anmeldung`)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Aufbewahrung & Löschung" })).toBeInTheDocument();
   });
 });

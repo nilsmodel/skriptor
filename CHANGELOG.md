@@ -172,6 +172,37 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   `login_failure` (reason `disabled`) instead of `oidc_login`, and the login
   page explains the refusal (`/login?error=disabled`). Before, the callback
   created a session that only the next request rejected with `401`.
+- **Retention in the admin area** ("Aufbewahrung & Löschung" under
+  Administration): mode and periods with the same rules as the API checked
+  while typing, a preview of what a run would delete now with the form's
+  (also unsaved) values, "Jetzt ausführen", the run history and the state of
+  the bucket lifecycle rules; read-only with `RETENTION_LOCKED=true`, and an
+  "activate" banner while the upgrade preview is pending. Before deletion is
+  switched on, or a period is shortened while it is on, the card shows what
+  the next run deletes and asks for confirmation. The form, the run history
+  and the preview use the phone layout (one column, one card per run). New
+  admin endpoints (admin session, CSRF for `POST`):
+  `POST /api/admin/settings/retention/preview` (counts per step as if the
+  mode were `on`, plus at most 50 accounts the inactivity period would erase,
+  with e-mail address, in the response only), `POST …/retention/run` (`202`;
+  the maintenance service starts the run at its next poll, audited as
+  `retention_run_requested`), `GET …/retention/runs` and
+  `GET …/retention/lifecycle` (read from MinIO now). None of them deletes
+  anything.
+- **Users see when their data is deleted** (only while retention is active,
+  mode `on`): the job list shows "gelöscht ab …" under the creation date, the
+  job page shows until when results are available, from when the entry is
+  deleted and when the source recording was deleted, and once retention
+  deleted the results it says so instead of offering downloads. The account
+  page summarises the periods in plain words and, with an inactivity period,
+  from when the account would be erased without a sign-in. The dates are lower
+  bounds (the first run after them deletes) and follow the current settings.
+  API: jobs carry `media_purged_at`, `artifacts_purged_at`,
+  `artifacts_expire_at` and `expires_at`; `GET /api/auth/me` carries
+  `notify_on_completion` and `inactive_deletion_after`; the admin user list
+  carries `inactive_deletion_at`; the new public `GET /api/privacy/policy`
+  returns the effective periods (`active` is true only in mode `on`) and
+  whether completion e-mails are configured.
 
 ### Changed
 
@@ -209,6 +240,19 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   finishes pending account erasures and removes orphaned objects, such as
   files of accounts and jobs that earlier versions left behind when they were
   deleted.
+- **Downloads of results that no longer exist answer `410 Gone`** (T52):
+  after retention deleted a job's results (before, `404` "Artefakt nicht
+  gefunden"), and when the object is missing in storage, e.g. expired by a
+  lifecycle rule (before, presigned mode handed out a URL that failed in the
+  browser and proxy mode answered `500`); storage errors while checking answer
+  `503`. The job page shows "Die Datei ist nicht mehr vorhanden." instead of
+  an error document from storage as the transcript preview.
+- Presigned download URLs ask the browser not to cache the transcript
+  (`response-cache-control: no-store`), so a deleted transcript does not stay
+  in the browser's disk cache.
+- Canceling a job that had not started yet sets its end time
+  (`finished_at`); retention periods and the shown deletion date count from
+  it.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
 - Responsive layout: below 1180px the navigation collapses behind a menu
   button (links, language, theme, account and sign-out in one panel; closes on

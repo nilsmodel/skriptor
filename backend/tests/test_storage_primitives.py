@@ -28,6 +28,9 @@ _REAL = {
         "iter_objects",
         "get_lifecycle_status",
         "reconcile_lifecycle",
+        "object_exists",
+        "open_object",
+        "presigned_get",
     )
 }
 _T0 = datetime(2026, 11, 1, tzinfo=UTC)
@@ -82,6 +85,19 @@ class FakeClient:
         if key not in self.objects:
             raise _s3("NoSuchKey")
         del self.objects[key]
+
+    def stat_object(self, bucket, key):
+        self.calls.append("stat")
+        if self.remove_object_errors:
+            raise self.remove_object_errors.pop(0)
+        if key not in self.objects:
+            raise _s3("NoSuchKey")
+        return Object(bucket, key, size=10)
+
+    def get_object(self, bucket, key):
+        if key not in self.objects:
+            raise _s3("NoSuchKey")
+        return "response"
 
     def get_bucket_lifecycle(self, bucket):
         if self.lifecycle_error is not None:
@@ -319,3 +335,41 @@ def test_reconcile_replaces_foreign_rules_and_removes_for_none(client):
 def test_lifecycle_status_error_is_reported_not_raised(client):
     client.lifecycle_error = _s3("AccessDenied")
     assert mc.get_lifecycle_status("uploads", {"uploads/": 10}) == "error"
+
+
+# ---- Reading objects that may be gone (410 Gone for downloads) ----------------------
+def test_object_exists_tells_gone_from_unreachable(client):
+    client.objects = {"transcripts/u1/j1/result.txt": _T0}
+    assert mc.object_exists("transcripts", "transcripts/u1/j1/result.txt") is True
+    assert mc.object_exists("transcripts", "transcripts/u1/j1/other.txt") is False
+    # Transient errors are retried; permanent ones are not "gone" but a failure.
+    client.remove_object_errors = [_s3("InternalError")]
+    assert mc.object_exists("transcripts", "transcripts/u1/j1/result.txt") is True
+    client.remove_object_errors = [_s3("AccessDenied")]
+    with pytest.raises(mc.StorageError):
+        mc.object_exists("transcripts", "transcripts/u1/j1/result.txt")
+
+
+def test_open_object_raises_object_gone(client):
+    client.objects = {"transcripts/u1/j1/result.txt": _T0}
+    assert mc.open_object("transcripts", "transcripts/u1/j1/result.txt") == "response"
+    with pytest.raises(mc.ObjectGone):
+        mc.open_object("transcripts", "transcripts/u1/j1/other.txt")
+
+
+def test_presigned_downloads_are_not_cached_by_the_browser(monkeypatch):
+    seen: dict = {}
+
+    class _Signer:
+        def presigned_get_object(self, bucket, key, expires, response_headers):
+            seen.update(response_headers)
+            return "https://s3.example.com/signed"
+
+    monkeypatch.setattr(mc, "presign_client", lambda: _Signer())
+    presigned_get = _REAL["presigned_get"]
+    presigned_get("transcripts", "transcripts/u/j/result.txt", download_name="a.txt")
+    assert seen["response-cache-control"] == "no-store"
+    assert seen["response-content-disposition"] == 'attachment; filename="a.txt"'
+    seen.clear()
+    presigned_get("transcripts", "transcripts/u/j/result.txt")
+    assert seen == {"response-cache-control": "no-store"}

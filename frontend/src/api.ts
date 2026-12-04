@@ -11,6 +11,9 @@ export interface Me {
   auth_method: string;
   must_change_password: boolean;
   totp_enabled: boolean;
+  notify_on_completion?: boolean;
+  // Without a sign-in until then, retention erases the account (null: nothing scheduled).
+  inactive_deletion_after?: string | null;
 }
 
 export interface AuthConfig {
@@ -45,6 +48,12 @@ export interface Job {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  // Retention: when the source media / the results were deleted, and from when on
+  // the results / the whole entry will be (null: nothing scheduled).
+  media_purged_at?: string | null;
+  artifacts_purged_at?: string | null;
+  artifacts_expire_at?: string | null;
+  expires_at?: string | null;
 }
 
 export interface AdminUser {
@@ -61,6 +70,76 @@ export interface AdminUser {
   // Erasure requested but not finished yet (a job was still running, or storage failed).
   deletion_pending: boolean;
   deletion_requested_at: string | null;
+  // Retention erases the account from then on unless it signs in.
+  inactive_deletion_at?: string | null;
+}
+
+// ---- Retention (admin settings, runs) and the public summary ----------------------
+export type RetentionMode = "off" | "dry_run" | "on";
+
+export interface RetentionPolicy {
+  mode: RetentionMode;
+  media_delete_on_completion: boolean;
+  media_max_days: number;
+  transcript_days: number;
+  job_days: number;
+  failed_job_days: number;
+  audit_days: number;
+  audit_network_days: number;
+  inactive_account_days: number;
+}
+
+export interface RetentionSettings {
+  policy: RetentionPolicy;
+  effective_mode: RetentionMode;
+  locked: boolean;
+  preview_required: boolean;
+  env: RetentionPolicy;
+  env_mode_set: boolean;
+  run_requested_at: string | null;
+}
+
+export interface AdminSettings {
+  retention: RetentionSettings;
+  pilot_mode: boolean;
+  pilot_mode_env: boolean;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+export interface RetentionPreview {
+  computed_at: string;
+  counts: Record<string, number>;
+  deletions: number;
+  inactive_accounts: { id: string; email: string; last_activity_at: string }[];
+  inactive_accounts_truncated: boolean;
+}
+
+export interface RetentionRun {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  trigger: "schedule" | "manual" | "cli";
+  mode: RetentionMode;
+  counts: Record<string, unknown>;
+  errors: number;
+  error_summary: string | null;
+}
+
+export interface RetentionRuns {
+  runs: RetentionRun[];
+  run_requested_at: string | null;
+  erasures_pending: number;
+}
+
+export interface LifecycleStatus {
+  effective_mode: RetentionMode;
+  areas: { area: "uploads" | "transcripts"; bucket: string; days: number | null; state: string }[];
+}
+
+export interface PrivacyPolicy {
+  retention: Omit<RetentionPolicy, "mode"> & { active: boolean; mode: RetentionMode };
+  notifications_enabled: boolean;
 }
 
 // 202 of DELETE /admin/users/{id}: the account is locked out, the rest follows.
@@ -192,7 +271,41 @@ export const api = {
   // undefined (204) when the account is erased, DeletionPending (202) otherwise.
   adminDeleteUser: (id: string) =>
     req<DeletionPending | undefined>(`/admin/users/${id}`, { method: "DELETE" }),
+
+  adminSettings: () => req<AdminSettings>("/admin/settings"),
+  saveRetention: (retention: RetentionPolicy) =>
+    req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ retention }) }),
+  activateRetention: () => req<AdminSettings>("/admin/settings/retention/activate", { method: "POST" }),
+  resetRetention: () => req<AdminSettings>("/admin/settings/retention/reset", { method: "POST" }),
+  // Read-only: what a run would delete now with these (or the configured) periods.
+  previewRetention: (retention?: RetentionPolicy) =>
+    req<RetentionPreview>("/admin/settings/retention/preview", {
+      method: "POST",
+      body: JSON.stringify(retention ? { retention } : {}),
+    }),
+  requestRetentionRun: () =>
+    req<{ run_requested_at: string; effective_mode: RetentionMode }>("/admin/settings/retention/run", {
+      method: "POST",
+    }),
+  retentionRuns: (limit = 20) => req<RetentionRuns>(`/admin/settings/retention/runs?limit=${limit}`),
+  retentionLifecycle: () => req<LifecycleStatus>("/admin/settings/retention/lifecycle"),
+
+  privacyPolicy: () => req<PrivacyPolicy>("/privacy/policy"),
 };
+
+// A readable message for an API error: FastAPI validation errors (422) carry a
+// list of {msg}; the retention rules put their German text there.
+export function errorText(e: unknown, fallback: string): string {
+  if (!(e instanceof ApiError)) return fallback;
+  if (Array.isArray(e.detail)) {
+    const msgs = e.detail
+      .map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : ""))
+      .filter(Boolean)
+      .map((m) => m.replace(/^Value error, /, ""));
+    if (msgs.length) return msgs.join(" ");
+  }
+  return typeof e.detail === "string" ? e.detail : fallback;
+}
 
 // PUT the file to object storage. Presigned mode: raw PUT to MinIO (no creds).
 // Proxy mode: PUT to the same-origin API (cookie + CSRF header).

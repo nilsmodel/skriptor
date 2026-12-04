@@ -90,7 +90,11 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 - **runtime_settings**: genau eine Zeile mit den zur Laufzeit änderbaren Einstellungen
   (Aufbewahrungsfristen und -modus, Markierung „Vorschau ausstehend“, Pilotmodus); Regeln in
   `app/privacy/policy.py`, Zugriff über `app/runtime_settings.py`.
-- **retention_runs**: Verlauf der Aufbewahrungsläufe (nur Zahlen, keine personenbezogenen Daten).
+- **retention_runs**: Verlauf der Aufbewahrungsläufe (nur Zahlen, keine personenbezogenen Daten);
+  Admin-Oberfläche und -API dazu: `app/admin/retention_routes.py`,
+  `frontend/src/components/RetentionSettings.tsx`. Die wirksamen Fristen liefert öffentlich
+  `GET /api/privacy/policy` (`app/privacy/routes.py`); Aufträge und `GET /api/auth/me` tragen die
+  daraus berechneten Löschdaten.
 
 ## Auth-Design
 

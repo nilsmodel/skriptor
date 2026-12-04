@@ -93,7 +93,9 @@ def _safe_disposition_name(name: str) -> str:
 def presigned_get(
     bucket: str, key: str, expires: int | None = None, download_name: str | None = None
 ) -> str:
-    extra = {}
+    # Transcripts must not outlive their deletion in the browser's disk cache (the
+    # job page reads the preview straight from object storage).
+    extra = {"response-cache-control": "no-store"}
     if download_name:
         safe = _safe_disposition_name(download_name)
         extra["response-content-disposition"] = f'attachment; filename="{safe}"'
@@ -101,7 +103,7 @@ def presigned_get(
         bucket,
         key,
         expires=timedelta(seconds=expires or settings.download_url_ttl),
-        response_headers=extra or None,
+        response_headers=extra,
     )
 
 
@@ -157,9 +159,36 @@ def fput(
     internal_client().fput_object(bucket, key, src_path, content_type=content_type)
 
 
+class ObjectGone(Exception):
+    """The object or its bucket does not exist (any more): deleted by retention, a
+    lifecycle rule or by hand."""
+
+
 def open_object(bucket: str, key: str):
-    """Return a streamable urllib3 response (caller must close + release_conn)."""
-    return internal_client().get_object(bucket, key)
+    """Return a streamable urllib3 response (caller must close + release_conn).
+    Raises ObjectGone when the object does not exist."""
+    try:
+        return internal_client().get_object(bucket, key)
+    except S3Error as exc:
+        if exc.code in _GONE_CODES:
+            raise ObjectGone(bucket) from None
+        raise
+
+
+def object_exists(bucket: str, key: str) -> bool:
+    """Whether an object exists: False when it or its bucket is gone, StorageError
+    when storage cannot tell (unreachable, access denied)."""
+
+    def _stat() -> bool:
+        try:
+            internal_client().stat_object(bucket, key)
+        except S3Error as exc:
+            if exc.code in _GONE_CODES:
+                return False
+            raise
+        return True
+
+    return _retrying("stat_object", _stat)
 
 
 def put_bytes(

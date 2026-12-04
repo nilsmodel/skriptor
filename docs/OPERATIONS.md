@@ -315,10 +315,18 @@ siehe `.env.example`) sind nur **Startwerte**: Übernommen werden sie einmal, be
 Neuinstallation bzw. bei dem Update, das die Tabelle anlegt (Migration `0003`). Danach gilt die
 gespeicherte Zeile.
 
-> **Stand:** Die Einstellungen werden gespeichert und sind über die Admin-API änderbar; der Dienst
-> `maintenance` setzt sie um (siehe „Wartungsdienst & Löschläufe“). Vorschau, Lauf-Verlauf und
-> „Jetzt ausführen“ in der Admin-Oberfläche fehlen noch; bis dahin gibt es sie über die CLI
-> (`make retention-preview`, `make retention-run`).
+Admins ändern die Fristen unter **Administration → „Aufbewahrung & Löschung“** (oder über die
+Admin-API unten); der Dienst `maintenance` setzt sie um (siehe „Wartungsdienst & Löschläufe“). Die
+Karte zeigt den wirksamen Modus, prüft die Regeln schon beim Tippen, berechnet eine **Vorschau**
+(was ein Lauf jetzt mit den Werten im Formular löschen würde, auch ungespeichert; nichts wird dabei
+geändert), startet einen Lauf (**„Jetzt ausführen“**) und zeigt den Lauf-Verlauf und den Zustand der
+Lifecycle-Regeln. Bevor das Löschen eingeschaltet oder bei aktivem Löschen eine Frist verkürzt
+wird, zeigt sie, was der nächste Lauf löschen würde, und fragt nach: Verkürzte Fristen gelten auch
+für vorhandene Daten.
+Nach einem Update zeigt sie den Hinweis „nur Vorschau“ mit der Schaltfläche „Aufbewahrung
+aktivieren“; mit `RETENTION_LOCKED=true` ist sie schreibgeschützt (Vorschau und „Jetzt ausführen“
+gehen weiter). Auf dem Telefon werden Formular und Lauf-Verlauf einspaltig bzw. als Karten
+dargestellt.
 
 **Modus** (`RETENTION_MODE`): `off` (nichts läuft), `dry_run` bzw. `preview` (Vorschau: nur
 zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
@@ -348,10 +356,26 @@ Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
 | `PUT /api/admin/settings` | `{"retention": {…vollständige Fristen…}, "pilot_mode": true}`; beide Teile optional; `mode: "on"` beendet die ausstehende Vorschau |
 | `POST /api/admin/settings/retention/activate` | Modus `on` und Ende der ausstehenden Vorschau |
 | `POST /api/admin/settings/retention/reset` | `.env`-Werte übernehmen (ohne das Löschen einzuschalten) |
+| `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` oder `{}` (die konfigurierten): Anzahlen je Schritt, als liefe der Modus `on`, und die wegen Inaktivität betroffenen Konten (höchstens 50, mit E-Mail-Adresse; nur in der Antwort, nie im Log); ändert nichts |
+| `POST /api/admin/settings/retention/run` | „Jetzt ausführen“: `202`; der Wartungsdienst startet den Lauf beim nächsten Abfragen (30 s), im wirksamen Modus |
+| `GET /api/admin/settings/retention/runs?limit=20` | Lauf-Verlauf (neueste zuerst), angeforderter Lauf, Anzahl ausstehender Kontolöschungen |
+| `GET /api/admin/settings/retention/lifecycle` | gewünschte Lifecycle-Regel je Bereich und ob der Bucket sie hat (`ok`, `missing`, `drift`, `error`), jetzt aus MinIO gelesen |
 
 Jede Änderung wird protokolliert (`retention_policy_changed` mit alten und neuen Werten,
-`pilot_mode_changed`). Den Pilotmodus wertet dieser Stand noch nicht aus; neue SSO-Konten werden
-weiterhin sofort freigeschaltet.
+`pilot_mode_changed`), ebenso „Jetzt ausführen“ (`retention_run_requested`, nur der Modus). Den
+Pilotmodus wertet dieser Stand noch nicht aus; neue SSO-Konten werden weiterhin sofort
+freigeschaltet.
+
+**Was Nutzer sehen:** Solange die Aufbewahrung aktiv ist (Modus `on`), steht in der Auftragsliste
+unter dem Erstelldatum „gelöscht ab …“ und in der Auftragsansicht „Ergebnisse verfügbar bis“ und
+„Eintrag wird gelöscht ab“; das Datum ist eine Untergrenze (gelöscht wird beim ersten Lauf danach)
+und folgt den aktuellen Fristen. Hat die Aufbewahrung die Ergebnisse gelöscht, zeigt die
+Auftragsansicht das Datum statt der Downloads. Die Kontoseite fasst die Fristen zusammen und nennt,
+ab wann ein Konto ohne Anmeldung gelöscht würde (`GET /api/auth/me`: `inactive_deletion_after`). Die
+Fristen liefert öffentlich (ohne Anmeldung) `GET /api/privacy/policy` (`active` ist nur im Modus
+`on` wahr). Ein Download gelöschter Ergebnisse oder einer im Speicher fehlenden Datei (etwa durch
+eine Lifecycle-Regel) antwortet mit **`410 Gone`**; bisher kam `404`, eine Download-URL ins Leere
+bzw. im Proxy-Modus `500`.
 
 Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neuen Image) entfernt
 die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
@@ -417,6 +441,10 @@ mindestens 90 Tage bzw. so lange wie das Audit-Protokoll (bei `audit_days` = 0 u
 Lauf etwas geändert oder gelöscht oder ist etwas fehlgeschlagen, schreibt er zusätzlich das
 Audit-Ereignis `retention_run` (nur Anzahlen, ohne Akteur und IP-Adresse).
 
+In der Admin-Oberfläche zeigt „Läufe“ dieses Protokoll (Auslöser, Modus, was gelöscht bzw. nur
+gezählt wurde, Fehler) und startet mit „Jetzt ausführen“ einen Lauf; wartet eine Anforderung länger
+als zwei Minuten, weist sie darauf hin, dass der Dienst `maintenance` vermutlich nicht läuft.
+
 CLI (im api-Container, dieselbe Sperre wie der Dienst):
 
 ```bash
@@ -438,7 +466,8 @@ der Dienst in der Vorschau. Er entfernt dabei die alten Lifecycle-Regeln (3 bzw.
 selbständig. In jedem Modus erledigt er aber die mit „immer“ markierten Schritte: Er beendet
 hängende Aufträge, schließt ausstehende Kontolöschungen ab und entfernt verwaiste Objekte, etwa
 Dateien von Konten und Aufträgen, die frühere Versionen beim Löschen im Speicher zurückgelassen
-haben. Vor dem Aktivieren mit `make retention-preview` prüfen, was die Fristen löschen würden.
+haben. Vor dem Aktivieren mit „Vorschau berechnen“ in der Admin-Oberfläche (oder
+`make retention-preview`) prüfen, was die Fristen löschen würden.
 
 ## Konten löschen
 

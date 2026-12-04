@@ -102,17 +102,21 @@ def create_app() -> FastAPI:
 
 
 def _register_routers(app: FastAPI) -> None:
+    from app.admin.retention_routes import router as admin_retention_router
     from app.admin.routes import router as admin_router
     from app.admin.settings_routes import router as admin_settings_router
     from app.auth.routes import router as auth_router
     from app.jobs.routes import router as jobs_router
     from app.meta import router as meta_router
+    from app.privacy.routes import router as privacy_router
 
     app.include_router(meta_router, prefix="/api")
+    app.include_router(privacy_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(jobs_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(admin_settings_router, prefix="/api")
+    app.include_router(admin_retention_router, prefix="/api")
 
     if settings.oidc_enabled:
         from app.auth.oidc_routes import router as oidc_router

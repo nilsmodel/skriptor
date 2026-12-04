@@ -323,6 +323,45 @@ def expiry_dates(
     return None, _after(p.failed_job_days)
 
 
+def job_dates(
+    eff: EffectiveRetention,
+    *,
+    status: object,
+    finished_at: datetime | None,
+    updated_at: datetime,
+    artifacts_purged_at: datetime | None,
+) -> tuple[datetime | None, datetime | None]:
+    """``expiry_dates`` as a job's owner sees them: no results date once retention
+    already deleted the results."""
+    results, entry = expiry_dates(
+        eff, status=status, finished_at=finished_at, updated_at=updated_at
+    )
+    if artifacts_purged_at is not None:
+        results = None
+    return results, entry
+
+
+def inactive_deletion_date(
+    eff: EffectiveRetention,
+    *,
+    last_activity_at: datetime | None,
+    is_admin: bool,
+    disabled: bool,
+    deletion_pending: bool,
+) -> datetime | None:
+    """From when an account without a sign-in is erased (a lower bound, like
+    ``expiry_dates``). None when nothing is scheduled: the mode is not "on", the
+    period is 0, or retention never selects the account (admins, disabled accounts,
+    accounts already being erased; same rule as app/privacy/retention.py). A
+    sign-in moves the date."""
+    days = eff.policy.inactive_account_days
+    if not eff.deletes or not days or last_activity_at is None:
+        return None
+    if is_admin or disabled or deletion_pending:
+        return None
+    return last_activity_at + timedelta(days=days)
+
+
 def lifecycle_days(p: RetentionPolicy, *, upload_min_days: int = 0) -> dict[str, int | None]:
     """Expiry days of the bucket lifecycle backstop per area (None = no rule).
 
