@@ -4,7 +4,8 @@ Loads the warm model at process init, then for each job: download -> validate ->
 transcribe/align/diarize -> write artifacts. State transitions use SHORT-LIVED DB
 sessions (never a connection held across the multi-minute/hour ML stages), so a
 dropped idle connection can't strand a job. Terminal jobs are never re-run on
-Celery redelivery, and CUDA-OOM is never auto-retried.
+Celery redelivery, a run lease keeps a redelivered copy of a still-running job from
+running twice (see lease.py), and CUDA-OOM is never auto-retried.
 
 When a job ends whose owner is being erased (app/privacy/erasure.py), the worker
 finishes that erasure right away instead of leaving it to the next
@@ -48,6 +49,7 @@ from app.storage import minio_client
 from app.tempfiles import sweep_stale
 from app.transcription import model_cache, pipeline, validate, writers
 from app.transcription.celery_app import MAX_DELIVERIES, celery_app
+from app.transcription.lease import JobLease
 
 log = get_logger("worker.task")
 
@@ -317,6 +319,18 @@ def _download_with_retry(key: str, dest: str, attempts: int = 3) -> None:
 
 @celery_app.task(name="transcribe", bind=True)
 def transcribe(self, job_id: str) -> str:  # noqa: ARG001
+    lease = JobLease(sync_control_redis(), job_id)
+    if not lease.acquire():
+        # Redelivered while a live worker still runs it (broker reconnect, restore).
+        log.warning("job_duplicate_delivery", job_id=job_id)
+        return "skipped"
+    try:
+        return _run(job_id)
+    finally:
+        lease.release()  # after finalize: a waiting copy then finds the job terminal
+
+
+def _run(job_id: str) -> str:
     began = _begin(job_id)
     if began is None:
         return "skipped"

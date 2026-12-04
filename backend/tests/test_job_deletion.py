@@ -128,7 +128,8 @@ def test_worker_removes_transcripts_of_a_job_deleted_while_it_ran(monkeypatch, f
     monkeypatch.setattr(tasks, "cancel_requested_sync", lambda jid: False)
     monkeypatch.setattr(tasks, "sync_control_redis", lambda: _NullRedis())
 
-    assert tasks.transcribe.run(job_id) == "deleted"
+    # The job body without the run lease (tests/test_job_lease.py covers that).
+    assert tasks._run(job_id) == "deleted"
     assert fake_minio.keys(TRANSCRIPTS) == []
     assert (TRANSCRIPTS, f"transcripts/{user_id}/{job_id}/") in fake_minio.removed_prefixes
 

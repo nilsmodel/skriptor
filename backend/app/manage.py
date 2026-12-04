@@ -13,6 +13,7 @@ Usage:
   python -m app.manage erasure-journal export [--output FILE]
   python -m app.manage erasure-journal replay [--file FILE|-]... [--dry-run]
   python -m app.manage erasure-journal forget --id UUID
+  python -m app.manage stuck-jobs [--fail]
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import secrets
 import sys
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 
@@ -34,8 +36,11 @@ from app.audit import (
 )
 from app.auth import approval
 from app.db import SyncSessionLocal
-from app.models import AppRole, ApprovalStatus, AuditEvent, IdentityProvider, User
+from app.models import AppRole, ApprovalStatus, AuditEvent, IdentityProvider, Job, JobStatus, User
 from app.security.passwords import hash_password
+
+# Shown to the job owner in the UI (fixed German text, like the worker's errors).
+_ERR_WORKER_LOST = "Worker nicht mehr erreichbar, Verarbeitung abgebrochen. Bitte erneut starten."
 
 
 def _create_admin(email: str, password: str | None) -> int:
@@ -403,6 +408,60 @@ def _journal_forget(subject: str) -> int:
     return 0
 
 
+def _stuck_jobs(fail: bool) -> int:
+    """List running jobs whose worker is gone (nobody holds the run lease); exit 1 if
+    there are any. --fail marks them failed so their owners can start them again; a
+    late broker redelivery of such a job then finds it terminal and skips it."""
+    import redis
+
+    from app.config import settings
+    from app.transcription.lease import LEASE_TTL, lease_key, stuck_job_ids
+
+    r = redis.from_url(settings.redis_url(settings.redis_db_pubsub), decode_responses=True)
+    try:
+        with SyncSessionLocal() as db:
+            running = (
+                db.execute(
+                    select(Job).where(Job.status == JobStatus.running).order_by(Job.started_at)
+                )
+                .scalars()
+                .all()
+            )
+            stuck = set(stuck_job_ids(r, [str(j.id) for j in running]))
+            # A job that finished between both reads has released its lease: re-read it.
+            db.expire_all()
+            jobs = [j for j in running if str(j.id) in stuck and j.status == JobStatus.running]
+            for job in jobs:
+                started = job.started_at.isoformat(timespec="minutes") if job.started_at else "-"
+                print(f"{job.id}  started {started}  stage={job.stage}  progress={job.progress}%")
+            if not fail:
+                hint = "; mark them failed with --fail" if jobs else ""
+                print(f"{len(jobs)} stuck job(s){hint}")
+                return 1 if jobs else 0
+            marked = 0
+            for job in jobs:
+                # Hold the lease while deciding, so no worker can take the job meanwhile.
+                lock = r.lock(lease_key(str(job.id)), timeout=LEASE_TTL)
+                if not lock.acquire(blocking=False):
+                    continue  # a worker has just picked it up
+                try:
+                    db.refresh(job)
+                    if job.status != JobStatus.running:
+                        continue
+                    job.status = JobStatus.failed
+                    job.stage = "failed"
+                    job.error = _ERR_WORKER_LOST
+                    job.finished_at = datetime.now(UTC)
+                    db.commit()
+                    marked += 1
+                finally:
+                    lock.release()
+            print(f"Marked {marked} stuck job(s) failed")
+    finally:
+        r.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.manage")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -464,6 +523,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     fg.add_argument("--id", required=True, dest="subject", help="UUID of the account or job")
 
+    sj = sub.add_parser("stuck-jobs", help="List running jobs whose worker is gone (exit 1 if any)")
+    sj.add_argument("--fail", action="store_true", help="Mark them failed (owners can restart)")
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
@@ -491,6 +553,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.retention_cmd == "preview":
             return _retention_preview()
         return _retention_run(args.dry_run, args.force_orphans)
+    if args.cmd == "stuck-jobs":
+        return _stuck_jobs(args.fail)
     return 1
 
 

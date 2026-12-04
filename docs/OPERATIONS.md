@@ -1068,7 +1068,10 @@ das Netz, auch die Zugangsdaten; das nur für ein Relay im selben vertrauenswür
 ## Observability
 
 `observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt
-(am Edge geblockt, also nicht öffentlich). Metriken: Nutzerzahl, Jobs nach Status.
+(am Edge geblockt, also nicht öffentlich). Metriken: Nutzerzahl, Jobs nach Status,
+`whisperx_jobs_stuck` (laufende Jobs ohne Worker, siehe „Hängende Jobs“). Nach dem Absturz eines
+Kindprozesses kann der Wert für wenige Sekunden steigen, bis die Neuzustellung den Job übernimmt;
+eine Alarmregel darauf daher erst nach einigen Minuten auslösen lassen (`for: 5m`).
 
 ## Logs
 
@@ -1101,6 +1104,8 @@ docker compose logs --no-log-prefix --since 1h caddy | grep '"logger":"http.log.
 
 - **GPU-gebunden**: ein Worker-Prozess pro GPU (`--concurrency=1`, Modell bleibt warm). Für mehr
   Durchsatz mehr GPUs + je einen Worker (`CUDA_VISIBLE_DEVICES`, eigener `-n`-Name, eigene Queue optional).
+  Eine Lease je Job (`lease:<job_id>` in Redis) sorgt dafür, dass ein erneut zugestellter Auftrag
+  nicht ein zweites Mal startet, solange ein anderer Worker ihn noch bearbeitet.
 - **API** ist zustandslos (Sessions in Redis) → horizontal skalierbar hinter Caddy.
 
 ## Ressourcenlimits
@@ -1118,7 +1123,8 @@ Container werden dabei neu erstellt.
 | `MAINTENANCE_MEM_LIMIT` | `256M` | maintenance | PIDs fest auf 64 |
 
 Reißt ein Worker sein Speicherlimit, beendet der Kernel-OOM-Killer in der Regel den
-Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt; nach drei
+Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt (er startet
+nach bis zu zwei Minuten, sobald die Lease des abgestürzten Prozesses abgelaufen ist); nach drei
 Abbrüchen gilt er als fehlgeschlagen („Job wiederholt abgebrochen“). Limits daher großzügig wählen.
 
 **Unified Memory (DGX Spark / GB10):** Die GPU nutzt den System-DRAM mit. GPU-Allokationen
@@ -1151,6 +1157,28 @@ curl -k https://<app>/api/healthz    # Liveness
 curl -k https://<app>/api/readyz     # Readiness (Postgres + Redis)
 make logs S=worker                   # Worker-Logs (Pipeline-Ereignisse)
 ```
+
+**Hängende Jobs:** Die Broker-Nachricht eines Jobs bleibt bis zu seinem Ende unbestätigt
+(`acks_late`). Redis stellt sie erst nach dem `visibility_timeout` erneut zu; der liegt eine Stunde
+über dem harten Zeitlimit (`MAX_AUDIO_SECONDS` + 40 min), beim Default also bei rund 7 h 40 min. So
+kommt ein noch laufender Job nie ein zweites Mal in die Queue. Wird ein Worker aber hart beendet
+(`SIGKILL`, Stromausfall) oder reißt ein Job das harte Zeitlimit (Celery bestätigt dann die Nachricht
+und beendet den Prozess), steht der Job auf „läuft“, bis der Broker ihn erneut zustellt oder der
+Wartungsdienst ihn nach dem harten Zeitlimit plus 1 h beendet (siehe „Wartungsdienst &
+Löschläufe“). Bis dahin zählt er auf das Kontingent des Nutzers und lässt sich nicht abbrechen.
+Schneller erkennt Skriptor solche Jobs an der fehlenden Lease: Der Worker erneuert sie alle 30 s,
+spätestens 2 min nach seinem Ausfall gilt der Job als hängend.
+
+```bash
+docker compose exec api python -m app.manage stuck-jobs          # auflisten; Exit-Code 1, wenn es welche gibt
+docker compose exec api python -m app.manage stuck-jobs --fail   # als fehlgeschlagen markieren
+```
+
+`--fail` setzt den Status sofort auf „fehlgeschlagen“ mit dem Hinweis, dass der Worker nicht mehr
+erreichbar war; der Nutzer startet den Auftrag danach neu. Stellt der Broker die alte Nachricht später
+doch noch zu, überspringt der Worker sie. Ohne Prometheus eignet sich der Aufruf ohne `--fail` auch
+als Cron-Check. API und Worker im selben Schritt aktualisieren: Ein Worker ohne Lease (ältere
+Version) ließe jeden laufenden Job als hängend erscheinen; dann kein `--fail`.
 
 Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.
 Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Image auf dessen

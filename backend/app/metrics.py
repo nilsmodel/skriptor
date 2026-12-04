@@ -5,10 +5,13 @@ from __future__ import annotations
 
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 from prometheus_client.core import GaugeMetricFamily
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
 from app.db import AsyncSessionLocal
-from app.models import Job, User
+from app.models import Job, JobStatus, User
+from app.redis_client import pubsub_redis
+from app.transcription.lease import lease_key
 
 
 async def render_metrics() -> tuple[bytes, str]:
@@ -24,8 +27,26 @@ async def render_metrics() -> tuple[bytes, str]:
         rows = (await db.execute(select(Job.status, func.count()).group_by(Job.status))).all()
         for status, count in rows:
             jobs.add_metric([status.value], float(count))
+        running = (
+            (await db.execute(select(Job.id).where(Job.status == JobStatus.running)))
+            .scalars()
+            .all()
+        )
 
-    registry.register(_Static([users, jobs]))
+    families = [users, jobs]
+    # Running without a run lease = the worker is gone (see app/transcription/lease.py).
+    try:
+        held = await pubsub_redis().exists(*(lease_key(str(i)) for i in running)) if running else 0
+    except RedisError:
+        pass  # leave the gauge out rather than fail the whole scrape
+    else:
+        stuck = GaugeMetricFamily(
+            "whisperx_jobs_stuck", "Running jobs whose worker no longer holds the run lease"
+        )
+        stuck.add_metric([], float(len(running) - held))
+        families.append(stuck)
+
+    registry.register(_Static(families))
     return generate_latest(registry), CONTENT_TYPE_LATEST
 
 

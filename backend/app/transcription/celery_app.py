@@ -40,6 +40,15 @@ celery_app.conf.update(
     broker_connection_retry_on_startup=True,
     task_soft_time_limit=settings.task_soft_time_limit_seconds,
     task_time_limit=settings.task_time_limit_seconds,
+    # The Redis transport puts an unacked message back into the queue once it is older
+    # than visibility_timeout (kombu default: 1 h), even while its task still runs.
+    # Keep it above the hard limit (plus the lease wait) so only a job whose worker was
+    # hard-killed comes back. Trade-off: that job returns only after this long; the
+    # lease marks it as stuck long before (tasks.transcribe, app.manage stuck-jobs).
+    broker_transport_options={"visibility_timeout": settings.task_time_limit_seconds + 3600},
+    # Pinned to today's default (Celery 6 flips it): a broker reconnect must not cancel
+    # hour-long jobs. The re-queued copy of a running job waits for its lease instead.
+    worker_cancel_long_running_tasks_on_connection_loss=False,
     timezone="UTC",
 )
 

@@ -658,6 +658,33 @@ installation.
   The setting is ignored while `OIDC_ENABLED=false`, so nobody is locked out.
   The bootstrap admin and `create-admin` still create local accounts; they can
   sign in once local login is switched on again (see docs/OPERATIONS.md).
+- Stuck jobs are detected: a job that is `running` while no worker holds its
+  run lease (worker hard-killed, job killed at the hard time limit) shows up
+  in the Prometheus gauge `whisperx_jobs_stuck` and in
+  `python -m app.manage stuck-jobs` (exit code 1 if there are any) at most
+  two minutes after its worker died. `stuck-jobs --fail` marks them failed so
+  their owners can start them again. Otherwise such a job shows "running"
+  until the broker redelivers it or the maintenance service fails it (hard
+  time limit plus 1 h).
+
+### Fixed
+
+- Long transcriptions are no longer handed out a second time while they still
+  run. The Redis broker put every unacknowledged job back into the queue after
+  one hour (kombu's default `visibility_timeout`), while the hard time limit
+  allows 6 h 40 min with the default `MAX_AUDIO_SECONDS`; with more than one
+  worker the job then ran twice. The visibility timeout now follows the hard
+  limit (hard limit + 1 h, about 7 h 40 min by default), and a run lease in
+  Redis (`lease:<job_id>`, renewed every 30 s) lets only one worker run a job:
+  a redelivered copy, e.g. after a broker reconnect, waits for the lease and
+  gives up while a live worker holds it, but takes over within two minutes
+  when that worker has died. After a worker crash the job therefore restarts
+  up to two minutes later than before; after a hard kill of the whole worker
+  the broker redelivers it only after the visibility timeout, unless the
+  maintenance service has failed it by then (`stuck-jobs --fail` does that at
+  once). `worker_cancel_long_running_tasks_on_connection_loss` is
+  pinned to `false`, so a broker reconnect keeps running jobs alive also once
+  Celery 6 changes that default.
 
 ### Removed
 

@@ -247,6 +247,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - `task_acks_late` + `reject_on_worker_lost`, kooperatives Cancel-Flag (Redis), Soft/Hard-Timeouts,
   Idempotenz-Key, **kein Auto-Retry bei CUDA-OOM**, VRAM-Cleanup zwischen Jobs.
   → `app/transcription/celery_app.py`, `tasks.py`
+- `visibility_timeout` über dem harten Zeitlimit, Lease je Job mit Heartbeat: Ein erneut zugestellter
+  Auftrag startet nicht doppelt, solange ein lebender Worker ihn bearbeitet; laufende Jobs ohne
+  Worker zeigen nach spätestens 2 min `whisperx_jobs_stuck` und `app.manage stuck-jobs`
+  (`--fail` setzt sie sofort auf „fehlgeschlagen“). → `app/transcription/lease.py`
 - Hängende Jobs (nie eingereiht, Broker-Nachricht verloren, Worker abgestürzt) setzt der
   Wartungsdienst auf „fehlgeschlagen“: `pending` nach 1 h, `queued` nach 7 Tagen, `running` nach
   dem harten Zeitlimit plus 1 h. Sie belegen danach kein Job-Kontingent mehr und halten keine
