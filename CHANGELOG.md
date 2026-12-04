@@ -1176,6 +1176,14 @@ installation.
   database names and table columns its commands use, that each shell block
   parses, and, with stubbed `docker` and `make`, that a failing step stops
   the rest of its chain.
+- docs/SECURITY.md lists two more known limitations. **MinIO:** the project
+  is archived, and Docker Hub no longer serves the pinned `minio/minio` and
+  `minio/mc` images, so a fresh installation cannot pull them (keep the local
+  copies on an existing host); the pinned server release has open advisories,
+  several without a fix, and in multihost mode its S3 API is public. Moving
+  to a self-built MinIO or another S3 server is still to be decided. **NGC
+  base:** the GPU image keeps Jupyter and other tools of the NGC image with
+  known advisories that the worker never imports.
 
 ## [0.2.0] — 2026-12-02
 
