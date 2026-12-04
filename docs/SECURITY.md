@@ -310,9 +310,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Container-Härtung**: alle Dauerdienste `no-new-privileges` + Log-Rotation. App-Container (api,
   migrate, maintenance, Worker): non-root (uid 10001), `cap_drop: ALL`; api, maintenance und Worker
   `init: true`, `/tmp` als tmpfs; `read_only`-Rootfs nur api, maintenance und CPU-Worker.
-  Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API (Liveness), maintenance (Heartbeat).
-  Ressourcenlimits für api, maintenance und Worker per `.env` (GPU-Speicher opt-in;
-  OPERATIONS.md, „Ressourcenlimits“). Die übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
+  Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API (Liveness), maintenance (Heartbeat),
+  MinIO, Worker (Heartbeat-Datei) und Caddy (eigene Site `:8099`, nur auf dem Loopback des
+  Containers, Admin-API bleibt aus; OPERATIONS.md, „Health / Betrieb“). Ressourcenlimits für api,
+  maintenance und Worker per `.env` (GPU-Speicher opt-in; OPERATIONS.md, „Ressourcenlimits“). Die
+  übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
 - **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
   Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. `HF_TOKEN` und
   `SMTP_PASSWORD` wahlweise als Secret-Datei (`secrets/hf_token`, `secrets/smtp_password`) oder aus
@@ -444,8 +446,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   (der Entrypoint wechselt zum Nutzer `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`).
   Der GPU-Worker läuft ohne `read_only`-Rootfs (CUDA-Schreibpfade auf der Zielhardware nicht
   validiert), sein Image enthält die Compiler-Toolchain (torch.compile/Triton), und die CI kann es
-  weder bauen noch scannen. Caddy, MinIO, Worker, Prometheus und Backup-Sidecar haben keinen
-  Healthcheck.
+  weder bauen noch scannen. Prometheus und Backup-Sidecar haben keinen Healthcheck; ein
+  `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie
+  `/api/healthz` ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
 - **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
   cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `USER_MAX_BATCH_SIZE`, die Quoten und ein
   Job pro Worker den Speicherbedarf.

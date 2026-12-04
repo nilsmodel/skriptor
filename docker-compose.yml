@@ -30,6 +30,17 @@ x-hardened: &hardened
       max-size: "10m"
       max-file: "5"
 
+# Celery worker liveness: while the worker is connected to the broker, its main
+# process touches /tmp/worker-heartbeat every 15 s (app/transcription/celery_app.py).
+# Older than 90 s = event loop stuck or broker connection lost. Cheaper than
+# `celery inspect ping` (no Celery start, no broker round-trip per probe).
+x-worker-healthcheck: &worker_healthcheck
+  test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-heartbeat') > 90)"]
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 120s
+
 networks:
   # Internet-facing plane (NAT to internet for TLS/ACME + model downloads).
   public:
@@ -140,6 +151,14 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks: [public, data]
+    healthcheck:
+      # Plain-HTTP site on the container's loopback (:8099, in both Caddyfiles): not
+      # published, not reachable from other containers; the admin API stays off.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8099/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   # ------------------------------------------------------------------ #
   # One-shot DB migration (Alembic) — gates api/worker startup. Listed
@@ -462,6 +481,7 @@ services:
       - smtp_password
     volumes:
       - modelcache:/models
+    healthcheck: *worker_healthcheck
     read_only: true
     tmpfs:
       - /tmp
@@ -534,6 +554,7 @@ services:
       - smtp_password
     volumes:
       - modelcache:/models
+    healthcheck: *worker_healthcheck
     tmpfs:
       - /tmp
     cap_drop: [ALL]
@@ -641,6 +662,14 @@ services:
       - minio_secret_key
     volumes:
       - miniodata:/data
+    healthcheck:
+      # Unauthenticated liveness endpoint; the image ships curl. Status only:
+      # minio-init keeps waiting with its own loop (service_started).
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks: [data]
 
   # ------------------------------------------------------------------ #

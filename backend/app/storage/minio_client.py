@@ -1,9 +1,10 @@
 """MinIO / S3 storage helpers.
 
-Two clients:
+Clients:
   * internal  — talks to minio:9000 (server-side ops: stat, get, put, remove)
   * presign   — signs URLs for the PUBLIC host (s3.localhost) so the browser can
                 upload/download directly, bypassing the API for large files.
+  * probe     — fail-fast client for the readiness check (/api/readyz).
 
 Presigning is an offline operation, so the presign client never needs to resolve
 the public host.
@@ -16,6 +17,7 @@ They are idempotent: an object or bucket that does not exist counts as deleted.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -23,6 +25,9 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Literal, TypeVar
 
+import certifi
+import urllib3
+from anyio import CapacityLimiter, to_thread
 from minio import Minio
 from minio.commonconfig import ENABLED, Filter
 from minio.deleteobjects import DeleteObject
@@ -64,6 +69,58 @@ def presign_client() -> Minio:
         secure=secure,
         region=settings.minio_region,
     )
+
+
+# ---- Readiness probe (/api/readyz) ----------------------------------------
+# internal_client() keeps minio-py's defaults (5 min timeouts, 5 retries): a hung
+# MinIO would hold a probe thread for minutes. The probe client fails fast instead,
+# and its own limiter caps the probe threads, so a flood of (public) readyz calls
+# never takes slots of the shared threadpool that uploads and downloads use.
+_PROBE_TIMEOUT = urllib3.Timeout(connect=2.0, read=2.0)
+_PROBE_LIMITER = CapacityLimiter(2)
+
+
+class BucketMissing(Exception):
+    pass
+
+
+@lru_cache
+def _probe_client() -> Minio:
+    return Minio(
+        settings.minio_endpoint_internal,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=settings.minio_secure_internal,
+        region=settings.minio_region,
+        http_client=urllib3.PoolManager(
+            timeout=_PROBE_TIMEOUT,
+            retries=False,
+            maxsize=2,
+            # CA handling as in minio-py's default client (internal_client).
+            cert_reqs="CERT_REQUIRED",
+            ca_certs=os.environ.get("SSL_CERT_FILE") or certifi.where(),
+        ),
+    )
+
+
+def ping() -> None:
+    """Raise unless MinIO answers, accepts the credentials and both buckets exist.
+
+    One signed HEAD per bucket (the region is configured, so no location lookup).
+    """
+    client = _probe_client()
+    for bucket in (settings.minio_bucket_uploads, settings.minio_bucket_transcripts):
+        if not client.bucket_exists(bucket):
+            raise BucketMissing(bucket)
+
+
+async def ping_async() -> None:
+    """``ping`` in a worker thread (minio-py blocks), at most two at a time.
+
+    Deliberately no timeout around the await: a cancelled wait would free the
+    limiter slot while the thread runs on. The client timeouts bound the thread.
+    """
+    await to_thread.run_sync(ping, limiter=_PROBE_LIMITER)
 
 
 def ensure_buckets() -> None:

@@ -18,6 +18,7 @@ from app.config import settings
 from app.db import async_engine
 from app.logging_config import configure_logging, get_logger
 from app.redis_client import session_redis
+from app.storage import minio_client
 
 log = get_logger(__name__)
 
@@ -97,7 +98,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/readyz", tags=["health"])
     async def readyz() -> JSONResponse:
-        """Readiness — required backing services reachable."""
+        """Readiness — required backing services reachable (Postgres, Redis, MinIO)."""
         checks: dict[str, str] = {}
         healthy = True
 
@@ -114,6 +115,14 @@ def create_app() -> FastAPI:
             checks["redis"] = "ok"
         except Exception as exc:  # noqa: BLE001
             checks["redis"] = f"error: {type(exc).__name__}"
+            healthy = False
+
+        try:
+            # Both buckets via a fail-fast client (2 s, no retries), off the event loop.
+            await minio_client.ping_async()
+            checks["minio"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            checks["minio"] = f"error: {type(exc).__name__}"
             healthy = False
 
         return JSONResponse(

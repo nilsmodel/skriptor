@@ -2,16 +2,21 @@
 
 Deliberately free of any torch/whisperx import so the API image can import it
 (to enqueue by name) without the ML stack. The worker loads the actual task
-module via ``include`` at startup.
+module via ``include`` at startup. It also carries the heartbeat behind the
+worker containers' healthcheck (``WorkerHeartbeat``).
 """
 
 from __future__ import annotations
 
-from celery import Celery
+import pathlib
+
+from celery import Celery, bootsteps
 from celery.signals import setup_logging
 
 from app.config import settings
-from app.logging_config import configure_logging
+from app.logging_config import configure_logging, get_logger
+
+log = get_logger(__name__)
 
 QUEUE = "transcription"
 # Poison-pill guard (tasks.py): a job runs at most this often; a job redelivered
@@ -62,3 +67,50 @@ def _configure_worker_logging(**_kwargs) -> None:
     when a worker starts; importing this module in the API changes nothing.
     """
     configure_logging()
+
+
+# ---- Container healthcheck ------------------------------------------------
+# The worker touches this file; the healthcheck in docker-compose.yml only checks
+# its age. /tmp is a fresh tmpfs per container start in both worker services
+# (deliberately not TMPDIR, which points at the persistent models volume).
+HEARTBEAT_FILE = "/tmp/worker-heartbeat"  # noqa: S108
+HEARTBEAT_SECONDS = 15.0
+
+
+def touch_heartbeat() -> None:
+    try:
+        pathlib.Path(HEARTBEAT_FILE).touch()
+    except OSError as exc:
+        log.warning("worker_heartbeat_failed", error=str(exc))
+
+
+class WorkerHeartbeat(bootsteps.StartStopStep):
+    """Touch ``HEARTBEAT_FILE`` every ``HEARTBEAT_SECONDS`` while connected.
+
+    A consumer step: Celery starts it once the broker connection is up and stops it
+    when the connection is lost; the reconnect clears the shared timer and starts
+    the step again. With the prefork pool and Redis the timer fires on the main
+    process's event loop while tasks run in the child, so a long transcription
+    keeps the file fresh; a stuck loop or a lost broker connection lets it age.
+    """
+
+    requires = {"celery.worker.consumer.connection:Connection"}
+
+    def __init__(self, parent, **kwargs):
+        super().__init__(parent, **kwargs)
+        self.tref = None
+
+    def start(self, parent):
+        touch_heartbeat()
+        self.tref = parent.timer.call_repeatedly(HEARTBEAT_SECONDS, touch_heartbeat, priority=10)
+
+    def stop(self, parent):
+        if self.tref is not None:
+            self.tref.cancel()
+            self.tref = None
+
+    shutdown = stop
+
+
+# Only a worker builds the consumer blueprint; the API merely imports this module.
+celery_app.steps["consumer"].add(WorkerHeartbeat)

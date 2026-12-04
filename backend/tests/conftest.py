@@ -452,9 +452,16 @@ class FakeMinio:
         self.fail_lifecycle: set[str] = set()
         self.fput_calls: list[tuple[str, str, str]] = []
         self.ensure_buckets_calls = 0
+        self.ping_calls = 0
+        self.ping_error: Exception | None = None  # set to make the readiness probe fail
 
     def ensure_buckets(self) -> None:
         self.ensure_buckets_calls += 1
+
+    def ping(self) -> None:
+        self.ping_calls += 1
+        if self.ping_error is not None:
+            raise self.ping_error
 
     def presigned_put(self, bucket: str, key: str, expires: int | None = None) -> str:
         self.presigned_puts.append((bucket, key))
@@ -577,6 +584,7 @@ def fake_minio(monkeypatch):
     fake = FakeMinio()
     for name in (
         "ensure_buckets",
+        "ping",
         "presigned_put",
         "presigned_get",
         "stat_size",

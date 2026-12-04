@@ -1226,9 +1226,34 @@ Bewusst sofort abbrechen, etwa in der Entwicklung: `docker compose down -t 5` bz
 
 ```bash
 curl -k https://<app>/api/healthz    # Liveness
-curl -k https://<app>/api/readyz     # Readiness (Postgres + Redis)
+curl -k https://<app>/api/readyz     # Readiness (Postgres + Redis + MinIO)
+docker compose ps                    # Health-Status der Container
 make logs S=worker                   # Worker-Logs (Pipeline-Ereignisse)
 ```
+
+`/api/readyz` antwortet mit `503` (`"status": "degraded"`), sobald einer der Dienste fehlt, und
+nennt in `checks` je Dienst nur `ok` oder den Fehlertyp. Für MinIO prüft die API mit einem
+signierten `HEAD` je Bucket Erreichbarkeit, Zugangsdaten und beide Buckets (`BucketMissing`:
+`minio-init` hat sie nicht angelegt; der Service-User der App darf keine Buckets anlegen, also
+`docker compose run --rm minio-init`). Verbindungsaufbau und Antwort haben je 2 s Zeit, ohne
+Wiederholung; es laufen höchstens zwei solcher Prüfungen gleichzeitig.
+
+Container-Healthchecks (`docker compose ps`, `docker inspect`):
+
+| Dienst | Prüfung |
+|---|---|
+| `api` | `/api/healthz` (Liveness, ohne Abhängigkeiten) |
+| `caddy` | Site `:8099` nur auf dem Loopback des Containers; nicht veröffentlicht, aus anderen Containern nicht erreichbar. Wer per `CADDYFILE` eine eigene Datei einbindet, übernimmt den Block, sonst bleibt `caddy` `unhealthy` |
+| `minio` | `/minio/health/live` |
+| `worker`, `worker-gpu` | Alter von `/tmp/worker-heartbeat`: Der Worker erneuert die Datei alle 15 s, solange er mit dem Broker verbunden ist und seine Hauptschleife läuft (auch während eines Jobs, der im Kindprozess läuft). Älter als 90 s ⇒ `unhealthy`, etwa bei Redis-Ausfall; nach dem Reconnect wieder `healthy`. Rechnet ein Worker beim Stoppen noch seinen Job zu Ende (warmer Shutdown, „Drain“), erneuert er die Datei nicht mehr und kann `unhealthy` werden, ohne Folgen |
+| `maintenance` | `python -m app.maintenance --healthcheck`: Alter einer Heartbeat-Datei in `/tmp`, die der Dienst bei jeder Abfrage und während eines Laufs erneuert („Wartungsdienst & Löschläufe“) |
+| `postgres`, `keycloak-db` | `pg_isready` |
+| `redis` | `PING` |
+| `keycloak` | `/health/ready` |
+
+Die Healthchecks zeigen nur den Status: Docker startet einen `unhealthy` Container **nicht** neu,
+das Monitoring muss den Status abfragen. Auf `service_healthy` warten nur `caddy` (auf `api`) und
+die Dienste hinter Postgres, Redis und Keycloak-DB; `minio-init` wartet weiter mit eigener Schleife.
 
 **Hängende Jobs:** Die Broker-Nachricht eines Jobs bleibt bis zu seinem Ende unbestätigt
 (`acks_late`). Redis stellt sie erst nach dem `visibility_timeout` erneut zu; der liegt eine Stunde

@@ -669,6 +669,10 @@ installation.
   databases included) and before the first update to this version (containers
   keep the timeout they were created with). `docker compose down` can likewise
   take that long while a job runs; `-t 5` stops at once.
+- `/api/readyz` also checks MinIO: one signed `HEAD` per bucket (reachable,
+  credentials valid, both buckets present), with 2 s timeouts, no retries and
+  at most two probe threads. Monitoring that polls it now gets `503` when
+  MinIO is down or a bucket is missing (`"minio": "error: BucketMissing"`).
 
 ### Added
 
@@ -687,6 +691,15 @@ installation.
   their owners can start them again. Otherwise such a job shows "running"
   until the broker redelivers it or the maintenance service fails it (hard
   time limit plus 1 h).
+- Container healthchecks for `caddy`, `minio`, `worker` and `worker-gpu`
+  (`docker compose ps` shows their status). Caddy answers on a new plain-HTTP
+  site `:8099` bound to the container's loopback (not published, the admin API
+  stays off): a custom `CADDYFILE` needs that block too. MinIO uses
+  `/minio/health/live`. The workers touch `/tmp/worker-heartbeat` every 15 s
+  while connected to the broker; the check fails once it is older than 90 s
+  (stuck worker, lost Redis connection) and recovers after a reconnect. The
+  checks only report: Docker does not restart unhealthy containers, and
+  `minio-init` still waits with its own loop.
 
 ### Fixed
 

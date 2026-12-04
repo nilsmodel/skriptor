@@ -71,6 +71,13 @@
 	}
 }
 
+# Container healthcheck (docker-compose.yml): plain HTTP on the container's loopback
+# only, not published, not reachable from the outer proxy or other containers.
+:8099 {
+	bind 127.0.0.1
+	respond "ok" 200
+}
+
 https://{$APP_HOSTNAME:app.localhost} {
 	tls internal
 	# Access log: one line per request through the filtered default logger above.

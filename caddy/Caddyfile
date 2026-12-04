@@ -54,6 +54,14 @@
 	}
 }
 
+# ---- Container healthcheck (docker-compose.yml) ----------------------------
+# Plain HTTP on the container's loopback only: not published, not reachable from
+# other containers. Keep this block in a custom CADDYFILE too.
+:8099 {
+	bind 127.0.0.1
+	respond "ok" 200
+}
+
 # ---- Application: SPA + API ------------------------------------------------
 https://{$APP_HOSTNAME:app.localhost} {
 	tls internal
