@@ -107,6 +107,20 @@ async def test_batch_size_capped_for_users(
     assert r.json()["params"]["batch_size"] == 16
 
 
+async def test_batch_size_unset_is_left_to_the_worker(
+    client, create_user, login, csrf_headers, fake_minio, monkeypatch
+):
+    # The API must not freeze its own default into the job (the web UI never sends
+    # batch_size): None => the worker's WHISPERX_BATCH_SIZE applies at run time.
+    monkeypatch.setattr(settings, "whisperx_batch_size", 3)
+    user = create_user()
+    await login(client, user)
+    key = await _issued_key(client, csrf_headers, fake_minio)
+    r = await _create(client, csrf_headers, key)
+    assert r.status_code == 201, r.text
+    assert r.json()["params"]["batch_size"] is None
+
+
 async def test_admin_is_exempt_from_quotas(
     client, create_user, create_job, login, csrf_headers, fake_minio, monkeypatch
 ):

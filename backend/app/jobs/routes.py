@@ -291,7 +291,9 @@ async def create_job(
         "max_speakers": payload.max_speakers,
         "align": payload.align,
         "output_formats": payload.output_formats,
-        "batch_size": payload.batch_size or settings.whisperx_batch_size,
+        # Only an explicit request is stored. None => the worker applies its own
+        # WHISPERX_BATCH_SIZE at run time (device-specific; the API does not receive it).
+        "batch_size": payload.batch_size,
     }
     if not is_admin and payload.batch_size and settings.user_max_batch_size:
         # GPU-memory guard: users may lower batch_size, not raise it past the cap.

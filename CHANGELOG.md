@@ -816,6 +816,18 @@ installation.
   once). `worker_cancel_long_running_tasks_on_connection_loss` is
   pinned to `false`, so a broker reconnect keeps running jobs alive also once
   Celery 6 changes that default.
+- `WHISPERX_BATCH_SIZE` from `.env` now applies to jobs from the web UI. The
+  API used to store its built-in default (8) in every job that did not request
+  a `batch_size` (the web UI never does), because the API container does not
+  receive the variable, and the worker used that stored value. The API now
+  stores `batch_size: null` and the worker applies its own setting (CPU
+  default 4, GPU default 16); the `asr_done` log line shows the value used.
+  An explicit `batch_size` and the `USER_MAX_BATCH_SIZE` cap work as before.
+  Jobs created before the update keep their stored 8. On a GPU host the value
+  used rises from 8 to the configured one (default 16), so the ASR step needs
+  more GPU memory; to keep the previous behaviour set `WHISPERX_BATCH_SIZE=8`
+  and recreate only the worker (drain it first, docs/OPERATIONS.md):
+  `docker compose up -d worker-gpu`.
 
 ### Removed
 

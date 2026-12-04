@@ -462,8 +462,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie `/api/healthz`
   ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
 - **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
-  cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `USER_MAX_BATCH_SIZE`, die Quoten und ein
-  Job pro Worker den Speicherbedarf.
+  cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `WHISPERX_BATCH_SIZE` (Worker-Default),
+  `USER_MAX_BATCH_SIZE`, die Quoten und ein Job pro Worker den Speicherbedarf.
 - **Ein Host, keine Hochverfügbarkeit**: Postgres, Redis und MinIO laufen je einmal ohne
   Replikation. Backups (Profil `backup`) sichern App-Datenbank, Bucket `transcripts` und
   optional die Keycloak-DB, mit age verschlüsselt, nach `./backups/` auf **demselben Host**; eine

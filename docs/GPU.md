@@ -109,6 +109,11 @@ als **`pytorch-triton`**; PyPI-`triton` bitte **nicht** nachinstallieren.
 ## Feintuning
 
 - `WHISPERX_COMPUTE_TYPE=float16` (GPU-Default), größere `WHISPERX_BATCH_SIZE` (z. B. 16).
+  Der Worker nimmt den Wert für jeden Auftrag ohne eigene `batch_size` (die Weboberfläche sendet
+  nie eine); nach einer Änderung genügt `docker compose up -d worker-gpu` (laufende Aufträge vorher
+  drainen, OPERATIONS.md, „Updates und Neustarts ohne Jobverlust (Drain)“), die API braucht ihn
+  nicht. Größere Batches brauchen mehr GPU-Speicher, bei Unified Memory also Host-RAM: vor dem
+  Erhöhen einen Referenzauftrag messen (siehe OPERATIONS.md, „Ressourcenlimits“).
 - Größere Modelle (`large-v3`) über `WHISPERX_ALLOWED_MODELS`/`WHISPERX_DEFAULT_MODEL`.
 - Mehrere GPUs: pro GPU einen Worker mit eigenem `CUDA_VISIBLE_DEVICES` und eigenem `-n`-Namen.
 

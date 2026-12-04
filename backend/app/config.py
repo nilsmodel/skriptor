@@ -188,7 +188,7 @@ class Settings(BaseSettings):
     whisperx_compute_type: str = "int8"  # int8 (cpu) | float16 (cuda)
     whisperx_default_model: str = "base"
     whisperx_allowed_models: str = "tiny,base,small,medium,large-v3"
-    whisperx_batch_size: int = 8
+    whisperx_batch_size: int = 8  # worker: for jobs without an explicit batch_size
     whisperx_model_cache_dir: str = "/models"
     hf_token: str = ""  # HuggingFace token; required only for diarization
     # The token reaches only the workers, so the API learns from this switch whether

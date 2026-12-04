@@ -108,10 +108,16 @@ def run(
     progress(20, "transcribe")
     model = model_cache.get_asr_model(params.get("model", settings.whisperx_default_model))
     language = params.get("language") or None
+    # No batch_size in the job (the web UI never sends one) => this worker's setting.
     batch_size = int(params.get("batch_size") or settings.whisperx_batch_size)
     result = model.transcribe(audio, batch_size=batch_size, language=language)
     detected = result.get("language") or language or "unknown"
-    log.info("asr_done", language=detected, segments=len(result.get("segments", [])))
+    log.info(
+        "asr_done",
+        language=detected,
+        segments=len(result.get("segments", [])),
+        batch_size=batch_size,
+    )
     _check_cancel()
 
     # ---- 2) Forced alignment (word-level timestamps) --------------------
