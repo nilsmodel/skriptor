@@ -8,6 +8,7 @@ email (especially local admins); that is refused and surfaced to the user.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +26,8 @@ class AccountConflict(Exception):
 
 
 class AccountDisabled(Exception):
-    """Raised when the OIDC identity belongs to an account an admin disabled."""
+    """Raised when the OIDC identity belongs to an account an admin disabled, or
+    one that is being erased."""
 
     def __init__(self, user_id: uuid.UUID) -> None:
         super().__init__(str(user_id))
@@ -54,11 +56,13 @@ async def provision_user(
     if not email_verified:
         email = None
     user = await get_user_by_external(db, issuer, subject)
+    now = datetime.now(UTC)
 
     if user is not None:
-        # A disabled account gets no session, and a refused login changes nothing
-        # (no role or e-mail sync); the caller audits the refusal.
-        if user.disabled:
+        # A disabled account (or one being erased) gets no session, and a refused
+        # login changes nothing (no role or e-mail sync, no activity stamp); the
+        # caller audits the refusal.
+        if user.disabled or user.deletion_requested_at is not None:
             raise AccountDisabled(user.id)
         # Sync authoritative attributes from the IdP on each login.
         user.app_role = app_role
@@ -69,6 +73,8 @@ async def provision_user(
             clash = await get_user_by_email(db, email)
             if clash is None:
                 user.email = normalize_email(email)
+        user.last_login_at = now
+        user.last_activity_at = now
         await db.commit()
         return user
 
@@ -86,6 +92,8 @@ async def provision_user(
         external_issuer=issuer,
         external_subject=subject,
         app_role=app_role,
+        last_login_at=now,
+        last_activity_at=now,
     )
     db.add(user)
     await db.commit()

@@ -55,7 +55,11 @@ async def _active_admin_count(db: AsyncSession) -> int:
         await db.execute(
             select(func.count())
             .select_from(User)
-            .where(User.app_role == AppRole.admin, User.disabled.is_(False))
+            .where(
+                User.app_role == AppRole.admin,
+                User.disabled.is_(False),
+                User.deletion_requested_at.is_(None),  # leaving, does not count
+            )
         )
     ).scalar_one()
 
@@ -87,6 +91,11 @@ async def update_user(
     target = await db.get(User, uid)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nutzer nicht gefunden")
+    # An account being erased stays disabled until the erasure has finished.
+    if target.deletion_requested_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Das Konto wird gerade gelöscht"
+        )
 
     # SSO roles are owned by Keycloak and re-synced on every login (provisioning) -
     # a local change would be silently reverted, so refuse it explicitly.

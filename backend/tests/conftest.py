@@ -124,7 +124,7 @@ import redis as _redis_sync  # noqa: E402
 
 _redis_flusher = _redis_sync.Redis(host=_DB_HOST, port=_REDIS_PORT, db=0)
 
-_TABLES = "audit_events, transcript_artifacts, jobs, users"
+_TABLES = "audit_events, transcript_artifacts, jobs, users, runtime_settings, retention_runs"
 
 # Public constants for the tests.
 ORIGIN = "http://testserver"
@@ -135,8 +135,15 @@ SID_COOKIE = settings.effective_cookie_name  # "__Host-sid"
 
 
 def _truncate_all() -> None:
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.models import RuntimeSettings
+    from app.runtime_settings import seed_values
+
     with _admin_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE TABLE {_TABLES} RESTART IDENTITY CASCADE"))
+        # Every test starts like a fresh installation: settings row from the env.
+        conn.execute(insert(RuntimeSettings).values(**seed_values(has_accounts=False)))
 
 
 # Argon2 is intentionally slow; hash each distinct password once and reuse the
@@ -257,9 +264,12 @@ def create_user():
         display_name: str = "Test User",
         totp_enabled: bool = False,
         totp_secret_enc: bytes | None = None,
+        last_activity_at=None,
+        deletion_requested_at=None,
+        approval_status=None,
     ):
         from app.db import SyncSessionLocal
-        from app.models import AppRole, IdentityProvider, User
+        from app.models import AppRole, ApprovalStatus, IdentityProvider, User
 
         role = role or AppRole.user
         provider = provider or IdentityProvider.local
@@ -277,7 +287,11 @@ def create_user():
                 must_change_password=must_change_password,
                 totp_enabled=totp_enabled,
                 totp_secret_enc=totp_secret_enc,
+                deletion_requested_at=deletion_requested_at,
+                approval_status=approval_status or ApprovalStatus.approved,
             )
+            if last_activity_at is not None:
+                u.last_activity_at = last_activity_at
             db.add(u)
             db.commit()
             db.refresh(u)
@@ -298,6 +312,11 @@ def create_job():
         idempotency_key: str | None = None,
         input_key: str | None = None,
         artifacts: list[tuple[str, str, int]] | None = None,
+        created_at=None,
+        finished_at=None,
+        updated_at=None,
+        media_purged_at=None,
+        artifacts_purged_at=None,
     ):
         from app.db import SyncSessionLocal
         from app.models import ArtifactKind, Job, JobStatus, TranscriptArtifact
@@ -323,7 +342,15 @@ def create_job():
                 input_key=input_key,
                 idempotency_key=idempotency_key,
                 progress=0,
+                finished_at=finished_at,
+                media_purged_at=media_purged_at,
+                artifacts_purged_at=artifacts_purged_at,
             )
+            # Explicit timestamps (retention cutoffs); the server defaults otherwise.
+            if created_at is not None:
+                j.created_at = created_at
+            if updated_at is not None:
+                j.updated_at = updated_at
             db.add(j)
             db.commit()
             db.refresh(j)

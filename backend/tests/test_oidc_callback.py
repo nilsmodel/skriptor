@@ -5,6 +5,7 @@ from __future__ import annotations
 import pathlib
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -22,7 +23,10 @@ CSRF_COOKIE = settings.effective_csrf_cookie_name
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
-def _sso_user(*, disabled: bool) -> uuid.UUID:
+_LONG_AGO = datetime(2025, 1, 1, tzinfo=UTC)
+
+
+def _sso_user(*, disabled: bool, deletion_requested: bool = False) -> uuid.UUID:
     from app.db import SyncSessionLocal
     from app.models import AppRole, IdentityProvider, User
 
@@ -36,6 +40,8 @@ def _sso_user(*, disabled: bool) -> uuid.UUID:
             external_subject=SUBJECT,
             app_role=AppRole.user,
             disabled=disabled,
+            last_activity_at=_LONG_AGO,
+            deletion_requested_at=datetime.now(UTC) if deletion_requested else None,
         )
         db.add(u)
         db.commit()
@@ -135,12 +141,15 @@ async def test_disabled_sso_account_gets_no_session(client, monkeypatch):
     assert row.app_role == AppRole.user
     assert row.email == "sso.user@example.com"
     assert row.display_name == "SSO User"
+    assert row.last_activity_at == _LONG_AGO
+    assert row.last_login_at is None
 
 
 @pytest.mark.asyncio
 async def test_enabled_sso_account_gets_session(client, monkeypatch):
     user_id = _sso_user(disabled=False)
     _fake_idp(monkeypatch)
+    before = datetime.now(UTC) - timedelta(seconds=1)
     async with AsyncClient(transport=ASGITransport(app=_mini_app()), base_url=BASE_URL) as c:
         resp = await _sso_round_trip(c)
         assert resp.status_code == 302
@@ -151,6 +160,44 @@ async def test_enabled_sso_account_gets_session(client, monkeypatch):
         assert me.json()["role"] == "admin"  # synced from the IdP on a successful login
 
     assert ("oidc_login", user_id, None) in _audit()
+    # An SSO sign-in counts as login and activity (inactive-account period).
+    row = _user_row(user_id)
+    assert row.last_activity_at >= before
+    assert row.last_login_at == row.last_activity_at
+
+
+@pytest.mark.asyncio
+async def test_new_sso_account_is_stamped_and_approved(client, monkeypatch):
+    from app.models import ApprovalStatus
+
+    _fake_idp(monkeypatch)
+    before = datetime.now(UTC) - timedelta(seconds=1)
+    async with AsyncClient(transport=ASGITransport(app=_mini_app()), base_url=BASE_URL) as c:
+        resp = await _sso_round_trip(c)
+        assert resp.headers["location"] == f"{BASE_URL}/"
+    provisioned = [actor for event, actor, _ in _audit() if event == "oidc_provisioned"]
+    assert len(provisioned) == 1
+    row = _user_row(provisioned[0])
+    assert row.last_login_at >= before
+    assert row.last_activity_at == row.last_login_at
+    assert row.approval_status == ApprovalStatus.approved  # pilot mode is off
+
+
+@pytest.mark.asyncio
+async def test_sso_account_being_erased_gets_no_session(client, monkeypatch):
+    # Refused even if the account was (wrongly) enabled again: erasure wins.
+    user_id = _sso_user(disabled=False, deletion_requested=True)
+    _fake_idp(monkeypatch)
+    async with AsyncClient(transport=ASGITransport(app=_mini_app()), base_url=BASE_URL) as c:
+        resp = await _sso_round_trip(c)
+        assert resp.headers["location"] == f"{BASE_URL}/login?error=disabled"
+        assert SID_COOKIE not in " ".join(resp.headers.get_list("set-cookie"))
+    events = _audit()
+    assert ("login_failure", user_id, {"reason": "disabled", "auth_method": "keycloak"}) in events
+    assert all(event_type != "oidc_login" for event_type, _, _ in events)
+    row = _user_row(user_id)
+    assert row.last_activity_at == _LONG_AGO
+    assert row.email == "sso.user@example.com"  # nothing synced
 
 
 @pytest.mark.unit

@@ -198,6 +198,21 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       SMTP_SSL: ${SMTP_SSL:-false}
       NOTIFY_MIN_SECONDS: ${NOTIFY_MIN_SECONDS:-120}
+      # Retention: seed values of the runtime settings (admin area); RETENTION_LOCKED=true
+      # keeps them authoritative. Days, 0 = no limit. Empty RETENTION_MODE = dry_run
+      # (preview: count only, delete nothing).
+      RETENTION_MODE: ${RETENTION_MODE:-}
+      RETENTION_LOCKED: ${RETENTION_LOCKED:-false}
+      RETENTION_MEDIA_DELETE_ON_COMPLETION: ${RETENTION_MEDIA_DELETE_ON_COMPLETION:-true}
+      RETENTION_MEDIA_MAX_DAYS: ${RETENTION_MEDIA_MAX_DAYS:-3}
+      RETENTION_TRANSCRIPT_DAYS: ${RETENTION_TRANSCRIPT_DAYS:-30}
+      RETENTION_JOB_DAYS: ${RETENTION_JOB_DAYS:-30}
+      RETENTION_FAILED_JOB_DAYS: ${RETENTION_FAILED_JOB_DAYS:-7}
+      RETENTION_AUDIT_DAYS: ${RETENTION_AUDIT_DAYS:-90}
+      RETENTION_AUDIT_NETWORK_DAYS: ${RETENTION_AUDIT_NETWORK_DAYS:-30}
+      RETENTION_INACTIVE_ACCOUNT_DAYS: ${RETENTION_INACTIVE_ACCOUNT_DAYS:-0}
+      # Pilot mode: seed value of the runtime switch in the admin area.
+      PILOT_MODE: ${PILOT_MODE:-false}
     secrets:
       - app_secret_key
       - postgres_password

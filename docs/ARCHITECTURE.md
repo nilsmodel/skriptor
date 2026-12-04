@@ -66,11 +66,19 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 ## Datenmodell (Kern)
 
 - **users**: id, email (unique), identity_provider (`local`/`keycloak`), external_issuer/subject
-  (unique), app_role, password_hash (Argon2id, nur lokal), totp_*, must_change_password, disabled.
+  (unique), app_role, password_hash (Argon2id, nur lokal), totp_*, must_change_password, disabled,
+  last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
+  (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar), notify_on_completion,
+  approval_status (`pending`/`approved`/`rejected`, Pilotmodus).
 - **jobs**: id, user_id, status, params (JSONB), input_key, output_keys, progress, stage,
-  detected_language, error, idempotency_key (unique je user), Zeitstempel.
+  detected_language, error, idempotency_key (unique je user), Zeitstempel, media_purged_at,
+  artifacts_purged_at.
 - **transcript_artifacts**: job_id, kind, object_key, bytes.
 - **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail.
+- **runtime_settings**: genau eine Zeile mit den zur Laufzeit änderbaren Einstellungen
+  (Aufbewahrungsfristen und -modus, Markierung „Vorschau ausstehend“, Pilotmodus); Regeln in
+  `app/privacy/policy.py`, Zugriff über `app/runtime_settings.py`.
+- **retention_runs**: Verlauf der Aufbewahrungsläufe (nur Zahlen, keine personenbezogenen Daten).
 
 ## Auth-Design
 

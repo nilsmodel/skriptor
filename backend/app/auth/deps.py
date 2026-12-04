@@ -64,7 +64,8 @@ async def current_user(
 ) -> User:
     _, data = session
     user = await get_user_by_id(db, data.user_id)
-    if user is None or user.disabled:
+    # An account being erased is off limits like a disabled one.
+    if user is None or user.disabled or user.deletion_requested_at is not None:
         raise _UNAUTH
     return user
 

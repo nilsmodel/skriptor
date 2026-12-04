@@ -33,6 +33,13 @@ def _create_admin(email: str, password: str | None) -> int:
         ).scalar_one_or_none()
 
         if existing:
+            if existing.deletion_requested_at is not None:
+                # Promoting it would enable it again while its erasure goes on.
+                print(
+                    f"Refusing: {email} is being deleted. Use another e-mail.",
+                    file=sys.stderr,
+                )
+                return 1
             if existing.identity_provider != IdentityProvider.local:
                 # SSO roles come from the IdP on every login (provisioning) and the
                 # stored address may be an IdP claim - never promote such an account.

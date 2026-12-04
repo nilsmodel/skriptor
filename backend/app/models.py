@@ -1,4 +1,5 @@
-"""SQLAlchemy ORM models: users, jobs, transcript artifacts, audit events."""
+"""SQLAlchemy ORM models: users, jobs, transcript artifacts, audit events, runtime
+settings and retention runs."""
 
 from __future__ import annotations
 
@@ -9,16 +10,20 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
@@ -35,6 +40,15 @@ class IdentityProvider(str, enum.Enum):
 class AppRole(str, enum.Enum):
     user = "user"
     admin = "admin"
+
+
+class ApprovalStatus(str, enum.Enum):
+    """Whether an admin has let the account in (pilot mode). Accounts that existed
+    before pilot mode, and local accounts created by admins, are approved."""
+
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
 
 
 class JobStatus(str, enum.Enum):
@@ -97,6 +111,22 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Last sign-in (local or SSO); basis of the inactive-account period. Rows that
+    # existed before the column got the time of migration 0003.
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # Set while the account is being erased: it can neither sign in nor be enabled again.
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notify_on_completion: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
+    approval_status: Mapped[ApprovalStatus] = mapped_column(
+        Enum(ApprovalStatus, name="approval_status"),
+        nullable=False,
+        default=ApprovalStatus.approved,
+        server_default=ApprovalStatus.approved.value,
+    )
 
     jobs: Mapped[list[Job]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
@@ -108,6 +138,7 @@ class Job(Base):
         Index("ix_jobs_user_id", "user_id"),
         Index("ix_jobs_status", "status"),
         Index("ix_jobs_created_at", "created_at"),
+        Index("ix_jobs_finished_at", "finished_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=_uuid)
@@ -138,6 +169,9 @@ class Job(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    # Set by retention once the source media / the transcripts are deleted.
+    media_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    artifacts_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="jobs")
     artifacts: Mapped[list[TranscriptArtifact]] = relationship(
@@ -183,3 +217,104 @@ class AuditEvent(Base):
     user_agent: Mapped[str | None] = mapped_column(String(512))
     correlation_id: Mapped[str | None] = mapped_column(String(64))
     detail: Mapped[dict | None] = mapped_column(JSONB)
+
+
+# Retention day columns of runtime_settings (app/privacy/policy.py, MAX_DAYS).
+_RETENTION_DAY_COLUMNS = (
+    "retention_media_max_days",
+    "retention_transcript_days",
+    "retention_job_days",
+    "retention_failed_job_days",
+    "retention_audit_days",
+    "retention_audit_network_days",
+    "retention_inactive_account_days",
+)
+
+
+class RuntimeSettings(Base):
+    """Settings admins change at runtime: exactly one row, id = 1 (app/runtime_settings.py).
+
+    The CHECK constraints mirror the policy rules of app/privacy/policy.py, so the
+    stored policy is always consistent."""
+
+    __tablename__ = "runtime_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_runtime_settings_singleton"),
+        CheckConstraint(
+            "retention_mode IN ('off', 'dry_run', 'on')", name="ck_runtime_settings_retention_mode"
+        ),
+        CheckConstraint(
+            " AND ".join(f"{c} BETWEEN 0 AND 3650" for c in _RETENTION_DAY_COLUMNS),
+            name="ck_runtime_settings_retention_days_range",
+        ),
+        CheckConstraint(
+            "retention_transcript_days > 0 OR retention_job_days = 0",
+            name="ck_runtime_settings_retention_jobs_keep_transcripts",
+        ),
+        CheckConstraint(
+            "retention_job_days = 0 OR retention_job_days >= retention_transcript_days",
+            name="ck_runtime_settings_retention_jobs_not_shorter",
+        ),
+        CheckConstraint(
+            "retention_audit_days = 0 OR retention_audit_network_days <= retention_audit_days",
+            name="ck_runtime_settings_retention_network_within_audit",
+        ),
+        CheckConstraint(
+            "retention_inactive_account_days = 0 OR retention_inactive_account_days >= 30",
+            name="ck_runtime_settings_retention_inactive_minimum",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+
+    # Retention policy (field names of RetentionPolicy with the "retention_" prefix).
+    retention_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    retention_media_delete_on_completion: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    retention_media_max_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_transcript_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_job_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_failed_job_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_audit_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_audit_network_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    retention_inactive_account_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Upgrade safety: caps the effective mode at dry_run until an admin activates.
+    retention_preview_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # "Run now" request for the maintenance service.
+    retention_run_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    pilot_mode: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+    # The admin who changed it last (no FK, like audit_events.actor_user_id).
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
+
+
+class RetentionRun(Base):
+    """One retention run. Counts and fixed English error strings only: never object
+    keys, e-mail addresses or filenames."""
+
+    __tablename__ = "retention_runs"
+    __table_args__ = (
+        Index("ix_retention_runs_started_at", "started_at"),
+        CheckConstraint(
+            "trigger IN ('schedule', 'manual', 'cli')", name="ck_retention_runs_trigger"
+        ),
+        CheckConstraint("mode IN ('off', 'dry_run', 'on')", name="ck_retention_runs_mode"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=_uuid)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    error_summary: Mapped[str | None] = mapped_column(Text)

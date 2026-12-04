@@ -36,6 +36,8 @@ JOB_CREATED = "job_created"
 JOB_CANCELED = "job_canceled"
 JOB_DELETED = "job_deleted"
 ADMIN_ACTION = "admin_action"
+RETENTION_POLICY_CHANGED = "retention_policy_changed"
+PILOT_MODE_CHANGED = "pilot_mode_changed"
 
 
 def _client_ip(request: Request | None) -> str | None:

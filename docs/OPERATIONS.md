@@ -307,6 +307,55 @@ und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau n�
 liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
 setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
 
+## Aufbewahrung & Pilotmodus
+
+Aufbewahrungsfristen und den Pilotmodus ändern Admins zur Laufzeit; gespeichert werden sie in
+der Tabelle `runtime_settings` (genau eine Zeile). Die `.env`-Werte (`RETENTION_*`, `PILOT_MODE`,
+siehe `.env.example`) sind nur **Startwerte**: Übernommen werden sie einmal, bei der
+Neuinstallation bzw. bei dem Update, das die Tabelle anlegt (Migration `0003`). Danach gilt die
+gespeicherte Zeile.
+
+> **Stand:** Die Einstellungen werden gespeichert und sind über die Admin-API änderbar. Löschläufe,
+> Vorschau und Oberfläche fehlen noch: Die Anwendung löscht aufgrund dieser Fristen derzeit nichts.
+> Die Lifecycle-Regeln der Buckets aus `minio-init` (siehe „Backups“) gelten unverändert weiter.
+
+**Modus** (`RETENTION_MODE`): `off` (nichts läuft), `dry_run` bzw. `preview` (Vorschau: nur
+zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
+`.env.example` setzt für Neuinstallationen `on`. Fristen in Tagen, `0` = unbegrenzt. Regeln, die
+auch die Datenbank erzwingt: erledigte Aufträge werden mindestens so lange aufbewahrt wie ihre
+Transkripte (und unbegrenzt, solange Transkripte unbegrenzt bleiben), IP-Adresse/User-Agent nicht
+länger als das Audit-Protokoll, inaktive Konten frühestens nach 30 Tagen. Widersprüchliche
+`.env`-Werte lassen API, Worker und Migration nicht starten.
+
+**Update einer bestehenden Installation:** Hat die Datenbank beim Update schon Konten, startet die
+Aufbewahrung im Modus `dry_run` (ein explizites `off` bleibt `off`) und mit der Markierung
+„Vorschau ausstehend“. Solange sie gesetzt ist, läuft höchstens die Vorschau, auch wenn
+`RETENTION_MODE=on` gesetzt und die Aufbewahrung mit `RETENTION_LOCKED=true` auf die `.env`
+festgelegt ist. Erst ein Admin hebt sie auf, indem er den Modus auf `on` setzt bzw. die
+Aufbewahrung aktiviert. „Auf `.env`-Werte zurücksetzen“ schaltet das Löschen nie ein: Aus einem
+niedrigeren Modus wird `on` dabei zu `dry_run`.
+
+**`RETENTION_LOCKED=true`:** Es gelten immer die `.env`-Werte (config as code); Ändern und
+Zurücksetzen über die Admin-API werden mit `409` abgelehnt. Die Aktivierung nach einem Update
+bleibt nötig und ist nur möglich, wenn `.env` selbst `RETENTION_MODE=on` setzt.
+
+Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
+
+| Aufruf | Wirkung |
+|---|---|
+| `GET /api/admin/settings` | konfigurierte Fristen, wirksamer Modus, `locked`, `preview_required`, `.env`-Werte, Pilotmodus |
+| `PUT /api/admin/settings` | `{"retention": {…vollständige Fristen…}, "pilot_mode": true}`; beide Teile optional; `mode: "on"` beendet die ausstehende Vorschau |
+| `POST /api/admin/settings/retention/activate` | Modus `on` und Ende der ausstehenden Vorschau |
+| `POST /api/admin/settings/retention/reset` | `.env`-Werte übernehmen (ohne das Löschen einzuschalten) |
+
+Jede Änderung wird protokolliert (`retention_policy_changed` mit alten und neuen Werten,
+`pilot_mode_changed`). Den Pilotmodus wertet dieser Stand noch nicht aus; neue SSO-Konten werden
+weiterhin sofort freigeschaltet.
+
+Rückweg: `docker compose run --rm migrate alembic downgrade 0002` (mit dem neuen Image) entfernt
+die neuen Tabellen und Spalten wieder; gespeicherte Fristen, Pilotmodus und Aktivitätszeitpunkte
+gehen dabei verloren.
+
 ## Backups
 
 `backup`-Profil startet einen `pg_dump`-Sidecar (Intervall via `BACKUP_INTERVAL_SECONDS`,

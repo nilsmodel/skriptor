@@ -161,17 +161,21 @@ async def local_login(
         raise _invalid_creds()
 
     valid = await verify_password_async(payload.password, user.password_hash)
-    # A disabled account answers exactly like a wrong password (same 401, lockout
-    # count, no per-IP refund, same cost: a rehash only runs after a full login), so
-    # the response never confirms a correct password; only the audit log keeps the
-    # real reason.
-    if not valid or user.disabled:
+    # A disabled account, or one being erased, answers exactly like a wrong password
+    # (same 401, lockout count, no per-IP refund, same cost: a rehash only runs after
+    # a full login), so the response never confirms a correct password; only the
+    # audit log keeps the real reason.
+    pending_erasure = user.deletion_requested_at is not None
+    if not valid or user.disabled or pending_erasure:
+        reason = "bad_password"
+        if valid:
+            reason = "deletion_pending" if pending_erasure else "disabled"
         await record_failed_login(email)
         await record_audit(
             event_type=LOGIN_FAILURE,
             actor_user_id=user.id,
             request=request,
-            detail={"email": email, "reason": "disabled" if valid else "bad_password"},
+            detail={"email": email, "reason": reason},
         )
         raise _invalid_creds()
 
@@ -197,10 +201,12 @@ async def local_login(
             )
         amr.append("otp")
 
-    # Success — rehash if parameters changed, reset lockout, stamp login.
+    # Success — rehash if parameters changed, reset lockout, stamp login + activity.
     if needs_rehash(user.password_hash):
         user.password_hash = await hash_password_async(payload.password)
-    user.last_login_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    user.last_login_at = now
+    user.last_activity_at = now
     await db.commit()
     await reset_failed_login(email)
 

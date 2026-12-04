@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_violations
 
 # Publicly known value that must never run in prod: the dev OIDC client secret
 # formerly shipped in keycloak/realm-skriptor.json (now a placeholder). If
@@ -164,6 +166,48 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_ssl: bool = False
     notify_min_seconds: int = 120
+
+    # ---- Retention (app/privacy/policy.py) -------------------------------
+    # The environment seeds the runtime settings row once (fresh install, or the
+    # upgrade that adds it); after that admins change the values at runtime,
+    # unless RETENTION_LOCKED=true keeps these authoritative. Days: 0 = no limit.
+    # RETENTION_MODE: off | dry_run (alias: preview) | on. Unset means dry_run:
+    # count only, delete nothing. Deleting needs an explicit "on", and on an
+    # installation that already had accounts also an admin's activation.
+    retention_mode: str | None = None
+    retention_locked: bool = False
+    retention_media_delete_on_completion: bool = True
+    retention_media_max_days: int = 3
+    retention_transcript_days: int = 30
+    retention_job_days: int = 30
+    retention_failed_job_days: int = 7
+    retention_audit_days: int = 90
+    retention_audit_network_days: int = 30
+    retention_inactive_account_days: int = 0
+
+    # ---- Pilot mode --------------------------------------------------------
+    # Seeds the pilot-mode switch of the runtime settings row (changed at runtime
+    # in the admin area afterwards).
+    pilot_mode: bool = False
+
+    @field_validator("retention_mode", mode="before")
+    @classmethod
+    def _normalize_retention_mode(cls, value: object) -> str | None:
+        return normalize_mode(value)
+
+    @model_validator(mode="after")
+    def _retention_consistent(self) -> Settings:
+        # Every process refuses contradictory periods (they would be seeded or,
+        # with RETENTION_LOCKED, applied as they are).
+        problems = rule_violations(env_values(self))
+        if problems:
+            raise ValueError(
+                "inconsistent retention settings: "
+                + "; ".join(
+                    f"{p.code} ({', '.join(ENV_NAMES[f] for f in p.fields)})" for p in problems
+                )
+            )
+        return self
 
     # ------------------------------------------------------------------ #
     # Prod fail-fast: every process (api, migrate, worker, manage.py) builds

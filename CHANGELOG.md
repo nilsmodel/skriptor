@@ -68,6 +68,34 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Runtime settings for retention and pilot mode (groundwork; the app deletes
+  nothing based on them yet, and pilot mode has no effect yet). Database
+  migration `0003` adds the one-row table `runtime_settings`, seeded once
+  from the new `RETENTION_*` and `PILOT_MODE` variables (documented in
+  `.env.example` and docs/OPERATIONS.md, "Aufbewahrung & Pilotmodus"), the
+  table `retention_runs`, `users.last_activity_at` (existing accounts get
+  the time of the migration), `users.deletion_requested_at`,
+  `users.notify_on_completion`, `users.approval_status` (existing accounts:
+  `approved`), `jobs.media_purged_at`, `jobs.artifacts_purged_at` and an
+  index on `jobs.finished_at`. It deletes nothing and changes no existing
+  value; `alembic downgrade 0002` removes it again. Admins read and change
+  the settings with `GET`/`PUT /api/admin/settings`,
+  `POST /api/admin/settings/retention/activate` and `…/retention/reset`;
+  changes are audited as `retention_policy_changed` (old and new values
+  only) and `pilot_mode_changed`. Contradictory periods are refused by the
+  API (`422`), the database and, in the environment, at startup.
+- Retention modes `off`, `dry_run` (alias `preview`: count only) and `on`.
+  An unset `RETENTION_MODE` means `dry_run`. On an installation that
+  already has accounts when it is updated, retention stays in preview until
+  an admin activates it, also with `RETENTION_LOCKED=true` and
+  `RETENTION_MODE=on`; resetting to the environment values never switches
+  deletion on.
+- Sign-ins record `last_activity_at`. SSO sign-ins now also set
+  `last_login_at`, which only password sign-ins did before.
+- Accounts marked for deletion (`deletion_requested_at`) cannot sign in
+  (password or SSO), lose open sessions on their next request, and can be
+  neither enabled, changed nor promoted (`PATCH /api/admin/users/…` answers
+  `409`, `create-admin` refuses).
 - `python -m app.manage reset-totp --email …` and `make reset-totp` switch
   off 2FA for a local account whose authenticator is lost (audit event
   `totp_disabled` with `via: cli`); the user then signs in with the password
