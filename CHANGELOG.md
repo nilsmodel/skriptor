@@ -207,6 +207,16 @@ installation.
 - The Redis healthcheck passes the password in `REDISCLI_AUTH` instead of
   `redis-cli -a`, so it no longer shows up in the host's process list every
   10 seconds.
+- SSO accounts: `email_verified` now describes the stored address and is true
+  only while that address is the one the IdP currently reports as verified.
+  Before, it copied the last `email_verified` claim, even when the account kept
+  a different address: when the new verified address belongs to another
+  account (now logged as `oidc_email_not_synced`), or when the claim carried no
+  address and the account got the `<sub>@sso.local` placeholder. Completion
+  e-mails and the approval mails of pilot mode go only to verified addresses,
+  so they can no longer reach an address the IdP no longer confirms for that
+  account. Existing accounts are corrected on their next SSO login; no
+  migration.
 
 ### Added
 

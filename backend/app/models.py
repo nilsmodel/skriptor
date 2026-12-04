@@ -87,6 +87,9 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=_uuid)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
+    # True when `email` itself is confirmed: local accounts (entered by an admin) and
+    # SSO accounts whose stored address is the IdP's current verified one. Never for
+    # the <subject>@sso.local placeholder. Only a verified address may receive mail.
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     display_name: Mapped[str | None] = mapped_column(String(255))
 

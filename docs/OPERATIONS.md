@@ -933,9 +933,10 @@ sie):
 
 - Inhalt: Status und Link zum Auftrag. Den Dateinamen der Aufnahme nur mit
   `NOTIFY_INCLUDE_FILENAME=true`; Transkripttext nie.
-- Empfänger: nur Konten mit bestätigter Adresse (`email_verified`; SSO-Konten ohne bestätigte
-  Adresse haben eine Platzhalteradresse `…@sso.local` und bekommen nichts), die die Mails nicht
-  abgeschaltet haben. Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine.
+- Empfänger: nur Konten mit bestätigter Adresse (`email_verified`; bei SSO-Konten nur, solange der
+  IdP die gespeicherte Adresse beim letzten Login als verifiziert gemeldet hat; SSO-Konten ohne
+  bestätigte Adresse haben eine Platzhalteradresse `…@sso.local` und bekommen nichts), die die Mails
+  nicht abgeschaltet haben. Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine.
 - Abschalten: Jede Person kann die Mails auf der Kontoseite („Benachrichtigungen“) abschalten
   (`PATCH /api/account/preferences`, `notify_on_completion`). Der Schalter erscheint nur, wenn SMTP
   eingerichtet ist.

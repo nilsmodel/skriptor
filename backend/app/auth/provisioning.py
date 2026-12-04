@@ -111,12 +111,17 @@ async def provision(
             raise AccountDisabled(user.id)
         # Sync authoritative attributes from the IdP on each login.
         user.app_role = app_role
-        user.email_verified = email_verified
         user.display_name = None  # not kept for SSO accounts (D16)
         if email and normalize_email(email) != user.email:
             clash = await get_user_by_email(db, email)
             if clash is None:
                 user.email = normalize_email(email)
+            else:
+                log.warning("oidc_email_not_synced", user_id=str(user.id), reason="in_use")
+        # email_verified describes the STORED address (mail may go only to a verified
+        # one): true only while it is the IdP's current verified address. An old
+        # address kept because the new one belongs to another account is not.
+        user.email_verified = email is not None and normalize_email(email) == user.email
         user.last_login_at = now
         user.last_activity_at = now
         # An admin account is always approved (approval.py): the IdP's admin role
@@ -139,7 +144,7 @@ async def provision(
     status = approval.initial_status(pilot_mode=await pilot_mode_enabled(db), role=app_role)
     user = User(
         email=normalize_email(email) if email else f"{subject}@sso.local",
-        email_verified=email_verified,
+        email_verified=bool(email),  # the placeholder is never verified
         identity_provider=IdentityProvider.keycloak,
         external_issuer=issuer,
         external_subject=subject,

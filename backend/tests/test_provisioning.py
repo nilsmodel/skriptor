@@ -51,12 +51,15 @@ async def test_existing_identity_found_by_subject_ignores_unverified_email(clien
     again = await _provision(email="mallory@example.com", email_verified=False)
     assert again.id == first.id
     assert again.email == "alice@example.com"
+    # The IdP no longer confirms the kept address.
+    assert again.email_verified is False
 
 
 async def test_verified_email_change_is_synced(client):
     await _provision(email="alice@example.com", email_verified=True)
     user = await _provision(email="alice.new@example.com", email_verified=True)
     assert user.email == "alice.new@example.com"
+    assert user.email_verified is True
 
 
 def _row(user_id) -> User:
@@ -124,3 +127,31 @@ async def test_new_sso_account_is_audited_without_its_address(client):
     # A second sign-in creates nothing.
     await _provision(email="alice@example.com", email_verified=True)
     assert [e for e, _, _ in _audit()].count("user_created") == 1
+
+
+# email_verified describes the STORED address, so a mail gate on the flag never passes
+# for an address the IdP does not currently confirm for this identity.
+async def test_placeholder_is_never_verified(client):
+    # Verified claim but no address: the account gets the placeholder.
+    user = await _provision(email=None, email_verified=True)
+    assert user.email == "sub-1@sso.local"
+    assert user.email_verified is False
+    again = await _provision(email=None, email_verified=True)
+    assert again.id == user.id
+    assert again.email_verified is False
+
+
+async def test_kept_address_is_unverified_while_the_new_one_is_taken(client, create_user):
+    create_user(email="boss@example.com")
+    first = await _provision(email="alice@example.com", email_verified=True)
+    assert first.email_verified is True
+
+    again = await _provision(email="boss@example.com", email_verified=True)
+    assert again.id == first.id
+    assert again.email == "alice@example.com"
+    assert again.email_verified is False
+
+    # Once the IdP confirms the stored address again, it counts as verified again.
+    back = await _provision(email="Alice@Example.com", email_verified=True)
+    assert back.email == "alice@example.com"
+    assert back.email_verified is True

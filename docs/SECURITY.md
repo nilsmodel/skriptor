@@ -30,8 +30,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Kontenübernahme-Schutz**: OIDC-Identität über `(iss, sub)` (eindeutig in der DB), **nie nur
   E-Mail**; kein Auto-Linking: Kollidiert die E-Mail eines neuen SSO-Kontos mit einem bestehenden
   Konto, wird der Login abgelehnt. E-Mail-Adressen nur mit `email_verified` (sonst Platzhalter
-  `<sub>@sso.local`). SSO-Konten können sich nicht per Passwort anmelden; `create-admin` lehnt sie
-  ab. → `app/auth/provisioning.py`, `app/auth/routes.py`, `app/manage.py`
+  `<sub>@sso.local`). Das Feld `email_verified` beschreibt die gespeicherte Adresse: Es ist nur
+  gesetzt, solange sie die Adresse ist, die der IdP aktuell als verifiziert meldet. Der Platzhalter
+  gilt nie als verifiziert, ebenso eine alte Adresse, die bleibt, weil die neue verifizierte schon
+  einem anderen Konto gehört (Log `oidc_email_not_synced`). SSO-Konten können sich nicht per
+  Passwort anmelden; `create-admin` lehnt sie ab. → `app/auth/provisioning.py`,
+  `app/auth/routes.py`, `app/manage.py`
 - **Session-Rotation**: neue Session-ID bei jedem Login; eine vom Browser mitgeschickte ältere
   Session verwirft die App dabei serverseitig (lokal und SSO). **Invalidierung aller Sessions** bei
   Passwortänderung, bei Rollenwechsel oder Deaktivierung durch einen Admin und beim Löschen eines
