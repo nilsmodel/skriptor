@@ -23,27 +23,42 @@ from app.security.sessions import (
     touch_session,
 )
 
-_UNAUTH = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nicht angemeldet")
-_FORBIDDEN = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Keine Berechtigung")
-_CSRF = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF-Prüfung fehlgeschlagen")
-_MUST_CHANGE = HTTPException(
-    status_code=status.HTTP_403_FORBIDDEN,
-    detail="Passwortänderung erforderlich",
-    headers={"X-Reason": "password-change-required"},
-)
+
+# Factories, not shared instances: re-raising one exception object chains every
+# request's frames (and the session data in their locals) onto its __traceback__.
+def _unauth() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nicht angemeldet")
+
+
+def _forbidden() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Keine Berechtigung")
+
+
+def _csrf_failed() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail="CSRF-Prüfung fehlgeschlagen"
+    )
+
+
+def _must_change() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Passwortänderung erforderlich",
+        headers={"X-Reason": "password-change-required"},
+    )
 
 
 async def current_session(request: Request) -> tuple[str, SessionData]:
     result = await get_session(request)
     if result is None:
-        raise _UNAUTH
+        raise _unauth()
     sid, data = result
 
     # SSO-only operation: password sessions issued before LOCAL_LOGIN_ENABLED was
     # switched off end on their next request instead of running out their TTL.
     if data.auth_method == "local" and not settings.local_login_active:
         await destroy_session_by_sid(sid, data.user_id)
-        raise _UNAUTH
+        raise _unauth()
 
     # Tie the app session to the Keycloak session: if tokens can no longer be
     # refreshed, force re-authentication.
@@ -52,7 +67,7 @@ async def current_session(request: Request) -> tuple[str, SessionData]:
 
         if not await ensure_valid_oidc(sid, data):
             await destroy_session_by_sid(sid, data.user_id)
-            raise _UNAUTH
+            raise _unauth()
 
     await touch_session(sid, data)  # sliding-window renewal
     return sid, data
@@ -66,7 +81,7 @@ async def current_user(
     user = await get_user_by_id(db, data.user_id)
     # An account being erased is off limits like a disabled one.
     if user is None or user.disabled or user.deletion_requested_at is not None:
-        raise _UNAUTH
+        raise _unauth()
     return user
 
 
@@ -93,14 +108,14 @@ async def approved_user(user: User = Depends(current_user)) -> User:
 async def active_user(user: User = Depends(approved_user)) -> User:
     """A fully usable account — blocks access while a password change is pending."""
     if user.must_change_password:
-        raise _MUST_CHANGE
+        raise _must_change()
     return user
 
 
 def require_role(*roles: AppRole) -> Callable[..., Awaitable[User]]:
     async def _dep(user: User = Depends(active_user)) -> User:
         if user.app_role not in roles:
-            raise _FORBIDDEN
+            raise _forbidden()
         return user
 
     return _dep
@@ -117,4 +132,4 @@ async def require_csrf(
         return
     sid, data = session
     if not csrf.validate(request, sid, data.csrf_secret, data.csrf_key_version):
-        raise _CSRF
+        raise _csrf_failed()

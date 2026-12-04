@@ -88,6 +88,12 @@ installation.
   exception object, whose traceback collected the frames of every failed
   attempt (request body with the entered password included) for the lifetime
   of the process; each rejection now raises a fresh exception.
+- The same for the guards on every protected route: missing or expired
+  session (`401`), missing role, failed CSRF check and pending password change
+  (`403`) each re-raised one shared exception object, whose traceback kept the
+  frames of every rejected request (session id and session data with the CSRF
+  secret included) and grew with each rejection. They now raise a fresh
+  exception per request.
 - A successful login (local or SSO) revokes the session whose cookie the
   browser sent along, so an older or leaked copy of that session id stops
   working.
