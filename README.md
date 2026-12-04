@@ -86,8 +86,9 @@ Architecture, auth design and security controls are documented in
 [docs/SECURITY.md](docs/SECURITY.md).
 
 > **Language note:** the in-depth guides under [`docs/`](docs/) (architecture,
-> security, operations, GPU) are currently written in **German**. This README,
-> [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md) are in English.
+> security, operations, runbooks, GPU) are currently written in **German**.
+> This README, [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md)
+> are in English.
 
 ## Screenshots
 
@@ -278,6 +279,8 @@ See `.env.example` for the complete, commented list.
 - **Production Keycloak, real TLS domains, backups, image pinning, updates and
   rollback, hardening:**
   see [docs/OPERATIONS.md](docs/OPERATIONS.md).
+- **Runbooks** (draining the worker, rotating secrets, restoring, operating
+  limits): see [docs/RUNBOOKS.md](docs/RUNBOOKS.md).
 
 ## Security highlights
 

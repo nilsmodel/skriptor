@@ -814,6 +814,33 @@ installation.
   a key that docker-compose.yml does not use, or when the caddy service passes
   a variable that no Caddyfile reads.
 
+### Documentation
+
+- New `docs/RUNBOOKS.md` (German): draining the worker before it stops
+  (`celery control cancel_consumer`/`add_consumer`, so a running job neither
+  holds up an update nor is killed at the end of the stop grace period),
+  rotating every secret (database roles including the least-privilege role,
+  Redis, MinIO root credentials and service user, OIDC client, HF token and
+  SMTP password, and an emergency rotation of `app_secret_key` that switches
+  off 2FA for all accounts and ends all sessions), restoring the application
+  database from an unencrypted dump (the encrypted sets of the `backup`
+  profile: docs/OPERATIONS.md, "Backups") with the erasure-journal replay,
+  restoring the bundled Keycloak's database, rebuilding after a total loss,
+  and the operating limits (single node, failure matrix, RPO/RTO, throughput,
+  what is deliberately not provided). The database commands read the role
+  and database name from the `postgres` container, so they also work with
+  the `skriptor` names of `.env.subpath.example`. Steps that change state are
+  chained with `&&`: a failed `psql`, `pg_restore` or `kcadm` call, an
+  unreadable dump, an empty new secret or an unset worker variable stops the
+  chain before services are recreated, a database is dropped or a secret file
+  is replaced. A restore ends all sessions, so privileges revoked after the
+  dump do not come back in an open session. Keycloak dumps go to the new,
+  gitignored `backups-keycloak/` directory. A unit test checks the services,
+  secrets, volumes, make targets, CLI commands, Celery queue, Redis keys,
+  database names and table columns its commands use, that each shell block
+  parses, and, with stubbed `docker` and `make`, that a failing step stops
+  the rest of its chain.
+
 ## [0.2.0] — 2026-12-02
 
 Hardening release. It tightens client-IP trust behind proxies, the bundled

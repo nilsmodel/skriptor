@@ -1,5 +1,8 @@
 # Betrieb & Produktion
 
+Wartung und Störungen (Worker drainen, Secrets rotieren, Wiederherstellung, Betriebsgrenzen):
+[RUNBOOKS.md](RUNBOOKS.md).
+
 ## Profile
 
 `COMPOSE_PROFILES` steuert, was läuft (in `.env` oder als Env-Var):
@@ -306,7 +309,8 @@ Für Produktion in `caddy/Caddyfile`:
   `docker compose run --rm minio-init` (setzt das neue Secret) und api, maintenance und Worker neu
   erzeugen: `docker compose up -d --no-deps --force-recreate api maintenance worker`, auf dem
   GPU-Host `docker compose up -d --no-deps --force-recreate api maintenance worker-gpu` (ein
-  genannter Dienst startet auch außerhalb der aktiven Profile, `worker` dort also den CPU-Worker).
+  genannter Dienst startet auch außerhalb der aktiven Profile, `worker` dort also den CPU-Worker);
+  mit Profil `backup` zusätzlich `pg-backup`, das den Bucket mit demselben User liest.
   Dazwischen schlagen Speicherzugriffe kurz fehl.
 - **Service-User kompromittiert:** sperren, neue Keys, alten User löschen. `minio-init` entsperrt
   den alten User nicht und legt den neuen an:
@@ -316,7 +320,7 @@ Für Produktion in `caddy/Caddyfile`:
   mcx admin user disable local "$old"
   rm secrets/minio_app_access_key secrets/minio_app_secret_key && make secrets
   docker compose run --rm minio-init
-  docker compose up -d --no-deps --force-recreate api maintenance worker   # GPU-Host: worker-gpu
+  docker compose up -d --no-deps --force-recreate api maintenance worker   # GPU-Host: worker-gpu; Profil backup: + pg-backup
   mcx admin user remove local "$old"
   ```
 - **Prod-Fail-Fast:** Mit `ENVIRONMENT=prod` verweigern api, migrate und Worker den Start, wenn
@@ -326,6 +330,8 @@ Für Produktion in `caddy/Caddyfile`:
   Feldnamen, nie Werte. **Achtung:** `app_secret_key` einer bestehenden Instanz **nicht** neu
   erzeugen — daraus werden per HKDF getrennte Schlüssel für TOTP (gespeicherte 2FA-Secrets würden
   unlesbar, Konten mit 2FA könnten sich nicht mehr anmelden) und CSRF-Signaturen abgeleitet.
+  Rotation aller Secrets, für diesen Schlüssel nur im Notfall:
+  [RUNBOOKS.md](RUNBOOKS.md#secrets-rotieren).
 - Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
   `docker-compose.yml` auf externe Quellen umstellen.
 
@@ -1185,6 +1191,9 @@ dieser Schlüssel noch passt. Auf einem anderen Host: `backup/` und `./backups` 
 
 ### Restore
 
+Weitere Fälle (unverschlüsselte Dumps, Keycloak-Dumps ohne `BACKUP_KEYCLOAK_DB`, Totalverlust):
+[RUNBOOKS.md](RUNBOOKS.md#wiederherstellung).
+
 Nur im Wartungsfenster und erst nach einer erfolgreichen Restore-Probe des Satzes. App-DB,
 Keycloak-DB und Bucket aus **demselben Satz** nehmen: SSO-Konten hängen an Issuer und `sub` der
 Keycloak. Nur in dieselbe oder eine neuere Skriptor-Version einspielen (`migrate` hebt das Schema
@@ -1693,6 +1702,8 @@ erreichbar war; der Nutzer startet den Auftrag danach neu. Stellt der Broker die
 doch noch zu, überspringt der Worker sie. Ohne Prometheus eignet sich der Aufruf ohne `--fail` auch
 als Cron-Check. API und Worker im selben Schritt aktualisieren: Ein Worker ohne Lease (ältere
 Version) ließe jeden laufenden Job als hängend erscheinen; dann kein `--fail`.
+Vor einem Neustart oder Neubau des Workers laufende Jobs abwarten: „Updates und Neustarts ohne
+Jobverlust (Drain)“ bzw. [Worker drainen](RUNBOOKS.md#worker-drainen).
 
 Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.
 Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Image auf dessen

@@ -403,9 +403,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Reset per UI. Bei Verlust des Faktors schaltet nur jemand mit Shell-Zugriff auf den api-Container
   die 2FA ab (`app.manage reset-totp`); bestehende Sessions des Kontos bleiben dabei gültig. Für
   SSO-Konten gilt die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
-- **Keine Rotation von `app_secret_key`**: CSRF- und TOTP-Schlüssel sind getrennte HKDF-Subkeys
-  desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte 2FA-Secrets unlesbar
-  (diese Konten können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen. Der
+- **Keine nahtlose Rotation von `app_secret_key`**: CSRF-, TOTP- und `email_ref`-Schlüssel sind
+  getrennte HKDF-Subkeys desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte
+  2FA-Secrets unlesbar (diese Konten können sich nicht mehr anmelden) und die CSRF-Tokens offener
+  Sitzungen ungültig, und die `email_ref` älterer Audit-Einträge lassen sich keiner Adresse mehr
+  zuordnen (`audit-ref`); ein Umschlüsseln ist nicht vorgesehen. Die Notfall-Rotation (RUNBOOKS.md,
+  „Secrets rotieren“) schaltet deshalb die 2FA aller Konten ab und beendet alle Sitzungen. Der
   Lese-Fallback für TOTP-Secrets vor der Schlüsseltrennung bleibt im Code.
 - **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security. Ohne
   `POSTGRES_APP_USER` (Default) nutzen API, Wartungsdienst, Worker und Migrationen ein gemeinsames
