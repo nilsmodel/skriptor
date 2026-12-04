@@ -41,7 +41,7 @@ docker-compose.yml
 ## Development environment
 
 Prerequisites: **Docker Desktop** (or a Docker Engine), plus **Python 3.13** and
-**Node 22** (22.12 or newer) if you want to run the backend/frontend toolchains
+**Node 22** (22.22.2 or newer) if you want to run the backend/frontend toolchains
 directly on your host.
 
 ### Full stack (Docker)

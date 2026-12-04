@@ -861,7 +861,8 @@ installation.
   104, Safari 16) and keeps the license headers of React and React Router in
   the bundle (Vite 6+ strips them). Same files and texts; CommonJS
   dependencies (React) are now wrapped lazily, +1.4 kB (+0.7 kB gzip).
-  Running the frontend toolchain on the host needs Node.js 22.12 or newer.
+  Running the frontend toolchain on the host needs Node.js 22.22.2 or newer
+  (the build alone 22.12; the tests need jsdom 31's floor).
 - **Backend dependencies:** every pin in `backend/pyproject.toml` (base and
   `[dev]`) is current and `backend/requirements.lock` is re-locked with all
   transitive packages: fastapi 0.133.1 → 0.165.1, starlette 1.3.1 → 1.10.0,
@@ -898,6 +899,11 @@ installation.
   Babel 7.29.x, PostCSS 8.5.33, @testing-library/dom 10.4.2, Browserslist
   4.29.6), each released at least 7 days earlier, like Dependabot's cooldown.
   The production bundle is byte-identical.
+  - Test environment: jsdom 25.0.1 → 31.0.1 and @testing-library/jest-dom
+    6.9.1 → 8.0.0 (the line made for Vitest 5). Both run only in `npm test`;
+    the tests pass unchanged. jsdom 31 drops 39 packages from the dev tree
+    (among them ws, form-data and the deprecated whatwg-encoding) and needs
+    Node.js 22.22.2 or newer (CONTRIBUTING.md).
 
 ### Fixed
 
