@@ -75,7 +75,6 @@ def create_app() -> FastAPI:
         title=settings.brand_name,  # branded API docs title (white-label)
         version="0.2.0",
         lifespan=lifespan,
-        root_path=settings.base_path,  # external mount prefix (subpath deployments)
         docs_url="/api/docs" if not settings.is_prod else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if not settings.is_prod else None,
@@ -133,6 +132,12 @@ def create_app() -> FastAPI:
     _register_exception_handlers(app)
     _register_middleware(app)
     _register_routers(app)
+    if settings.base_path:
+        from app.root_path import RootPathMiddleware
+
+        # External mount prefix (subpath deployments). Added last = outermost, so every
+        # other middleware sees it, as with FastAPI's deprecated root_path argument.
+        app.add_middleware(RootPathMiddleware, root_path=settings.base_path)
     return app
 
 
@@ -189,7 +194,8 @@ def _register_middleware(app: FastAPI) -> None:
     # Right inside the request log: the measured duration covers the app and every
     # other middleware.
     app.add_middleware(RequestMetricsMiddleware)
-    # Outermost: logs every request once, also the ones an inner layer refused.
+    # Outermost (only the subpath prefix wraps it, see create_app): logs every request
+    # once, also the ones an inner layer refused.
     app.add_middleware(RequestLogMiddleware)
 
 

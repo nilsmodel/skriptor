@@ -1017,6 +1017,12 @@ installation.
     (`/api/jobs/{job_id}`); dashboards and alert rules need no change.
     fastapi now pulls in `opentelemetry-api` (no SDK, no exporter: nothing is
     sent).
+  - fastapi deprecates its `root_path` argument, and every API start of a
+    subpath install (`BASE_PATH` set) printed a `FastAPIDeprecationWarning`
+    outside the structured log. A small ASGI middleware (`app/root_path.py`)
+    now sets the prefix the way fastapi did itself; URLs, the OpenAPI
+    `servers` entry and the docs page stay the same, and a fastapi release
+    that drops the argument cannot break subpath installs.
 - **Worker ML stack** (`[worker]` in `backend/pyproject.toml` and
   `backend/requirements-gpu.lock`): transformers 4.57.6 → 5.24.1, nltk
   3.10.0 → 3.10.4 and whisperx 3.8.6 → 3.8.7rc1. The whisperx release

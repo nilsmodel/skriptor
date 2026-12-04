@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from httpx import ASGITransport, AsyncClient
 
+from app.root_path import RootPathMiddleware
 from app.security.headers import SecurityHeadersMiddleware
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -22,7 +23,7 @@ HARDENING = {
 
 
 def _mini(root_path: str = "") -> FastAPI:
-    app = FastAPI(root_path=root_path)
+    app = FastAPI()
 
     @app.get("/api/cached")
     async def cached():
@@ -40,6 +41,8 @@ def _mini(root_path: str = "") -> FastAPI:
         return PlainTextResponse("x", headers={"Cache-Control": "public, max-age=600"})
 
     app.add_middleware(SecurityHeadersMiddleware)
+    if root_path:
+        app.add_middleware(RootPathMiddleware, root_path=root_path)  # as app.main does
     return app
 
 
