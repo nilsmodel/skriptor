@@ -326,8 +326,10 @@ installation.
   policy, so do not use it (docs/OPERATIONS.md, "Image-Pinning"). The bundled
   Keycloak has no image name and is never pulled either.
 - The BuildKit frontend that parses `backend/Dockerfile` is pinned by digest
-  (`# syntax=docker/dockerfile:1.9.0@sha256:…`, the same image as `1.9`), like
-  the base images; it is bumped by hand, Dependabot does not read that line.
+  and moves from the `1.9` tag to 1.29.0
+  (`# syntax=docker/dockerfile:1.29.0@sha256:…`), like the base images; it is
+  bumped by hand, Dependabot does not read that line. The Dockerfile builds
+  unchanged and without build-check warnings.
 - The CI image-pin check (now `scripts/check-image-pins.py`, unit-tested)
   no longer passes image names without tag or registry (`FROM redis`,
   `image: redis`) as build stages: only a name an earlier `FROM … AS` declares
