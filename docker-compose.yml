@@ -58,6 +58,11 @@ secrets:
     file: ./secrets/app_secret_key
   postgres_password:
     file: ./secrets/postgres_password
+  # Password api, maintenance and the workers connect with: the owner's (above) by
+  # default, that of the least-privilege role once POSTGRES_APP_USER is set
+  # (docs/OPERATIONS.md).
+  postgres_app_password:
+    file: ./secrets/postgres${POSTGRES_APP_USER:+_app}_password
   redis_password:
     file: ./secrets/redis_password
   minio_access_key:
@@ -168,7 +173,13 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-whisperx}
+      # The owner: migrate runs the migrations as POSTGRES_USER and, with
+      # POSTGRES_APP_USER set, creates that least-privilege role and re-applies its
+      # grants after every upgrade (app/db_roles.py). api, maintenance and the workers
+      # connect as POSTGRES_APP_USER instead (if set) and mount postgres_app_password
+      # as postgres_password.
       POSTGRES_USER: ${POSTGRES_USER:-whisperx}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       MINIO_ENDPOINT_INTERNAL: minio:9000
@@ -248,6 +259,9 @@ services:
     secrets:
       - app_secret_key
       - postgres_password
+      # The least-privilege role's password (= postgres_password while POSTGRES_APP_USER
+      # is unset); read as postgres_app_password by app/db_roles.py.
+      - postgres_app_password
       - redis_password
       - minio_access_key
       - minio_secret_key
@@ -277,12 +291,16 @@ services:
         condition: service_completed_successfully
     environment:
       <<: *backend_env
+      # The least-privilege role if POSTGRES_APP_USER is set, else the owner.
+      POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-whisperx}}
       # Pilot mode mails the admins from the API (app/auth/approval.py). Empty in
       # .env = secrets/smtp_password applies (an empty variable counts as unset).
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     secrets:
       - app_secret_key
-      - postgres_password
+      # Read as /run/secrets/postgres_password: the password of POSTGRES_USER above.
+      - source: postgres_app_password
+        target: postgres_password
       - redis_password
       - minio_access_key
       - minio_secret_key
@@ -328,12 +346,16 @@ services:
     command: ["python", "-m", "app.maintenance"]
     environment:
       <<: *backend_env
+      # Runtime database role, as in api.
+      POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-whisperx}}
       # The erasure journal file (app/privacy/journal.py) on its own volume, outside
       # pgdata: what was deleted after a dump survives the restore of that dump.
       ERASURE_JOURNAL_DIR: /var/lib/skriptor/journal
     secrets:
       - app_secret_key
-      - postgres_password
+      # Read as /run/secrets/postgres_password: the password of POSTGRES_USER above.
+      - source: postgres_app_password
+        target: postgres_password
       - redis_password
       - minio_access_key
       - minio_secret_key
@@ -382,6 +404,8 @@ services:
         condition: service_completed_successfully
     environment: &worker_env
       <<: *backend_env
+      # Runtime database role, as in api.
+      POSTGRES_USER: ${POSTGRES_APP_USER:-${POSTGRES_USER:-whisperx}}
       # The HF token only the workers use; SMTP_PASSWORD as in api. Empty in .env =
       # secrets/hf_token and secrets/smtp_password apply (empty counts as unset).
       HF_TOKEN: ${HF_TOKEN:-}
@@ -401,7 +425,8 @@ services:
       DO_NOT_TRACK: "1"
     secrets:
       - app_secret_key
-      - postgres_password
+      - source: postgres_app_password
+        target: postgres_password
       - redis_password
       - minio_access_key
       - minio_secret_key
@@ -464,7 +489,8 @@ services:
       CUDA_CACHE_PATH: /models/cache/nv
     secrets:
       - app_secret_key
-      - postgres_password
+      - source: postgres_app_password
+        target: postgres_password
       - redis_password
       - minio_access_key
       - minio_secret_key

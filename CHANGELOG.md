@@ -501,6 +501,15 @@ installation.
   technical and organisational measures, and a checklist of points for the
   operator to check. It is not legal advice. The README has a new "Privacy"
   section that states only what the code does.
+- Optional least-privilege database role (`POSTGRES_APP_USER`, off by
+  default). When set, api, maintenance and the workers connect as that role,
+  which may only read and write rows: no DDL, no `TRUNCATE`, no superuser
+  powers such as `COPY … TO PROGRAM`, and they no longer receive the owner's
+  password.
+  `migrate` stays the owner and creates the role or resets its password and
+  grants after every `alembic upgrade` (`app/db_roles.py`), also on existing
+  volumes. `make secrets` now creates `secrets/postgres_app_password`.
+  Without the variable nothing changes (docs/OPERATIONS.md).
 
 ### Changed
 

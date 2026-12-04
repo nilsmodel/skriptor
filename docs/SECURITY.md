@@ -301,6 +301,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; sein Healthcheck
   übergibt das Passwort per `REDISCLI_AUTH` statt `-a`, also nicht in der Prozessliste des Hosts;
   Postgres scram-sha-256.
+- **DB-Rechte** (optional, `POSTGRES_APP_USER`): api, maintenance und Worker verbinden sich als
+  Rolle mit reinen Zeilenrechten (`SELECT`/`INSERT`/`UPDATE`/`DELETE`; kein DDL, kein `TRUNCATE`,
+  kein Superuser, z. B. kein `COPY … TO PROGRAM`) und erhalten das Owner-Passwort nicht; nur
+  `migrate` und `pg-backup` nutzen den Owner. `migrate` setzt Rolle und Rechte nach jedem Upgrade
+  neu. Ohne die Variable bleibt es beim gemeinsamen Owner-Konto (OPERATIONS.md, „Eingeschränkte
+  DB-Rolle“). → `app/db_roles.py`, `alembic/env.py`, `docker-compose.yml`
 - **Prod-Fail-Fast**: Mit `ENVIRONMENT=prod` starten api, migrate, Worker und `app.manage` nicht bei
   `app_secret_key` < 32 Zeichen, leeren/Platzhalter-Passwörtern bzw. MinIO-Schlüsseln,
   `COOKIE_SECURE=false` oder (mit `OIDC_ENABLED=true`) dem früher mitgelieferten, öffentlich
@@ -375,8 +381,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte 2FA-Secrets unlesbar
   (diese Konten können sich nicht mehr anmelden); eine Rotation ist nicht vorgesehen. Der
   Lese-Fallback für TOTP-Secrets vor der Schlüsseltrennung bleibt im Code.
-- **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security; API, Worker und
-  Migrationen nutzen ein gemeinsames DB-Konto (`POSTGRES_USER`, im Postgres-Image Superuser).
+- **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security. Ohne
+  `POSTGRES_APP_USER` (Default) nutzen API, Wartungsdienst, Worker und Migrationen ein gemeinsames
+  DB-Konto (`POSTGRES_USER`, im Postgres-Image Superuser); Codeausführung in der api oder im Worker
+  (der fremde Mediendateien dekodiert) reicht dann bis zu DDL und `COPY … TO PROGRAM` im
+  Postgres-Container. Auch mit der eingeschränkten Rolle können api, Wartungsdienst und Worker alle
+  App-Daten lesen und ändern, einschließlich Rollen und Audit-Log (das brauchen Löschläufe und
+  Pseudonymisierung).
 - **Subpath-Modus = geteilte Origin**: Skriptor teilt sich die Origin mit allen Apps hinter demselben
   äußeren Proxy-Host; `Path=`, Origin-Allowlist, CORS und `SameSite` trennen diese Apps nicht.
   Skript-Code einer Nachbar-App (oder eine XSS darin) kann im Namen angemeldeter Nutzer handeln.
@@ -494,11 +505,13 @@ SSO-Provisionierung, `create-admin`, Quoten, Jobs-API und das Löschen von Jobs 
 Phasen, laufende Jobs, Speicherfehler, Audit-Pseudonymisierung, Redis-Reste; die strikten
 Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client), das
 Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der Datei, Wiederholen nach einem Restore,
-Migration `0007`) und die Rotation des Backup-Sidecars (`BACKUP_KEEP`, als Shell-Test). CI (`.github/workflows/ci.yml`): ruff-Lint +
+Migration `0007`), die Rechte der eingeschränkten DB-Rolle (`POSTGRES_APP_USER`) und die Rotation
+des Backup-Sidecars (`BACKUP_KEEP`, als Shell-Test). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
-Frontend-Build, Compose-Validierung über alle Profile, `caddy validate` beider Caddyfiles,
-`scripts/test-kc-admin-block.sh`, `scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung
-sowie die Scans aus „Lieferkette“. Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell
-gegen einen laufenden Stack (nicht in CI).
+Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
+`caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,
+`scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“.
+Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht
+in CI).
 **Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak,
 MinIO/Presigned-URLs, die Worker-Pipeline und das GPU-Image.

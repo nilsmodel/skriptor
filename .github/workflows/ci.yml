@@ -144,6 +144,25 @@ jobs:
               assert env(n)["HF_TOKEN"] == "hf_ci" and env(n)["SMTP_PASSWORD"] == "pw_ci", n
               assert {"hf_token", "smtp_password"} <= sec(n), n
           ' || { echo "::error::HF_TOKEN/SMTP_PASSWORD reach a service that does not use them"; exit 1; }
+          # Least-privilege DB role, opt-in: api, maintenance and the workers use the owner
+          # account unless POSTGRES_APP_USER is set; migrate and pg-backup always stay the owner.
+          for app_user in "" skriptor_app; do
+            POSTGRES_APP_USER="$app_user" COMPOSE_PROFILES=cpu,gpu,backup docker compose config --format json \
+              | python3 -c 'import json,sys
+          c = json.load(sys.stdin); s = c["services"]; app = sys.argv[1]
+          src = "postgres_app_password" if app else "postgres_password"
+          assert c["secrets"]["postgres_app_password"]["file"].endswith("/secrets/" + src), src
+          for n in ("api", "maintenance", "worker", "worker-gpu"):
+              assert s[n]["environment"]["POSTGRES_USER"] == (app or "whisperx"), n
+              pw = [x for x in s[n]["secrets"] if x["source"].startswith("postgres")]
+              assert pw == [{"source": "postgres_app_password", "target": "postgres_password"}], n
+          m = s["migrate"]["environment"]
+          assert (m["POSTGRES_USER"], m["POSTGRES_APP_USER"]) == ("whisperx", app), "migrate"
+          pw = sorted(x["source"] for x in s["migrate"]["secrets"] if x["source"].startswith("postgres"))
+          assert pw == ["postgres_app_password", "postgres_password"], "migrate"
+          assert [x["source"] for x in s["pg-backup"]["secrets"]] == ["postgres_password"]' "$app_user" \
+              || { echo "::error::POSTGRES_APP_USER='$app_user' wired wrongly"; exit 1; }
+          done
       - name: Validate Caddyfiles (pinned + latest Caddy)
         run: |
           # The pinned image comes from docker-compose.yml, so CI and compose cannot drift.

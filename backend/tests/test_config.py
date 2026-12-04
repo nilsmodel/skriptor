@@ -214,7 +214,8 @@ def test_compose_hands_hf_token_and_smtp_password_only_to_their_users():
         return services[name]["environment"]
 
     def secrets(name: str) -> set:
-        return set(services[name].get("secrets", []))
+        # Long syntax ({source, target}, e.g. postgres_app_password) by its source.
+        return {x if isinstance(x, str) else x["source"] for x in services[name].get("secrets", [])}
 
     for name in ("migrate", "maintenance"):
         assert not {"HF_TOKEN", "SMTP_PASSWORD"} & env(name).keys(), name

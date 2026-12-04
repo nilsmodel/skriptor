@@ -11,6 +11,7 @@ import app.models  # noqa: F401,E402
 from alembic import context
 from app.config import settings
 from app.db import Base
+from app.db_roles import provision_app_role
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url_sync)
@@ -49,6 +50,14 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+            # Optional least-privilege role for api, maintenance and the workers,
+            # (re)created by the owner in the same transaction, so the tables of this
+            # upgrade are granted before they start. Online only: offline --sql output
+            # must never carry it.
+            if settings.postgres_app_user:
+                provision_app_role(
+                    connection, settings.postgres_app_user, settings.postgres_app_password
+                )
 
 
 if context.is_offline_mode():

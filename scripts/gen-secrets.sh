@@ -32,6 +32,9 @@ echo "Generating secrets in ./secrets/ ..."
 
 gen app_secret_key           rand_b64 48
 gen postgres_password        rand_hex 32
+# Used only with POSTGRES_APP_USER (least-privilege role for api, maintenance and the
+# workers; docs/OPERATIONS.md).
+gen postgres_app_password    rand_hex 32
 gen redis_password           rand_hex 32
 gen minio_access_key         rand_hex 8
 gen minio_secret_key         rand_hex 24

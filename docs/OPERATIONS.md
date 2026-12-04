@@ -266,6 +266,49 @@ Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfil
 - Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
   `docker-compose.yml` auf externe Quellen umstellen.
 
+## Eingeschränkte DB-Rolle für api, Wartungsdienst und Worker (optional)
+
+Standardmäßig verbinden sich api, `maintenance`, Worker und `migrate` als `POSTGRES_USER`. Das
+Postgres-Image legt dieses Konto als **Superuser** an, dem alle Tabellen gehören. Ist
+`POSTGRES_APP_USER` in `.env` gesetzt, verbinden sich api, `maintenance` und Worker (auch
+`docker compose exec api python -m app.manage …` und die `make`-Befehle für Aufbewahrung und
+Löschjournal) stattdessen als eigene Rolle, die nur Zeilen lesen und schreiben darf (`SELECT`,
+`INSERT`, `UPDATE`, `DELETE`): kein DDL, kein `TRUNCATE`, keine Superuser-Rechte wie
+`COPY … TO PROGRAM` oder das Lesen von Serverdateien, `alembic_version` nur lesend. Mehr brauchen
+Löschläufe, Pseudonymisierung und Löschjournal nicht. Das Owner-Passwort liegt dann nicht mehr in
+diesen Containern. `migrate` und `pg-backup` bleiben Owner: Nach jedem `alembic upgrade` legt
+`migrate` die Rolle an bzw. setzt ihr Passwort und ihre Rechte neu, in derselben Transaktion wie die
+Migrationen (`app/db_roles.py`). Das gilt auch für bestehende Volumes, denn die Init-Skripte des
+Images laufen nur bei leerem Datenverzeichnis.
+
+```bash
+make secrets                                  # legt nur das fehlende secrets/postgres_app_password an
+echo 'POSTGRES_APP_USER=skriptor_app' >> .env
+docker compose up -d                          # migrate legt die Rolle an, die Dienste verbinden neu
+docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
+  -c '\du skriptor_app' -c '\dp audit_events'  # skriptor_app=arwd, keine Attribute
+```
+
+- **Voraussetzungen:** Der Rollenname besteht aus Kleinbuchstaben, Ziffern und `_`, beginnt nicht
+  mit `pg_` und unterscheidet sich von `POSTGRES_USER`. Das Passwort hat mindestens 16 Zeichen
+  (`make secrets`: 64 Hex-Zeichen). Eine schon vorhandene Rolle dieses Namens darf weder
+  Superuser sein noch weitere Attribute oder Rollenmitgliedschaften haben. Sonst bricht `migrate`
+  ab (die Migrationen werden zurückgerollt), und api, `maintenance` und Worker starten nicht.
+- **Passwort rotieren:** `secrets/postgres_app_password` ersetzen, dann
+  `docker compose run --rm migrate` und
+  `docker compose up -d --force-recreate api maintenance worker` (GPU: `worker-gpu`).
+- **Zurück zum Owner:** `POSTGRES_APP_USER` aus `.env` entfernen und `docker compose up -d`. Die Rolle
+  kann bleiben; entfernen als Owner mit `DROP OWNED BY skriptor_app; DROP ROLE skriptor_app;`.
+- **Restore:** `pg_dump` enthält keine Rollen. Auf einem frischen Cluster fehlt die Rolle, und
+  `pg_restore --exit-on-error` bräche bei `GRANT … TO skriptor_app` ab; ein Dump von vor der
+  Umstellung enthält gar keine Rechte für die Rolle. Deshalb in Schritt 3 von „Restore“ (Abschnitt
+  „Backups“) `pg_restore` zusätzlich `--no-privileges` geben; das anschließende
+  `docker compose run --rm migrate` legt Rolle und Rechte neu an.
+- **Grenzen:** Die Rolle liest und ändert weiterhin alle Zeilen der App, also Konten (auch
+  `app_role`), Jobs und das Audit-Log (`audit_events`, auch `UPDATE`/`DELETE`). Sie verhindert
+  Superuser-Missbrauch und Schemaänderungen aus einer kompromittierten api, einem kompromittierten
+  Wartungsdienst oder Worker, nicht die Manipulation von App-Daten.
+
 ## Image-Pinning
 
 Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
@@ -857,6 +900,8 @@ in keiner Sicherung: Was er dort löscht, ist endgültig weg.
    docker compose run --rm migrate
    ```
 
+   Mit eingeschränkter DB-Rolle (`POSTGRES_APP_USER`) `pg_restore` zusätzlich `--no-privileges`
+   geben, `migrate` vergibt ihre Rechte danach neu („Eingeschränkte DB-Rolle“).
    `pg_restore --clean` reicht nicht: Es entfernt nur, was im Dump steht. Stammt der Dump von vor
    einem Update, blieben die Tabellen der neueren Migrationen stehen, und `migrate` bräche ab (API
    und Wartungsdienst starten dann nicht). `migrate` hebt einen älteren Dump auf den aktuellen

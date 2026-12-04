@@ -381,13 +381,22 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     assert env.pop("ERASURE_JOURNAL_DIR") == "/var/lib/skriptor/journal"
     api_env = dict(services["api"]["environment"])
     assert api_env.pop("SMTP_PASSWORD") == "${SMTP_PASSWORD:-}"
-    assert env == api_env == services["migrate"]["environment"]
+    # Like the API it connects as the least-privilege role when one is configured
+    # (POSTGRES_APP_USER, app/db_roles.py); migrate stays the owner.
+    runtime_user = "${POSTGRES_APP_USER:-${POSTGRES_USER:-whisperx}}"
+    assert env.pop("POSTGRES_USER") == api_env.pop("POSTGRES_USER") == runtime_user
+    migrate_env = dict(services["migrate"]["environment"])
+    assert migrate_env.pop("POSTGRES_USER") == "${POSTGRES_USER:-whisperx}"
+    assert env == api_env == migrate_env
     assert "ERASURE_JOURNAL_DIR" not in services["api"]["environment"]
     assert svc["volumes"] == ["erasurejournal:/var/lib/skriptor/journal"]
-    # Only the secrets it needs: no OIDC client secret, no bootstrap password.
-    assert set(svc["secrets"]) == {
+    # Only the secrets it needs: no OIDC client secret, no bootstrap password; the
+    # database password is that of POSTGRES_USER above.
+    assert [s for s in svc["secrets"] if isinstance(s, dict)] == [
+        {"source": "postgres_app_password", "target": "postgres_password"}
+    ]
+    assert {s for s in svc["secrets"] if isinstance(s, str)} == {
         "app_secret_key",
-        "postgres_password",
         "redis_password",
         "minio_access_key",
         "minio_secret_key",

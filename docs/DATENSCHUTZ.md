@@ -165,7 +165,8 @@ Skriptor bringt diese Maßnahmen mit (Details und Grenzen in [SECURITY.md](SECUR
   Datenexport der betroffenen Person ohne den Namen des Admins), Liste und Metadaten der Aufträge
   nicht.
 - **Trennung und Minimierung**: Netzsegmentierung (Datenbank, Redis, MinIO ohne Internetzugang und
-  ohne Host-Ports), E-Mail-Adressen im Audit-Protokoll und in der Kontosperre nur als pseudonyme
+  ohne Host-Ports), optional eine Datenbankrolle ohne DDL- und Superuser-Rechte für api,
+  Wartungsdienst und Worker (`POSTGRES_APP_USER`), E-Mail-Adressen im Audit-Protokoll und in der Kontosperre nur als pseudonyme
   Referenz, optional nur das Netz der IP-Adresse (`AUDIT_TRUNCATE_IP`), keine Anzeigenamen von SSO-Konten,
   keine Dateinamen in E-Mails (Standard), Access-Logs ohne volle IP-Adressen (Caddy: nur das Netz,
   API: keine).

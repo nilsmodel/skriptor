@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     postgres_db: str = "whisperx"
     postgres_user: str = "whisperx"
     postgres_password: str = "postgres"
+    # Optional least-privilege role for api, maintenance and worker (app/db_roles.py).
+    # Only the migrate service acts on these (and only it has the password): it
+    # connects as the owner above and (re)creates this role after every upgrade; the
+    # other services get the role's name and password as POSTGRES_USER and
+    # postgres_password (docker-compose.yml).
+    postgres_app_user: str = ""
+    postgres_app_password: str = ""
 
     # ---- Redis -----------------------------------------------------------
     redis_host: str = "redis"
