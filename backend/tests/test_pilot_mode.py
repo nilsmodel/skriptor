@@ -256,7 +256,7 @@ def test_admin_mail_is_not_sent_without_smtp(monkeypatch):
 def test_only_me_csrf_and_logout_skip_the_approval_check():
     """Every route that needs a session also needs an approved account, except the
     three the waiting page uses. A new route that forgets it fails here."""
-    from fastapi.routing import APIRoute
+    from fastapi.routing import APIRoute, iter_route_contexts
 
     from app.auth.deps import approved_user, current_session
 
@@ -269,8 +269,10 @@ def test_only_me_csrf_and_logout_skip_the_approval_check():
 
     open_to_waiting = set()
     guarded = set()
-    for route in _full_app().routes:
-        if not isinstance(route, APIRoute):
+    # Included routers form a tree: iterate the effective routes (full path, the
+    # dependencies of every including router).
+    for route in iter_route_contexts(_full_app().routes):
+        if not isinstance(route.original_route, APIRoute):
             continue
         deps = calls(route.dependant)
         if current_session not in deps:

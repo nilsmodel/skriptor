@@ -38,7 +38,9 @@ _T0 = datetime(2026, 11, 1, tzinfo=UTC)
 
 
 def _s3(code: str) -> S3Error:
-    return S3Error(code, "test", None, None, None, None)
+    return S3Error(
+        response=None, code=code, message="test", resource=None, request_id=None, host_id=None
+    )
 
 
 class FakeClient:
@@ -69,7 +71,7 @@ class FakeClient:
 
     def remove_objects(self, bucket, delete_object_list):
         self.calls.append("remove_objects")
-        names = [d._name for d in delete_object_list]
+        names = [d.name for d in delete_object_list]
         errors = self.delete_errors.pop(0) if self.delete_errors else []
         failed = {e.name for e in errors if e.code != "NoSuchKey"}
         for name in names:

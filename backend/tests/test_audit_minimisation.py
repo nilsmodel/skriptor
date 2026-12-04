@@ -382,15 +382,19 @@ def test_api_image_starts_uvicorn_without_access_log():
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_request_line_has_the_route_template_and_nothing_personal(captured_log):
-    from fastapi import FastAPI
+    from fastapi import APIRouter, FastAPI
 
     from app.request_log import RequestLogMiddleware
 
     app = FastAPI()
+    # Included under a prefix like the app's routers: the line has the full template.
+    account = APIRouter(prefix="/account")
 
-    @app.get("/api/account/export/{token}")
+    @account.get("/export/{token}")
     async def _export(token: str):
         return {"ok": True}
+
+    app.include_router(account, prefix="/api")
 
     @app.get("/api/healthz")
     async def _health():

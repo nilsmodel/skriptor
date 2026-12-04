@@ -51,6 +51,7 @@ the authoritative license text, so always consult the version you ship.
 | Alembic | `MIT` | https://github.com/sqlalchemy/alembic |
 | psycopg (3) | `LGPL-3.0-or-later` | https://github.com/psycopg/psycopg |
 | Celery | `BSD-3-Clause` | https://github.com/celery/celery |
+| tzdata (IANA time zone data for `zoneinfo`) | `Apache-2.0` | https://github.com/python/tzdata |
 | redis-py (client) | `MIT` | https://github.com/redis/redis-py |
 | PyJWT | `MIT` | https://github.com/jpadilla/pyjwt |
 | pwdlib | `MIT` | https://github.com/frankie567/pwdlib |

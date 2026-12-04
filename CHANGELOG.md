@@ -79,6 +79,8 @@ installation.
 - dnspython 2.9.0 → 2.9.2 in `backend/requirements.lock`
   (GHSA-vvf4-9x63-8xvv; not reachable, email-validator runs without DNS
   checks).
+- pytest 8.3.4 → 9.2.0 (GHSA-6w46-j5rx-g56g). A backend dev dependency:
+  it runs the tests and is in no image.
 - The frontend image applies Alpine security updates at build time
   (`apk upgrade`), like the backend image does for Debian; it no longer waits
   for a rebuilt upstream image (busybox, OpenSSL).
@@ -860,6 +862,36 @@ installation.
   the bundle (Vite 6+ strips them). Same files and texts; CommonJS
   dependencies (React) are now wrapped lazily, +1.4 kB (+0.7 kB gzip).
   Running the frontend toolchain on the host needs Node.js 22.12 or newer.
+- **Backend dependencies:** every pin in `backend/pyproject.toml` (base and
+  `[dev]`) is current and `backend/requirements.lock` is re-locked with all
+  transitive packages: fastapi 0.133.1 → 0.165.1, starlette 1.3.1 → 1.10.0,
+  uvicorn 0.34.0 → 0.55.0, pydantic 2.10.4 → 2.14.4, pydantic-settings
+  2.7.1 → 2.16.4, SQLAlchemy 2.0.36 → 2.1.9, psycopg 3.2.3 → 3.3.9, Alembic
+  1.14.0 → 1.20.1, email-validator 2.2.0 → 2.4.0, pwdlib 0.2.1 → 0.4.2,
+  pyotp 2.9.0 → 2.12.4, python-multipart 0.0.32 → 0.0.34, httpx 0.28.1 →
+  0.29.0, structlog 24.4.0 → 26.1.0, minio 7.2.12 → 7.2.20,
+  prometheus-client 0.21.1 → 0.26.0; for development ruff 0.8.4 → 0.17.6,
+  pytest-asyncio 0.25.0 → 1.5.0 and testcontainers 4.13.3 → 4.15.0. No
+  migration and no configuration change.
+  - Celery 5.4.0 → 5.7.0, kombu 5.6.2 → 5.7.0 and redis-py 5.2.1 → 8.2.0
+    move together (kombu 5.7 refuses redis-py before 6.1). kombu is declared
+    with its `[redis]` extra: its Redis transport imports `packaging`, which
+    only that extra installs, and the worker would not start without it.
+    `tzdata` is a direct dependency: Celery 5.7 no longer pulls it in on
+    Linux, and `zoneinfo` needs it where an image has no system time zone
+    database (the NGC base of the GPU worker is not guaranteed to have one).
+  - redis-py 8 talks RESP3 to Redis by default (the replies keep their
+    previous shape) and gives the app's Redis clients a 5-second connect and
+    read timeout instead of none, so a hanging Redis fails a request instead
+    of blocking it; no command the app sends waits that long. The Celery
+    broker and result backend connections keep their own timeouts.
+  - fastapi 0.137 and later keep an included router's routes as declared:
+    the matched route no longer carries the `include_router` prefix. The
+    request log line and the `route` label of
+    `whisperx_http_request_duration_seconds` still show the full template
+    (`/api/jobs/{job_id}`); dashboards and alert rules need no change.
+    fastapi now pulls in `opentelemetry-api` (no SDK, no exporter: nothing is
+    sent).
 
 ### Fixed
 

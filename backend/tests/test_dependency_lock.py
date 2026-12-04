@@ -104,13 +104,20 @@ def test_gpu_image_installs_the_lock_without_resolving():
 
 def test_kombu_accepts_the_pinned_redis_client():
     # kombu >= 5.7 rejects redis-py < 6.1 when the worker opens its broker channel
-    # (VersionMismatch: crash loop). The GPU image resolves the base deps from
-    # pyproject.toml without the lock, so kombu is pinned there; Celery is faked in
-    # the other tests, so only this test opens a real kombu redis channel.
+    # (VersionMismatch: crash loop), and its Redis transport imports `packaging`, which
+    # only kombu's [redis] extra installs (ModuleNotFoundError: crash loop). The GPU
+    # image resolves the base deps from pyproject.toml without the lock, so kombu is
+    # pinned there with that extra. Only a connection error proves that the transport
+    # loaded and accepted the client: any other exception fails the test.
+    import redis
     from kombu import Connection
-    from kombu.exceptions import VersionMismatch
 
     with Connection("redis://127.0.0.1:9/0") as conn:  # nothing listens: the ping fails
-        with pytest.raises(Exception) as exc:
+        with pytest.raises(redis.exceptions.ConnectionError):
             conn.channel()
-    assert not isinstance(exc.value, VersionMismatch), exc.value
+
+
+def test_kombu_is_declared_with_its_redis_extra():
+    deps = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
+    kombu = [d for d in deps if _norm(re.split(r"[\[=]", d)[0]) == "kombu"]
+    assert kombu and "[redis]" in kombu[0], f"{kombu}: declare kombu[redis]"

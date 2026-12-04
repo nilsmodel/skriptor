@@ -15,7 +15,9 @@ logged as ``<unmatched>``. Health and metrics probes are not logged.
 from __future__ import annotations
 
 import time
+from weakref import WeakKeyDictionary
 
+from fastapi.routing import iter_route_contexts
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.logging_config import get_logger
@@ -26,12 +28,41 @@ _QUIET = frozenset({"/api/healthz", "/api/readyz", "/api/metrics"})
 UNMATCHED = "<unmatched>"
 
 
-def route_of(scope: Scope) -> str:
-    """The template of the route that served the request (FastAPI puts the
-    matched route into the scope), never the concrete path."""
+# Per application: id(route object) -> full route template. FastAPI (>= 0.137) keeps
+# included routes as declared, so the matched route in the scope lacks the prefix
+# given to include_router (``/jobs/{job_id}`` instead of ``/api/jobs/{job_id}``); the
+# full template comes from the app's route tree (iter_route_contexts).
+_TEMPLATES: WeakKeyDictionary[object, dict[int, str | None]] = WeakKeyDictionary()
+
+
+def route_template(scope: Scope) -> str | None:
+    """The full template of the route that served the request (e.g.
+    ``/api/jobs/{job_id}``), never the concrete path; None when no route matched."""
     route = scope.get("route")
-    path = getattr(route, "path", None)
-    return path if isinstance(path, str) else UNMATCHED
+    if route is None:
+        return None
+    own = getattr(route, "path", None)
+    own = own if isinstance(own, str) else None
+    app = scope.get("app")  # set by Starlette before the middleware stack runs
+    routes = getattr(app, "routes", None)
+    if routes is None:
+        return own
+    table = _TEMPLATES.get(app)
+    if table is None or id(route) not in table:
+        # First request, or a route added after the table was built: rebuild once and
+        # remember a route the tree does not know under its own path.
+        table = {}
+        for ctx in iter_route_contexts(routes):
+            if isinstance(ctx.path, str):
+                table.setdefault(id(ctx.original_route), ctx.path)
+        table.setdefault(id(route), own)
+        _TEMPLATES[app] = table
+    return table[id(route)]
+
+
+def route_of(scope: Scope) -> str:
+    """The route template for the request log, ``<unmatched>`` when none matched."""
+    return route_template(scope) or UNMATCHED
 
 
 class RequestLogMiddleware:

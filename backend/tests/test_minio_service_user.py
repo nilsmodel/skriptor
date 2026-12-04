@@ -534,8 +534,8 @@ def test_service_user_cannot_leave_its_two_buckets(real_minio):
         assert exc.value.code == "AccessDenied", name
     with pytest.raises(MinioAdminException) as exc:
         MinioAdmin(
-            real_minio.endpoint,
-            StaticProvider(real_minio.app_key, real_minio.app_secret),
+            endpoint=real_minio.endpoint,
+            credentials=StaticProvider(real_minio.app_key, real_minio.app_secret),
             secure=False,
         ).user_list()
     assert "403" in str(exc.value)
@@ -544,7 +544,9 @@ def test_service_user_cannot_leave_its_two_buckets(real_minio):
 
 def _root_admin(state) -> MinioAdmin:
     return MinioAdmin(
-        state.endpoint, StaticProvider(state.root_key, state.root_secret), secure=False
+        endpoint=state.endpoint,
+        credentials=StaticProvider(state.root_key, state.root_secret),
+        secure=False,
     )
 
 

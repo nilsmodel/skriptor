@@ -33,8 +33,8 @@ import pytest_asyncio
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
 
 from docker.errors import DockerException  # noqa: E402
-from testcontainers.postgres import PostgresContainer  # noqa: E402
-from testcontainers.redis import RedisContainer  # noqa: E402
+from testcontainers.community.postgres import PostgresContainer  # noqa: E402
+from testcontainers.community.redis import RedisContainer  # noqa: E402
 
 # Same image references as docker-compose.yml (guarded by tests/test_image_pins.py).
 _PG_IMAGE = os.environ.get(

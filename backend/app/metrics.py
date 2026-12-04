@@ -22,6 +22,7 @@ from app.config import settings
 from app.db import AsyncSessionLocal
 from app.models import Job, JobStatus, User
 from app.redis_client import pubsub_redis
+from app.request_log import route_template
 from app.transcription.celery_app import QUEUE, celery_app
 from app.transcription.lease import lease_key
 
@@ -153,7 +154,7 @@ class RequestMetricsMiddleware:
             await self.app(scope, receive, send_with_status)
         finally:
             # The router stores the matched route in the scope dict it shares with us.
-            route = getattr(scope.get("route"), "path", "unmatched")
+            route = route_template(scope) or "unmatched"
             method = scope["method"] if scope["method"] in _METHODS else "OTHER"
             REQUEST_DURATION.labels(method, route, f"{status // 100}xx").observe(
                 time.perf_counter() - start

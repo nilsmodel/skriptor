@@ -4,7 +4,7 @@ class) and errors counted as 5xx even when the app raises."""
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient
 from prometheus_client import CollectorRegistry
 
@@ -26,6 +26,14 @@ def _app() -> FastAPI:
     async def boom() -> None:
         raise RuntimeError("boom")
 
+    # Included under a prefix like the app's routers (include_router(..., prefix="/api")).
+    jobs = APIRouter(prefix="/jobs")
+
+    @jobs.get("/{job_id}")
+    async def job(job_id: str) -> dict[str, str]:
+        return {"id": job_id}
+
+    app.include_router(jobs, prefix="/api")
     app.add_middleware(RequestMetricsMiddleware)
     return app
 
@@ -50,6 +58,8 @@ async def _request(method: str, path: str) -> int:
         ("GET", "/items/4711", 200, ("GET", "/items/{item_id}", "2xx")),
         ("GET", "/nothing/4711", 404, ("GET", "unmatched", "4xx")),
         ("GET", "/boom", 500, ("GET", "/boom", "5xx")),
+        # The full template of an included route, prefixes included.
+        ("GET", "/api/jobs/4711", 200, ("GET", "/api/jobs/{job_id}", "2xx")),
         # Methods outside the allowlist share one label value.
         ("PROPFIND", "/items/1", 200, ("OTHER", "/items/{item_id}", "2xx")),
     ],
