@@ -49,7 +49,7 @@ Standardwerte aus `.env.example`.
 | Sitzungen: Konto-ID, Anmeldeart, CSRF-Geheimnis, Zeitpunkte, bei SSO die Tokens des Identitätsanbieters und der Anmeldezeitpunkt dort | Redis | Anmeldung | Abmeldung, 8 h ohne Aktivität, spätestens 24 h; Kontolöschung | – |
 | Zähler und Marker: Login-Limits je IP-Adresse (1 min, 1 h), Kontosperre unter `lockout:<email_ref>` (15 min), Stundenzähler je Konto, verbrauchte 2FA-Codes, Upload-Marker (1 h), Abbruch-Flags, Export-Token (60 s, nur als Hash) | Redis | Schutz vor Missbrauch, Ablauf | läuft von selbst ab; Kontolöschung entfernt die kontobezogenen | – |
 | Warteschlange: Auftrags-ID | Redis (Celery) | Verarbeitung | nach der Verarbeitung; Ergebnis-Einträge nach 1 h | – |
-| Container-Logs von API, Worker und Wartungsdienst: je Anfrage Methode, Routen-Vorlage, Status, Dauer; Audit-Zeilen ohne IP-Adresse und User-Agent; Fehlermeldungen. Logs von Keycloak, PostgreSQL, Caddy und MinIO nach deren eigenen Regeln | Docker (`json-file`, 10 MB × 5 je Dienst) | Betrieb, Fehlersuche | nur nach Größe rotiert, keine Frist | – |
+| Container-Logs von API, Worker und Wartungsdienst: je Anfrage Methode, Routen-Vorlage, Status, Dauer; Audit-Zeilen ohne IP-Adresse und User-Agent; Fehlermeldungen. Caddy: je Anfrage Client-IP nur als Netz (`/24` bzw. `/48`), Host, Pfad ohne Query (mit Konto- und Auftrags-UUIDs), Status, Dauer, keine Header; Fehlerzeilen ebenso. Logs von Keycloak, PostgreSQL und MinIO nach deren eigenen Regeln | Docker (`json-file`, 10 MB × 5 je Dienst) | Betrieb, Fehlersuche | nur nach Größe rotiert, keine Frist | `CADDY_LOG_IPV4_PREFIX`, `CADDY_LOG_IPV6_PREFIX` |
 | Datenbank-Sicherungen (alle Tabellen oben) | `./backups/*.dump` (Profil `backup`) | Wiederherstellung | die neuesten `BACKUP_KEEP` (14) Dumps, einer je `BACKUP_INTERVAL_SECONDS` (1 Tag) | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS` |
 | E-Mails: Empfängeradresse, Status, Link; Dateiname nur mit `NOTIFY_INCLUDE_FILENAME=true`; an Admins nur die Zahl offener Freigaben | SMTP-Relay, Postfächer | Fertig-Meldung, Pilotmodus | außerhalb von Skriptor | `SMTP_*`, `NOTIFY_*` |
 | Browser: Cookies (Sitzung, CSRF, SSO-Anmeldestatus für 10 min), `localStorage` (`skriptor.theme`, `skriptor.locale`) | Endgerät | Anmeldung, gewählte Darstellung und Sprache | Abmeldung bzw. Ablauf; Einstellungen bis der Nutzer sie löscht | – |
@@ -167,7 +167,8 @@ Skriptor bringt diese Maßnahmen mit (Details und Grenzen in [SECURITY.md](SECUR
 - **Trennung und Minimierung**: Netzsegmentierung (Datenbank, Redis, MinIO ohne Internetzugang und
   ohne Host-Ports), E-Mail-Adressen im Audit-Protokoll und in der Kontosperre nur als pseudonyme
   Referenz, optional nur das Netz der IP-Adresse (`AUDIT_TRUNCATE_IP`), keine Anzeigenamen von SSO-Konten,
-  keine Dateinamen in E-Mails (Standard), keine Access-Logs mit IP-Adressen.
+  keine Dateinamen in E-Mails (Standard), Access-Logs ohne volle IP-Adressen (Caddy: nur das Netz,
+  API: keine).
 - **Transportverschlüsselung**: TLS zwischen Browser und Caddy. Innerhalb des Docker-Netzes
   sprechen die Dienste unverschlüsselt miteinander.
 - **Löschkonzept**: Fristen, Vorschau, Lauf-Protokoll, zweiphasige Kontolöschung, Löschjournal

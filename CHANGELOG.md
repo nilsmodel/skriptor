@@ -153,7 +153,6 @@ installation.
   worker logs `notification_failed` (the API `approval_notification_failed`)
   and the job or sign-in is unaffected (see docs/OPERATIONS.md,
   "E-Mail-Benachrichtigungen").
-
 - **Fewer personal data in the audit log and in Redis.** Failed and locked
   logins, re-authentication failures and SSO provisioning record the e-mail
   address only as its pseudonymous reference `email_ref` (HMAC-SHA256 under
@@ -195,6 +194,19 @@ installation.
   `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` (compose, and as code
   defaults for workers started otherwise; an explicit value wins).
   `Dockerfile.gpu` is unchanged.
+- **Caddy logs without secrets:** both Caddyfiles give Caddy's default logger
+  a filter that cuts query strings to `?REDACTED`, drops request and response
+  headers and shortens client IPs to `/24` (IPv4) and `/48` (IPv6)
+  (`CADDY_LOG_IPV4_PREFIX`/`CADDY_LOG_IPV6_PREFIX`; `32`/`128` keep the full
+  address). Caddy wrote no access log before, but its error lines (a `502`,
+  for example) carried the full URL, with the OIDC `code`/`state` or a
+  presigned S3 signature, and every request header, the CSRF token included.
+  Every site now also writes an access log, one JSON line per request through
+  the same filter. `scripts/test-caddy-log-redaction.sh` checks both
+  Caddyfiles in CI.
+- The Redis healthcheck passes the password in `REDISCLI_AUTH` instead of
+  `redis-cli -a`, so it no longer shows up in the host's process list every
+  10 seconds.
 
 ### Added
 
@@ -569,6 +581,16 @@ installation.
   turns `restore` into `admin`. When the journal file is gone (volume
   recreated), the maintenance service writes every entry of the table into it
   again.
+- API, worker and maintenance logs use one format: lines from libraries (uvicorn's server
+  and error lines, SQLAlchemy, Celery, the ML stack) pass through the same
+  structlog processors as the app's own events, so with `ENVIRONMENT=prod`
+  they are JSON lines with `timestamp`, `level` and `logger` instead of bare
+  messages. The worker no longer uses Celery's log format or turns the app's
+  log lines into `WARNING` records; `LOG_LEVEL` applies to it, and the
+  `--loglevel` of the worker command has no effect any more. httpx logs only
+  warnings (at INFO it logged every outgoing URL, the HIBP range prefix of a
+  password hash included). uvicorn's access log stays off; the API's own
+  `http_request` line replaces it (see "Security").
 
 ### Added
 

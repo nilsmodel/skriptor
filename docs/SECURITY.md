@@ -264,7 +264,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Edge (Caddy)**: `admin off`; Body-Limits 10 MB für `/api/*`, `MAX_UPLOAD_SIZE` für die S3-Site
   bzw. `/api/uploads/blob`; Body-Idle-Timeouts 5 min (Multi-GB-Uploads); im Subpath-Modus
   Request-Header bis 64 KiB (geteilter Host). `/api/metrics` → `404`; die API prüft dort keine
-  Anmeldung, Prometheus scrapt sie im internen Netz.
+  Anmeldung, Prometheus scrapt sie im internen Netz. Logs (Access-Log und Handler-Fehler) als JSON
+  ohne Query-Strings (OIDC `code`/`state`, presigned Signaturen, Upload-Keys) und ohne Request- und
+  Response-Header, Client-IPs auf `/24` bzw. `/48` gekürzt; `scripts/test-caddy-log-redaction.sh`
+  prüft das in der CI.
 - **Gebündelte Keycloak** (Profil `keycloak`): Admin-Konsole/-API und Master-Realm → `403` außer für
   `KC_ADMIN_ALLOW` (Default `private_ranges`), Pfade mit `;` → `400` (sonst Umgehung über
   Pfadparameter); `scripts/test-kc-admin-block.sh` prüft das in der CI. Die Sperre braucht wie die
@@ -291,8 +294,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. `HF_TOKEN` und
   `SMTP_PASSWORD` wahlweise als Secret-Datei (`secrets/hf_token`, `secrets/smtp_password`) oder aus
   `.env` (siehe Restrisiken); der Token erreicht nur die Worker, das SMTP-Passwort Worker und API.
-  Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; Postgres
-  scram-sha-256.
+  Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; sein Healthcheck
+  übergibt das Passwort per `REDISCLI_AUTH` statt `-a`, also nicht in der Prozessliste des Hosts;
+  Postgres scram-sha-256.
 - **Prod-Fail-Fast**: Mit `ENVIRONMENT=prod` starten api, migrate, Worker und `app.manage` nicht bei
   `app_secret_key` < 32 Zeichen, leeren/Platzhalter-Passwörtern bzw. MinIO-Schlüsseln,
   `COOKIE_SECURE=false` oder (mit `OIDC_ENABLED=true`) dem früher mitgelieferten, öffentlich
@@ -489,7 +493,8 @@ Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der Datei, Wiederholen
 Migration `0007`) und die Rotation des Backup-Sidecars (`BACKUP_KEEP`, als Shell-Test). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile, `caddy validate` beider Caddyfiles,
-`scripts/test-kc-admin-block.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“. Der
-Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht in CI).
+`scripts/test-kc-admin-block.sh`, `scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung
+sowie die Scans aus „Lieferkette“. Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell
+gegen einen laufenden Stack (nicht in CI).
 **Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak,
 MinIO/Presigned-URLs, die Worker-Pipeline und das GPU-Image.

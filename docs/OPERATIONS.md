@@ -731,6 +731,8 @@ Deshalb schreiben API und Worker keine personenbezogenen Daten hinein, die sie n
   `/api/jobs/{job_id}`, ohne IDs und Query), Status und Dauer; Health- und Metrik-Abfragen nicht.
 - Die Logzeile `audit` enthält weder IP-Adresse noch User-Agent (die stehen nur im Audit-Eintrag,
   bis die IP-Frist sie entfernt) und E-Mail-Adressen nur als Referenz (`email_ref`).
+- Caddy schreibt je Anfrage eine Zeile ohne Query-String und ohne Header, die Client-IP nur als
+  Netzpräfix (Abschnitt „Logs“).
 - `bootstrap_admin_created` nennt die Konto-ID statt der Adresse, `notification_sent` nicht mehr
   den Empfänger.
 - Ältere Logzeilen bleiben, bis Docker sie wegrotiert (`docker compose logs` zeigt sie weiter).
@@ -956,6 +958,33 @@ das Netz, auch die Zugangsdaten; das nur für ein Relay im selben vertrauenswür
 
 `observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt
 (am Edge geblockt, also nicht öffentlich). Metriken: Nutzerzahl, Jobs nach Status.
+
+## Logs
+
+Alle Dienste schreiben auf stdout/stderr, Docker rotiert nach Größe (`json-file`, 5 × 10 MB je
+Dienst); `make logs S=<dienst>` zeigt sie.
+
+- **api, Worker und maintenance**: mit `ENVIRONMENT=prod` eine JSON-Zeile je Ereignis (`timestamp`,
+  `level`, `event`; Zeilen aus Bibliotheken wie uvicorn, SQLAlchemy oder Celery zusätzlich mit
+  `logger`), in `dev` lesbare Key-Value-Zeilen. `LOG_LEVEL` gilt für alle, das `--loglevel` im
+  Worker-Kommando wirkt nicht mehr. Klartext bleiben die zwei Startzeilen von uvicorn vor dem
+  App-Start und das Startbanner von Celery. uvicorns Access-Log ist aus, die API schreibt je
+  Anfrage eine Zeile `http_request` („Datensparsamkeit: Logs, Audit-Protokoll, Telemetrie“). httpx
+  loggt nur Warnungen, sonst stünde jede ausgehende URL im Log (auch das HIBP-Präfix eines
+  Passwort-Hashes).
+- **Caddy**: JSON-Zeilen für jeden Request (`http.log.access`) und für Fehler beim Bearbeiten
+  (`http.log.error`, z. B. `502`). Query-Strings sind zu `?REDACTED` gekürzt (sie tragen
+  OIDC-`code`/`state`, presigned S3-Signaturen und Upload-Keys), Request- und Response-Header fehlen
+  (CSRF-Token, `Location` mit OIDC-Code), Client-IPs stehen nur als Netzpräfix im Log: `/24` (IPv4)
+  bzw. `/48` (IPv6), einstellbar über `CADDY_LOG_IPV4_PREFIX`/`CADDY_LOG_IPV6_PREFIX` (`32`/`128`
+  = volle Adresse). Die volle IP für Login-Analysen steht im Audit-Log (bis zur IP-Frist, mit
+  `AUDIT_TRUNCATE_IP` nur das Netz). Ein äußerer Proxy (Subpath-Betrieb) loggt nach seiner eigenen
+  Konfiguration; dort dieselbe Kürzung setzen.
+
+```bash
+# Caddy: Requests der letzten Stunde, die nicht mit 2xx/3xx beantwortet wurden
+docker compose logs --no-log-prefix --since 1h caddy | grep '"logger":"http.log.access"' | grep -v '"status":[23]'
+```
 
 ## Skalierung
 

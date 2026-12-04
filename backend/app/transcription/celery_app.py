@@ -8,8 +8,10 @@ module via ``include`` at startup.
 from __future__ import annotations
 
 from celery import Celery
+from celery.signals import setup_logging
 
 from app.config import settings
+from app.logging_config import configure_logging
 
 QUEUE = "transcription"
 # Poison-pill guard (tasks.py): a job runs at most this often; a job redelivered
@@ -40,3 +42,14 @@ celery_app.conf.update(
     task_time_limit=settings.task_time_limit_seconds,
     timezone="UTC",
 )
+
+
+@setup_logging.connect
+def _configure_worker_logging(**_kwargs) -> None:
+    """Worker logs in the API's format (JSON lines with ENVIRONMENT=prod).
+
+    With a receiver connected, Celery installs no plain-text root handler of its own
+    and no longer wraps stdout (structlog's lines) into WARNING records. Fires only
+    when a worker starts; importing this module in the API changes nothing.
+    """
+    configure_logging()

@@ -22,6 +22,23 @@
 
 {
 	admin off
+	# Every Caddy log line (access log, handler errors) as JSON on stderr, minimised:
+	# no query strings (OIDC code/state, upload keys), no request or response headers
+	# (CSRF token, Location with OIDC code), client IPs cut to their network prefix
+	# (32 / 128 keeps the full address).
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "[?].*" "?REDACTED"
+				request>headers delete
+				request>remote_port delete
+				resp_headers delete
+				request>remote_ip ip_mask {$CADDY_LOG_IPV4_PREFIX:24} {$CADDY_LOG_IPV6_PREFIX:48}
+				request>client_ip ip_mask {$CADDY_LOG_IPV4_PREFIX:24} {$CADDY_LOG_IPV6_PREFIX:48}
+			}
+		}
+	}
 	servers {
 		# The outer proxy reaches this Caddy over a Docker network (dynamic IP), so
 		# trust X-Forwarded-For from private ranges by default. Narrow TRUSTED_PROXIES
@@ -54,6 +71,8 @@
 
 https://{$APP_HOSTNAME:app.localhost} {
 	tls internal
+	# Access log: one line per request through the filtered default logger above.
+	log
 	import security_headers
 
 	# Keycloak — keeps the full /{$BASE_SEG}/auth path (its KC_HTTP_RELATIVE_PATH).

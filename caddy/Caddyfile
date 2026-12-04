@@ -11,6 +11,23 @@
 {
 	# email {$ACME_EMAIL}   # uncomment for production ACME certificates
 	admin off
+	# Every Caddy log line (access log, handler errors) as JSON on stderr, minimised:
+	# no query strings (OIDC code/state, presigned S3 signatures, upload keys), no
+	# request or response headers (CSRF token, Location with OIDC code), client IPs
+	# cut to their network prefix (32 / 128 keeps the full address).
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "[?].*" "?REDACTED"
+				request>headers delete
+				request>remote_port delete
+				resp_headers delete
+				request>remote_ip ip_mask {$CADDY_LOG_IPV4_PREFIX:24} {$CADDY_LOG_IPV6_PREFIX:48}
+				request>client_ip ip_mask {$CADDY_LOG_IPV4_PREFIX:24} {$CADDY_LOG_IPV6_PREFIX:48}
+			}
+		}
+	}
 	servers {
 		# Caddy >= 2.11.6 aborts a request/response body that stalls for 1 min;
 		# allow slow multi-GB uploads (presigned PUTs to the s3 site).
@@ -38,6 +55,8 @@
 # ---- Application: SPA + API ------------------------------------------------
 https://{$APP_HOSTNAME:app.localhost} {
 	tls internal
+	# Access log: one line per request through the filtered default logger above.
+	log
 
 	import security_headers
 
@@ -72,6 +91,7 @@ https://{$APP_HOSTNAME:app.localhost} {
 # ---- Keycloak --------------------------------------------------------------
 https://{$AUTH_HOSTNAME:auth.localhost} {
 	tls internal
+	log
 
 	# Admin console/API and the master realm only from KC_ADMIN_ALLOW (CIDRs,
 	# space-separated; default private_ranges), as Keycloak recommends. Caddy is
@@ -93,6 +113,7 @@ https://{$AUTH_HOSTNAME:auth.localhost} {
 # ---- MinIO (S3) — presigned direct uploads/downloads -----------------------
 https://{$S3_HOSTNAME:s3.localhost} {
 	tls internal
+	log
 
 	# Large uploads bypass the API and go straight to object storage.
 	request_body {

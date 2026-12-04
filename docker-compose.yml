@@ -116,6 +116,9 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
       # Keycloak admin console + master realm only from these CIDRs (space-separated).
       KC_ADMIN_ALLOW: ${KC_ADMIN_ALLOW:-private_ranges}
+      # Caddy's logs keep only this network prefix of client IPs (32 / 128 = full address).
+      CADDY_LOG_IPV4_PREFIX: ${CADDY_LOG_IPV4_PREFIX:-24}
+      CADDY_LOG_IPV6_PREFIX: ${CADDY_LOG_IPV6_PREFIX:-48}
     volumes:
       # CADDYFILE=Caddyfile.subpath switches to single-origin subpath routing.
       - ./caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
@@ -548,7 +551,9 @@ services:
       - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
       - redisdata:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" ping | grep -q PONG"]
+      # Password via REDISCLI_AUTH, not -a: a process's argv is readable by every user
+      # on the host (ps), its environment only by root and the same uid.
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10

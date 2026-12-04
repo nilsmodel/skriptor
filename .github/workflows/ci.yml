@@ -157,6 +157,8 @@ jobs:
           done
       - name: Keycloak admin block (Caddy)
         run: bash scripts/test-kc-admin-block.sh
+      - name: Log redaction (Caddy)
+        run: bash scripts/test-caddy-log-redaction.sh
       # The GPU image clones CTranslate2 v$CT2_VERSION (compose build arg from .env).
       # Tags can be moved, and a branch of the same name wins in `git clone --branch`:
       # require exactly the audited commit behind the tag and no such branch.
