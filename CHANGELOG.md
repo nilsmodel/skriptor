@@ -274,6 +274,18 @@ installation.
   lacked it, so `__Host-oidc_state` stayed for up to 10 minutes (harmless, the
   state itself was already single-use). Subpath installs (`wx_oidc_state`) were
   not affected.
+- Bundled Keycloak realm: the `skriptor` client no longer uses *Full Scope
+  Allowed*, which Keycloak 26.8 deprecates (it logs a warning for every token
+  issued to such a client). Explicit scope mappings for the realm roles
+  `skriptor-admin` and `skriptor-user` replace it, so access tokens carry only
+  these two realm roles instead of every role of the user (`offline_access`,
+  `default-roles-skriptor`, the `account` client roles). Role assignment in
+  Skriptor is unchanged. `--import-realm` never updates an existing realm:
+  switch it once with the `kcadm.sh` block in docs/OPERATIONS.md ("Gebündelte
+  Keycloak härten"). If `OIDC_ADMIN_ROLES` or `OIDC_REQUIRED_ROLES` name
+  other realm roles, add them to that block first: SSO admins would lose the
+  admin role at their next login, and sign-ins that need a required role
+  would be refused.
 
 ### Added
 

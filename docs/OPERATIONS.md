@@ -46,6 +46,10 @@ gehärtete, externe Keycloak nutzen:
      Die Rolle von SSO-Konten wird bei jeder Anmeldung aus Keycloak übernommen und ist in der
      Admin-Oberfläche nicht änderbar. Sollen sich nur Konten mit `skriptor-user` anmelden können:
      `OIDC_REQUIRED_ROLES=skriptor-user` (siehe „Nur Konten mit bestimmter Rolle“).
+   - *Full Scope Allowed* aus (ab Keycloak 26.8 veraltet) und die Realm-Rollen (`skriptor-admin`,
+     `skriptor-user`, weitere aus `OIDC_ADMIN_ROLES` und `OIDC_REQUIRED_ROLES`) per Scope-Mapping
+     freigeben: *Client scopes → `<Client>-dedicated` → Scope*; prüfen mit *Client scopes →
+     Evaluate*. Client-Rollen des eigenen Clients brauchen kein Mapping.
 5. **Optional: nur SSO** mit `LOCAL_LOGIN_ENABLED=false` in `.env`, danach
    `docker compose up -d api`. Die Anmeldeseite zeigt dann nur den SSO-Button,
    `POST /api/auth/login` antwortet mit `403`, und offene Passwort-Sitzungen enden beim nächsten
@@ -249,6 +253,38 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
   (fragt das Keycloak-Admin-Passwort ab; Default in `secrets/keycloak_admin_password`).
   Gesperrte Konten entsperren: Admin-Konsole → Benutzer → *Unlock* bzw.
   `$K delete attack-detection/brute-force/users -r skriptor $C`.
+- **Rollen im Token (Scope-Mapping statt *Full Scope Allowed*):** Keycloak 26.8 markiert den
+  Client-Schalter *Full Scope Allowed* als veraltet und loggt bei jeder Token-Ausgabe für einen
+  Client, der ihn noch nutzt, eine Warnung (`…TokenEndpoint.full-scope-allowed`). Das
+  mitgelieferte Realm schaltet ihn am Client `skriptor` aus und gibt per Scope-Mapping nur die
+  Realm-Rollen `skriptor-admin` und `skriptor-user` frei: Das Access-Token trägt nur noch diese
+  statt aller Rollen des Nutzers (`offline_access`, `default-roles-skriptor`, `account`-Rollen).
+  Rollen des Clients `skriptor` selbst stehen immer im Token. Bestandsrealms einmalig umstellen
+  (erst die Scope-Mappings, dann der Schalter; bricht bei einem Fehler vorher ab):
+  ```
+  docker compose exec keycloak bash -c '
+    set -e; K=/opt/keycloak/bin/kcadm.sh; C="--config /tmp/kcadm.config"; R="-r skriptor"
+    trap "rm -f /tmp/kcadm.config" EXIT
+    $K config credentials $C --server "http://localhost:8080${KC_HTTP_RELATIVE_PATH%/}" \
+      --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME"
+    CID=$($K get clients $R $C -q clientId=skriptor --fields id --format csv --noquotes)
+    ROLES=""
+    for r in skriptor-admin skriptor-user; do
+      ROLES="$ROLES${ROLES:+,}$($K get roles/$r $R $C --fields id,name)"
+    done
+    echo "[$ROLES]" | $K create clients/$CID/scope-mappings/realm $R $C -f -
+    $K update clients/$CID $R $C -s fullScopeAllowed=false
+    $K get clients/$CID $R $C --fields clientId,fullScopeAllowed --format csv --noquotes
+    $K get clients/$CID/scope-mappings/realm $R $C --fields name --format csv --noquotes'
+  ```
+  Die Ausgabe muss mit `skriptor,false` und den beiden Rollen enden; ein zweiter Lauf schadet
+  nicht. Nennen `OIDC_ADMIN_ROLES` oder `OIDC_REQUIRED_ROLES` weitere Realm-Rollen, gehören sie in
+  die `for`-Liste: Skriptor übernimmt die Rolle bei jedem SSO-Login aus dem Token, ohne
+  Scope-Mapping verlieren SSO-Admins dort ihre Admin-Rechte, und Anmeldungen ohne die Pflichtrolle
+  werden abgewiesen. Gilt ab dem nächsten ausgestellten Token; zurück mit
+  `$K update clients/$CID $R $C -s fullScopeAllowed=true`. Die eingebauten Clients `admin-cli` und
+  `security-admin-console` (Realm `master`) nicht umstellen: Keycloak nimmt sie von der Warnung
+  aus, und ohne *Full Scope Allowed* kann die Anmeldung an der Admin-Konsole scheitern.
 
 ## TLS / Domains
 
@@ -776,6 +812,9 @@ Konto und ohne E-Mail-Adresse). Geprüft wird bei der Anmeldung und bei jeder Er
 Access-Tokens (spätestens nach dessen Laufzeit, bei Keycloak standardmäßig 5 Minuten): Entzieht
 der Identitätsanbieter die Rolle, endet die laufende Sitzung bei der nächsten Erneuerung; zum
 sofortigen Sperren das Konto hier deaktivieren. Beispiel: `OIDC_REQUIRED_ROLES=skriptor-user`, danach `docker compose up -d api`.
+Ohne *Full Scope Allowed* landet eine Realm-Rolle nur mit Scope-Mapping im Token: Andere Rollen als
+`skriptor-admin` und `skriptor-user` zuerst freigeben („Gebündelte Keycloak härten“, „Rollen im
+Token“), sonst weist die API jede Anmeldung ab.
 
 ## Wartungsdienst & Löschläufe
 

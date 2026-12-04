@@ -32,7 +32,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "fullScopeAllowed": true,
+      "fullScopeAllowed": false,
       "redirectUris": [
         "https://app.localhost/api/auth/oidc/callback",
         "https://app.localhost/skriptor/api/auth/oidc/callback"
@@ -56,6 +56,9 @@
         }
       ]
     }
+  ],
+  "scopeMappings": [
+    { "client": "skriptor", "roles": ["skriptor-admin", "skriptor-user"] }
   ],
   "users": [
     {

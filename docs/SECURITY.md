@@ -301,7 +301,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `KC_ADMIN_ALLOW` auf die konkreten Admin-Netze setzen. Das Realm erlaubt keine
   Selbstregistrierung und aktiviert den Brute-Force-Schutz (temporäre Sperre ab 10 Fehlversuchen,
   1 bis 15 min); für `master` und bereits importierte Realms per `kcadm.sh` (OPERATIONS.md,
-  „Gebündelte Keycloak härten“).
+  „Gebündelte Keycloak härten“). Der Client `skriptor` bekommt per Scope-Mapping nur die
+  Realm-Rollen `skriptor-admin` und `skriptor-user` ins Access-Token (*Full Scope Allowed* aus,
+  ab Keycloak 26.8 veraltet); bereits importierte Realms stellt derselbe Abschnitt um.
 - **SMTP-TLS** (optionale Benachrichtigungen: Fertig-Mails des Workers, Freigabe-Mails der API):
   STARTTLS und implizites TLS mit `ssl.create_default_context()`, also Zertifikatskette gegen die
   System-CAs des Images, Hostname gegen `SMTP_HOST`, TLS ab 1.2. smtplibs eigener Default prüft

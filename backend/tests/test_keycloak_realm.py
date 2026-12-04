@@ -54,6 +54,9 @@ def test_patch_script_derives_deploy_realm(tmp_path, monkeypatch):
     assert client["redirectUris"] == ["https://host.example/skriptor/api/auth/oidc/callback"]
     assert client["webOrigins"] == ["https://host.example"]
     assert client["secret"] == "${SKRIPTOR_OIDC_CLIENT_SECRET}"  # no secret in the file
+    # The role scope of the bundled realm carries over unchanged.
+    assert client["fullScopeAllowed"] is False
+    assert realm["scopeMappings"] == json.loads(REALM.read_text())["scopeMappings"]
     assert not realm.get("users")  # demo users stripped by default
     assert out.stat().st_mode & 0o777 == 0o644
     first = secret.read_text()
