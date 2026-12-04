@@ -21,13 +21,21 @@ describe("i18n language files", () => {
     expect(missingInDe, `keys missing in de.yaml: ${missingInDe}`).toEqual([]);
   });
 
-  it("has no empty string values", () => {
+  it("has only non-empty string values", () => {
     for (const [name, dict] of [["de", de], ["en", en]] as const) {
       for (const key of flatten(dict as Record<string, unknown>)) {
         const val = key.split(".").reduce<unknown>((a, k) => (a as Record<string, unknown>)?.[k], dict);
+        // t() only returns strings: a bare `key:` (null) or a number would show the key.
+        expect(typeof val, `${name}:${key} is not a string`).toBe("string");
         expect(String(val).length, `${name}:${key} is empty`).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("are loaded without anchors, aliases or merge keys", async () => {
+    // The YAML loader in vite.config.ts rejects aliases, so `<<: *base` fails
+    // instead of becoming a literal "<<" key.
+    await expect(import("./fixtures/merge-key.yaml")).rejects.toThrow(/maxAliases/);
   });
 });
 

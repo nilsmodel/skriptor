@@ -1,0 +1,6 @@
+# Test fixture for the YAML loader in vite.config.ts (i18n.test.tsx): a merge
+# key, which the loader must reject instead of loading it as a "<<" key.
+base: &base
+  title: Titel
+page:
+  <<: *base

@@ -138,7 +138,8 @@ serverseitig; das ID-Token erreicht den Browser nur beim Logout als `id_token_hi
   „Automatisch" folgt `prefers-color-scheme`. Eigene Akzentfarbe je Theme und ein separates
   Dark-Logo-Asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`
 - **i18n**: Vollständig zweisprachig (Deutsch/Englisch) mit Sprachumschalter; alle UI-Texte liegen
-  in YAML-Sprachdateien (`frontend/src/i18n/{de,en}.yaml`), geladen via Vite-YAML-Plugin. Die
+  in YAML-Sprachdateien (`frontend/src/i18n/{de,en}.yaml`), beim Build von einem kleinen
+  YAML-Loader in `frontend/vite.config.ts` (js-yaml) in reine Objekte übersetzt. Die
   Locale wird persistiert; Default aus Browser-Sprache bzw. `DEFAULT_LOCALE`. → `frontend/src/i18n/`
 
 ## Benachrichtigungen (optional)

@@ -65,6 +65,16 @@ installation.
   GHSA-337j-9hxr-rhxg, GHSA-7m2v-44vx-v55w and GHSA-x8j4-g9rr-8j87 (none was
   exploitable with the declarative `BrowserRouter` the SPA uses). No code
   changes were needed.
+- Frontend dev toolchain: Vite 5.4.21 → 7.3.8, Vitest 2.1.9 → 5.1.2, and in
+  the lock nanoid 3.3.20, source-map-js 1.3.0 and ws 8.23.1. The unmaintained
+  `@modyfi/vite-plugin-yaml`, which pinned js-yaml 4.1.0, is replaced by a
+  small YAML loader in `vite.config.ts` on js-yaml 5.5.0. This closes all 11
+  packages `npm audit` flagged in the dev dependencies (2 critical: tinypool
+  GHSA-5gmw-xhrv-c9v3 / GHSA-85c8-ppgw-ccpr, Vitest UI GHSA-5xrq-8626-4rwp;
+  further the Vite dev server and launch-editor, `@vitest/mocker`, esbuild,
+  js-yaml merge keys, nanoid, source-map-js and ws advisories). None of these
+  packages ships in `dist`; `npm audit` now reports 0 vulnerabilities, dev
+  dependencies included.
 - dnspython 2.9.0 → 2.9.2 in `backend/requirements.lock`
   (GHSA-vvf4-9x63-8xvv; not reachable, email-validator runs without DNS
   checks).
@@ -770,6 +780,13 @@ installation.
   runs rotate out every good dump. `BACKUP_KEEP` and the erasure-journal copy
   work as before. The backup service uses the bucket-scoped MinIO service
   user to read the transcripts bucket, never the root credentials.
+- The production bundle stays equivalent after the Vite 7 update:
+  `vite.config.ts` pins Vite 5's browser target (Chrome 87, Edge 88,
+  Firefox 78, Safari 14; Vite 7 would raise it to Chrome/Edge 107, Firefox
+  104, Safari 16) and keeps the license headers of React and React Router in
+  the bundle (Vite 6+ strips them). Same files and texts; CommonJS
+  dependencies (React) are now wrapped lazily, +1.4 kB (+0.7 kB gzip).
+  Running the frontend toolchain on the host needs Node.js 22.12 or newer.
 
 ### Added
 
