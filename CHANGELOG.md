@@ -892,6 +892,12 @@ installation.
     (`/api/jobs/{job_id}`); dashboards and alert rules need no change.
     fastapi now pulls in `opentelemetry-api` (no SDK, no exporter: nothing is
     sent).
+- **Frontend dependencies:** @testing-library/react 16.3.2 → 16.3.3 and
+  @types/react 18.3.31 → 18.3.32; `frontend/package-lock.json` takes the
+  current patch and minor releases of the build and test tree (Rollup 4.68.8,
+  Babel 7.29.x, PostCSS 8.5.33, @testing-library/dom 10.4.2, Browserslist
+  4.29.6), each released at least 7 days earlier, like Dependabot's cooldown.
+  The production bundle is byte-identical.
 
 ### Fixed
 
