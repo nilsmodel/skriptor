@@ -161,6 +161,9 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps .
+# The runtime installs nothing: drop pip from the venv and the base image, as in the
+# api image, so the image ships none of pip's vendored libraries (image scans flag those).
+RUN pip uninstall -y pip && /usr/local/bin/python -m pip uninstall -y pip
 
 # Model cache dir (persisted via a named volume in compose).
 RUN mkdir -p /models && \

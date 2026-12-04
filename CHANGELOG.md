@@ -1083,8 +1083,10 @@ installation.
     not run (it needs a Hugging Face token). For amd64 only the dependency
     resolution was checked; CI builds that image. Trivy 0.76.2 with CI's
     settings finds no fixable HIGH or CRITICAL vulnerability in the Debian
-    packages or the ML stack; its only findings are the copies of msgpack,
-    setuptools and urllib3 that pip vendors (the worker image keeps pip).
+    packages or the ML stack; its only findings were the copies of msgpack,
+    setuptools and urllib3 that pip vendors, and the worker image now drops
+    pip at the end of its build, like the api image (nothing installs
+    packages at runtime).
 - **Frontend dependencies:** @testing-library/react 16.3.2 → 16.3.3 and
   @types/react 18.3.31 → 18.3.32; `frontend/package-lock.json` takes the
   current patch and minor releases of the build and test tree (Rollup 4.68.8,
