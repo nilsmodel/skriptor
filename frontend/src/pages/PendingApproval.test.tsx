@@ -66,7 +66,9 @@ afterEach(() => {
 function renderPage() {
   render(
     <I18nProvider>
-      <PendingApproval />
+      <MemoryRouter>
+        <PendingApproval />
+      </MemoryRouter>
     </I18nProvider>,
   );
 }
@@ -86,7 +88,9 @@ describe("Waiting page (pilot mode)", () => {
   it("points to the administration without a support address", () => {
     renderPage();
     expect(screen.getByText("Bei Fragen wende dich an die Administration.")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    // The retention periods stay reachable while waiting (decision D15).
+    expect(screen.getByRole("link", { name: "Aufbewahrungsfristen" })).toHaveAttribute("href", "/retention");
   });
 
   it("says so while the account still waits", async () => {
@@ -123,8 +127,10 @@ describe("App routes for a waiting account", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("heading", { name: "Freigabe ausstehend" })).toBeInTheDocument();
-    // No navigation, and no page asked the API for data it would refuse.
-    expect(screen.queryByRole("navigation")).toBeNull();
+    // No app navigation (only the privacy links), and no page asked the API for
+    // data it would refuse.
+    expect(document.querySelector("nav.nav")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Transkriptionen" })).toBeNull();
     expect(calls).toEqual([]);
   });
 });

@@ -43,6 +43,10 @@ Key characteristics:
   worker). See [docs/SECURITY.md](docs/SECURITY.md).
 - **One stack, two compute profiles** — the same Compose project runs a CPU
   worker for development and a CUDA worker for the DGX Spark.
+- **Privacy-friendly defaults** — configurable retention periods with a preview,
+  source recordings deleted when their job ends, self-service data export and
+  account deletion, and a privacy guide for operators. See
+  [Privacy](#privacy) below.
 
 ## Features
 
@@ -213,6 +217,7 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
 | `DEFAULT_LOCALE` | UI locale (`de` \| `en`) | `de` |
+| `PRIVACY_URL` / `IMPRINT_URL` | The operator's privacy notice and imprint, linked on the login page and in the footer (absolute http(s) URL or a path on this host) | _(empty)_ |
 
 To rebrand: set the `BRAND_*` variables, drop your own logo files (light + dark)
 into `frontend/public/`, and rebuild the frontend (`docker compose build frontend`).
@@ -241,6 +246,8 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `PILOT_MODE` | Initial value of the pilot-mode switch in the admin area (new SSO accounts wait for approval). |
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set; the filename only with `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Store only the network of client IPs in the audit log (default: full address, removed after the retention period). |
+| `RETENTION_*` | Seed values of the retention periods admins change at runtime (`RETENTION_LOCKED=true` keeps the `.env` values authoritative). |
+| `BACKUP_KEEP` / `BACKUP_INTERVAL_SECONDS` | Dumps kept by the `backup` profile and the interval between them; the erasure journal remembers deletions for that window plus 7 days (`ERASURE_JOURNAL_DAYS` overrides). |
 
 See `.env.example` for the complete, commented list.
 
@@ -283,6 +290,60 @@ See `.env.example` for the complete, commented list.
 
 Details, known limitations and the adversarial-review history:
 [docs/SECURITY.md](docs/SECURITY.md).
+
+## Privacy
+
+Skriptor helps operators with data minimisation, storage limitation and
+data-subject rights; legal responsibility stays with the operator. What the code
+does today:
+
+- **Self-hosted processing.** Recordings and transcripts are processed and
+  stored on your own infrastructure; no external transcription service is used.
+  With the default configuration Skriptor itself connects out for model
+  downloads (Hugging Face Hub; some alignment models from `download.pytorch.org`),
+  and optionally to the identity provider (SSO), the e-mail relay, the
+  breached-password check and for ACME certificates. There is no egress
+  allow-list.
+- **No tracking.** No analytics, no third-party fonts or CDNs (CSP
+  `default-src 'self'`); cookies only for the session, CSRF protection and SSO
+  sign-in; theme and language are kept in the browser's `localStorage`.
+  Telemetry of the ML libraries (pyannote metrics, OpenTelemetry, Hugging Face
+  Hub) is switched off in both workers.
+- **Tenant isolation.** Each user sees only their own transcriptions;
+  administrators can view and manage all of them.
+- **Configurable retention.** Administrators set in the browser when
+  recordings, transcripts, job records and audit entries are deleted, with a
+  preview before anything is removed; an upgraded installation deletes nothing
+  by period until an admin activates retention.
+- **Recordings deleted on completion.** With retention active (the setting
+  `.env.example` uses for new installations), the source recording is deleted
+  as soon as its job ends.
+- **Visible deletion dates.** With retention active, users see when their
+  transcripts are deleted; a public page (also before sign-in) lists the
+  configured periods.
+- **Self-service export and deletion.** Users download their data as JSON
+  together with their transcripts and delete their account with all jobs and
+  files.
+- **Minimal logs.** IP addresses in the audit log are removed after a
+  configurable period (with retention active), e-mail addresses are stored
+  there only as a pseudonymous reference, and the API writes no access log
+  with IP addresses or URLs. Completion e-mails carry no file names by default and can be
+  switched off per user.
+- **Speaker labels only.** Diarization stores speaker labels (`SPEAKER_00` …),
+  no speaker embeddings.
+- **Backups and restores.** The backup window is configurable (`BACKUP_KEEP`);
+  an erasure journal lets the operator delete again, after a restore, what the
+  dump brought back.
+- **Transparency links.** `PRIVACY_URL` and `IMPRINT_URL` link the operator's
+  own privacy notice and imprint; Skriptor writes no legal text.
+
+Not claimed: compliance or certification, encryption at rest (only TOTP secrets
+are encrypted), anonymisation (deleted accounts' audit entries are
+pseudonymised), or deletion beyond Skriptor itself (backups until they rotate,
+the identity provider, mailboxes, container logs). The operator guide
+[docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) (German) has the data map, the
+residual copies, the technical and organisational measures and a checklist of
+operator duties; it is not legal advice.
 
 ## Testing
 

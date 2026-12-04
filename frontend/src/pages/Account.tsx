@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, ApiError, type Me, type PrivacyPolicy } from "../api";
+import { api, ApiError, type PrivacyPolicy } from "../api";
 import { useAuth } from "../auth";
 import { DataExportCard, DeleteAccountCard } from "../components/AccountPrivacy";
-import { formatDate } from "../format";
+import { RetentionCard } from "../components/RetentionCard";
 import { useI18n } from "../i18n";
 
 // "Benachrichtigungen": the completion e-mail, only where the server can send it.
@@ -41,65 +41,6 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
       <p className="hint" style={{ marginBottom: 0 }}>
         {policy.notifications_include_filename ? t("account.notify_hint_filename") : t("account.notify_hint")}
       </p>
-    </div>
-  );
-}
-
-// "Aufbewahrung meiner Daten": the periods that apply now, in plain words.
-function RetentionSummary({ me, policy }: { me: Me | null; policy: PrivacyPolicy | null }) {
-  const { t } = useI18n();
-
-  if (!policy) return null;
-  const r = policy.retention;
-  const days = (n: number) => t(n === 1 ? "retention.days_one" : "retention.days_other", { n });
-  const after = (n: number) => (n ? t("retention.after_end", { days: days(n) }) : t("retention.unlimited"));
-  const media = r.media_delete_on_completion
-    ? r.media_max_days
-      ? t("retention.media_on_completion_max", { days: days(r.media_max_days) })
-      : t("retention.media_on_completion")
-    : r.media_max_days
-      ? t("retention.media_after_upload", { days: days(r.media_max_days) })
-      : t("retention.unlimited");
-  const account = !r.inactive_account_days
-    ? t("retention.account_kept")
-    : me?.inactive_deletion_after
-      ? t("retention.account_until", { date: formatDate(me.inactive_deletion_after) })
-      : me?.role === "admin"
-        ? t("retention.account_kept_admin")
-        : t("retention.account_after", { days: days(r.inactive_account_days) });
-
-  return (
-    <div className="card">
-      <h2>{t("account.retention_title")}</h2>
-      {!r.active ? (
-        <p className="muted" style={{ margin: 0 }}>
-          {t("account.retention_inactive")}
-        </p>
-      ) : (
-        <>
-          <div className="kv">
-            <span className="k">{t("account.retention_media")}</span>
-            <span>{media}</span>
-            <span className="k">{t("account.retention_transcripts")}</span>
-            <span>{after(r.transcript_days)}</span>
-            <span className="k">{t("account.retention_jobs")}</span>
-            <span>{after(r.job_days)}</span>
-            <span className="k">{t("account.retention_failed_jobs")}</span>
-            <span>{after(r.failed_job_days)}</span>
-            <span className="k">{t("account.retention_audit")}</span>
-            <span>
-              {r.audit_days ? days(r.audit_days) : t("retention.unlimited")}
-              {r.audit_network_days > 0 &&
-                ` · ${t("account.retention_audit_network", { days: days(r.audit_network_days) })}`}
-            </span>
-            <span className="k">{t("account.retention_account")}</span>
-            <span>{account}</span>
-          </div>
-          <p className="hint" style={{ marginBottom: 0 }}>
-            {t("account.retention_hint")}
-          </p>
-        </>
-      )}
     </div>
   );
 }
@@ -222,7 +163,7 @@ export default function Account() {
       </div>
 
       <NotificationCard policy={policy} />
-      <RetentionSummary me={me} policy={policy} />
+      <RetentionCard me={me} policy={policy} />
       <DataExportCard />
       <DeleteAccountCard openInitially={deleteRequested} />
     </>

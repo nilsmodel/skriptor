@@ -15,7 +15,7 @@ siehe [SECURITY.md](SECURITY.md).
 | Datenbank | PostgreSQL 17 | JSONB für Job-Params, Alembic-Migrationen |
 | Queue/Cache/Sessions | Redis 7 | Broker + opake Sessions + Rate-Limit + Cancel-Flags |
 | Objektspeicher | MinIO (S3) | presigned Direct-Uploads; Lifecycle-Regeln als Sicherheitsnetz der Aufbewahrung |
-| Wartung | `python -m app.maintenance` (API-Image) | Aufbewahrungsläufe, ausstehende Kontolöschungen, hängende Jobs, verwaiste Objekte |
+| Wartung | `python -m app.maintenance` (API-Image) | Aufbewahrungsläufe, ausstehende Kontolöschungen, hängende Jobs, verwaiste Objekte, Löschjournal |
 | Reverse-Proxy/TLS | Caddy 2 | automatisches HTTPS + Security-Header |
 | IdP | Keycloak 26 | OIDC (Dev gebündelt / Prod extern) |
 
@@ -57,6 +57,13 @@ hängende Jobs beenden, ausstehende Kontolöschungen abschließen, die zeitbasie
 abgleichen. Ein Postgres-Advisory-Lock hält Läufe von Dienst und CLI auseinander. Details:
 [OPERATIONS.md](OPERATIONS.md), „Wartungsdienst & Löschläufe“.
 
+**Löschjournal:** Jede Löschung eines Kontos oder Auftrags landet als UUID in `erasure_journal`
+(gleiche Transaktion). Der Wartungsdienst spiegelt die Einträge in eine Datei auf seinem Volume
+`erasurejournal` (außerhalb von `pgdata`), der Backup-Sidecar kopiert sie neben die Dumps. Nach dem
+Einspielen eines Dumps löscht `python -m app.manage erasure-journal replay` erneut, was der Dump
+zurückgebracht hat (`app/privacy/journal.py`; OPERATIONS.md, „Backups“). Welche Daten wo liegen und
+wann sie gelöscht werden: [DATENSCHUTZ.md](DATENSCHUTZ.md).
+
 **Transkriptions-Fluss:** Browser holt Presigned-PUT von der API → lädt die Datei direkt zu MinIO →
 API validiert Größe (HEAD) und enqueued den Job → Worker lädt Audio, validiert (ffprobe),
 transkribiert (warm), aligned, optional diarisiert, schreibt Artefakte nach MinIO, aktualisiert
@@ -82,7 +89,7 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
   noch nicht bestätigten 2FA-Einrichtung), must_change_password, disabled,
   last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
   (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar) und deletion_requested_by
-  (`admin`/`self`/`retention`), notify_on_completion,
+  (`admin`/`self`/`retention`/`restore`), notify_on_completion,
   approval_status (`pending`/`approved`/`rejected`, Pilotmodus: `app/auth/approval.py`; ein
   wartendes Konto sieht nur `/auth/me` und die Warteseite der SPA).
 - **jobs**: id, user_id, original_filename (geht mit den Transkripten), status, params (JSONB),
@@ -100,6 +107,9 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
   `frontend/src/components/RetentionSettings.tsx`. Die wirksamen Fristen liefert öffentlich
   `GET /api/privacy/policy` (`app/privacy/routes.py`); Aufträge und `GET /api/auth/me` tragen die
   daraus berechneten Löschdaten.
+- **erasure_journal**: gelöschte Konten (`user`) und Aufträge (`job`) als UUID mit Zeitpunkt und
+  `mirrored_at` (in die Journaldatei geschrieben); eindeutig je Art und UUID. Gehört nicht zum
+  Audit-Protokoll; Einträge verfallen nach dem Backup-Fenster plus 7 Tage.
 
 Betroffenenrechte: Datenexport (`app/privacy/export.py`, ZIP beim Senden erzeugt) und
 Selbstlöschung (`app/privacy/account_routes.py`, `/api/account`; Admin-Export in
@@ -117,8 +127,13 @@ serverseitig; das ID-Token erreicht den Browser nur beim Logout als `id_token_hi
 - Die SPA (React + Vite) ist ein statischer Build; sie holt zum Start ihre Auth-Konfiguration
   (`GET /api/auth/config`) und die White-Label-Marke (`GET /api/branding`).
 - **Branding** ist env-getrieben (`BRAND_*`) und wird serverseitig über `/api/branding`
-  ausgeliefert (Name, Organisation, Logos, Akzentfarben, `default_locale`). Rebranding ohne
-  Backend-Neubau; Logo-Assets liegen in `frontend/public/`. → `app/meta.py`
+  ausgeliefert (Name, Organisation, Logos, Akzentfarben, `default_locale`, dazu die Links
+  `privacy_url`/`imprint_url` aus `PRIVACY_URL`/`IMPRINT_URL`). Rebranding ohne Backend-Neubau;
+  Logo-Assets liegen in `frontend/public/`. → `app/meta.py`
+- **Transparenz**: Anmeldeseite, Warteseite und Fußzeile verlinken Datenschutzhinweise und
+  Impressum des Betreibers (falls gesetzt) und die öffentliche Seite `/retention` mit den
+  eingestellten Fristen (`GET /api/privacy/policy`, ohne Anmeldung).
+  → `frontend/src/components/LegalLinks.tsx`, `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
 - **Dark-Mode**: umschaltbar (Hell / Dunkel / Automatisch) mit Persistenz in `localStorage`;
   „Automatisch" folgt `prefers-color-scheme`. Eigene Akzentfarbe je Theme und ein separates
   Dark-Logo-Asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`

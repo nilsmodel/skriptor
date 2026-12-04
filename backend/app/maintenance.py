@@ -25,6 +25,11 @@ profiles and without the ML stack (decision D1). The loop polls every
   every write since the last rewrite, including sessions, lockout counters and
   queue messages long deleted or expired, until it has doubled in size (Redis'
   own rewrite trigger, rarely reached on a small installation).
+- the erasure journal (app/privacy/journal.py, T87-16): new entries are
+  appended to the journal file outside the database at every poll; once a day
+  (the first time right after the start, which is when a restored database
+  shows) old entries are pruned and a warning is logged if the journal names
+  accounts or jobs that exist again.
 
 An error never ends the loop (database or storage down): it is logged with its
 type only, and the loop waits ``RETRY_SECONDS`` before it tries again.
@@ -58,6 +63,8 @@ HEARTBEAT_MAX_AGE_SECONDS = 600
 _HEARTBEAT_EVERY_SECONDS = 10.0
 # Seconds between two rewrites of Redis' append-only file.
 AOF_REWRITE_SECONDS = 86400
+# Seconds between two prunes of the erasure journal.
+JOURNAL_PRUNE_SECONDS = 86400
 
 
 def _log():
@@ -84,6 +91,8 @@ class Maintenance:
         heartbeat: Callable[[], None] | None = None,
         aof_rewrite: Callable[[], Any] | None = None,
         aof_interval: float = AOF_REWRITE_SECONDS,
+        journal: Callable[..., Any] | None = None,
+        journal_prune_interval: float = JOURNAL_PRUNE_SECONDS,
     ) -> None:
         if None in (interval, run, state, clear_request, sync_lifecycle):
             from app.config import settings
@@ -106,6 +115,9 @@ class Maintenance:
         self._aof_rewrite = aof_rewrite or rewrite_redis_aof
         self.aof_interval = float(aof_interval)
         self.next_aof = clock()  # the first rewrite right after the start
+        self._journal = journal or erasure_journal_tick
+        self.journal_prune_interval = float(journal_prune_interval)
+        self.next_journal_prune = clock()  # the first prune right after the start
         self._last_beat: float | None = None
         self.stop = threading.Event()
         self.next_scheduled = clock()  # the first run right after the start
@@ -133,6 +145,10 @@ class Maintenance:
         if self.clock() >= self.next_aof:
             self.next_aof = self.clock() + self.aof_interval
             self._aof_rewrite()  # never raises
+        prune = self.clock() >= self.next_journal_prune
+        if prune:
+            self.next_journal_prune = self.clock() + self.journal_prune_interval
+        self._journal(prune_now=prune)  # never raises
         requested, version = self._state()
         if requested is not None:
             trigger = "manual"
@@ -187,6 +203,13 @@ def rewrite_redis_aof() -> bool:
         return False
     _log().info("redis_aof_rewrite_started")
     return True
+
+
+def erasure_journal_tick(*, prune_now: bool) -> None:
+    """Mirror the erasure journal to its file; prune it when due. Never raises."""
+    from app.privacy.journal import maintenance_tick
+
+    maintenance_tick(prune_now=prune_now)
 
 
 def touch_heartbeat() -> None:

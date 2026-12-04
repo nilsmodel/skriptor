@@ -97,7 +97,7 @@ from app.models import (
     TranscriptArtifact,
     User,
 )
-from app.privacy import erasure, policy
+from app.privacy import erasure, journal, policy
 from app.runtime_settings import ROW_ID, effective_retention, get_row_sync
 from app.storage import minio_client
 from app.transcription.celery_app import MAX_DELIVERIES
@@ -810,6 +810,8 @@ class _Run:
                 if self._locked_job(db, row.id, criteria) is None:
                     return False
                 db.execute(delete(Job).where(Job.id == row.id))  # artifacts cascade
+                # Same transaction: deleted again if a restored backup brings it back.
+                db.execute(journal.entry_statement("job", row.id))
                 db.commit()
             return True
 

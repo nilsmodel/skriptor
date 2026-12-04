@@ -26,8 +26,19 @@ async def test_branding_returns_configured_fields(client):
     assert body["primary"] == settings.brand_primary
     assert body["primary_dark"] == settings.brand_primary_dark
     assert body["default_locale"] == settings.default_locale
+    # Transparency links (decision D15): empty = not configured.
+    assert body["privacy_url"] == settings.privacy_url == ""
+    assert body["imprint_url"] == settings.imprint_url == ""
 
 
 async def test_branding_needs_no_authentication(client):
     r = await client.get("/api/branding")
     assert r.status_code == 200
+
+
+async def test_branding_carries_the_privacy_and_imprint_links(client, monkeypatch):
+    monkeypatch.setattr(settings, "privacy_url", "https://example.com/datenschutz")
+    monkeypatch.setattr(settings, "imprint_url", "/impressum.html")
+    body = (await client.get("/api/branding")).json()
+    assert body["privacy_url"] == "https://example.com/datenschutz"
+    assert body["imprint_url"] == "/impressum.html"

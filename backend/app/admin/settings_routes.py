@@ -41,8 +41,21 @@ class RetentionSettingsResponse(BaseModel):
     run_requested_at: datetime | None
 
 
+class BackupInfo(BaseModel):
+    """The database dumps of the backup sidecar (profile "backup"), as configured:
+    deleted data stays in them until they rotate (decision D14)."""
+
+    keep: int  # BACKUP_KEEP
+    interval_seconds: int  # BACKUP_INTERVAL_SECONDS
+    # Days the oldest kept dump reaches back.
+    window_days: int
+    # Days the erasure journal remembers a deletion (app/privacy/journal.py).
+    journal_days: int
+
+
 class AdminSettingsResponse(BaseModel):
     retention: RetentionSettingsResponse
+    backup: BackupInfo
     pilot_mode: bool
     pilot_mode_env: bool
     updated_at: datetime
@@ -75,6 +88,12 @@ def _response(row: RuntimeSettings) -> AdminSettingsResponse:
             env=policy.env_policy(settings),
             env_mode_set=settings.retention_mode is not None,
             run_requested_at=row.retention_run_requested_at,
+        ),
+        backup=BackupInfo(
+            keep=settings.backup_keep,
+            interval_seconds=settings.backup_interval_seconds,
+            window_days=settings.backup_window_days,
+            journal_days=settings.erasure_journal_keep_days,
         ),
         pilot_mode=row.pilot_mode,
         pilot_mode_env=settings.pilot_mode,

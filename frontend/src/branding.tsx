@@ -12,6 +12,9 @@ export interface Branding {
   primary_dark: string;
   support_email: string;
   default_locale: string;
+  // The operator's privacy notice and imprint (PRIVACY_URL / IMPRINT_URL); "" = none.
+  privacy_url?: string;
+  imprint_url?: string;
 }
 
 const DEFAULT: Branding = {
@@ -25,6 +28,8 @@ const DEFAULT: Branding = {
   primary_dark: "#5b7cfa",
   support_email: "",
   default_locale: "de",
+  privacy_url: "",
+  imprint_url: "",
 };
 
 function apply(b: Branding) {

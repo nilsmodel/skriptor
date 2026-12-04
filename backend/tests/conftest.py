@@ -124,7 +124,10 @@ import redis as _redis_sync  # noqa: E402
 
 _redis_flusher = _redis_sync.Redis(host=_DB_HOST, port=_REDIS_PORT, db=0)
 
-_TABLES = "audit_events, transcript_artifacts, jobs, users, runtime_settings, retention_runs"
+_TABLES = (
+    "audit_events, transcript_artifacts, jobs, users, runtime_settings, retention_runs, "
+    "erasure_journal"
+)
 
 # Public constants for the tests.
 ORIGIN = "http://testserver"

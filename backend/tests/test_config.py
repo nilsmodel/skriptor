@@ -120,3 +120,50 @@ def test_prod_refuses_insecure_settings(override, field):
     # The error must name the field but never echo secret values.
     assert "input_value" not in msg
     assert _PROD_OK["postgres_password"] not in msg
+
+
+# ---- Transparency links (decision D15) -----------------------------------------
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://example.com/datenschutz",
+        "http://intranet.example/impressum.html#kontakt",
+        "/datenschutz.html",
+        "/skriptor/legal/privacy",
+    ],
+)
+def test_privacy_and_imprint_links_accept_http_urls_and_local_paths(value):
+    s = Settings(privacy_url=value, imprint_url=f"  {value}  ")
+    assert s.privacy_url == value
+    assert s.imprint_url == value  # trimmed
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "//evil.example/x",
+        "/\\evil.example",
+        "ftp://example.com/x",
+        "https://",
+        "example.com/datenschutz",
+        "https://example.com/a b",
+        "https://example.com/\nx",
+    ],
+)
+def test_privacy_and_imprint_links_refuse_other_targets(value):
+    with pytest.raises(ValidationError):
+        Settings(privacy_url=value)
+    with pytest.raises(ValidationError):
+        Settings(imprint_url=value)
+
+
+def test_links_are_empty_by_default():
+    s = Settings()
+    assert s.privacy_url == "" and s.imprint_url == ""
+
+
+def test_links_refuse_backslashes_anywhere():
+    with pytest.raises(ValidationError):
+        Settings(privacy_url="https://example.com\\@evil.example/")

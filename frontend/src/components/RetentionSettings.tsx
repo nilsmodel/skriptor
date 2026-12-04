@@ -198,6 +198,11 @@ export default function RetentionSettings() {
   const lastRun = runs?.runs[0];
   const requestedAt = runs?.run_requested_at ?? null;
   const requestStale = requestedAt !== null && Date.now() - new Date(requestedAt).getTime() > RUN_REQUEST_STALE_MS;
+  // Decision D14: dumps of the backup sidecar keep deleted data for their whole
+  // window; warn when that is longer than the audit log is kept.
+  const backup = settings.backup;
+  const auditDays = fromDraft(draft)?.audit_days ?? r.policy.audit_days;
+  const backupOutlivesAudit = !!backup && auditDays > 0 && backup.window_days > auditDays;
 
   return (
     <div className="card retention">
@@ -322,6 +327,12 @@ export default function RetentionSettings() {
           )}
         </fieldset>
       </form>
+
+      {backup && backupOutlivesAudit && (
+        <div className="alert info" role="note">
+          {t("retention.backup_warning", { window: backup.window_days, audit: auditDays, keep: backup.keep })}
+        </div>
+      )}
 
       <div className="section-head">
         <h3>{t("retention.preview_title")}</h3>
@@ -485,6 +496,19 @@ export default function RetentionSettings() {
         </>
       ) : (
         <p className="muted">{t("retention.lifecycle_unknown")}</p>
+      )}
+
+      {backup && (
+        <>
+          <h3>{t("retention.backup_title")}</h3>
+          <p className="hint">
+            {t("retention.backup_hint", {
+              keep: backup.keep,
+              window: backup.window_days,
+              journal: backup.journal_days,
+            })}
+          </p>
+        </>
       )}
     </div>
   );

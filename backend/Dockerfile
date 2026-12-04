@@ -57,10 +57,11 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --no-deps . && pip ch
 RUN pip uninstall -y pip && /usr/local/bin/python -m pip uninstall -y pip
 
 # Non-root runtime user. /var/cache/wx is the disk-backed staging dir for
-# proxy-mode uploads (a named volume mounts here; seed it with app ownership).
+# proxy-mode uploads, /var/lib/skriptor/journal the erasure journal of the
+# maintenance service (named volumes mount there; seed them with app ownership).
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --home /app app \
-    && mkdir -p /var/cache/wx \
-    && chown -R app:app /app /opt/venv /var/cache/wx
+    && mkdir -p /var/cache/wx /var/lib/skriptor/journal \
+    && chown -R app:app /app /opt/venv /var/cache/wx /var/lib/skriptor
 USER app
 
 EXPOSE 8000

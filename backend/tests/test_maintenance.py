@@ -45,6 +45,7 @@ class _Fakes:
         self.beats = 0
         self.fail_state = False
         self.aof_rewrites: list[float] = []
+        self.journal_ticks: list[bool] = []
 
     def run(self, *, trigger, should_stop):
         if self.lock_busy:
@@ -76,6 +77,9 @@ class _Fakes:
         self.aof_rewrites.append(self.clock.now)
         return True
 
+    def journal(self, *, prune_now):
+        self.journal_ticks.append(prune_now)
+
 
 def _service(interval: float = 3600) -> tuple[Maintenance, _Fakes, _Clock]:
     clock = _Clock()
@@ -91,6 +95,7 @@ def _service(interval: float = 3600) -> tuple[Maintenance, _Fakes, _Clock]:
         sync_lifecycle=fakes.sync,
         heartbeat=fakes.heartbeat,
         aof_rewrite=fakes.aof,
+        journal=fakes.journal,
     )
     return service, fakes, clock
 
@@ -257,6 +262,41 @@ def test_aof_rewrite_against_redis():
     assert rewrite_redis_aof() is True
 
 
+# ---- erasure journal (T87-16) -------------------------------------------------------------
+@pytest.mark.unit
+def test_erasure_journal_is_mirrored_every_poll_and_pruned_daily():
+    service, fakes, clock = _service()
+    service.tick()  # right after the start: also prune (a restore shows here)
+    clock.now += 30
+    service.tick()
+    clock.now += 3600
+    service.tick()
+    assert fakes.journal_ticks == [True, False, False]
+    clock.now += 86400
+    service.tick()
+    assert fakes.journal_ticks[-1] is True
+
+
+@pytest.mark.unit
+def test_no_journal_work_while_backing_off():
+    service, fakes, clock = _service()
+    service.not_before = clock.now + 300
+    assert service.tick() is None
+    assert fakes.journal_ticks == []
+
+
+@pytest.mark.unit
+def test_journal_failure_never_stops_the_loop(monkeypatch):
+    from app.privacy import journal
+
+    def boom(*args, **kwargs):
+        raise ConnectionError("database down")
+
+    monkeypatch.setattr(journal, "mirror", boom)
+    monkeypatch.setattr(journal, "prune", boom)
+    journal.maintenance_tick(prune_now=True)  # logged, not raised
+
+
 # ---- healthcheck ------------------------------------------------------------------------
 @pytest.mark.unit
 def test_healthcheck_reads_the_heartbeat_age(tmp_path, monkeypatch):
@@ -334,8 +374,13 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     assert svc["healthcheck"]["test"] == ["CMD", "python", "-m", "app.maintenance", "--healthcheck"]
     assert svc["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
     assert svc["depends_on"]["minio-init"]["condition"] == "service_completed_successfully"
-    # The same settings as the API (retention, buckets, task time limit).
-    assert svc["environment"] == services["api"]["environment"]
+    # The same settings as the API (retention, buckets, task time limit), plus the
+    # erasure journal file on its own volume, outside pgdata (T87-16).
+    env = dict(svc["environment"])
+    assert env.pop("ERASURE_JOURNAL_DIR") == "/var/lib/skriptor/journal"
+    assert env == services["api"]["environment"]
+    assert "ERASURE_JOURNAL_DIR" not in services["api"]["environment"]
+    assert svc["volumes"] == ["erasurejournal:/var/lib/skriptor/journal"]
     # Only the secrets it needs: no OIDC client secret, no bootstrap password.
     assert set(svc["secrets"]) == {
         "app_secret_key",

@@ -10,6 +10,7 @@ Nothing sensitive is baked into an image.
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
 from pydantic import Field, field_validator, model_validator
@@ -25,6 +26,26 @@ from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_viola
 # (admin console or kcadm.sh).
 _DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"
 _MIN_SECRET_KEY_LEN = 32
+# The erasure journal outlives the last backup that predates an entry by this much.
+_JOURNAL_MARGIN_DAYS = 7
+
+
+def is_safe_link(value: str) -> bool:
+    """An absolute http(s) URL with a host, or a path on this host ("/…", not
+    "//host"). No whitespace, control characters or backslashes (browsers read
+    a backslash as a slash)."""
+    from urllib.parse import urlsplit
+
+    if (
+        not value
+        or "\\" in value
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)
+    ):
+        return False
+    if value.startswith("/"):
+        return not value.startswith("//")
+    parts = urlsplit(value)
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 class Settings(BaseSettings):
@@ -53,6 +74,11 @@ class Settings(BaseSettings):
     brand_primary_dark: str = "#5b7cfa"  # accent (dark theme)
     brand_support_email: str = ""
     default_locale: str = "de"  # de | en
+    # The operator's privacy notice and imprint (decision D15): linked on the login
+    # page and in the footer when set. The app writes no legal text itself. An
+    # absolute http(s) URL or a path on this host ("/datenschutz.html").
+    privacy_url: str = ""
+    imprint_url: str = ""
 
     # Subpath deployment: when the app is mounted under a path behind an external
     # proxy (e.g. "/skriptor" behind a shared reverse proxy). Empty = root/multihost.
@@ -204,6 +230,20 @@ class Settings(BaseSettings):
     retention_interval_seconds: int = Field(default=3600, ge=60, le=7 * 86400)
     retention_batch_size: int = Field(default=200, ge=1, le=5000)
 
+    # ---- Backups and the erasure journal (app/privacy/journal.py) ---------
+    # The pg-backup sidecar (profile "backup") keeps BACKUP_KEEP dumps, one every
+    # BACKUP_INTERVAL_SECONDS. The app reads both to tell how long a backup keeps
+    # deleted data (admin area) and how long the erasure journal must remember a
+    # deletion: until no backup from before it is left.
+    backup_keep: int = Field(default=14, ge=1, le=1000)
+    backup_interval_seconds: int = Field(default=86400, ge=60)
+    # Days the erasure journal keeps an entry; 0 = the backup window plus 7 days.
+    # Set it higher when copies of the dumps are kept longer elsewhere.
+    erasure_journal_days: int = Field(default=0, ge=0, le=3650)
+    # Directory of the journal file outside the database (compose: the volume
+    # "erasurejournal" of the maintenance service). Empty = no file.
+    erasure_journal_dir: str = ""
+
     # ---- Pilot mode --------------------------------------------------------
     # Seeds the pilot-mode switch of the runtime settings row (changed at runtime
     # in the admin area afterwards). While on, new SSO accounts wait for an admin's
@@ -214,6 +254,15 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_retention_mode(cls, value: object) -> str | None:
         return normalize_mode(value)
+
+    @field_validator("privacy_url", "imprint_url")
+    @classmethod
+    def _link_target(cls, value: str) -> str:
+        # Rendered as href on the login page: never javascript:, data: and the like.
+        value = value.strip()
+        if value and not is_safe_link(value):
+            raise ValueError("must be an absolute http(s) URL or a path starting with /")
+        return value
 
     @model_validator(mode="after")
     def _retention_consistent(self) -> Settings:
@@ -334,6 +383,16 @@ class Settings(BaseSettings):
         """Hard limit of one transcription task: Celery kills the worker process
         after it, so no worker holds a job longer (app/privacy/erasure.py)."""
         return self.max_audio_seconds + 2400
+
+    @property
+    def backup_window_days(self) -> int:
+        """Days the oldest kept dump reaches back (BACKUP_KEEP x interval)."""
+        return math.ceil(self.backup_keep * self.backup_interval_seconds / 86400)
+
+    @property
+    def erasure_journal_keep_days(self) -> int:
+        """How long the erasure journal keeps an entry."""
+        return self.erasure_journal_days or self.backup_window_days + _JOURNAL_MARGIN_DAYS
 
     @property
     def allowed_models_list(self) -> list[str]:

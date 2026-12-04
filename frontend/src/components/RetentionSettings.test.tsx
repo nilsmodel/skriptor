@@ -247,3 +247,33 @@ describe("RetentionSettings: runs", () => {
     expect(screen.getAllByText("keine Regel", { exact: false })).toHaveLength(2);
   });
 });
+
+describe("RetentionSettings: backups (decision D14)", () => {
+  it("states how long the dumps and the erasure journal keep deletions", async () => {
+    renderCard();
+    expect(await screen.findByText("Datenbank-Sicherungen")).toBeInTheDocument();
+    expect(screen.getByText(/die letzten 14 Dumps auf, also bis zu 14 Tage/)).toBeInTheDocument();
+    expect(screen.getByText(/jede Löschung 21 Tage/)).toBeInTheDocument();
+    // 90 audit days outlive a 14-day backup window: no warning.
+    expect(screen.queryByText(/länger als das Audit-Protokoll/)).toBeNull();
+  });
+
+  it("warns when the backups outlive the audit log, also for unsaved values", async () => {
+    renderCard();
+    fireEvent.change(await screen.findByLabelText("Audit-Protokoll (Tage)"), { target: { value: "10" } });
+    fireEvent.change(field("IP-Adresse und User-Agent im Audit-Protokoll (Tage)"), { target: { value: "7" } });
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "bis zu 14 Tage zurück (BACKUP_KEEP = 14), länger als das Audit-Protokoll aufbewahrt wird (10 Tage)",
+    );
+    // An unlimited audit log is never outlived.
+    fireEvent.change(field("Audit-Protokoll (Tage)"), { target: { value: "0" } });
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("warns for a long backup window with the saved values", async () => {
+    settings = adminSettings();
+    settings.backup = { keep: 120, interval_seconds: 86400, window_days: 120, journal_days: 127 };
+    renderCard();
+    expect(await screen.findByRole("note")).toHaveTextContent("bis zu 120 Tage zurück");
+  });
+});

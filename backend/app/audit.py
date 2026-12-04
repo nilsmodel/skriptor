@@ -77,6 +77,9 @@ DATA_EXPORTED = "data_exported"
 # An admin downloaded a transcript of another account's job (``owner``, ``job_id``,
 # ``kind``).
 FOREIGN_ARTIFACT_ACCESSED = "foreign_artifact_accessed"
+# The erasure journal was replayed after a database restore
+# (app/privacy/journal.py): counts of accounts and jobs deleted again.
+ERASURE_REPLAYED = "erasure_replayed"
 
 
 def email_detail(email: str) -> dict[str, str]:

@@ -6,6 +6,7 @@ import { useBranding } from "../branding";
 import { useTheme } from "../theme";
 import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
+import { LegalLinks } from "../components/LegalLinks";
 
 const NOTICES = ["account_deleted", "account_deletion_pending"];
 
@@ -135,6 +136,7 @@ export default function Login() {
             </>
           )}
         </div>
+        <LegalLinks />
       </div>
     </div>
   );

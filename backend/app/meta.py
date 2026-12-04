@@ -25,6 +25,9 @@ class Branding(BaseModel):
     primary_dark: str
     support_email: str
     default_locale: str
+    # The operator's privacy notice and imprint (empty = not configured).
+    privacy_url: str = ""
+    imprint_url: str = ""
 
 
 @router.get("/branding", response_model=Branding)
@@ -40,4 +43,6 @@ async def branding() -> Branding:
         primary_dark=settings.brand_primary_dark,
         support_email=settings.brand_support_email,
         default_locale=settings.default_locale,
+        privacy_url=settings.privacy_url,
+        imprint_url=settings.imprint_url,
     )

@@ -30,6 +30,12 @@ nav:
 footer:
   tagline: Speech to text with speaker recognition
 
+legal:
+  label: Privacy and legal notice
+  privacy: Privacy notice
+  imprint: Legal notice
+  retention: Retention periods
+
 login:
   title: Sign in
   subtitle: Turn voice recordings into text automatically
@@ -395,6 +401,9 @@ retention:
   lifecycle_hint_on: "Safety net in case the maintenance service is down: objects disappear a few days after the period even without it. The service corrects differences within 30 seconds; it replaces rules added by hand in these buckets."
   lifecycle_hint_off: "While retention is not active, the buckets have no lifecycle rule: nothing disappears by itself."
   lifecycle_unknown: Status unknown.
+  backup_title: Database backups
+  backup_hint: "The \"backup\" profile keeps the last {keep} dumps, that is up to {window} days. Deleted accounts, jobs and audit entries stay in the backups that long. The erasure journal remembers every deletion for {journal} days so it can be repeated after a restore (make erasure-replay, docs/OPERATIONS.md \"Backups\"). Without the profile there are no dumps."
+  backup_warning: "The database backups reach back up to {window} days (BACKUP_KEEP = {keep}), longer than the audit log is kept ({audit} days). Deleted entries stay in the backups that long. Either lower BACKUP_KEEP or state the longer period in the privacy notice."
   results_deleted: Results deleted
   deleted_from: "deleted from {date}"
   file_gone: The file no longer exists.
@@ -416,3 +425,13 @@ retention:
   account_until: "deleted from {date} unless you sign in before"
   account_kept_admin: Admin accounts are not deleted for inactivity
   account_after: "deleted after {days} without a sign-in"
+
+retention_page:
+  title: Retention periods
+  intro: "How long {app} keeps recordings, transcripts, job entries and the security log. The operator sets the periods; they apply to every account."
+  card_title: Currently set
+  inactive: Data is currently not deleted automatically by period. You can delete your own transcriptions at any time.
+  hint: Deletion happens at the first run after the period has passed. You can delete transcriptions yourself earlier at any time. Which data is processed for which purpose is described in the operator's privacy notice.
+  load_error: The periods could not be loaded.
+  back_login: Back to sign-in
+  back_app: Back to the application

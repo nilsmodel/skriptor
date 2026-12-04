@@ -25,6 +25,7 @@ export function adminSettings(over: Partial<AdminSettings["retention"]> = {}): A
       run_requested_at: null,
       ...over,
     },
+    backup: { keep: 14, interval_seconds: 86400, window_days: 14, journal_days: 21 },
     pilot_mode: false,
     pilot_mode_env: false,
     updated_at: "2026-12-01T10:00:00Z",

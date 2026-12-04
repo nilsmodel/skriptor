@@ -10,9 +10,9 @@
 | `gpu` | CUDA-Worker (DGX Spark) — siehe [GPU.md](GPU.md) |
 | `keycloak` | gebündelte Dev-Keycloak (+ eigene Postgres) |
 | `observability` | Prometheus (interne Scrapes) |
-| `backup` | periodischer `pg_dump`-Sidecar |
+| `backup` | periodischer `pg_dump`-Sidecar (`BACKUP_KEEP`, siehe „Backups“) |
 
-Kernservices (Proxy, API, Postgres, Redis, MinIO) laufen immer.
+Kernservices (Proxy, API, Wartungsdienst `maintenance`, Postgres, Redis, MinIO) laufen immer.
 
 ## Externe Keycloak in Produktion
 
@@ -308,6 +308,14 @@ und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau n�
 liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
 setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
 
+**Datenschutzhinweise und Impressum** (Entscheidung D15): `PRIVACY_URL` und `IMPRINT_URL` verlinken
+die Texte des Betreibers auf der Anmeldeseite, der Warteseite des Pilotmodus und in der Fußzeile
+(neuer Tab). Erlaubt sind absolute `http(s)`-URLs und Pfade auf diesem Host (`/datenschutz.html`);
+anderes lässt API und Worker nicht starten. Leer = kein Link. Daneben steht immer der Link
+„Aufbewahrungsfristen“ auf die öffentliche Seite `/retention`, die die eingestellten Fristen in
+Worten zeigt (aus `GET /api/privacy/policy`, ohne Anmeldung). Skriptor schreibt selbst keine
+Rechtstexte; was hinein gehört: [DATENSCHUTZ.md](DATENSCHUTZ.md).
+
 ## Aufbewahrung & Pilotmodus
 
 Aufbewahrungsfristen und den Pilotmodus ändern Admins zur Laufzeit; gespeichert werden sie in
@@ -373,7 +381,8 @@ und folgt den aktuellen Fristen. Hat die Aufbewahrung die Ergebnisse gelöscht, 
 Auftragsansicht das Datum statt der Downloads. Die Kontoseite fasst die Fristen zusammen und nennt,
 ab wann ein Konto ohne Anmeldung gelöscht würde (`GET /api/auth/me`: `inactive_deletion_after`). Die
 Fristen liefert öffentlich (ohne Anmeldung) `GET /api/privacy/policy` (`active` ist nur im Modus
-`on` wahr). Ein Download gelöschter Ergebnisse oder einer im Speicher fehlenden Datei (etwa durch
+`on` wahr); die Seite „Aufbewahrungsfristen“ (`/retention`, verlinkt auf der Anmeldeseite und in der
+Fußzeile) zeigt sie auch vor der Anmeldung. Ein Download gelöschter Ergebnisse oder einer im Speicher fehlenden Datei (etwa durch
 eine Lifecycle-Regel) antwortet mit **`410 Gone`**; bisher kam `404`, eine Download-URL ins Leere
 bzw. im Proxy-Modus `500`.
 
@@ -548,6 +557,11 @@ Queue-Nachrichten; Redis schreibt sie von selbst erst neu, wenn sie sich verdopp
 kleinen Installationen selten passiert. Schlägt es fehl (etwa weil gerade ein Neuschreiben läuft),
 steht das im Log, und am nächsten Tag folgt der nächste Versuch.
 
+Schließlich führt der Dienst das **Löschjournal** (siehe „Backups“): Bei jeder Abfrage hängt er neue
+Einträge an die Datei im Volume `erasurejournal` an, einmal täglich (das erste Mal direkt nach dem
+Start) entfernt er Einträge, die älter als das Backup-Fenster plus 7 Tage sind, und warnt im Log,
+wenn das Journal Konten oder Aufträge nennt, die es wieder gibt (nach einem Restore).
+
 **Nach dem Update** (Migration `0005`, neuer Dienst): Hatte die Installation schon Konten, startet
 der Dienst in der Vorschau. Er entfernt dabei die alten Lifecycle-Regeln (3 bzw. 30 Tage) aus
 `minio-init`; bis ein Admin die Aufbewahrung aktiviert, löscht also auch MinIO nichts mehr
@@ -600,7 +614,8 @@ an, entsteht ein neues, leeres Konto. Den Zugang sperrt man beim Identitätsanbi
 (`UPLOAD_URL_TTL`, Standard 1 h) gültig; ein dann noch laufender Browser-Upload legt seine Datei
 unter `uploads/<id>/` ab. Der Wartungsdienst entfernt sie als verwaistes Objekt, sobald sie älter
 als 24 h ist (beim ersten Lauf danach, in jedem Modus). Kopien in Backups bleiben, bis die Backups
-rotieren.
+rotieren; nach einem Restore löscht `make erasure-replay` das Konto erneut (siehe „Backups“,
+„Löschjournal“).
 
 Beim Löschen eines einzelnen Auftrags entfernt die API zuerst dessen Dateien und dann den
 Eintrag; ist der Objektspeicher nicht erreichbar, antwortet sie mit `503` und der Auftrag bleibt
@@ -730,19 +745,93 @@ Nur Dateien `tmp*` direkt im Verzeichnis, nie Unterverzeichnisse (Caches der ML-
 
 ## Backups
 
-`backup`-Profil startet einen `pg_dump`-Sidecar (Intervall via `BACKUP_INTERVAL_SECONDS`,
-Retention: letzte 14 Dumps) nach `./backups/`.
+Das Profil `backup` startet den Sidecar `pg-backup`: alle `BACKUP_INTERVAL_SECONDS` (Standard
+86400, also täglich) ein `pg_dump` der App-Datenbank nach `./backups/whisperx-<Zeit>.dump`; die
+neuesten `BACKUP_KEEP` Dumps bleiben (Standard 14), ältere löscht er. Ein `BACKUP_KEEP`, das keine
+ganze Zahl ab 1 ist, lässt den Sidecar mit einer Fehlermeldung beenden, statt Dumps zu löschen.
 
 ```bash
-COMPOSE_PROFILES=cpu,backup docker compose up -d
-# Restore:
-docker compose exec -T postgres pg_restore -U whisperx -d whisperx --clean < backups/<datei>.dump
+COMPOSE_PROFILES=cpu,backup docker compose up -d      # bzw. backup in COMPOSE_PROFILES der .env
 ```
 
-MinIO-Objekte (`uploads/`, `transcripts/`) sichert dieses Profil nicht; bei Bedarf extern sichern,
-mit denselben Fristen wie die Aufbewahrung. Ihre Lifecycle-Regeln verwaltet der Wartungsdienst
-(siehe „Wartungsdienst & Löschläufe“). Gelöschte Daten bleiben in den Dumps, bis diese rotieren;
-nach einem Restore wendet der nächste Lauf die Fristen erneut an (`make retention-run` sofort).
+MinIO-Objekte (`uploads/`, `transcripts/`), die Keycloak-Datenbank, Redis und `./secrets` sichert
+das Profil nicht; bei Bedarf extern sichern, MinIO mit denselben Fristen wie die Aufbewahrung. Die
+Dumps sind unverschlüsselt und liegen auf demselben Host: Zugriff beschränken, für eine Ablage
+außerhalb verschlüsseln.
+
+**Gelöschte Daten in Sicherungen.** Ein Dump enthält alles, was zu seinem Zeitpunkt in der Datenbank
+stand, auch Konten, Aufträge und Audit-Einträge, die danach gelöscht wurden, bis er rotiert:
+höchstens `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (Standard 14 Tage). Die App liest beide Werte
+(sie stehen in `backend_env` wie im Sidecar) und zeigt das Fenster in der Admin-Oberfläche unter
+„Aufbewahrung & Löschung“ → „Datenbank-Sicherungen“; ist es länger als das Audit-Protokoll
+(`audit_days`), warnt die Karte. Dann `BACKUP_KEEP` senken oder den längeren Zeitraum in den
+Datenschutzhinweisen nennen ([DATENSCHUTZ.md](DATENSCHUTZ.md)).
+
+### Löschjournal
+
+Damit ein Restore gelöschte Konten und Aufträge nicht dauerhaft zurückbringt, hält das
+**Löschjournal** jede Löschung als UUID fest (keine E-Mail-Adresse, kein Dateiname;
+`app/privacy/journal.py`):
+
+- in der Tabelle `erasure_journal`, in derselben Transaktion wie die Löschung: Phase 2 einer
+  Kontolöschung (die Aufträge des Kontos sind damit abgedeckt), das Löschen eines Auftrags durch
+  Nutzer oder Admin und die Fristen für Auftragseinträge. Es gehört nicht zum Audit-Protokoll, die
+  Audit-Frist löscht es also nicht;
+- in der Datei `erasure-journal.jsonl` außerhalb der Datenbank: Der Wartungsdienst hängt neue
+  Einträge bei jeder Abfrage (alle 30 s) an die Datei im Volume `erasurejournal` an
+  (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). Läuft das Profil `backup`, kopiert der
+  Sidecar sie alle 5 Minuten nach `./backups/erasure-journal.jsonl`, also neben die Dumps.
+
+Ein Eintrag bleibt so lange, wie ein Dump von vor der Löschung noch eingespielt werden kann: das
+Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Wer Dumps zusätzlich an anderer
+Stelle länger aufbewahrt, setzt `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch) entsprechend höher.
+Migration `0007` legt die Tabelle an und übernimmt die Löschungen, die das Audit-Protokoll noch
+verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr bestehen).
+
+### Restore
+
+1. **Vorher**, solange die Datenbank noch lesbar ist, das Journal sichern:
+   `make erasure-export` (schreibt `backups/erasure-export-<Zeit>.jsonl`; oder
+   `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`).
+   Ist die Datenbank schon verloren, reichen die Journaldatei im Volume und ihre Kopie in
+   `./backups`.
+2. Dienste anhalten, die schreiben: `docker compose stop api maintenance worker` (bzw.
+   `worker-gpu`).
+3. Dump einspielen:
+   `docker compose exec -T postgres pg_restore -U whisperx -d whisperx --clean < backups/<datei>.dump`
+4. `docker compose up -d maintenance` und die Aufbewahrung prüfen: Die eingespielte Datenbank bringt
+   ihre eigenen Einstellungen mit (etwa noch den Modus Vorschau oder andere Fristen).
+   `make retention-preview` zeigt Modus und Anzahlen.
+5. Löschungen wiederholen, erst zählen, dann ausführen:
+
+   ```bash
+   make erasure-replay DRY_RUN=1
+   make erasure-replay FILE=backups/erasure-export-<Zeit>.jsonl   # Export aus Schritt 1, falls vorhanden
+   ```
+
+   Ohne `FILE` liest der Befehl die Journaldatei des Wartungsdienstes; mit `FILE` zusätzlich den
+   Export (eine Kopie aus `./backups` ebenso). Er übernimmt fehlende Einträge in die Tabelle und
+   löscht jedes Konto und jeden Auftrag aus dem Journal, die es wieder gibt: Konten über die
+   normale zweiphasige Löschung (`deletion_requested_by: restore`, Audit `user_deletion_requested`
+   und `user_deleted` mit `by: restore`), Aufträge mit ihren Objekten. Protokolliert wird
+   `erasure_replayed` mit Anzahlen. Endcode 1, wenn etwas offen blieb: ein Konto mit laufendem
+   Auftrag (der Wartungsdienst schließt es ab) oder der letzte aktive Admin (erst einen weiteren
+   Admin anlegen, dann erneut ausführen).
+6. Übrige Dienste starten (`docker compose up -d`), dann `make retention-run`.
+
+Die Wiederholung läuft nie von selbst: Wer eine Sicherung gerade einspielt, um eine versehentliche
+Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 4 (Wartungsdienst
+noch angehalten, er schreibt dieselbe Datei) aus dem Journal: `make erasure-forget ID=<UUID>` (bzw.
+`docker compose run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id …`)
+entfernt den Eintrag aus Tabelle und Datei; aus einem Export in `./backups` die Zeile von Hand
+löschen. Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
+`docker compose exec postgres psql -U whisperx -d whisperx -c "SELECT id FROM users WHERE email = '…'"`.
+Findet der Wartungsdienst beim Start (und danach täglich)
+Konten oder Aufträge, die laut Journal gelöscht sind, schreibt er die Warnung
+`erasure_journal_replay_needed` mit ihrer Anzahl ins Log (`docker compose logs maintenance`).
+
+`erasure-replay` läuft im Container `maintenance`, weil nur er die Journaldatei eingebunden hat; ohne
+sie zählen nur die Einträge der Datenbank und die mit `--file` übergebenen.
 
 ## E-Mail-Benachrichtigungen (optional)
 

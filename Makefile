@@ -5,7 +5,7 @@ COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
         create-admin approve unlock reset-totp audit-ref finish-erasures retention-preview \
-        retention-run trust-ca fmt lock lock-gpu clean
+        retention-run erasure-export erasure-replay erasure-forget trust-ca fmt lock lock-gpu clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -68,6 +68,16 @@ retention-preview: ## Count what a retention run would delete with the configure
 
 retention-run: ## Run retention now in the effective mode (DRY_RUN=1: count only, change nothing)
 	$(COMPOSE) exec api python -m app.manage retention run $(if $(DRY_RUN),--dry-run)
+
+erasure-export: ## Before a DB restore: save the erasure journal to FILE (default backups/erasure-export-<time>.jsonl)
+	@mkdir -p backups
+	$(COMPOSE) exec -T api python -m app.manage erasure-journal export > "$(or $(FILE),backups/erasure-export-$(shell date +%Y%m%d-%H%M%S).jsonl)"
+
+erasure-replay: ## After a DB restore: delete again what was deleted since (FILE=export or copy; DRY_RUN=1: count only)
+	$(COMPOSE) exec -T maintenance python -m app.manage erasure-journal replay $(if $(FILE),--file - < "$(FILE)") $(if $(DRY_RUN),--dry-run)
+
+erasure-forget: ## Restore that undoes a deletion: take ID=<uuid> out of the erasure journal (maintenance stopped)
+	$(COMPOSE) run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id "$(ID)"
 
 trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.localhost
 	$(COMPOSE) cp caddy:/data/caddy/pki/authorities/local/root.crt caddy/root.crt

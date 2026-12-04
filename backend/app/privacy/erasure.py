@@ -20,10 +20,10 @@ never deleted under it:
    erasure up. Then, under a lock on the account row: end the sessions again,
    delete both storage prefixes (``uploads/<id>/``, ``transcripts/<id>/``), and
    only after that pseudonymise the account's audit rows (decision D5), delete
-   the row (its jobs and transcript rows cascade) and write ``user_deleted``,
-   all in one transaction. Last, the account's rate-limit counters go. A
-   storage or Redis error rolls the transaction back; the erasure stays pending
-   and is tried again.
+   the row (its jobs and transcript rows cascade), write ``user_deleted`` and
+   the erasure journal entry (app/privacy/journal.py), all in one transaction.
+   Last, the account's rate-limit counters go. A storage or Redis error rolls
+   the transaction back; the erasure stays pending and is tried again.
 
 Neither phase depends on the retention mode: an erasure is explicit, not
 time-based. Phase 2 runs at once when nothing is running (``DELETE
@@ -37,7 +37,8 @@ presigned upload URL issued before phase 1 stays valid until it expires
 (``UPLOAD_URL_TTL``), so a browser still uploading can write one object under
 ``uploads/<id>/`` afterwards; it is left to the cleanup of objects without an
 account and to the bucket lifecycle rule. Backups keep their copies until they
-rotate.
+rotate; the erasure journal lets an operator delete the account again after
+restoring one (app/privacy/journal.py).
 """
 
 from __future__ import annotations
@@ -68,6 +69,7 @@ from app.config import settings
 from app.db import SyncSessionLocal
 from app.logging_config import get_logger
 from app.models import AppRole, AuditEvent, Job, JobStatus, User
+from app.privacy.journal import entry_statement
 from app.redis_client import request_cancel_sync, sync_ratelimit_redis
 from app.security.pseudonym import email_ref
 from app.security.ratelimit import forget_user_counters
@@ -77,7 +79,8 @@ from app.transcription.celery_app import celery_app
 
 log = get_logger("privacy.erasure")
 
-ErasureBy = Literal["admin", "self", "retention"]
+# "restore": the erasure journal was replayed after a database restore.
+ErasureBy = Literal["admin", "self", "retention", "restore"]
 # Why an erasure is still pending:
 #   active_jobs  a worker still holds a job of the account
 #   storage      object storage or Redis failed (nothing was deleted)
@@ -382,6 +385,8 @@ def finish_user_erasure(user_id: uuid.UUID, *, now: datetime | None = None) -> E
             {"uid": user_id, "emails": sorted(emails), "refs": sorted(refs)},
         ).rowcount
         db.execute(delete(User).where(User.id == user_id))  # jobs, artifacts cascade
+        # Same transaction: a restored backup must not bring the account back for good.
+        db.execute(entry_statement("user", user_id))
         detail = {
             "target": str(user_id),
             "by": by,

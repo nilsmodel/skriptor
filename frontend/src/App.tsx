@@ -7,6 +7,7 @@ import { useBranding } from "./branding";
 import { useTheme } from "./theme";
 import { useI18n } from "./i18n";
 import { Controls } from "./components/Controls";
+import { Footer } from "./components/Footer";
 import Login from "./pages/Login";
 import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
@@ -14,6 +15,7 @@ import JobDetail from "./pages/JobDetail";
 import Admin from "./pages/Admin";
 import Account from "./pages/Account";
 import PendingApproval from "./pages/PendingApproval";
+import RetentionInfo from "./pages/RetentionInfo";
 
 // Admins: accounts waiting for approval (pilot mode), shown on the nav link. Read on
 // every page change; the user management also announces the number it loaded.
@@ -108,13 +110,6 @@ function Nav() {
   );
 }
 
-function Footer() {
-  const { branding } = useBranding();
-  const { t } = useI18n();
-  const parts = [branding.name, branding.org, t("footer.tagline")].filter(Boolean);
-  return <footer className="footer">{parts.join(" · ")}</footer>;
-}
-
 function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
   const { me, loading } = useAuth();
   const loc = useLocation();
@@ -143,6 +138,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* Public: the retention periods, also before the sign-in (decision D15). */}
+      <Route path="/retention" element={<RetentionInfo />} />
       <Route path="/change-password" element={<Protected><ChangePassword /></Protected>} />
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/jobs/:id" element={<Protected><JobDetail /></Protected>} />

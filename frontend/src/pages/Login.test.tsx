@@ -13,8 +13,9 @@ const auth = vi.hoisted(() => ({
 vi.mock("../auth", () => ({
   useAuth: () => ({ me: null, setMe: () => {}, ...auth.state }),
 }));
+const brand = vi.hoisted(() => ({ privacy_url: "", imprint_url: "" }));
 vi.mock("../branding", () => ({
-  useBranding: () => ({ branding: { name: "Skriptor", org_short: "Skriptor" }, logoSrc: () => "" }),
+  useBranding: () => ({ branding: { name: "Skriptor", org_short: "Skriptor", ...brand }, logoSrc: () => "" }),
 }));
 vi.mock("../theme", () => ({ useTheme: () => ({ resolved: "light" }) }));
 vi.mock("../components/Controls", () => ({ Controls: () => null }));
@@ -72,6 +73,26 @@ describe("Login page", () => {
   it("shows no text for an unknown notice", () => {
     renderLogin(null, false, "/login?notice=<b>hi</b>");
     expect(document.querySelector(".alert")).toBeNull();
+  });
+
+  it("links the operator's privacy notice, imprint and the retention periods (D15)", () => {
+    brand.privacy_url = "https://example.com/privacy";
+    brand.imprint_url = "https://example.com/imprint";
+    try {
+      renderLogin({ ...SSO, local_login_enabled: true });
+      expect(screen.getByRole("link", { name: "Privacy notice" })).toHaveAttribute("href", "https://example.com/privacy");
+      expect(screen.getByRole("link", { name: "Legal notice" })).toHaveAttribute("href", "https://example.com/imprint");
+      expect(screen.getByRole("link", { name: "Retention periods" })).toHaveAttribute("href", "/retention");
+    } finally {
+      brand.privacy_url = "";
+      brand.imprint_url = "";
+    }
+  });
+
+  it("shows only the retention link when no notice is configured", () => {
+    renderLogin(null);
+    expect(screen.queryByRole("link", { name: "Privacy notice" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Retention periods" })).toBeInTheDocument();
   });
 
   it("renders no password form while the auth config is still loading", () => {

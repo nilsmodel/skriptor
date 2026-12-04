@@ -115,8 +115,18 @@ export interface RetentionSettings {
   run_requested_at: string | null;
 }
 
+// The database dumps of the backup sidecar as configured (BACKUP_KEEP x interval),
+// and how long the erasure journal remembers a deletion.
+export interface BackupInfo {
+  keep: number;
+  interval_seconds: number;
+  window_days: number;
+  journal_days: number;
+}
+
 export interface AdminSettings {
   retention: RetentionSettings;
+  backup?: BackupInfo;
   pilot_mode: boolean;
   pilot_mode_env: boolean;
   updated_at: string;

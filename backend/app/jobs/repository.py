@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import Job, JobStatus
+from app.privacy.journal import entry_statement
 
 _ACTIVE = (JobStatus.pending, JobStatus.queued, JobStatus.running)
 
@@ -152,5 +153,9 @@ async def media_shared(db: AsyncSession, job: Job) -> bool:
 
 
 async def delete_job(db: AsyncSession, job: Job) -> None:
+    job_id = job.id
     await db.delete(job)
+    # Same transaction: a restored backup must not bring the job back for good
+    # (app/privacy/journal.py).
+    await db.execute(entry_statement("job", job_id))
     await db.commit()

@@ -331,6 +331,52 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   `UPLOAD_TMPDIR` older than 6 hours, the worker's downloads in `TMPDIR`
   older than the hard task time limit plus an hour (copies of recordings a
   killed process left behind).
+- **Transparency links** (decision D15): `PRIVACY_URL` and `IMPRINT_URL`
+  (default empty) link the operator's privacy notice and imprint on the login
+  page, the pilot-mode waiting page and in the footer, opening in a new tab.
+  Only absolute `http(s)` URLs and paths on this host are accepted; anything
+  else (`javascript:`, `data:`, `//host`) stops the configuration from loading.
+  `GET /api/branding` carries `privacy_url` and `imprint_url`. Next to them,
+  the new public page "Aufbewahrungsfristen" (`/retention`, no sign-in needed)
+  shows the configured retention periods in plain words, from
+  `GET /api/privacy/policy`. Skriptor writes no legal text of its own.
+- **Erasure journal** (decision D14, `app/privacy/journal.py`): a restored
+  database dump brings back every account and job deleted after it was taken.
+  Each deletion of an account (erasure phase 2), of a job by its owner or an
+  admin, and of a job entry by retention now writes the UUID (no address, no
+  filename) to the new table `erasure_journal` in the same transaction. The
+  maintenance service appends new entries at every poll to
+  `erasure-journal.jsonl` on the new volume `erasurejournal` (outside
+  `pgdata`), and the backup sidecar copies that file next to the dumps every 5
+  minutes. `python -m app.manage erasure-journal export` writes the journal as
+  JSON lines (`make erasure-export`, before a restore);
+  `python -m app.manage erasure-journal replay [--file …] [--dry-run]`
+  (`make erasure-replay [FILE=…] [DRY_RUN=1]`, in the `maintenance`
+  container) merges the file and the exports into the table and deletes again
+  every journaled account and job that exists: accounts through the two-phase
+  erasure with `deletion_requested_by: restore`, jobs with their objects;
+  audited as `erasure_replayed` (counts only). The replay never runs on its
+  own, since a dump may be restored to undo a deletion (`python -m app.manage
+  erasure-journal forget --id …`, `make erasure-forget ID=…`, takes one account
+  or job out of table and file first); the maintenance service logs
+  `erasure_journal_replay_needed` at its start and daily when journaled
+  subjects exist. Entries are kept for the backup window plus 7 days
+  (`ERASURE_JOURNAL_DAYS` overrides, `0` = automatic), in table and file.
+- `BACKUP_KEEP` (default 14): the number of dumps the `backup` profile keeps,
+  formerly fixed at 14. The app reads it with `BACKUP_INTERVAL_SECONDS` (both
+  now in the shared backend environment): the admin card "Aufbewahrung &
+  Löschung" shows how far back the dumps reach and how long the journal
+  remembers deletions, and warns when the dumps outlive the audit log.
+  `GET /api/admin/settings` carries `backup` (`keep`, `interval_seconds`,
+  `window_days`, `journal_days`).
+- `docs/DATENSCHUTZ.md`, a privacy guide for operators (German): data map with
+  location, purpose, deletion and setting of every kind of personal data,
+  outbound connections, retention and the residual copies outside it
+  (backups, logs, Redis persistence, PostgreSQL WAL, identity provider,
+  mailboxes), data-subject rights (what the app does and what stays manual),
+  technical and organisational measures, and a checklist of points for the
+  operator to check. It is not legal advice. The README has a new "Privacy"
+  section that states only what the code does.
 
 ### Changed
 
@@ -413,6 +459,22 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   reference. It needs the deployment's `app_secret_key` (the `migrate`
   service has it); references depend on it. Export audit rows first if you
   need the plain addresses (`docker compose exec postgres pg_dump …`).
+- The `pg-backup` sidecar keeps `BACKUP_KEEP` dumps instead of 14 and stops
+  with an error instead of deleting dumps when the value is not a whole number
+  of at least 1. It mounts the `erasurejournal` volume read-only to copy the
+  journal into `./backups/erasure-journal.jsonl`.
+- The `maintenance` service mounts the volume `erasurejournal` at
+  `/var/lib/skriptor/journal` (`ERASURE_JOURNAL_DIR`); the API image creates
+  that directory for the app user. `users.deletion_requested_by` accepts
+  `restore`.
+- **Upgrading:** `docker compose up -d` runs migration `0007` and recreates
+  `maintenance` (and `pg-backup` with the `backup` profile) with the new
+  volume. The migration only adds: the table `erasure_journal`, seeded with
+  the deletions the audit log still records (`user_deleted`, `job_deleted`
+  whose account or job no longer exists), and `restore` as a deletion origin.
+  `alembic downgrade 0006` drops the table again (the journal file stays) and
+  turns `restore` into `admin`. The restore procedure in docs/OPERATIONS.md
+  ("Backups") changed: export the journal before, replay it after.
 
 ### Added
 

@@ -96,4 +96,6 @@ public disclosure.
 
 The security concept (authentication, sessions, authorization, hardening and
 network segmentation; in German) is documented in
-[docs/SECURITY.md](docs/SECURITY.md).
+[docs/SECURITY.md](docs/SECURITY.md). What personal data Skriptor stores, where,
+and when it is deleted is described for operators in
+[docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) (in German; not legal advice).

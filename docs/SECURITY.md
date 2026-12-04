@@ -106,6 +106,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   die App-Site, nicht für die Keycloak- und die S3-Site. Die App setzt zusätzlich
   `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` und auf `/api/`-Antworten
   `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`, `app/security/headers.py`
+- **Links des Betreibers** (`PRIVACY_URL`, `IMPRINT_URL`; Anmeldeseite, Warteseite, Fußzeile): nur
+  absolute `http(s)`-URLs mit Host oder Pfade auf diesem Host (`/…`, nicht `//…`), ohne Leer- und
+  Steuerzeichen; anderes (`javascript:`, `data:` …) lässt die Konfiguration nicht starten. Die SPA
+  prüft dieselbe Form vor dem Rendern noch einmal und öffnet die Links mit
+  `rel="noopener noreferrer"`. → `app/config.py`, `frontend/src/components/LegalLinks.tsx`
 
 ## Brute-Force / Passwort-Policy
 
@@ -175,6 +180,15 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   wiederholen vorübergehende Fehler und melden bleibende, statt sie zu verschlucken; sie löschen
   nie einen ganzen Bucket oder Bereich, nur `<bereich>/<id>/…`.
   → `app/storage/minio_client.py`, `app/privacy/erasure.py`, `app/transcription/tasks.py`
+- **Löschjournal gegen Restores**: Jede Löschung eines Kontos (Phase 2) oder Auftrags (API,
+  Fristen) schreibt in derselben Transaktion die UUID in `erasure_journal` (nie E-Mail-Adresse
+  oder Dateiname, nie best-effort). Der Wartungsdienst spiegelt neue Einträge alle 30 s in eine
+  Datei auf dem eigenen Volume `erasurejournal` (außerhalb von `pgdata`, Dateirechte `0640`), der
+  Backup-Sidecar kopiert sie alle 5 min neben die Dumps (Volume nur lesend eingebunden). Nach einem
+  Restore löscht `erasure-journal replay` jedes journalisierte Konto bzw. jeden Auftrag, die wieder
+  existieren (Audit `erasure_replayed`); automatisch geschieht das nicht. Einträge verfallen nach
+  dem Backup-Fenster plus 7 Tage (`ERASURE_JOURNAL_DAYS`). → `app/privacy/journal.py`,
+  OPERATIONS.md „Backups“
 - **Konto löschen** (Admin, `DELETE /api/admin/users/{id}`) in zwei Phasen: Phase 1 sperrt das
   Konto (`disabled`, `deletion_requested_at`; keine Anmeldung, nicht wieder aktivierbar), bricht
   wartende Jobs ab, setzt laufenden das Cancel-Flag und beendet alle Sessions. Phase 2 läuft erst,
@@ -257,9 +271,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   1 bis 15 min); für `master` und bereits importierte Realms per `kcadm.sh` (OPERATIONS.md,
   „Gebündelte Keycloak härten“).
 - **Container-Härtung**: alle Dauerdienste `no-new-privileges` + Log-Rotation. App-Container (api,
-  migrate, Worker): non-root (uid 10001), `cap_drop: ALL`; api und Worker `init: true`, `/tmp` als
-  tmpfs; `read_only`-Rootfs nur api und CPU-Worker. Healthchecks: Postgres, Keycloak-DB, Redis,
-  Keycloak, API (Liveness). Ressourcenlimits für api und Worker per `.env` (GPU-Speicher opt-in;
+  migrate, maintenance, Worker): non-root (uid 10001), `cap_drop: ALL`; api, maintenance und Worker
+  `init: true`, `/tmp` als tmpfs; `read_only`-Rootfs nur api, maintenance und CPU-Worker.
+  Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API (Liveness), maintenance (Heartbeat).
+  Ressourcenlimits für api, maintenance und Worker per `.env` (GPU-Speicher opt-in;
   OPERATIONS.md, „Ressourcenlimits“). Die übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
 - **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
   Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. **Ausnahme:** `HF_TOKEN`
@@ -365,10 +380,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach 24 h); parallele
   Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die Stundenlimits).
 - **Container**: Als root im Container laufen Caddy (zudem ohne `cap_drop`), MinIO, `minio-init`,
-  der Backup-Sidecar `pg-backup` und der einmalige Kopierjob `frontend` (Images ohne `USER`; bei
+  der Backup-Sidecar `pg-backup` (liest das Volume `erasurejournal` nur lesend) und der einmalige
+  Kopierjob `frontend` (Images ohne `USER`; bei
   MinIO, `minio-init` und `pg-backup` ersetzt `sh -c` den Entrypoint) sowie Redis: Sein
   `sh -c`-Wrapper umgeht den Rechteabbau im Entrypoint des Images, der nur bei `redis-server` als
-  erstem Argument greift. Ohne root laufen api, migrate und Worker (`USER app`, uid 10001), Postgres und Keycloak-DB
+  erstem Argument greift. Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Postgres und Keycloak-DB
   (der Entrypoint wechselt zum Nutzer `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`).
   Der GPU-Worker läuft ohne `read_only`-Rootfs (CUDA-Schreibpfade auf der Zielhardware nicht
   validiert), sein Image enthält die Compiler-Toolchain (torch.compile/Triton), und die CI kann es
@@ -381,6 +397,14 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Replikation. Backups (Profil `backup`) sichern nur die App-Datenbank, unverschlüsselt in
   `./backups/` auf demselben Host (Zugriff selbst einschränken); nicht MinIO-Objekte, Keycloak-DB,
   Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar).
+  Gelöschte Daten bleiben bis zu `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` in den Dumps (Standard
+  14 Tage; die Admin-Oberfläche zeigt das Fenster und warnt, wenn es das Audit-Protokoll
+  überdauert). Geht das Volume `erasurejournal` zusammen mit `pgdata` verloren, enthält die Kopie
+  des Löschjournals in `./backups` (nur mit Profil `backup`) alle Löschungen bis auf die der
+  letzten 5 Minuten.
+- **Verschlüsselung ruhender Daten**: nur das TOTP-Secret (Fernet). Postgres, MinIO, Redis, Logs und
+  Dumps liegen im Klartext auf dem Host; Datenträgerverschlüsselung ist Sache des Betreibers
+  ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 6).
 - **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch und der
   `[worker]`-Stack im CPU-Worker (ohne Constraints gegen den Lock, ohne `pip check`), im GPU-Image
   die Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und
@@ -438,7 +462,9 @@ und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, C
 RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),
 SSO-Provisionierung, `create-admin`, Quoten, Jobs-API und das Löschen von Jobs und Konten (zwei
 Phasen, laufende Jobs, Speicherfehler, Audit-Pseudonymisierung, Redis-Reste; die strikten
-Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client). CI (`.github/workflows/ci.yml`): ruff-Lint +
+Löschfunktionen des Speichers als Unit-Tests gegen einen nachgebildeten MinIO-Client), das
+Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der Datei, Wiederholen nach einem Restore,
+Migration `0007`) und die Rotation des Backup-Sidecars (`BACKUP_KEEP`, als Shell-Test). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile, `caddy validate` beider Caddyfiles,
 `scripts/test-kc-admin-block.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“. Der

@@ -8,6 +8,7 @@ import { useBranding } from "../branding";
 import { useTheme } from "../theme";
 import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
+import { LegalLinks } from "../components/LegalLinks";
 
 export default function PendingApproval() {
   const { me, setMe, logout } = useAuth();
@@ -72,6 +73,7 @@ export default function PendingApproval() {
             </button>
           </div>
         </div>
+        <LegalLinks />
       </div>
     </div>
   );

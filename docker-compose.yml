@@ -49,6 +49,9 @@ volumes:
   caddy_config:
   spa_dist:
   apicache:
+  # Erasure journal file (maintenance service): deleted accounts and jobs as UUIDs,
+  # kept outside pgdata so a database restore can be followed by a replay.
+  erasurejournal:
 
 secrets:
   app_secret_key:
@@ -152,6 +155,10 @@ services:
       BRAND_PRIMARY_DARK: ${BRAND_PRIMARY_DARK:-#5b7cfa}
       BRAND_SUPPORT_EMAIL: ${BRAND_SUPPORT_EMAIL:-}
       DEFAULT_LOCALE: ${DEFAULT_LOCALE:-de}
+      # The operator's privacy notice and imprint, linked on the login page and in
+      # the footer (absolute http(s) URL or a path on this host; empty = no link).
+      PRIVACY_URL: ${PRIVACY_URL:-}
+      IMPRINT_URL: ${IMPRINT_URL:-}
       UPLOAD_TMPDIR: /var/cache/wx
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
@@ -221,6 +228,12 @@ services:
       # Maintenance service: seconds between scheduled retention runs, rows/objects per batch.
       RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-3600}
       RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-200}
+      # Backups (profile "backup", pg-backup below): dumps kept and seconds between
+      # them. The app shows how long deleted data stays in them and keeps the erasure
+      # journal that long plus 7 days (ERASURE_JOURNAL_DAYS overrides; 0 = automatic).
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      ERASURE_JOURNAL_DAYS: ${ERASURE_JOURNAL_DAYS:-0}
       # Pilot mode: seed value of the runtime switch in the admin area (new SSO
       # accounts wait for an admin's approval while it is on).
       PILOT_MODE: ${PILOT_MODE:-false}
@@ -295,13 +308,19 @@ services:
       migrate:
         condition: service_completed_successfully
     command: ["python", "-m", "app.maintenance"]
-    environment: *backend_env
+    environment:
+      <<: *backend_env
+      # The erasure journal file (app/privacy/journal.py) on its own volume, outside
+      # pgdata: what was deleted after a dump survives the restore of that dump.
+      ERASURE_JOURNAL_DIR: /var/lib/skriptor/journal
     secrets:
       - app_secret_key
       - postgres_password
       - redis_password
       - minio_access_key
       - minio_secret_key
+    volumes:
+      - erasurejournal:/var/lib/skriptor/journal
     read_only: true
     tmpfs:
       - /tmp
@@ -671,16 +690,33 @@ services:
     command:
       - |
         export PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        case "$$BACKUP_KEEP" in
+          ''|*[!0-9]*|0) echo "BACKUP_KEEP must be a whole number >= 1" >&2; exit 1 ;;
+        esac
+        # A copy of the erasure journal next to the dumps, refreshed every 5 minutes:
+        # after restoring a dump, the deletions made since are replayed from it
+        # (docs/OPERATIONS.md, "Backups").
+        ( while true; do
+            if [ -f /journal/erasure-journal.jsonl ]; then
+              cp /journal/erasure-journal.jsonl /backups/.erasure-journal.tmp &&
+                mv /backups/.erasure-journal.tmp /backups/erasure-journal.jsonl
+            fi
+            sleep 300
+          done ) &
         while true; do
           ts=$$(date +%Y%m%d-%H%M%S)
           echo "backup $$ts"
           pg_dump -h postgres -U ${POSTGRES_USER:-whisperx} -d ${POSTGRES_DB:-whisperx} \
             -F c -f /backups/whisperx-$$ts.dump || echo "backup failed"
-          ls -1t /backups/*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f
+          ls -1t /backups/*.dump 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f
           sleep ${BACKUP_INTERVAL_SECONDS:-86400}
         done
+    environment:
+      # Dumps kept (the newest); the app reads the same value (backend_env above).
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
     secrets:
       - postgres_password
     volumes:
       - ./backups:/backups
+      - erasurejournal:/journal:ro
     networks: [data]

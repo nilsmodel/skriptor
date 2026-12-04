@@ -141,6 +141,11 @@ a:hover { text-decoration: underline; }
 .subcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1.1rem; }
 
 .login-card { width: 100%; max-width: 410px; }
+.login-card.wide { max-width: 560px; }
+/* Privacy notice, imprint and retention periods (decision D15). */
+.legal-links { color: var(--muted); font-size: 0.8rem; text-align: center; margin-top: 1rem; }
+.legal-links a { color: inherit; text-decoration: underline; }
+.footer .legal-links { margin-top: 0.35rem; }
 .login-card h1 { font-size: 1.45rem; margin: 0 0 0.2rem; }
 .login-card .sub { color: var(--muted); margin: 0 0 1.5rem; }
 .login-brand { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 1.4rem; }

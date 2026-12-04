@@ -10,6 +10,9 @@ Usage:
   python -m app.manage finish-erasures
   python -m app.manage retention preview
   python -m app.manage retention run [--dry-run]
+  python -m app.manage erasure-journal export [--output FILE]
+  python -m app.manage erasure-journal replay [--file FILE|-]... [--dry-run]
+  python -m app.manage erasure-journal forget --id UUID
 """
 
 from __future__ import annotations
@@ -303,6 +306,100 @@ def _retention_run(dry_run: bool) -> int:
     return 0 if result.errors == 0 else 1
 
 
+def _journal_export(output: str | None) -> int:
+    """The erasure journal (UUIDs of deleted accounts and jobs) as JSON lines:
+    take it before restoring a dump, replay it afterwards."""
+    from app.privacy import journal
+
+    entries = journal.export_entries()
+    if output in (None, "-"):
+        sys.stdout.writelines(journal.iter_lines(entries))
+        sys.stdout.flush()
+    else:
+        with open(output, "w", encoding="utf-8") as f:
+            f.writelines(journal.iter_lines(entries))
+    print(f"Exported {len(entries)} erasure journal entries", file=sys.stderr)
+    return 0
+
+
+def _journal_replay(files: list[str], dry_run: bool) -> int:
+    """After restoring a dump: merge the journal file of the maintenance service
+    and the given exports into the table, then delete again every journaled
+    account and job that exists (they came back with the backup)."""
+    import pathlib
+
+    from app.privacy import journal
+
+    sources: list[tuple[str, list[journal.Entry], bool]] = []
+    own = journal.journal_file()
+    if own is not None and own.exists():
+        entries, bad = journal.read_entries(own)
+        sources.append((str(own), entries, True))
+        if bad:
+            print(f"{own}: skipped {bad} unreadable line(s)", file=sys.stderr)
+    elif own is not None:
+        print(f"No journal file at {own}", file=sys.stderr)
+    for name in files:
+        if name == "-":
+            entries, bad = journal.read_entries(sys.stdin)
+        else:
+            path = pathlib.Path(name)
+            if not path.is_file():
+                print(f"No such file: {name}", file=sys.stderr)
+                return 1
+            entries, bad = journal.read_entries(path)
+        sources.append((name, entries, False))
+        if bad:
+            print(f"{name}: skipped {bad} unreadable line(s)", file=sys.stderr)
+    if own is None and not files:
+        print(
+            "Note: ERASURE_JOURNAL_DIR is not set here; only the database's own entries count. "
+            "Run this in the maintenance container or pass --file.",
+            file=sys.stderr,
+        )
+
+    if dry_run:
+        entries = journal.export_entries() + [e for _, found, _ in sources for e in found]
+        users, jobs = journal.resurrected(entries)
+        print(f"Would delete again: {len(users)} account(s), {len(jobs)} job(s)")
+        return 0
+
+    for name, entries, mirrored in sources:
+        added = journal.merge(entries, mirrored=mirrored)
+        print(f"{name}: {len(entries)} entries, {added} new to the database")
+    result = journal.replay()
+    print(
+        f"Found again: {result.accounts} account(s), {result.jobs} job(s). "
+        f"Erased {result.accounts_erased} account(s) ({result.accounts_pending} pending), "
+        f"deleted {result.jobs_deleted} job(s), {result.failed} failure(s)."
+    )
+    for problem in result.problems:
+        print(f"  {problem}", file=sys.stderr)
+    if result.accounts_pending:
+        print(
+            "Pending erasures wait for a running job; the maintenance service finishes them "
+            "(or: python -m app.manage finish-erasures)."
+        )
+    return 0 if result.complete else 1
+
+
+def _journal_forget(subject: str) -> int:
+    """Take one account or job out of the erasure journal (a dump restored to undo
+    its deletion), so no replay deletes it again."""
+    import uuid
+
+    from app.privacy import journal
+
+    try:
+        subject_id = uuid.UUID(subject)
+    except ValueError:
+        print(f"Not a UUID: {subject}", file=sys.stderr)
+        return 1
+    rows, lines = journal.forget(subject_id)
+    print(f"Removed {rows} journal row(s) and {lines} file line(s) for {subject_id}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.manage")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -338,6 +435,27 @@ def main(argv: list[str] | None = None) -> int:
     rr = rsub.add_parser("run", help="Run retention now (same lock as the maintenance service)")
     rr.add_argument("--dry-run", action="store_true", help="Count only; delete and change nothing")
 
+    ej = sub.add_parser(
+        "erasure-journal", help="Deleted accounts/jobs: export before, replay after a restore"
+    )
+    ejsub = ej.add_subparsers(dest="journal_cmd", required=True)
+    ex = ejsub.add_parser("export", help="Write the journal as JSON lines (stdout by default)")
+    ex.add_argument("--output", default=None, help="File to write; '-' or omitted = stdout")
+    rpl = ejsub.add_parser(
+        "replay", help="Delete again what the journal lists and a restore brought back"
+    )
+    rpl.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        help="An export or a copy of the journal file ('-' = stdin); repeatable",
+    )
+    rpl.add_argument("--dry-run", action="store_true", help="Only count what would be deleted")
+    fg = ejsub.add_parser(
+        "forget", help="Remove one account/job from the journal (restore that undoes a deletion)"
+    )
+    fg.add_argument("--id", required=True, dest="subject", help="UUID of the account or job")
+
     args = parser.parse_args(argv)
     if args.cmd == "create-admin":
         return _create_admin(args.email, args.password)
@@ -355,6 +473,12 @@ def main(argv: list[str] | None = None) -> int:
         return _audit_ref(args.email, args.show)
     if args.cmd == "finish-erasures":
         return _finish_erasures()
+    if args.cmd == "erasure-journal":
+        if args.journal_cmd == "export":
+            return _journal_export(args.output)
+        if args.journal_cmd == "forget":
+            return _journal_forget(args.subject)
+        return _journal_replay(args.file, args.dry_run)
     if args.cmd == "retention":
         if args.retention_cmd == "preview":
             return _retention_preview()
