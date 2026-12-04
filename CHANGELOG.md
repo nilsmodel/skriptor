@@ -1038,9 +1038,13 @@ installation.
     that is group- or world-writable; the images keep the data root-owned
     with mode 755/644. It also refuses to download through an HTTP(S) proxy
     unless `NLTK_ALLOW_PROXIED_URLOPEN=1` is set: a build host that reaches
-    the internet only through a proxy fails at the punkt download (GPU image)
-    or builds an image without the data (CPU image, whose download step is
-    allowed to fail).
+    the internet only through a proxy fails at the punkt download. For the
+    CPU worker, `NLTK_ALLOW_PROXIED_URLOPEN=1` in `.env` lets the build use a
+    proxy you trust; the GPU image has no such switch yet. The CPU image's
+    download step may no longer fail silently: an image without the data
+    aligned no job (whisperx's own download at runtime fails the same way, and
+    the worker only logged `align_skipped`), so the build now stops, like the
+    GPU build always did.
   - **GPU worker: not yet verified on the DGX Spark.** The lock is checked
     against the package list of the NGC 25.10 image, and every wheel
     downloads for linux/aarch64 cp312 with its hash. A simulated `pip check`

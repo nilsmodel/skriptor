@@ -472,6 +472,7 @@ services:
       target: worker
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
+        NLTK_ALLOW_PROXIED_URLOPEN: ${NLTK_ALLOW_PROXIED_URLOPEN:-}
         TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
         TORCH_SPEC: "torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0"
     image: skriptor/worker-cpu:${IMAGE_TAG:-0.2.0}

@@ -149,7 +149,13 @@ print('torch', torch.__version__, '| torchaudio', torchaudio.__version__, \
 
 # Pre-download NLTK tokenizer data used by whisperx alignment into a system path
 # on nltk's search list, so no runtime download (works read-only / offline).
-RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab || true
+# Without it the build fails, as in Dockerfile.gpu: whisperx's runtime download would
+# fail the same way, and every job would lose its word timestamps (align_skipped).
+# nltk refuses to download through an HTTP(S) proxy; NLTK_ALLOW_PROXIED_URLOPEN=1
+# (compose: .env) lets it use one the operator trusts.
+ARG NLTK_ALLOW_PROXIED_URLOPEN=
+RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab \
+ && python -c "import nltk; nltk.data.find('tokenizers/punkt'); nltk.data.find('tokenizers/punkt_tab/english/')"
 
 COPY alembic.ini ./
 COPY alembic ./alembic
