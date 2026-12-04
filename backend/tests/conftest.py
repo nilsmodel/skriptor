@@ -100,10 +100,10 @@ os.environ.update(
 # ---------------------------------------------------------------------------
 # 3. Migrate the schema (real Alembic against real Postgres) + admin helpers.
 # ---------------------------------------------------------------------------
+from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from alembic import command  # noqa: E402
-from alembic.config import Config  # noqa: E402
 
 _BACKEND_DIR = pathlib.Path(__file__).resolve().parent.parent
 

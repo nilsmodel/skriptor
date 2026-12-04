@@ -13,10 +13,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from alembic.config import Config
 from sqlalchemy import create_engine, func, select, text
 
 from alembic import command
-from alembic.config import Config
 from app.audit import RETENTION_RUN
 from app.config import settings
 from app.db import SyncSessionLocal

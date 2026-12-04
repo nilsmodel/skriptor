@@ -7,10 +7,10 @@ import importlib.util
 import pathlib
 
 import pytest
+from alembic.config import Config
 from sqlalchemy import select
 
 from alembic import command
-from alembic.config import Config
 from app.db import SyncSessionLocal
 from app.models import AuditEvent, IdentityProvider, User
 from app.security.pseudonym import email_ref

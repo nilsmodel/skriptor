@@ -56,7 +56,7 @@ worker = [
     "omegaconf==2.3.1",
 ]
 dev = [
-    "ruff==0.8.4",
+    "ruff==0.17.6",
     "pytest==8.3.4",
     "pytest-asyncio==0.25.0",
     # Integration tests spin up throwaway PostgreSQL + Redis via Docker.
@@ -81,7 +81,8 @@ select = ["E", "F", "I", "B", "UP", "S", "C4"]
 # S110: deliberate best-effort cleanups (documented). S603/S607: we invoke
 # ffprobe/ffmpeg by name on PATH with fixed argv (no shell) on purpose.
 # UP042: `str, Enum` is intentional for SQLAlchemy enum compatibility.
-ignore = ["S101", "S110", "S603", "S607", "UP042"]
+# UP046/UP047: PEP 695 type parameters need Python 3.12; requires-python allows 3.11.
+ignore = ["S101", "S110", "S603", "S607", "UP042", "UP046", "UP047"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI dependency-injection defaults are the framework idiom, not B008 bugs.

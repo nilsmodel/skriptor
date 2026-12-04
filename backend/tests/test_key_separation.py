@@ -14,11 +14,11 @@ import pathlib
 import pyotp
 import pytest
 import redis
+from alembic.config import Config
 from cryptography.fernet import Fernet
 from sqlalchemy import select
 
 from alembic import command
-from alembic.config import Config
 from app.config import settings
 from app.db import SyncSessionLocal
 from app.models import User

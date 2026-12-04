@@ -8,13 +8,13 @@ import pathlib
 import uuid
 
 import pytest
+from alembic.config import Config
 from sqlalchemy import URL, create_engine, func, select, text
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from alembic import command
-from alembic.config import Config
 from app.config import settings
 from app.db_roles import check_app_role, provision_app_role
 from app.models import (

@@ -8,11 +8,11 @@ import pathlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from alembic.config import Config
 from sqlalchemy import create_engine, delete, inspect, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from alembic import command
-from alembic.config import Config
 from app.config import settings
 from app.db import SyncSessionLocal
 from app.models import ApprovalStatus, Job, JobStatus, RuntimeSettings, User
@@ -232,6 +232,7 @@ def test_migration_0003_downgrade_keeps_erasures_and_the_pilot_gate(create_user)
 def test_models_match_the_migrated_schema():
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
+
     from app.db import Base
 
     engine = create_engine(settings.database_url_sync)

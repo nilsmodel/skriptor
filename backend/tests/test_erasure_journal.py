@@ -15,10 +15,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import yaml
+from alembic.config import Config
 from sqlalchemy import create_engine, select, text
 
 from alembic import command
-from alembic.config import Config
 from app.audit import ERASURE_REPLAYED, USER_DELETION_REQUESTED
 from app.config import Settings, settings
 from app.db import SyncSessionLocal
