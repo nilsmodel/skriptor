@@ -25,9 +25,9 @@ updates:
       # lock check): move the three together by hand (backend/pyproject.toml).
       - dependency-name: "*"
         update-types: [version-update:semver-major]
-      # Worker ML stack: Dockerfile.gpu mirrors these pins by hand (the whisperx
-      # pin also backend/Dockerfile) and every bump must be verified on the GPU
-      # target first (docs/GPU.md).
+      # Worker ML stack: requirements-gpu.lock mirrors these pins (`make lock-gpu`;
+      # the whisperx pin is also in Dockerfile.gpu and backend/Dockerfile), and every
+      # bump must be verified on the GPU target first (docs/GPU.md).
       - dependency-name: whisperx
       - dependency-name: faster-whisper
       - dependency-name: ctranslate2

@@ -280,8 +280,8 @@ jobs:
       matrix:
         include:
           - { name: api, context: backend, target: api, gate: "1" }
-          # Report-only: the ML pins are mirrored in Dockerfile.gpu and are bumped
-          # only after verification on the GPU target.
+          # Report-only: requirements-gpu.lock mirrors the ML pins (`make lock-gpu`), and
+          # they are bumped only after verification on the GPU target.
           - { name: worker, context: backend, target: worker, gate: "0" }
           - { name: frontend, context: frontend, target: "", gate: "1" }
           - { name: backup, context: backup, target: "", gate: "1" }
@@ -300,10 +300,11 @@ jobs:
           docker image prune --all --force
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # No cache export for the worker: its multi-GB layers would fill the runner
-      # disk and the repository's Actions cache. A new OS_UPGRADE_CACHE_BUST per run
-      # (and attempt) re-runs the apt/apk upgrade layer instead of taking it from
-      # that cache, so Trivy scans the packages of today, not of the first build.
+      # A new OS_UPGRADE_CACHE_BUST per run (and attempt) re-runs the apt/apk upgrade
+      # layer instead of taking it from a cache, so Trivy scans the packages of today,
+      # not of the first build. In the api, worker and backup images that layer comes
+      # right after FROM, so no later run could reuse their layers: only the frontend
+      # exports its cache (the node build stage precedes its upgrade layer).
       - name: Build ${{ matrix.name }} image (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -312,8 +313,8 @@ jobs:
           build-args: OS_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           load: true
           tags: skriptor/${{ matrix.name }}:ci
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: ${{ matrix.name != 'worker' && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
+          cache-from: ${{ matrix.name == 'frontend' && 'type=gha,scope=frontend' || '' }}
+          cache-to: ${{ matrix.name == 'frontend' && 'type=gha,mode=max,scope=frontend' || '' }}
       # trivy-action >= 0.35.0 only (GHSA-69fq-xp46-6x23); the Trivy CLI version is
       # set explicitly rather than taken from the action's default.
       - name: Trivy scan ${{ matrix.name }} (HIGH/CRITICAL with a fix)
