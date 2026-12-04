@@ -103,7 +103,7 @@ installation.
   OpenTelemetry 1.44.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg:
   ReDoS in the trace-context header parsers; the SDK is switched off in the
   workers), with yarl 1.25.1 for aiohttp. pip-audit reports no known
-  vulnerability in the GPU lock any more.
+  vulnerability in the GPU lock any more, and CI now runs it on that lock.
 - GPU worker: the lock now also replaces packages of the NGC 25.10 base that
   have known vulnerabilities and that the base install (`pip install .`)
   kept, because they still satisfy its open-ended requirements: urllib3
@@ -402,6 +402,14 @@ installation.
   of the image scan 0.76.0 → 0.76.2 (rebuilt on fixed Alpine, Go module
   fixes). Releases younger than the 7-day Dependabot cooldown are not taken
   yet.
+- CI audits the GPU worker's lock as well: pip-audit runs on
+  `backend/requirements-gpu.lock` next to `backend/requirements.lock`, and the
+  backend job checks that each of its hashes belongs to that release on PyPI
+  (CI cannot build the GPU image, so a wrong hash would otherwise show only
+  on the GPU host). Dependabot does not read either lock. `npm audit` now
+  covers the whole frontend tree, dev dependencies included, and fails from
+  `moderate` on (before: runtime dependencies, from `high`), as Dependabot
+  raises alerts for both.
 
 ### Added
 

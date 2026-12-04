@@ -380,11 +380,13 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
   third-party image is digest-pinned, `caddy validate` for both Caddyfiles, and
   `scripts/test-kc-admin-block.sh` (Keycloak admin block in both Caddyfiles), and that the
   CTranslate2 tag the GPU image builds from still points to the audited commit.
-- **audit** — `pip-audit` on `backend/requirements.lock` + `npm audit --omit=dev
-  --audit-level=high` (frontend runtime deps).
-- **images** — builds the api, CPU worker and frontend images (no push) and scans them
-  with Trivy (HIGH/CRITICAL with an available fix; the worker is report-only). The GPU
-  image is not built in CI ([docs/GPU.md](docs/GPU.md)).
+- **audit** — `pip-audit` on `backend/requirements.lock` and
+  `backend/requirements-gpu.lock` + `npm audit --audit-level=moderate` (the whole
+  frontend tree, dev dependencies included).
+- **images** — builds the api, CPU worker, frontend and backup images (no push) and
+  scans them with Trivy (HIGH/CRITICAL with an available fix; the worker is
+  report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
+  lock's hashes are checked against PyPI in the backend job.
 - **secrets** — gitleaks over the full git history.
 
 ### End-to-end smoke test

@@ -62,6 +62,18 @@ jobs:
           unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements.lock | sort -u) \
             <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
           if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
+      # The GPU image installs requirements-gpu.lock with --no-deps and CI never builds it,
+      # so a bad hash would surface only on the GPU host: every committed hash must belong
+      # to that release on PyPI (the format is checked by tests/test_dependency_lock.py).
+      - name: GPU lock hashes published on PyPI
+        run: |
+          d="$(mktemp -d)"
+          grep -E '^[^#[:space:]]' requirements-gpu.lock | sed 's/ \\$//' > "$d/pins.txt"
+          uv pip compile "$d/pins.txt" --no-deps --generate-hashes --python-version 3.12 \
+            --python-platform aarch64-manylinux_2_28 --quiet -o "$d/fresh.lock"
+          unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements-gpu.lock | sort -u) \
+            <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
+          if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
       # Tests run against exactly the locked versions: dev tools may not move them.
       - name: Install (locked base + dev)
         run: |
@@ -229,7 +241,7 @@ jobs:
               || { echo "::error::CTranslate2 v$ver ($envf) resolves to '${got:-nothing}', expected $want"; exit 1; }
           done
 
-  # Known vulnerabilities in the locked backend deps and the frontend runtime deps.
+  # Known vulnerabilities in both backend locks and the whole frontend tree.
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -246,9 +258,14 @@ jobs:
         run: |
           python -m pip install "pip-audit==2.10.1"
           pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements.lock
-      - name: npm audit (frontend runtime deps)
+      # The ML layer of the GPU image, including the NGC base packages it replaces.
+      # Dependabot does not read this lock.
+      - name: pip-audit (backend/requirements-gpu.lock)
+        run: pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements-gpu.lock
+      # Dev dependencies too: Dependabot raises alerts for them as well.
+      - name: npm audit (frontend, all deps)
         working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=moderate
 
   # Build the CPU-side images as compose does (no push) and scan them. The GPU
   # worker image is not built in CI (no Blackwell runner, docs/GPU.md).

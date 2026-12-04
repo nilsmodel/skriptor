@@ -373,18 +373,21 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
   im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen `pyproject.toml` und jeden Hash
   gegen PyPI und testet mit genau diesen Versionen; der API-Build scheitert an einem veralteten
-  Lock (`pip check`). Das API-Laufzeit-Image enthält kein pip.
+  Lock (`pip check`). Das API-Laufzeit-Image enthält kein pip. Die Hashes des GPU-Locks
+  (`requirements-gpu.lock`) prüft die CI ebenfalls gegen PyPI; das GPU-Image baut sie nicht.
 - **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
   `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
 - **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
   Werte aus `.env.example`/`.env.subpath.example` gegen den geprüften Commit (der Build selbst nicht;
   manuelle Prüfung: docs/GPU.md).
-- **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über den Lock, `npm audit`
-  über die Frontend-Laufzeitabhängigkeiten (ab `high`), Trivy über api-, CPU-Worker- und
-  Frontend-Image (HIGH/CRITICAL mit Fix; api/Frontend blockierend, Worker nur berichtend), gitleaks
-  über die gesamte Git-Historie. Die CI läuft mit `contents: read` und per SHA gepinnten Actions;
-  Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen, Minor/Patch je
-  Ökosystem gebündelt); Majors bleiben Handarbeit.
+- **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über beide Locks
+  (`requirements.lock`, `requirements-gpu.lock`), `npm audit` über den ganzen Frontend-Baum samt
+  Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend- und Backup-Image
+  (HIGH/CRITICAL mit Fix; api, Frontend und Backup blockierend, Worker nur berichtend), gitleaks
+  über die gesamte Git-Historie. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, MinIO,
+  Prometheus, Keycloak) scannt die CI nicht. Die CI läuft mit `contents: read` und per SHA
+  gepinnten Actions; Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach
+  Erscheinen, Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit.
 
 ## Bekannte Einschränkungen
 
@@ -494,9 +497,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   ein `pip check` im Build prüft nur, dass alles zusammenpasst), im GPU-Image
   die Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und
   ohne Auflösung aus `backend/requirements-gpu.lock`, auf dem auf der Zielhardware verifizierten
-  Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen
-  `requirements.lock` nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade`
-  (Rhythmus: CONTRIBUTING.md). pip-audit prüft nur die Basis-Schicht. apt-Pakete, NLTK-Daten und
+  Stand), überall das Build-Backend setuptools. Dependabot und GitHub-Alerts lesen die beiden
+  Locks nicht; transitive Pins bewegen sich nur mit `make lock UV_ARGS=--upgrade` (Rhythmus:
+  CONTRIBUTING.md). pip-audit prüft die beiden Locks, nicht die Pakete, die der CPU-Worker beim
+  Build auflöst, und nicht die übrigen Pakete des NGC-Images. apt-Pakete, NLTK-Daten und
   Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions- bzw. prüfsummengepinnt;
   `backend/Dockerfile`, `frontend/Dockerfile` und `backup/Dockerfile` spielen beim Build die
   Debian- bzw. Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), `backup/Dockerfile`

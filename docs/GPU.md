@@ -42,7 +42,8 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   Der Lock ersetzt auch NGC-Pakete, die die Basis-Installation (`pip install .`) behält, weil sie
   deren offene Anforderungen erfüllen: solche, die für transformers 5 zu alt sind (numpy, regex,
   safetensors, idna), und solche mit bekannten Schwachstellen (urllib3, certifi, anyio, filelock,
-  fsspec, requests, protobuf, Pillow).
+  fsspec, requests, protobuf, Pillow). Die CI prüft den Lock mit pip-audit und seine Hashes gegen
+  PyPI.
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
   whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
   pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
