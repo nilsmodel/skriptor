@@ -307,14 +307,18 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   weder das eine noch das andere. Ohne STARTTLS-Angebot des Servers bricht der Versand ab;
   Zugangsdaten gehen nur über die geprüfte Verbindung. → `app/notifications.py`, OPERATIONS.md
   („E-Mail-Benachrichtigungen“)
-- **Container-Härtung**: alle Dauerdienste `no-new-privileges` + Log-Rotation. App-Container (api,
-  migrate, maintenance, Worker): non-root (uid 10001), `cap_drop: ALL`; api, maintenance und Worker
-  `init: true`, `/tmp` als tmpfs; `read_only`-Rootfs nur api, maintenance und CPU-Worker.
-  Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API (Liveness), maintenance (Heartbeat),
-  MinIO, Worker (Heartbeat-Datei) und Caddy (eigene Site `:8099`, nur auf dem Loopback des
-  Containers, Admin-API bleibt aus; OPERATIONS.md, „Health / Betrieb“). Ressourcenlimits für api,
-  maintenance und Worker per `.env` (GPU-Speicher opt-in; OPERATIONS.md, „Ressourcenlimits“). Die
-  übrigen Dienste ohne `cap_drop`/`read_only`/Limits.
+- **Container-Härtung**: alle Dienste `no-new-privileges`, `cap_drop: ALL` und Log-Rotation; Images,
+  die als root starten, bekommen nur die Capabilities ihres Entrypoints zurück (Caddy
+  `NET_BIND_SERVICE`, Postgres/Keycloak-DB/Redis für Datenverzeichnis und Nutzerwechsel, `pg-backup`
+  `DAC_OVERRIDE`; Matrix: OPERATIONS.md, „Container-Härtung“). App-Container (api, migrate,
+  maintenance, Worker) non-root (uid 10001); Redis, Postgres und Keycloak-DB wechseln nach dem Start
+  zu ihrem Dienstnutzer. `read_only`-Rootfs für alle Dienste außer Keycloak (GPU-Worker abschaltbar
+  per `WORKER_GPU_READ_ONLY`), `/tmp` bzw. das Postgres-Socket-Verzeichnis als tmpfs; api,
+  maintenance und Worker `init: true`. Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API
+  (Liveness), maintenance (Heartbeat), MinIO, Worker (Heartbeat-Datei) und Caddy (eigene Site
+  `:8099`, nur auf dem Loopback des Containers, Admin-API bleibt aus; OPERATIONS.md, „Health /
+  Betrieb“). Ressourcenlimits für api, maintenance und Worker per `.env` (GPU-Speicher opt-in),
+  feste PID-Limits für die übrigen Dauerdienste (OPERATIONS.md, „Ressourcenlimits“).
 - **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
   Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. `HF_TOKEN` und
   `SMTP_PASSWORD` wahlweise als Secret-Datei (`secrets/hf_token`, `secrets/smtp_password`) oder aus
@@ -437,18 +441,19 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Originalaufnahme legt sie wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach
   24 h); parallele Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die
   Stundenlimits).
-- **Container**: Als root im Container laufen Caddy (zudem ohne `cap_drop`), MinIO, `minio-init`,
-  der Backup-Sidecar `pg-backup` (liest das Volume `erasurejournal` nur lesend) und der einmalige
-  Kopierjob `frontend` (Images ohne `USER`; bei
-  MinIO, `minio-init` und `pg-backup` ersetzt `sh -c` den Entrypoint) sowie Redis: Sein
-  `sh -c`-Wrapper umgeht den Rechteabbau im Entrypoint des Images, der nur bei `redis-server` als
-  erstem Argument greift. Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Postgres und Keycloak-DB
-  (der Entrypoint wechselt zum Nutzer `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`).
-  Der GPU-Worker läuft ohne `read_only`-Rootfs (CUDA-Schreibpfade auf der Zielhardware nicht
-  validiert), sein Image enthält die Compiler-Toolchain (torch.compile/Triton), und die CI kann es
-  weder bauen noch scannen. Prometheus und Backup-Sidecar haben keinen Healthcheck; ein
-  `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie
-  `/api/healthz` ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
+- **Container**: Als root im Container, aber ohne Capabilities außer den in OPERATIONS.md
+  („Container-Härtung“) genannten, laufen Caddy, MinIO, `minio-init`, der Backup-Sidecar
+  `pg-backup` (liest das Volume `erasurejournal` nur lesend) und der einmalige Kopierjob `frontend`
+  (Images ohne `USER`; bei MinIO, `minio-init` und `pg-backup` ersetzt `sh -c` den Entrypoint).
+  Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Redis (der
+  Entrypoint wechselt zu uid 999), Postgres und Keycloak-DB (der Entrypoint wechselt zum Nutzer
+  `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`). Keycloak hat kein `read_only`-Rootfs
+  (`start-dev` baut bei jedem Start neu). Den read-only-Betrieb des GPU-Workers kann die CI nicht
+  prüfen (Rückfall `WORKER_GPU_READ_ONLY=false`); sein Image enthält die Compiler-Toolchain
+  (torch.compile/Triton), und die CI kann es weder bauen noch scannen. Postgres, Redis, MinIO und
+  Keycloak haben kein Speicherlimit. Prometheus und Backup-Sidecar haben keinen Healthcheck; ein
+  `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie `/api/healthz`
+  ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
 - **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
   cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `USER_MAX_BATCH_SIZE`, die Quoten und ein
   Job pro Worker den Speicherbedarf.

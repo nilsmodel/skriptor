@@ -118,6 +118,12 @@ jobs:
           # Resource limits survive interpolation as integers (.env.example values).
           COMPOSE_PROFILES=gpu,keycloak docker compose config --format json | python3 -c \
             'import json,sys; s=json.load(sys.stdin)["services"]; L=lambda n: s[n]["deploy"]["resources"]["limits"]; assert L("api")["pids"] == 256 and L("worker-gpu")["pids"] == 1024'
+          # GPU worker read-only by default; WORKER_GPU_READ_ONLY=false switches it off
+          # (static hardening checks: backend/tests/test_compose_hardening.py).
+          COMPOSE_PROFILES=gpu docker compose config --format json | python3 -c \
+            'import json,sys; assert json.load(sys.stdin)["services"]["worker-gpu"]["read_only"] is True'
+          WORKER_GPU_READ_ONLY=false COMPOSE_PROFILES=gpu docker compose config --format json | python3 -c \
+            'import json,sys; assert not json.load(sys.stdin)["services"]["worker-gpu"].get("read_only")'
           docker compose --env-file .env.subpath.example config >/dev/null
           # Third-party images (compose + Dockerfile FROM) must be digest-pinned;
           # skriptor/* are built here, FROM <stage> has neither ':' nor '/'.

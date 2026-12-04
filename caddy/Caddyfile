@@ -28,6 +28,9 @@
 			}
 		}
 	}
+	# The internal CA's root is for clients (`make trust-ca`); this container's
+	# own trust store is read-only and would only log an error.
+	skip_install_trust
 	servers {
 		# Caddy >= 2.11.6 aborts a request/response body that stalls for 1 min;
 		# allow slow multi-GB uploads (presigned PUTs to the s3 site).

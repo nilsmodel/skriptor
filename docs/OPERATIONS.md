@@ -1166,6 +1166,9 @@ Container werden dabei neu erstellt.
 | `WORKER_GPU_MEM_LIMIT` | `0` (aus) | worker-gpu | opt-in, siehe unten |
 | `MAINTENANCE_MEM_LIMIT` | `256M` | maintenance | PIDs fest auf 64 |
 
+Die Dauerdienste der Infrastruktur haben feste PID-Limits und kein Speicherlimit (Abschnitt
+„Container-Härtung“).
+
 Reißt ein Worker sein Speicherlimit, beendet der Kernel-OOM-Killer in der Regel den
 Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt (er startet
 nach bis zu zwei Minuten, sobald die Lease des abgestürzten Prozesses abgelaufen ist); nach drei
@@ -1193,6 +1196,83 @@ daher eher zu hoch. Empfehlung: `WORKER_GPU_MEM_LIMIT` ≥ 2 × `memory.peak` se
 Job sowie einen kurzen Job in einer zweiten Sprache wiederholen. Erwartet werden gleiche Laufzeit,
 `oom_kill 0` in `memory.events` und `docker inspect -f '{{.State.OOMKilled}}' "$C"` = `false`.
 Zurücksetzen mit `WORKER_GPU_MEM_LIMIT=0`.
+
+## Container-Härtung
+
+Alle Dienste laufen mit `no-new-privileges` und `cap_drop: ALL` (Anker `x-hardened` in
+`docker-compose.yml`). Images, die als root starten, bekommen nur die Capabilities zurück, die ihr
+Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix fest.
+
+| Dienst | Prozess | `cap_add` | Rootfs | tmpfs | PID-Limit |
+|---|---|---|---|---|---|
+| caddy | root | `NET_BIND_SERVICE` | read-only | `/tmp` | 512 |
+| api | uid 10001 | – | read-only | `/tmp` | `API_PIDS_LIMIT` |
+| migrate | uid 10001 | – | read-only | `/tmp` | – (Einmaljob) |
+| maintenance | uid 10001 | – | read-only | `/tmp` | 64 |
+| worker | uid 10001 | – | read-only | `/tmp` | `WORKER_PIDS_LIMIT` |
+| worker-gpu | uid 10001 | – | read-only, abschaltbar | `/tmp` | `WORKER_PIDS_LIMIT` |
+| frontend | root | – | read-only | – | – (Einmaljob) |
+| postgres, keycloak-db | root → `postgres` | `CHOWN DAC_OVERRIDE FOWNER SETGID SETUID` | read-only | `/var/run/postgresql` | 512 |
+| redis | root → `redis` (uid 999) | `CHOWN DAC_OVERRIDE SETGID SETUID` | read-only | – | 128 |
+| minio | root | – | read-only | `/tmp` | 1024 |
+| minio-init | root | – | read-only | `/tmp` | – (Einmaljob) |
+| keycloak | uid 1000 | – | beschreibbar | – | 1024 |
+| prometheus | `nobody` | – | read-only | – | 512 |
+| pg-backup | root | `DAC_OVERRIDE` | read-only | – | 128 |
+
+- **Capabilities:** Die von Postgres und Redis braucht nur der Entrypoint, solange er als root
+  läuft. Er prüft bzw. übernimmt das Datenverzeichnis (`find … -exec chown`; ab dem zweiten Start
+  ist es `0700`, daher `DAC_OVERRIDE`) und wechselt dann den Nutzer (`gosu` bzw. `setpriv`). Die
+  Server selbst laufen ohne Capabilities. `/usr/bin/caddy` trägt die Datei-Capability
+  `cap_net_bind_service`; ohne sie scheitert schon der Start (`operation not permitted`).
+  `pg-backup` behält `DAC_OVERRIDE`, damit `./backups` auch dann beschreibbar bleibt, wenn das
+  Verzeichnis dem Betreiber statt root gehört, und damit es das Löschjournal (uid 10001, `0640`)
+  lesen kann.
+- **Dateirechte:** Ohne `DAC_OVERRIDE` liest root nur, was ihm gehört oder world-readable ist. Die
+  Secret-Dateien müssen deshalb wie dokumentiert `0644` sein (Abschnitt „Secrets“), und
+  `redis/redis.conf` muss world-readable sein, weil Redis sie als uid 999 liest. MinIO startet bei
+  leeren oder unlesbaren Zugangsdaten nicht, statt auf die bekannten Default-Zugangsdaten
+  zurückzufallen.
+- **Limits:** PID-Limits zählen Prozesse und Threads. Die festen Werte liegen weit über dem
+  gemessenen Leerlauf (Keycloak ≈ 55, MinIO ≈ 15, Caddy ≈ 13, Postgres ≈ 7 plus ein Prozess je
+  Verbindung); ändern per `docker-compose.override.yml`. Speicherlimits haben nur api, maintenance
+  und Worker: Ein OOM-Kill von Postgres, Redis, MinIO oder Keycloak wöge schwerer als der Schutz.
+- **Keycloak** behält ein beschreibbares Rootfs: `start-dev` baut den Server bei jedem Start nach
+  `/opt/keycloak/lib/quarkus` neu.
+
+**Update einer bestehenden Installation:** Vorher `stat -c '%a %n' secrets/* redis/redis.conf`
+prüfen (überall `644`). `docker compose up -d` erstellt die geänderten Dienste neu, auf einem
+GPU-Host auch den Worker (vorher drainen, Abschnitt „Updates und Neustarts ohne Jobverlust“). Redis läuft
+danach als uid 999; sein Entrypoint übernimmt beim ersten Start einmalig die bisher root-eigenen
+Dateien in `/data`. Rückweg: die vorherige `docker-compose.yml` wiederherstellen und
+`docker compose up -d`; Redis läuft dann wieder als root mit Default-Capabilities und liest seine
+Dateien weiter.
+
+**GPU-Worker read-only:** Beschreibbar sind nur `/models` (HOME, TMPDIR, die HF-, Torch- und
+XDG-Caches, `CUDA_CACHE_PATH`; Triton und Matplotlib legen ihre Caches per Default unter HOME ab)
+und `/tmp`. Die CI kann das nicht prüfen (keine GPU). Vor dem ersten Update auf dem GPU-Host
+deshalb in einem eigenen Compose-Projekt testen, das weder die laufenden Container noch deren
+Volumes berührt:
+
+```bash
+nvidia-ctk --version    # 1.20.0 startet read-only-Container mit CDI ggf. nicht (behoben in 1.20.1)
+docker compose -p skriptor-ro -f docker-compose.yml run --rm --no-deps worker-gpu python -c \
+  "import torch, ctranslate2, whisperx, pyannote.audio; print(torch.cuda.is_available(), ctranslate2.get_cuda_device_count())"
+docker compose -p skriptor-ro -f docker-compose.yml down -v
+```
+
+Erwartet: `True 1` und keine `read-only file system`-Meldung. Startet der Worker read-only nicht,
+in `.env` `WORKER_GPU_READ_ONLY=false` setzen und `docker compose up -d worker-gpu`; der Rest der
+Härtung bleibt aktiv.
+
+Prüfen nach dem Update:
+
+```bash
+docker compose ps                     # alles running/healthy, keine Restart-Schleifen
+docker compose top redis postgres     # redis-server und postgres laufen nicht als root
+docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' $(docker compose ps -q worker-gpu)   # GPU-Host: true
+docker compose logs --since 10m | grep -i -E 'operation not permitted|permission denied|read-only file system'
+```
 
 ## Updates und Neustarts ohne Jobverlust (Drain)
 

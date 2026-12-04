@@ -243,6 +243,22 @@ installation.
   mc on stdin, not on the command line.
 - Multihost: the S3 site answers `403` for `/minio/*`, MinIO's admin, health
   and metrics API (`scripts/test-s3-minio-block.sh` checks it in CI).
+- **Container hardening for every service:** all services run with
+  `no-new-privileges` and `cap_drop: ALL`; images that start as root get back
+  only what their entrypoint needs (Caddy `NET_BIND_SERVICE`; Postgres,
+  Keycloak-DB and Redis the rights to check their data directory and switch
+  user; `pg-backup` `DAC_OVERRIDE`). Redis no longer runs as root: it now
+  starts through the image entrypoint, which switches to the `redis` user and
+  takes over the root-owned files in `/data` once. Every service except
+  Keycloak gets a read-only root filesystem, the GPU worker included
+  (`WORKER_GPU_READ_ONLY=false` switches it back for a host whose NVIDIA
+  runtime cannot start read-only containers). The long-running infrastructure
+  services get fixed PID limits. MinIO refuses to start with empty or
+  unreadable credentials instead of falling back to its well-known default
+  credentials. Caddy no longer tries to install its internal CA into its own
+  container's trust store (`skip_install_trust`). `secrets/*` must stay `0644`
+  and `redis/redis.conf` world-readable; before updating a GPU host, test the
+  read-only worker as described in docs/OPERATIONS.md "Container-Härtung".
 
 ### Added
 

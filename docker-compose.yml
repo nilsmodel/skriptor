@@ -18,11 +18,15 @@
 name: skriptor
 
 # ------------------------------------------------------------------ #
-# Reusable hardening snippet
+# Reusable hardening snippet — every service merges it. Services whose image
+# starts as root add back only what their entrypoint needs (cap_add), and run
+# with a read-only rootfs where the image allows (matrix + rollback:
+# docs/OPERATIONS.md "Container-Härtung"; guarded by test_compose_hardening.py).
 # ------------------------------------------------------------------ #
 x-hardened: &hardened
   security_opt:
     - no-new-privileges:true
+  cap_drop: [ALL]
   restart: unless-stopped
   logging:
     driver: json-file
@@ -150,6 +154,13 @@ services:
       - spa_dist:/srv/spa:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Runs as root and owns /data + /config. /usr/bin/caddy carries the file
+    # capability cap_net_bind_service: without it in the bounding set even root's
+    # exec fails (EPERM).
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs:
+      - /tmp
     networks: [public, data]
     healthcheck:
       # Plain-HTTP site on the container's loopback (:8099, in both Caddyfiles): not
@@ -159,6 +170,10 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    deploy:
+      resources:
+        limits:
+          pids: 512
 
   # ------------------------------------------------------------------ #
   # One-shot DB migration (Alembic) — gates api/worker startup. Listed
@@ -300,7 +315,9 @@ services:
       - oidc_client_secret
       - bootstrap_admin_password
     restart: "no"
-    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
     networks: [data]
 
   # ------------------------------------------------------------------ #
@@ -349,7 +366,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    cap_drop: [ALL]
     init: true
     # SIGTERM: uvicorn lets in-flight requests (proxy uploads) run for up to
     # UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN (60 s, backend/Dockerfile), then cancels them;
@@ -409,7 +425,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    cap_drop: [ALL]
     init: true
     # SIGTERM ends a run after its current item; give it time to record itself.
     stop_grace_period: 60s
@@ -485,7 +500,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    cap_drop: [ALL]
     init: true
     # docker stop / compose up|down send SIGTERM: Celery's warm shutdown takes no new
     # job and finishes the running one. Docker SIGKILLs after this period (default
@@ -555,13 +569,15 @@ services:
     volumes:
       - modelcache:/models
     healthcheck: *worker_healthcheck
+    # Read-only rootfs like the CPU worker. Writable are /models (HOME, TMPDIR, the
+    # HF/torch/XDG caches, CUDA_CACHE_PATH; Triton and matplotlib default below HOME)
+    # and /tmp. WORKER_GPU_READ_ONLY=false is the rollback switch for a host whose
+    # NVIDIA runtime cannot start read-only containers (docs/OPERATIONS.md).
+    read_only: ${WORKER_GPU_READ_ONLY:-true}
     tmpfs:
       - /tmp
-    cap_drop: [ALL]
-    # NOTE: read_only:true is recommended for parity with the CPU worker but must be
-    # validated on the DGX Spark (CUDA/NVIDIA runtime write paths). HOME/TMPDIR
-    # already point at the writable models volume. GPU device access uses the NVIDIA
-    # runtime (cgroup device rules), which does not require Linux capabilities.
+    # GPU device access uses the NVIDIA runtime (cgroup device rules), which does
+    # not require Linux capabilities.
     init: true
     # Time for Celery's warm shutdown to finish the running job (see worker).
     stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-30m}
@@ -585,6 +601,7 @@ services:
   # Frontend build — one-shot; populates the spa_dist volume for Caddy.
   # ------------------------------------------------------------------ #
   frontend:
+    <<: *hardened
     build:
       context: ./frontend
       args:
@@ -594,6 +611,8 @@ services:
     volumes:
       - spa_dist:/srv/spa
     restart: "no"
+    # Runs as root and writes only its own files in spa_dist: no capabilities.
+    read_only: true
     networks: [data]
 
   # ------------------------------------------------------------------ #
@@ -612,6 +631,18 @@ services:
       - postgres_password
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # The entrypoint runs as root: find/chown in the 0700 PGDATA (DAC_OVERRIDE,
+    # CHOWN), chmod of PGDATA and the socket dir (FOWNER), then gosu (SETUID,
+    # SETGID). The server runs as postgres without capabilities.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql
+    deploy:
+      resources:
+        limits:
+          # One process per connection (max_connections 100) plus background workers.
+          pids: 512
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-whisperx} -d ${POSTGRES_DB:-whisperx}"]
       interval: 10s
@@ -627,14 +658,25 @@ services:
     <<: *hardened
     # 7.4 line: RSALv2/SSPLv1 as listed in CREDITS.md (Redis 8 changes the licence).
     image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    # Through the image entrypoint, so redis-server steps down from root to the
+    # redis user (uid 999). The entrypoint chowns /data first, which also takes
+    # over files that earlier versions of this file let redis write as root.
     command: >
-      sh -c 'exec redis-server /usr/local/etc/redis/redis.conf
+      sh -c 'exec docker-entrypoint.sh redis-server /usr/local/etc/redis/redis.conf
       --requirepass "$$(cat /run/secrets/redis_password)"'
     secrets:
       - redis_password
     volumes:
       - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
       - redisdata:/data
+    # Only the root entrypoint uses these (find/chown in /data, setpriv);
+    # redis-server itself runs as redis without capabilities.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    read_only: true
+    deploy:
+      resources:
+        limits:
+          pids: 128
     healthcheck:
       # Password via REDISCLI_AUTH, not -a: a process's argv is readable by every user
       # on the host (ps), its environment only by root and the same uid.
@@ -656,6 +698,11 @@ services:
       - |
         export MINIO_ROOT_USER="$$(cat /run/secrets/minio_access_key)"
         export MINIO_ROOT_PASSWORD="$$(cat /run/secrets/minio_secret_key)"
+        # Empty (or unreadable) secrets would make MinIO fall back to its well-known
+        # default credentials -> refuse to start instead.
+        if [ -z "$$MINIO_ROOT_USER" ] || [ -z "$$MINIO_ROOT_PASSWORD" ]; then
+          echo "secrets/minio_access_key or minio_secret_key is empty or unreadable" >&2; exit 1
+        fi
         exec minio server /data --console-address ":9001"
     secrets:
       - minio_access_key
@@ -670,7 +717,16 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    # Runs as root (entrypoint replaced), owns /data, ports > 1024: no capabilities.
+    # /tmp holds the mc config (MC_CONFIG_DIR) for `docker compose exec minio mc`.
+    read_only: true
+    tmpfs:
+      - /tmp
     networks: [data]
+    deploy:
+      resources:
+        limits:
+          pids: 1024
 
   # ------------------------------------------------------------------ #
   # MinIO init — create the buckets and the app's service user, then exit. Runs
@@ -680,10 +736,14 @@ services:
   # admin area).
   # ------------------------------------------------------------------ #
   minio-init:
+    <<: *hardened
     image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     depends_on:
       minio:
         condition: service_started
+    environment:
+      # The image's HOME (/root, mode 0550) is not writable without DAC_OVERRIDE.
+      MC_CONFIG_DIR: /tmp/.mc
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -758,6 +818,9 @@ services:
       - minio_app_access_key
       - minio_app_secret_key
     restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
     networks: [data]
 
   # ------------------------------------------------------------------ #
@@ -809,6 +872,13 @@ services:
       # Imported on the FIRST start only (empty kcdata). For your own host generate
       # one with scripts/patch-keycloak-realm.py and set KEYCLOAK_REALM_FILE.
       - ${KEYCLOAK_REALM_FILE:-./keycloak/realm-skriptor.json}:/opt/keycloak/data/import/realm-skriptor.json:ro
+    # uid 1000, ports > 1024: no capabilities. No read-only rootfs: start-dev
+    # rebuilds the server into /opt/keycloak/lib/quarkus on every start.
+    deploy:
+      resources:
+        limits:
+          # JVM: worker, event-loop and GC threads scale with the host's cores.
+          pids: 1024
     healthcheck:
       test:
         - CMD-SHELL
@@ -835,6 +905,15 @@ services:
       - kc_db_password
     volumes:
       - kcdata:/var/lib/postgresql/data
+    # Same entrypoint as postgres (root, then gosu postgres), see there.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql
+    deploy:
+      resources:
+        limits:
+          pids: 512
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
       interval: 10s
@@ -854,7 +933,13 @@ services:
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    # Runs as nobody; the TSDB lives in the image's /prometheus volume.
+    read_only: true
     networks: [data]
+    deploy:
+      resources:
+        limits:
+          pids: 512
 
   # ------------------------------------------------------------------ #
   # Postgres backup sidecar (periodic pg_dump) — profile: backup
@@ -902,4 +987,13 @@ services:
     volumes:
       - ./backups:/backups
       - erasurejournal:/journal:ro
+    # Runs as root (entrypoint replaced). DAC_OVERRIDE keeps ./backups writable
+    # when the host directory belongs to the operator rather than root, and lets
+    # it read the erasure journal (uid 10001, mode 0640).
+    cap_add: [DAC_OVERRIDE]
+    read_only: true
     networks: [data]
+    deploy:
+      resources:
+        limits:
+          pids: 128

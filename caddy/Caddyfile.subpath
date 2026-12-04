@@ -39,6 +39,9 @@
 			}
 		}
 	}
+	# The internal CA's root is for clients (outer proxy, `make trust-ca`); this
+	# container's own trust store is read-only and would only log an error.
+	skip_install_trust
 	servers {
 		# The outer proxy reaches this Caddy over a Docker network (dynamic IP), so
 		# trust X-Forwarded-For from private ranges by default. Narrow TRUSTED_PROXIES

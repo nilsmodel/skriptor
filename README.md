@@ -38,9 +38,9 @@ Key characteristics:
   (a backend-for-frontend / BFF pattern; the browser holds an opaque session
   cookie and a CSRF cookie, OIDC access and refresh tokens stay server-side).
 - **Security-first** — CSRF protection, rate-limiting, account lockout, optional
-  TOTP 2FA, strict security headers, network segmentation, Docker secrets, and
-  non-root app containers (read-only root filesystem for the API and the CPU
-  worker). See [docs/SECURITY.md](docs/SECURITY.md).
+  TOTP 2FA, strict security headers, network segmentation, Docker secrets,
+  non-root app containers, and `cap_drop: ALL` plus a read-only root filesystem
+  for every service but Keycloak. See [docs/SECURITY.md](docs/SECURITY.md).
 - **One stack, two compute profiles** — the same Compose project runs a CPU
   worker for development and a CUDA worker for the DGX Spark.
 - **Privacy-friendly defaults** — configurable retention periods with a preview of what a run would delete,
@@ -292,10 +292,12 @@ See `.env.example` for the complete, commented list.
   the edge, a server-side re-check and a byte cap in the worker; `ffprobe`
   validation plus a bounded decode that enforces the duration cap even when
   metadata is missing (extension/MIME never trusted).
-- Network segmentation; non-root app containers with `cap_drop: ALL` (read-only
-  root filesystem for the API and the CPU worker); Docker secrets (`HF_TOKEN`
-  and `SMTP_PASSWORD` may come from `.env` instead and then reach only the
-  services that use them); audit log of login, account, 2FA and job events.
+- Network segmentation; non-root app containers; every service with
+  `no-new-privileges` and `cap_drop: ALL` (images that start as root get back
+  only what their entrypoint needs) and, except Keycloak, a read-only root
+  filesystem; Docker secrets (`HF_TOKEN` and `SMTP_PASSWORD` may come from
+  `.env` instead and then reach only the services that use them); audit log of
+  login, account, 2FA and job events.
 
 Details, known limitations and the adversarial-review history:
 [docs/SECURITY.md](docs/SECURITY.md).
