@@ -20,6 +20,7 @@ from app.audit import (
     LOGIN_LOCKED,
     LOGIN_SUCCESS,
     OIDC_PROVISIONED,
+    REAUTH_FAILURE,
     ROLE_CHANGED,
     USER_DELETED,
     USER_DELETION_REQUESTED,
@@ -40,6 +41,7 @@ from app.models import (
 from app.privacy import erasure
 from app.redis_client import sync_control_redis, sync_ratelimit_redis, sync_session_redis
 from app.security.pseudonym import email_ref
+from app.security.ratelimit import lockout_key
 from app.transcription import tasks
 
 UPLOADS = settings.minio_bucket_uploads
@@ -209,6 +211,12 @@ async def test_redis_state_of_the_account_is_removed(client, create_user, login,
     await _admin_session(client, create_user, login)
     target = create_user(email="locked@example.com")
     _add_audit(OIDC_PROVISIONED, actor=target.id, detail={"email": "former@example.com"})
+    # An address known only by its reference (rows written since T87-11).
+    _add_audit(
+        REAUTH_FAILURE,
+        actor=target.id,
+        detail={"email_ref": email_ref("renamed-before@example.com")},
+    )
     rl = sync_ratelimit_redis()
 
     # The target is signed in somewhere else.
@@ -221,12 +229,13 @@ async def test_redis_state_of_the_account_is_removed(client, create_user, login,
         assert r.status_code == 200
         assert (await other.get("/api/auth/me")).status_code == 200
         # Counters about the account (a successful login resets its own lockout).
-        rl.set("lockout:locked@example.com", 3)
-        rl.set("lockout:former@example.com", 2)
+        rl.set(lockout_key("locked@example.com"), 3)
+        rl.set(lockout_key("former@example.com"), 2)
+        rl.set(lockout_key("renamed-before@example.com"), 2)
         rl.set(f"rl:upload:hour:{target.id}", 4)
         rl.set(f"rl:job:hour:{target.id}", 4)
         rl.set(f"totp_used:{target.id}", 123)
-        rl.set("lockout:someone-else@example.com", 1)
+        rl.set(lockout_key("someone-else@example.com"), 1)
         rl.set("rl:login:min:203.0.113.9", 1)
 
         assert (await _delete(client, csrf_headers, target.id)).status_code == 204
@@ -235,14 +244,15 @@ async def test_redis_state_of_the_account_is_removed(client, create_user, login,
     assert sync_session_redis().exists(f"usess:{target.id}") == 0
 
     for key in (
-        "lockout:locked@example.com",
-        "lockout:former@example.com",
+        lockout_key("locked@example.com"),
+        lockout_key("former@example.com"),
+        lockout_key("renamed-before@example.com"),
         f"rl:upload:hour:{target.id}",
         f"rl:job:hour:{target.id}",
         f"totp_used:{target.id}",
     ):
         assert rl.exists(key) == 0, key
-    assert rl.exists("lockout:someone-else@example.com") == 1
+    assert rl.exists(lockout_key("someone-else@example.com")) == 1
     assert rl.exists("rl:login:min:203.0.113.9") == 1
 
 

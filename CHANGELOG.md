@@ -66,6 +66,41 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   hijacked session alone cannot bind an attacker's authenticator. The account
   page asks for it; reload open tabs after the update.
 
+- **Fewer personal data in the audit log and in Redis.** Failed and locked
+  logins, re-authentication failures and SSO provisioning record the e-mail
+  address only as its pseudonymous reference `email_ref` (HMAC-SHA256 under
+  its own HKDF subkey of `app_secret_key`), also for addresses that belong to
+  no account. The login lockout counter is keyed the same way
+  (`lockout:<email_ref>` instead of the address; Redis persists its keys).
+  `python -m app.manage audit-ref --email … [--list]` (`make audit-ref
+  EMAIL=…`) computes the reference and lists the audit rows for an
+  investigation; `unlock --email` works as before. Database migration `0006`
+  converts the addresses already stored in audit rows (data only, no row is
+  deleted; the downgrade cannot restore them). Lockout counters under the
+  former key expire within the lockout window.
+- The audit log takes the client's `X-Request-ID` as `correlation_id` only if
+  it was sent once and looks like an id (8-64 characters of
+  `A-Za-z0-9._:-`, e.g. a UUID or W3C `traceparent`); before, any text was
+  stored, cut to 64 characters. Otherwise the request gets a random UUID, so
+  all audit events of one request share an id.
+- **No access log with client IPs and URLs.** The API image starts uvicorn
+  with `--no-access-log`, and the app mutes the `uvicorn.access` logger
+  itself: it wrote the client IP and the full URL with its query string
+  (object keys, OIDC `code`/`state`, export tokens) into container logs.
+  Instead the API logs one `http_request` line per request with method, route
+  template (e.g. `/api/jobs/{job_id}`), status and duration; health and
+  metrics probes are not logged. The `audit` log line no longer carries the
+  IP address, `bootstrap_admin_created` names the account id instead of the
+  address, and `notification_sent` no longer names the recipient.
+- **Telemetry of the ML stack is off.** pyannote.audio 4.0.7 sends usage
+  metrics (model and pipeline loads; per diarization the audio duration and
+  the speaker counts) to `otel.pyannote.ai` unless
+  `PYANNOTE_METRICS_ENABLED` says otherwise. Both workers now set
+  `PYANNOTE_METRICS_ENABLED=false`, `OTEL_SDK_DISABLED=true`,
+  `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` (compose, and as code
+  defaults for workers started otherwise; an explicit value wins).
+  `Dockerfile.gpu` is unchanged.
+
 ### Added
 
 - Runtime settings for retention and pilot mode (the maintenance service below
@@ -239,6 +274,28 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   CSRF token) issues a single-use link valid for 60 seconds, which the browser
   then downloads. Limits: 5 exports per hour per account, 30 per admin.
   Audited as `data_exported` with counts (and `target` for admins).
+- Account creation is audited as `user_created` (`via`: `bootstrap`, `cli`
+  or `oidc`, with the role). `create-admin` on an existing account audits the
+  promotion, re-activation and new password (`role_changed`,
+  `user_disabled`, `password_changed`, each with `via: cli`) in the same
+  transaction.
+- `foreign_artifact_accessed`: an admin's download of another account's
+  transcript is audited with job, owner and format (in proxy mode when the
+  file is streamed).
+- `AUDIT_TRUNCATE_IP` (default `false`): store only the network of client
+  IPs in audit rows (IPv4 /24, IPv6 /48) instead of the full address, which
+  retention removes after `RETENTION_AUDIT_NETWORK_DAYS`.
+- Completion e-mails can be switched off per account: a "Benachrichtigungen"
+  card on the account page (shown only when SMTP is configured) and
+  `PATCH /api/account/preferences` with `notify_on_completion`.
+  `GET /api/privacy/policy` reports `notifications_include_filename`.
+- The maintenance service asks Redis once a day to rewrite its append-only
+  file (`BGREWRITEAOF`), so expired sessions, lockout counters and queue
+  messages do not stay in the AOF until Redis' own size trigger.
+- API and worker remove leftover temporary files at startup: proxy uploads in
+  `UPLOAD_TMPDIR` older than 6 hours, the worker's downloads in `TMPDIR`
+  older than the hard task time limit plus an hour (copies of recordings a
+  killed process left behind).
 
 ### Changed
 
@@ -296,6 +353,31 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   navigation, and on phones (below 640px) the job list and the user
   management show one card per row and form fields stack. The desktop layout
   is unchanged.
+- **Source media is deleted as soon as its job ends** (decision D7): with
+  retention active (mode `on`) and "delete on completion" set, the worker
+  removes the upload when the job succeeds, fails or is canceled (also when a
+  job ends before it ran, and when an ended job is delivered again); the
+  retention run's media step retries what failed. In preview or `off`
+  nothing changes. A job sharing its upload with an unfinished job keeps it.
+- One upload, one job: `POST /api/jobs` with an object key that a job already
+  uses answers `409` (an idempotent replay with the same `Idempotency-Key`
+  still answers with its job). Deleting the media of one job could otherwise
+  pull it from under another. In proxy mode an upload URL accepts one `PUT`
+  only (`403` afterwards), so the recording cannot be put back after it was
+  deleted.
+- Completion e-mails contain status and link only; the recording's filename
+  only with `NOTIFY_INCLUDE_FILENAME=true` (default `false`). They go only to
+  verified addresses (no `…@sso.local` placeholders) of accounts that have
+  not switched them off.
+- SSO accounts no longer store the display name from the identity provider
+  (decision D16; the UI never showed it); one stored before is removed at the
+  next sign-in and by migration `0006`. `OIDC_SCOPES` keeps its default
+  `openid profile email`; `profile` is optional now.
+- **Upgrading:** migration `0006` (data only) clears the display names of
+  SSO accounts and replaces e-mail addresses in audit rows by their
+  reference. It needs the deployment's `app_secret_key` (the `migrate`
+  service has it); references depend on it. Export audit rows first if you
+  need the plain addresses (`docker compose exec postgres pg_dump …`).
 
 ### Added
 

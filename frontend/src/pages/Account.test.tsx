@@ -28,13 +28,17 @@ beforeEach(() => {
   localStorage.setItem("skriptor.locale", "de");
   requests.length = 0;
   me.inactive_deletion_after = null;
+  me.notify_on_completion = true;
+  setMe.mockClear();
   privacy = { retention: { ...POLICY, active: false, mode: "dry_run" }, notifications_enabled: false };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
       const path = url.replace(/^.*\/api/, "");
       if (path === "/privacy/policy") return json(privacy);
-      requests.push({ path, body: init.body ? JSON.parse(String(init.body)) : null });
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      requests.push({ path, body });
+      if (path === "/account/preferences") return json({ notify_on_completion: body.notify_on_completion });
       const payload =
         path === "/auth/totp/setup"
           ? { secret: "JBSWY3DPEHPK3PXP", provisioning_uri: "otpauth://totp/example" }
@@ -122,5 +126,33 @@ describe("Account: my data and deletion", () => {
       </I18nProvider>,
     );
     expect(await screen.findByRole("button", { name: "Konto endgültig löschen" })).toBeInTheDocument();
+  });
+});
+
+describe("Account: notifications", () => {
+  it("shows no switch while the server cannot send e-mails", async () => {
+    renderAccount();
+    expect(await screen.findByText(/nicht automatisch nach Fristen gelöscht/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Benachrichtigungen" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("switches the completion e-mail off and says what it contains", async () => {
+    privacy = { ...privacy, notifications_enabled: true };
+    renderAccount();
+    const box = await screen.findByRole("checkbox", { name: "E-Mail, wenn eine Transkription fertig ist" });
+    expect(box).toBeChecked();
+    expect(screen.getByText(/nur den Status und einen Link, keinen Dateinamen/)).toBeInTheDocument();
+
+    fireEvent.click(box);
+    await waitFor(() => expect(setMe).toHaveBeenCalled());
+    expect(requests.at(-1)).toEqual({ path: "/account/preferences", body: { notify_on_completion: false } });
+    expect(setMe.mock.calls.at(-1)?.[0]).toMatchObject({ notify_on_completion: false });
+  });
+
+  it("names the file name in the hint when the operator includes it", async () => {
+    privacy = { ...privacy, notifications_enabled: true, notifications_include_filename: true };
+    renderAccount();
+    expect(await screen.findByText(/den Dateinamen der Aufnahme und einen Link/)).toBeInTheDocument();
   });
 });

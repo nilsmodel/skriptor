@@ -1,5 +1,5 @@
-"""Self-service rights of a signed-in account: data export (Art. 15/20) and
-account deletion (Art. 17).
+"""Self-service rights of a signed-in account: data export (Art. 15/20), account
+deletion (Art. 17) and preferences (the completion e-mails, T87-12).
 
 Deletion (decision D9) is immediate and cannot be undone. It needs:
 
@@ -81,6 +81,31 @@ def _last_admin() -> HTTPException:
         status_code=status.HTTP_409_CONFLICT,
         detail="Du bist der letzte aktive Admin. Ernenne zuerst einen weiteren Admin.",
     )
+
+
+class PreferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # E-mail when a transcription has finished (sent only when SMTP is configured).
+    notify_on_completion: bool | None = None
+
+
+class Preferences(BaseModel):
+    notify_on_completion: bool
+
+
+# ---- Preferences --------------------------------------------------------------------
+@router.patch("/preferences", response_model=Preferences)
+async def update_preferences(
+    payload: PreferencesUpdate,
+    user: User = Depends(active_user),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+) -> Preferences:
+    if payload.notify_on_completion is not None:
+        user.notify_on_completion = payload.notify_on_completion
+        await db.commit()
+    return Preferences(notify_on_completion=user.notify_on_completion)
 
 
 # ---- Export -------------------------------------------------------------------------

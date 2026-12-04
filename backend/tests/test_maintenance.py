@@ -44,6 +44,7 @@ class _Fakes:
         self.lock_busy = False
         self.beats = 0
         self.fail_state = False
+        self.aof_rewrites: list[float] = []
 
     def run(self, *, trigger, should_stop):
         if self.lock_busy:
@@ -71,6 +72,10 @@ class _Fakes:
     def heartbeat(self):
         self.beats += 1
 
+    def aof(self):
+        self.aof_rewrites.append(self.clock.now)
+        return True
+
 
 def _service(interval: float = 3600) -> tuple[Maintenance, _Fakes, _Clock]:
     clock = _Clock()
@@ -85,6 +90,7 @@ def _service(interval: float = 3600) -> tuple[Maintenance, _Fakes, _Clock]:
         clear_request=fakes.clear,
         sync_lifecycle=fakes.sync,
         heartbeat=fakes.heartbeat,
+        aof_rewrite=fakes.aof,
     )
     return service, fakes, clock
 
@@ -204,6 +210,51 @@ def test_heartbeat_on_every_poll_but_throttled_within_a_run():
     clock.now += 11
     service.should_stop()
     assert fakes.beats == 2
+
+
+# ---- Redis append-only file (T87-17) -----------------------------------------------------
+@pytest.mark.unit
+def test_redis_aof_is_rewritten_at_start_and_then_daily():
+    service, fakes, clock = _service()
+    service.tick()
+    assert fakes.aof_rewrites == [1000.0]
+    clock.now += 3600
+    service.tick()
+    assert len(fakes.aof_rewrites) == 1
+    clock.now += 86400
+    service.tick()
+    assert len(fakes.aof_rewrites) == 2
+
+
+@pytest.mark.unit
+def test_no_aof_rewrite_while_backing_off():
+    service, fakes, clock = _service()
+    service.not_before = clock.now + 300  # after a failed poll
+    assert service.tick() is None
+    assert fakes.aof_rewrites == []
+    clock.now += 300
+    service.tick()
+    assert len(fakes.aof_rewrites) == 1
+
+
+@pytest.mark.unit
+def test_aof_rewrite_failure_is_logged_not_raised(monkeypatch):
+    from redis.exceptions import ResponseError
+
+    from app import maintenance, redis_client
+
+    class _Redis:
+        def bgrewriteaof(self):
+            raise ResponseError("Background append only file rewriting already in progress")
+
+    monkeypatch.setattr(redis_client, "sync_ratelimit_redis", lambda: _Redis())
+    assert maintenance.rewrite_redis_aof() is False
+
+
+def test_aof_rewrite_against_redis():
+    from app.maintenance import rewrite_redis_aof
+
+    assert rewrite_redis_aof() is True
 
 
 # ---- healthcheck ------------------------------------------------------------------------

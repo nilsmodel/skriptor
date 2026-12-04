@@ -6,17 +6,48 @@ import { DataExportCard, DeleteAccountCard } from "../components/AccountPrivacy"
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 
-// "Aufbewahrung meiner Daten": the periods that apply now, in plain words.
-function RetentionSummary({ me }: { me: Me | null }) {
+// "Benachrichtigungen": the completion e-mail, only where the server can send it.
+function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
+  const { me, setMe } = useAuth();
   const { t } = useI18n();
-  const [policy, setPolicy] = useState<PrivacyPolicy | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .privacyPolicy()
-      .then(setPolicy)
-      .catch(() => setPolicy(null));
-  }, []);
+  if (!policy?.notifications_enabled || !me) return null;
+  const on = me.notify_on_completion ?? true;
+
+  async function toggle(next: boolean) {
+    if (!me) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const prefs = await api.updatePreferences({ notify_on_completion: next });
+      setMe({ ...me, notify_on_completion: prefs.notify_on_completion });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>{t("account.notify_title")}</h2>
+      {error && <div className="alert error">{error}</div>}
+      <label className="check">
+        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
+        <span>{t("account.notify_label")}</span>
+      </label>
+      <p className="hint" style={{ marginBottom: 0 }}>
+        {policy.notifications_include_filename ? t("account.notify_hint_filename") : t("account.notify_hint")}
+      </p>
+    </div>
+  );
+}
+
+// "Aufbewahrung meiner Daten": the periods that apply now, in plain words.
+function RetentionSummary({ me, policy }: { me: Me | null; policy: PrivacyPolicy | null }) {
+  const { t } = useI18n();
 
   if (!policy) return null;
   const r = policy.retention;
@@ -84,7 +115,15 @@ export default function Account() {
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<PrivacyPolicy | null>(null);
   const local = me?.auth_method === "local";
+
+  useEffect(() => {
+    api
+      .privacyPolicy()
+      .then(setPolicy)
+      .catch(() => setPolicy(null));
+  }, []);
 
   async function run(fn: () => Promise<void>) {
     setError(null);
@@ -182,7 +221,8 @@ export default function Account() {
         )}
       </div>
 
-      <RetentionSummary me={me} />
+      <NotificationCard policy={policy} />
+      <RetentionSummary me={me} policy={policy} />
       <DataExportCard />
       <DeleteAccountCard openInitially={deleteRequested} />
     </>

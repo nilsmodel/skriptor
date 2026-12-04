@@ -199,6 +199,10 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       SMTP_SSL: ${SMTP_SSL:-false}
       NOTIFY_MIN_SECONDS: ${NOTIFY_MIN_SECONDS:-120}
+      # The recording's filename in completion e-mails (default: status and link only).
+      NOTIFY_INCLUDE_FILENAME: ${NOTIFY_INCLUDE_FILENAME:-false}
+      # Audit log: store only the network of client IPs (IPv4 /24, IPv6 /48).
+      AUDIT_TRUNCATE_IP: ${AUDIT_TRUNCATE_IP:-false}
       # Retention: seed values of the runtime settings (admin area); RETENTION_LOCKED=true
       # keeps them authoritative. Days, 0 = no limit. Empty RETENTION_MODE = dry_run
       # (preview: count only, delete nothing).
@@ -343,6 +347,14 @@ services:
       WHISPERX_BATCH_SIZE: ${WHISPERX_BATCH_SIZE:-4}
       WHISPERX_MODEL_CACHE_DIR: /models
       WHISPERX_DIARIZATION_MODEL: ${WHISPERX_DIARIZATION_MODEL:-}
+      # Telemetry of the ML stack off (app/transcription/__init__.py): pyannote.audio
+      # sends usage metrics to otel.pyannote.ai unless PYANNOTE_METRICS_ENABLED is
+      # false; the OpenTelemetry SDK exports nothing while disabled; no
+      # huggingface_hub usage pings (model downloads are unaffected).
+      PYANNOTE_METRICS_ENABLED: "false"
+      OTEL_SDK_DISABLED: "true"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      DO_NOT_TRACK: "1"
     secrets:
       - app_secret_key
       - postgres_password

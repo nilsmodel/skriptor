@@ -14,7 +14,13 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import JOB_CANCELED, JOB_CREATED, JOB_DELETED, record_audit
+from app.audit import (
+    FOREIGN_ARTIFACT_ACCESSED,
+    JOB_CANCELED,
+    JOB_CREATED,
+    JOB_DELETED,
+    record_audit,
+)
 from app.auth.deps import active_user, require_csrf
 from app.config import settings
 from app.db import get_db
@@ -35,6 +41,7 @@ from app.redis_client import ratelimit_redis, request_cancel
 from app.runtime_settings import get_effective_retention
 from app.security.ratelimit import enforce_user_rate
 from app.storage import minio_client
+from app.tempfiles import UPLOAD_TMPDIR
 from app.transcription.celery_app import QUEUE, celery_app
 
 router = APIRouter(tags=["jobs"])
@@ -155,7 +162,7 @@ async def capabilities(_user: User = Depends(active_user)) -> Capabilities:
     )
 
 
-_UPLOAD_TMPDIR = os.environ.get("UPLOAD_TMPDIR", tempfile.gettempdir())
+_UPLOAD_TMPDIR = UPLOAD_TMPDIR
 
 
 # Exactly the shape create_upload issues: uploads/<user-uuid>/<upload-uuid>/source[.ext]
@@ -240,6 +247,9 @@ async def upload_blob(
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+    # One PUT per issued key: a second one could put the recording back after its
+    # job ended and retention deleted it.
+    await ratelimit_redis().delete(f"{_ISSUED_PREFIX}{key}")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -299,6 +309,11 @@ async def create_job(
         )
     except repo.ActiveJobLimit:
         raise _too_many_active() from None
+    except repo.UploadAlreadyUsed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Diese Datei wurde bereits für einen Auftrag verwendet. Bitte erneut hochladen.",
+        ) from None
 
     if created:
         # Persist queued state BEFORE enqueuing, so the worker's running-transition
@@ -352,8 +367,20 @@ async def get_job(
     return _to_response(job, job.artifacts, await get_effective_retention(db))
 
 
+async def _audit_foreign_access(request: Request, user: User, job: Job, kind: str) -> None:
+    """An admin reads another account's transcript: accountable, like an export."""
+    if job.user_id != user.id:
+        await record_audit(
+            event_type=FOREIGN_ARTIFACT_ACCESSED,
+            actor_user_id=user.id,
+            request=request,
+            detail={"job_id": str(job.id), "owner": str(job.user_id), "kind": kind},
+        )
+
+
 @router.get("/jobs/{job_id}/download/{kind}", response_model=DownloadResponse)
 async def download_artifact(
+    request: Request,
     job_id: str,
     kind: str,
     user: User = Depends(active_user),
@@ -387,6 +414,7 @@ async def download_artifact(
     if not exists:
         raise _object_gone()
 
+    await _audit_foreign_access(request, user, job, kind)
     base = (job.original_filename or "transcript").rsplit(".", 1)[0]
     url = minio_client.presigned_get(
         settings.minio_bucket_transcripts,
@@ -407,6 +435,7 @@ _ARTIFACT_CT = {
 
 @router.get("/jobs/{job_id}/artifact/{kind}")
 async def stream_artifact(
+    request: Request,
     job_id: str,
     kind: str,
     user: User = Depends(active_user),
@@ -430,6 +459,7 @@ async def stream_artifact(
         )
     except minio_client.ObjectGone:
         raise _object_gone() from None
+    await _audit_foreign_access(request, user, job, kind)
 
     # StreamingResponse drives this sync generator via iterate_in_threadpool, so the
     # chunked MinIO reads already run off the event loop.

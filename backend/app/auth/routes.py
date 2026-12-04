@@ -18,6 +18,7 @@ from app.audit import (
     PASSWORD_CHANGED,
     TOTP_DISABLED,
     TOTP_ENABLED,
+    email_detail,
     record_audit,
 )
 from app.auth.deps import active_user, current_session, current_user, require_csrf
@@ -152,7 +153,7 @@ async def local_login(
     email = normalize_email(payload.email)
 
     if await is_account_locked(email):
-        await record_audit(event_type=LOGIN_LOCKED, request=request, detail={"email": email})
+        await record_audit(event_type=LOGIN_LOCKED, request=request, detail=email_detail(email))
         raise account_locked()
 
     user = await get_user_by_email(db, email)
@@ -164,7 +165,7 @@ async def local_login(
         await record_audit(
             event_type=LOGIN_FAILURE,
             request=request,
-            detail={"email": email, "reason": "no_local_user"},
+            detail={**email_detail(email), "reason": "no_local_user"},
         )
         raise _invalid_creds()
 
@@ -183,7 +184,7 @@ async def local_login(
             event_type=LOGIN_FAILURE,
             actor_user_id=user.id,
             request=request,
-            detail={"email": email, "reason": reason},
+            detail={**email_detail(email), "reason": reason},
         )
         raise _invalid_creds()
 
@@ -200,7 +201,7 @@ async def local_login(
                 event_type=LOGIN_FAILURE,
                 actor_user_id=user.id,
                 request=request,
-                detail={"email": email, "reason": "totp"},
+                detail={**email_detail(email), "reason": "totp"},
             )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

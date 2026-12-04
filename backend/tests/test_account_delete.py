@@ -27,6 +27,7 @@ from app.db import SyncSessionLocal
 from app.models import AppRole, AuditEvent, IdentityProvider, Job, JobStatus, User
 from app.redis_client import sync_ratelimit_redis, sync_session_redis
 from app.security import csrf, totp
+from app.security.ratelimit import lockout_key
 from app.security.sessions import SessionData
 
 UPLOADS = settings.minio_bucket_uploads
@@ -177,13 +178,13 @@ async def test_wrong_password_is_a_counted_reauth_failure(client, create_user, l
     (failure,) = _audit(REAUTH_FAILURE)
     assert failure.detail["action"] == "account_delete"
     assert failure.detail["reason"] == "bad_password"
-    assert sync_ratelimit_redis().get(f"lockout:{user.email}") == "1"
+    assert sync_ratelimit_redis().get(lockout_key(user.email)) == "1"
 
 
 async def test_locked_account_cannot_try_passwords(client, create_user, login, csrf_headers):
     user = create_user()
     assert (await login(client, user)).status_code == 200
-    sync_ratelimit_redis().set(f"lockout:{user.email}", settings.account_lockout_threshold)
+    sync_ratelimit_redis().set(lockout_key(user.email), settings.account_lockout_threshold)
     r = await _delete(client, csrf_headers, {"email": user.email, "password": user.password})
     assert r.status_code == 429
     assert _user(user.id).deletion_requested_at is None

@@ -5,6 +5,7 @@ Usage:
   python -m app.manage list-users
   python -m app.manage unlock [--email you@example.com] [--ip 203.0.113.7] [--all]
   python -m app.manage reset-totp --email you@example.com
+  python -m app.manage audit-ref --email someone@example.com [--list]
   python -m app.manage finish-erasures
   python -m app.manage retention preview
   python -m app.manage retention run [--dry-run]
@@ -18,7 +19,14 @@ import sys
 
 from sqlalchemy import func, select
 
-from app.audit import TOTP_DISABLED
+from app.audit import (
+    PASSWORD_CHANGED,
+    ROLE_CHANGED,
+    TOTP_DISABLED,
+    USER_CREATED,
+    USER_DISABLED,
+    audit_row,
+)
 from app.db import SyncSessionLocal
 from app.models import AppRole, AuditEvent, IdentityProvider, User
 from app.security.passwords import hash_password
@@ -52,24 +60,37 @@ def _create_admin(email: str, password: str | None) -> int:
                     file=sys.stderr,
                 )
                 return 1
+            target = str(existing.id)
+            # Same transaction as the changes: no CLI change without its audit row
+            # (like reset-totp, without a log line: the CLI prints its own output).
+            events: list[tuple[str, dict]] = []
+            if existing.app_role != AppRole.admin:
+                events.append((ROLE_CHANGED, {"target": target, "role": "admin", "via": "cli"}))
+            if existing.disabled:
+                events.append((USER_DISABLED, {"target": target, "disabled": False, "via": "cli"}))
+            events.append((PASSWORD_CHANGED, {"target": target, "via": "cli"}))
             existing.app_role = AppRole.admin
             existing.disabled = False
             existing.password_hash = hash_password(password)
             existing.must_change_password = True
+            for event_type, detail in events:
+                db.add(audit_row(event_type=event_type, detail=detail))
             db.commit()
             print(f"Promoted existing user to admin: {email}")
         else:
-            db.add(
-                User(
-                    email=email,
-                    email_verified=True,
-                    display_name="Administrator",
-                    password_hash=hash_password(password),
-                    identity_provider=IdentityProvider.local,
-                    app_role=AppRole.admin,
-                    must_change_password=True,
-                )
+            user = User(
+                email=email,
+                email_verified=True,
+                display_name="Administrator",
+                password_hash=hash_password(password),
+                identity_provider=IdentityProvider.local,
+                app_role=AppRole.admin,
+                must_change_password=True,
             )
+            db.add(user)
+            db.flush()  # the id, for the audit row of the same transaction
+            detail = {"target": str(user.id), "via": "cli", "role": AppRole.admin.value}
+            db.add(audit_row(event_type=USER_CREATED, detail=detail))
             db.commit()
             print(f"Created admin: {email}")
 
@@ -147,6 +168,36 @@ def _reset_totp(email: str) -> int:
         db.add(AuditEvent(event_type=TOTP_DISABLED, detail={"target": str(user.id), "via": "cli"}))
         db.commit()
     print(f"2FA switched off for {email}; the user can now sign in with the password alone")
+    return 0
+
+
+def _audit_ref(email: str, show: bool) -> int:
+    """The pseudonymous reference under which the audit log (and the login
+    lockout) keeps an e-mail address, for an investigation; ``--list`` also
+    prints the audit rows that carry it. Needs the deployment's app_secret_key:
+    references computed under another key do not match."""
+    from app.security.pseudonym import email_ref
+
+    ref = email_ref(email)
+    print(f"email_ref: {ref}")
+    with SyncSessionLocal() as db:
+        rows = (
+            db.execute(
+                select(AuditEvent)
+                .where(AuditEvent.detail["email_ref"].astext == ref)
+                .order_by(AuditEvent.ts)
+            )
+            .scalars()
+            .all()
+        )
+        print(f"Audit rows with this reference: {len(rows)}")
+        if show:
+            for row in rows:
+                detail = {k: v for k, v in (row.detail or {}).items() if k != "email_ref"}
+                print(
+                    f"  {row.ts.isoformat()}  {row.event_type:24s} "
+                    f"actor={row.actor_user_id or '-'} ip={row.source_ip or '-'} {detail}"
+                )
     return 0
 
 
@@ -229,6 +280,12 @@ def main(argv: list[str] | None = None) -> int:
     rt = sub.add_parser("reset-totp", help="Switch off 2FA for a local user (lost authenticator)")
     rt.add_argument("--email", required=True)
 
+    ar = sub.add_parser(
+        "audit-ref", help="Reference under which the audit log keeps an e-mail address"
+    )
+    ar.add_argument("--email", required=True)
+    ar.add_argument("--list", action="store_true", dest="show", help="Print the matching rows")
+
     sub.add_parser("finish-erasures", help="Finish pending account erasures now")
 
     rp = sub.add_parser("retention", help="Retention: preview or run now")
@@ -248,6 +305,8 @@ def main(argv: list[str] | None = None) -> int:
         return _unlock(args.email, args.ip, args.everything)
     if args.cmd == "reset-totp":
         return _reset_totp(args.email)
+    if args.cmd == "audit-ref":
+        return _audit_ref(args.email, args.show)
     if args.cmd == "finish-erasures":
         return _finish_erasures()
     if args.cmd == "retention":

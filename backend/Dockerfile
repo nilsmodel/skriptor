@@ -71,7 +71,10 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
 # uvicorn reads FORWARDED_ALLOW_IPS because --forwarded-allow-ips is not passed;
 # override it via the container environment (e.g. docker-compose.override.yml).
 ENV FORWARDED_ALLOW_IPS="10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1,fd00::/8,::1"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# --no-access-log: uvicorn would log the client IP and the full URL with its query
+# string; the app writes its own request line without them (app/request_log.py).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", \
+     "--no-access-log"]
 
 # --------------------------------------------------------------------------- #
 # Worker image (torch + whisperx + ffmpeg)

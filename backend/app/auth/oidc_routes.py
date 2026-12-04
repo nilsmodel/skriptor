@@ -102,7 +102,6 @@ async def oidc_callback(
             subject=id_claims["sub"],
             email=id_claims.get("email"),
             email_verified=bool(id_claims.get("email_verified", False)),
-            display_name=id_claims.get("name") or id_claims.get("preferred_username"),
             roles=roles,
         )
     except AccountConflict:

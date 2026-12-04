@@ -65,7 +65,8 @@ Key characteristics:
 - 🎨 **White-label branding** via `BRAND_*` env (name, org, logos, accent colours),
   served to the SPA at `/api/branding` — rebrand without recompiling.
 - ✉️ **Optional e-mail notifications** — the worker mails the job owner when a
-  longer transcription finishes (configured via `SMTP_*`).
+  longer transcription finishes (configured via `SMTP_*`): status and link
+  only by default, to verified addresses, with a per-user opt-out.
 - 🖥️ **NVIDIA DGX Spark / Blackwell ready** — a dedicated CUDA worker image
   (`Dockerfile.gpu`, CTranslate2 built from source as Hopper PTX (`9.0+PTX`), JIT-forwarded to Blackwell `sm_121`); see
   [docs/GPU.md](docs/GPU.md).
@@ -233,7 +234,8 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `HF_TOKEN` | HuggingFace token — enables diarization. |
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Upload and duration caps (keep the byte/human values in sync). |
 | `OIDC_*` | Keycloak issuer, client, admin-role mapping. |
-| `SMTP_*` / `NOTIFY_MIN_SECONDS` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set). |
+| `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set; the filename only with `NOTIFY_INCLUDE_FILENAME=true`). |
+| `AUDIT_TRUNCATE_IP` | Store only the network of client IPs in the audit log (default: full address, removed after the retention period). |
 
 See `.env.example` for the complete, commented list.
 

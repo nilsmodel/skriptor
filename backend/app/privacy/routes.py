@@ -41,6 +41,8 @@ class PrivacyPolicyResponse(BaseModel):
     retention: RetentionSummary
     # Completion e-mails can be sent at all (SMTP configured).
     notifications_enabled: bool
+    # They name the recording (NOTIFY_INCLUDE_FILENAME); otherwise status and link only.
+    notifications_include_filename: bool = False
 
 
 @router.get("/policy", response_model=PrivacyPolicyResponse)
@@ -50,4 +52,5 @@ async def privacy_policy(db: AsyncSession = Depends(get_db)) -> PrivacyPolicyRes
     return PrivacyPolicyResponse(
         retention=RetentionSummary(active=eff.deletes, mode=eff.mode, **values),
         notifications_enabled=settings.notifications_enabled,
+        notifications_include_filename=settings.notify_include_filename,
     )

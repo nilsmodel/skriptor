@@ -166,6 +166,10 @@ account:
   twofa_enabled_msg: Zwei-Faktor-Anmeldung aktiviert.
   twofa_disabled_msg: Zwei-Faktor-Anmeldung deaktiviert.
   err_generic: Aktion fehlgeschlagen.
+  notify_title: Benachrichtigungen
+  notify_label: E-Mail, wenn eine Transkription fertig ist
+  notify_hint: Die E-Mail enthält nur den Status und einen Link, keinen Dateinamen und keinen Text.
+  notify_hint_filename: Die E-Mail enthält den Status, den Dateinamen der Aufnahme und einen Link, keinen Text.
   retention_title: Aufbewahrung deiner Daten
   retention_inactive: Derzeit werden Daten nicht automatisch nach Fristen gelöscht. Deine Transkriptionen kannst du jederzeit selbst löschen.
   retention_media: Originalaufnahmen

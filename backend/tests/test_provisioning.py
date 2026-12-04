@@ -1,11 +1,18 @@
-"""OIDC JIT provisioning: (issuer, subject) is the key; only verified e-mails count."""
+"""OIDC JIT provisioning: (issuer, subject) is the key; only verified e-mails count.
+Data minimisation (D16): no display name; sign-ins stamp login and activity;
+the account's creation is audited without its address."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
+from sqlalchemy import select
 
 from app.auth.provisioning import AccountConflict, provision_user
-from app.db import AsyncSessionLocal
+from app.db import AsyncSessionLocal, SyncSessionLocal
+from app.models import AuditEvent, IdentityProvider, User
+from app.security.pseudonym import email_ref
 
 pytestmark = pytest.mark.asyncio
 
@@ -18,7 +25,6 @@ async def _provision(**overrides):
         "subject": "sub-1",
         "email": None,
         "email_verified": False,
-        "display_name": None,
         "roles": [],
     }
     kwargs.update(overrides)
@@ -51,3 +57,70 @@ async def test_verified_email_change_is_synced(client):
     await _provision(email="alice@example.com", email_verified=True)
     user = await _provision(email="alice.new@example.com", email_verified=True)
     assert user.email == "alice.new@example.com"
+
+
+def _row(user_id) -> User:
+    with SyncSessionLocal() as db:
+        return db.get(User, user_id)
+
+
+def _audit() -> list[tuple[str, object, dict | None]]:
+    with SyncSessionLocal() as db:
+        rows = db.execute(
+            select(AuditEvent.event_type, AuditEvent.actor_user_id, AuditEvent.detail).order_by(
+                AuditEvent.ts
+            )
+        ).all()
+    return [tuple(r) for r in rows]
+
+
+async def test_display_name_is_not_taken_from_the_idp(client):
+    with pytest.raises(TypeError):
+        await _provision(display_name="Alice Example")  # no such parameter any more
+    user = await _provision(email="alice@example.com", email_verified=True)
+    assert _row(user.id).display_name is None
+
+
+async def test_display_name_stored_by_an_earlier_version_goes_at_the_next_sign_in(client):
+    user = await _provision(email="alice@example.com", email_verified=True)
+    with SyncSessionLocal() as db:
+        db.get(User, user.id).display_name = "Alice Example"
+        db.commit()
+    await _provision(email="alice@example.com", email_verified=True)
+    assert _row(user.id).display_name is None
+
+
+async def test_every_sso_sign_in_stamps_login_and_activity(client):
+    user = await _provision(email="alice@example.com", email_verified=True)
+    first = _row(user.id)
+    assert first.last_login_at is not None
+    assert first.last_activity_at == first.last_login_at
+    long_ago = datetime.now(UTC) - timedelta(days=400)
+    with SyncSessionLocal() as db:
+        row = db.get(User, user.id)
+        row.last_login_at = row.last_activity_at = long_ago
+        db.commit()
+    await _provision(email="alice@example.com", email_verified=True)
+    again = _row(user.id)
+    assert again.last_activity_at > long_ago + timedelta(days=399)
+    assert again.last_login_at == again.last_activity_at
+
+
+async def test_new_sso_account_is_audited_without_its_address(client):
+    user = await _provision(email="alice@example.com", email_verified=True)
+    assert _row(user.id).identity_provider == IdentityProvider.keycloak
+    events = _audit()
+    assert (
+        "oidc_provisioned",
+        user.id,
+        {"email_ref": email_ref("alice@example.com"), "role": "user"},
+    ) in events
+    assert (
+        "user_created",
+        user.id,
+        {"target": str(user.id), "via": "oidc", "role": "user"},
+    ) in events
+    assert "alice@example.com" not in repr(events)
+    # A second sign-in creates nothing.
+    await _provision(email="alice@example.com", email_verified=True)
+    assert [e for e, _, _ in _audit()].count("user_created") == 1

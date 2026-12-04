@@ -7,6 +7,8 @@ import redis
 from httpx import ASGITransport, AsyncClient
 
 from app.config import settings
+from app.security.pseudonym import email_ref
+from app.security.ratelimit import lockout_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -41,7 +43,11 @@ async def test_counters_always_carry_a_ttl(client):
     assert 0 < r.ttl(LOCAL_MIN) <= 60
     assert 0 < r.ttl(LOCAL_HOUR) <= 3600  # healed by EXPIRE NX
     assert r.get(LOCAL_HOUR) == "4"
-    assert 0 < r.ttl("lockout:nobody@example.com") <= settings.account_lockout_window_seconds
+    lockout = lockout_key("nobody@example.com")
+    assert 0 < r.ttl(lockout) <= settings.account_lockout_window_seconds
+    # Keyed by the address's reference, never by the address (Redis persists keys).
+    assert lockout == f"lockout:{email_ref('nobody@example.com')}"
+    assert not list(r.scan_iter(match="*nobody*"))
 
 
 async def test_successful_logins_do_not_consume_ip_budget(client, create_user, monkeypatch):
@@ -144,13 +150,17 @@ async def test_manage_unlock_all_keeps_totp_replay_markers():
     r = _rl()
     r.set("rl:login:hour:198.51.100.7", 99)
     r.set("rl:oidc:min:198.51.100.7", 99)
-    r.set("lockout:someone@example.com", 99)
+    r.set("lockout:someone@example.com", 99)  # the former, plaintext key
+    r.set(lockout_key("someone@example.com"), 99)
     r.set("totp_used:some-user", 12345)
 
     assert manage.main(["unlock", "--all"]) == 0
     assert (
         r.exists(
-            "rl:login:hour:198.51.100.7", "rl:oidc:min:198.51.100.7", "lockout:someone@example.com"
+            "rl:login:hour:198.51.100.7",
+            "rl:oidc:min:198.51.100.7",
+            "lockout:someone@example.com",
+            lockout_key("someone@example.com"),
         )
         == 0
     )

@@ -12,6 +12,8 @@ import redis
 from sqlalchemy import select
 
 from app.config import settings
+from app.security.pseudonym import email_ref
+from app.security.ratelimit import lockout_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -26,11 +28,11 @@ def _rl() -> redis.Redis:
 
 
 def _failures(email: str) -> int:
-    return int(_rl().get(f"lockout:{email}") or 0)
+    return int(_rl().get(lockout_key(email)) or 0)
 
 
 def _lock(email: str) -> None:
-    _rl().set(f"lockout:{email}", settings.account_lockout_threshold, ex=900)
+    _rl().set(lockout_key(email), settings.account_lockout_threshold, ex=900)
 
 
 def _audit(event_type: str) -> list[dict]:
@@ -79,9 +81,19 @@ async def test_wrong_current_password_counts_and_locks(client, create_user, logi
 
     assert (
         _audit("reauth_failure")
-        == [{"email": user.email, "action": "change_password", "reason": "bad_password"}] * 5
+        == [
+            {
+                "email_ref": email_ref(user.email),
+                "action": "change_password",
+                "reason": "bad_password",
+            }
+        ]
+        * 5
     )
-    assert _audit("login_locked")[0] == {"email": user.email, "action": "change_password"}
+    assert _audit("login_locked")[0] == {
+        "email_ref": email_ref(user.email),
+        "action": "change_password",
+    }
 
 
 async def test_login_failures_block_in_session_checks(client, create_user, login, csrf_headers):
@@ -197,7 +209,7 @@ async def test_locked_account_cannot_toggle_2fa(client, create_user, login, csrf
         assert r.json()["detail"] == LOCKED
     assert (await client.get("/api/auth/me")).json()["totp_enabled"] is False
 
-    _rl().delete(f"lockout:{user.email}")  # unlock, turn 2FA on, lock again
+    _rl().delete(lockout_key(user.email))  # unlock, turn 2FA on, lock again
     r = await _post(
         "/api/auth/totp/enable", {"password": user.password, "code": pyotp.TOTP(secret).now()}
     )

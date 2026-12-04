@@ -10,6 +10,19 @@ When a job ends whose owner is being erased (app/privacy/erasure.py), the worker
 finishes that erasure right away instead of leaving it to the next
 ``finish_pending_erasures``. Transcripts of a job deleted while it ran are
 removed, not left behind.
+
+Data minimisation:
+
+- At every end of a job (succeeded, failed, canceled; also a redelivered job
+  that has already ended) the source media is deleted at once while retention
+  is active and "delete on completion" is set (decision D7,
+  ``retention.purge_media_on_completion``). A storage error leaves it to the
+  retention run's ``media`` step.
+- Completion e-mails go only to verified addresses of enabled accounts that
+  did not switch them off, without the filename unless configured
+  (app/notifications.py).
+- A worker process removes copies of recordings that a killed predecessor
+  left in TMPDIR (app/tempfiles.py).
 """
 
 from __future__ import annotations
@@ -29,9 +42,10 @@ from app.db import SyncSessionLocal
 from app.logging_config import get_logger
 from app.models import ArtifactKind, Job, JobStatus, TranscriptArtifact, User
 from app.notifications import send_job_done_email
-from app.privacy import erasure
+from app.privacy import erasure, retention
 from app.redis_client import CANCEL_PREFIX, cancel_requested_sync, sync_control_redis
 from app.storage import minio_client
+from app.tempfiles import sweep_stale
 from app.transcription import model_cache, pipeline, validate, writers
 from app.transcription.celery_app import MAX_DELIVERIES, celery_app
 
@@ -72,10 +86,16 @@ def _tmpdir() -> str:
     return d
 
 
+# A task's download in TMPDIR is at most this old while the task runs (Celery
+# kills it at the hard time limit); older files belong to a killed predecessor.
+def _stale_tmp_age() -> int:
+    return settings.task_time_limit_seconds + 3600
+
+
 @worker_process_init.connect
 def _on_worker_init(**_kwargs) -> None:
     try:
-        _tmpdir()
+        sweep_stale(_tmpdir(), _stale_tmp_age())
     except OSError:
         pass
     model_cache.warm_default()
@@ -95,6 +115,16 @@ def _update(job_id: str, **fields) -> None:
 def _owner_being_erased(db, job: Job) -> uuid.UUID | None:
     user = db.get(User, job.user_id)
     return user.id if user is not None and user.deletion_requested_at is not None else None
+
+
+def _purge_media(job_id: str) -> None:
+    """The job has ended: delete its source media now if the retention policy
+    says so (``retention.purge_media_on_completion``). Never fails the task."""
+    try:
+        if retention.purge_media_on_completion(uuid.UUID(job_id)):
+            log.info("job_media_deleted", job_id=job_id)
+    except Exception as exc:  # noqa: BLE001 — the retention run retries
+        log.warning("job_media_delete_failed", job_id=job_id, error=type(exc).__name__)
 
 
 def _finish_owner_erasure(user_id: uuid.UUID | None) -> None:
@@ -124,15 +154,17 @@ def _discard_outputs(user_id: str, job_id: str) -> None:
 
 def _begin(job_id: str) -> dict | None:
     """Transition to running and return job inputs, or None if it must not run."""
+    leaving: uuid.UUID | None = None
     with SyncSessionLocal() as db:
         job = db.get(Job, uuid.UUID(job_id))
         if job is None:
             log.warning("job_missing", job_id=job_id)
             return None
         if job.status in _TERMINAL:
+            # Redelivered after its end (e.g. the worker died right after finishing
+            # it): never run again, but its media may still be there.
             log.info("job_already_terminal", job_id=job_id, status=job.status.value)
-            return None
-        if cancel_requested_sync(job_id):
+        elif cancel_requested_sync(job_id):
             job.status = JobStatus.canceled
             job.stage = "canceled"
             job.finished_at = _now()
@@ -166,9 +198,14 @@ def _begin(job_id: str) -> dict | None:
             db.commit()
             log.warning("job_poison_pill", job_id=job_id, deliveries=deliveries)
             leaving = _owner_being_erased(db, job)
-    # Ended before it ran (canceled, or redelivered too often).
+    # Ended before it ran (canceled, redelivered too often) or already earlier.
+    _purge_media(job_id)
     _finish_owner_erasure(leaving)
     return None
+
+
+# Placeholder address of SSO accounts without a verified e-mail (provisioning).
+_PLACEHOLDER_DOMAIN = "@sso.local"
 
 
 def _collect_notify(db, job: Job, status: str) -> dict | None:
@@ -181,8 +218,13 @@ def _collect_notify(db, job: Job, status: str) -> dict | None:
     user = db.get(User, job.user_id)
     if user is None or not user.email:
         return None
-    # No mail to an account an admin disabled or that is being erased.
+    # No mail to an account an admin disabled or that is being erased, to one
+    # that switched them off, or to an address nobody confirmed.
     if user.disabled or user.deletion_requested_at is not None:
+        return None
+    if not user.notify_on_completion or not user.email_verified:
+        return None
+    if user.email.lower().endswith(_PLACEHOLDER_DOMAIN):
         return None
     return {"email": user.email, "filename": job.original_filename}
 
@@ -214,6 +256,7 @@ def _finalize_success(
         db.commit()
         notify = _collect_notify(db, job, "succeeded")
         leaving = _owner_being_erased(db, job)
+    _purge_media(job_id)
     if notify:
         send_job_done_email(
             notify["email"], job_id=job_id, filename=notify["filename"], status="succeeded"
@@ -235,6 +278,7 @@ def _finalize(job_id: str, status: JobStatus, error: str | None = None) -> None:
         db.commit()
         notify = _collect_notify(db, job, status.value)
         leaving = _owner_being_erased(db, job)
+    _purge_media(job_id)
     if notify:
         send_job_done_email(
             notify["email"], job_id=job_id, filename=notify["filename"], status=status.value

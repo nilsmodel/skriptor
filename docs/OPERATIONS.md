@@ -405,7 +405,7 @@ beenden Aufträge, die kein Worker mehr bearbeitet; sie laufen in jedem Modus.
 | Audit-Protokoll | zeitbasiert | Einträge älter als `audit_days` werden gelöscht |
 | IP/User-Agent im Audit-Protokoll | zeitbasiert | IP-Adresse, User-Agent und Request-ID verschwinden aus Einträgen älter als `audit_network_days` |
 | 2FA-Einrichtung | zeitbasiert | ein 2FA-Geheimnis, das nicht binnen eines Tages bestätigt wurde, wird gelöscht |
-| Originalaufnahmen | zeitbasiert | 10 min nach Ende des Auftrags (bei „nach Abschluss löschen“) bzw. `media_max_days` nach dem Anlegen des Auftrags (Sekunden nach dem Upload); nie, solange ein unbeendeter Auftrag dieselbe Datei nutzt |
+| Originalaufnahmen | zeitbasiert | 10 min nach Ende des Auftrags (bei „nach Abschluss löschen“; der Worker löscht sie im Modus `on` schon beim Ende des Auftrags, der Lauf holt nach, was dabei scheiterte) bzw. `media_max_days` nach dem Anlegen des Auftrags (Sekunden nach dem Upload); nie, solange ein unbeendeter Auftrag dieselbe Datei nutzt |
 | Transkripte | zeitbasiert | `transcript_days` nach Ende eines erfolgreichen Auftrags; mit ihnen der Dateiname |
 | Auftragseinträge | zeitbasiert | erfolgreiche nach `job_days`, fehlgeschlagene und abgebrochene nach `failed_job_days`, jeweils ab Auftragsende, mit allen Dateien |
 | Verwaiste Objekte | immer | Objekte älter als 24 h unter `uploads/<konto>/<upload>/…` bzw. `transcripts/<konto>/<auftrag>/…`, die kein Auftrag mehr braucht: Konto oder Auftrag gelöscht, Upload nie zu einem Auftrag geworden, oder nach dem Löschen der Originalaufnahme bzw. der Transkripte erneut hochgeladen. Objekte mit anderem Schlüsselaufbau bleiben unberührt |
@@ -459,6 +459,13 @@ Fehler hatte. Einstellungen: `RETENTION_INTERVAL_SECONDS` (60 … 604800), `RETE
 (Einträge bzw. Objekte je Durchgang, 1 … 5000, Standard 200), `MAINTENANCE_MEM_LIMIT` (Standard
 `256M`). Der Healthcheck des Dienstes prüft eine Heartbeat-Datei in `/tmp`, die er bei jeder
 Abfrage und während eines Laufs zwischen den Einträgen erneuert.
+
+Außerdem bittet der Dienst Redis einmal täglich (das erste Mal direkt nach seinem Start) um ein
+Neuschreiben der Append-Only-Datei (`BGREWRITEAOF`). Die AOF enthält sonst jeden Schreibbefehl seit
+dem letzten Neuschreiben, also auch längst abgelaufene oder gelöschte Sessions, Sperrzähler und
+Queue-Nachrichten; Redis schreibt sie von selbst erst neu, wenn sie sich verdoppelt hat, was auf
+kleinen Installationen selten passiert. Schlägt es fehl (etwa weil gerade ein Neuschreiben läuft),
+steht das im Log, und am nächsten Tag folgt der nächste Versuch.
 
 **Nach dem Update** (Migration `0005`, neuer Dienst): Hatte die Installation schon Konten, startet
 der Dienst in der Vorschau. Er entfernt dabei die alten Lifecycle-Regeln (3 bzw. 30 Tage) aus
@@ -574,6 +581,72 @@ Stunde und Konto, 30 pro Stunde und Admin. Das Archiv entsteht beim Senden, ohne
 dem `apicache`-Volume. Jeder Export wird als `data_exported` protokolliert (Anzahl Aufträge und
 Transkripte; beim Admin-Export mit `target`).
 
+## Datensparsamkeit: Logs, Audit-Protokoll, Telemetrie
+
+**Logs.** Container-Logs werden nur nach Größe rotiert, keine Aufbewahrungsfrist greift dort.
+Deshalb schreiben API und Worker keine personenbezogenen Daten hinein, die sie nicht brauchen:
+
+- Kein Access-Log von uvicorn (`--no-access-log` im Image; die App schaltet den Logger
+  `uvicorn.access` zusätzlich ab, falls jemand die API anders startet). Es enthielt die Client-IP
+  und die volle URL samt Query (Objektschlüssel, OIDC-`code`/`state`, Export-Token). Stattdessen
+  schreibt die API je Anfrage eine Zeile `http_request` mit Methode, Routen-Vorlage (z. B.
+  `/api/jobs/{job_id}`, ohne IDs und Query), Status und Dauer; Health- und Metrik-Abfragen nicht.
+- Die Logzeile `audit` enthält weder IP-Adresse noch User-Agent (die stehen nur im Audit-Eintrag,
+  bis die IP-Frist sie entfernt) und E-Mail-Adressen nur als Referenz (`email_ref`).
+- `bootstrap_admin_created` nennt die Konto-ID statt der Adresse, `notification_sent` nicht mehr
+  den Empfänger.
+- Ältere Logzeilen bleiben, bis Docker sie wegrotiert (`docker compose logs` zeigt sie weiter).
+
+**Audit-Protokoll.**
+
+- E-Mail-Adressen stehen in Audit-Einträgen nur als pseudonyme Referenz `email_ref` (HMAC der
+  normalisierten Adresse mit einem aus `app_secret_key` abgeleiteten Schlüssel), auch Adressen ohne
+  Konto, die jemand bei der Anmeldung eingetippt hat. Für eine Untersuchung:
+  `make audit-ref EMAIL=…` (bzw. `docker compose exec api python -m app.manage audit-ref --email …
+  [--list]`) berechnet die Referenz und listet die Einträge dazu. Wird `app_secret_key` geändert,
+  passen ältere Referenzen nicht mehr. Dasselbe gilt für die Login-Sperre in Redis: ihr Schlüssel
+  ist `lockout:<referenz>`, nicht mehr die Adresse.
+- Die Client-IP wird voll gespeichert und nach `audit_network_days` entfernt (Aufbewahrung). Mit
+  `AUDIT_TRUNCATE_IP=true` speichert die API von vornherein nur das Netz (IPv4 /24, IPv6 /48);
+  Angriffe einzelner Adressen lassen sich dann nicht mehr auseinanderhalten.
+- `X-Request-ID` eines Clients übernimmt die API als `correlation_id` nur, wenn der Header einmal
+  gesendet wurde und wie eine ID aussieht (8–64 Zeichen aus `A-Za-z0-9._:-`, etwa UUID oder
+  W3C-`traceparent`); sonst bekommt die Anfrage eine zufällige UUID. Alle Audit-Einträge einer
+  Anfrage tragen dieselbe ID.
+- Zusätzlich auditiert: das Anlegen von Konten (`user_created` mit `via`: `bootstrap`, `cli`,
+  `oidc`), Beförderung, Reaktivierung und Passwort über `create-admin` (`role_changed`,
+  `user_disabled`, `password_changed`, jeweils `via: cli`) und der Download eines fremden
+  Transkripts durch einen Admin (`foreign_artifact_accessed` mit Auftrag, Besitzer und Format).
+
+**SSO-Konten** speichern keinen Anzeigenamen mehr aus dem IdP (die Oberfläche zeigte ihn nie);
+übernommen werden nur Issuer, Subject, die bestätigte E-Mail-Adresse und die Rolle. Der Scope
+`profile` in `OIDC_SCOPES` (Standard `openid profile email`) ist damit entbehrlich; er bleibt
+Standard, weil manche IdP-Clients darauf eingestellt sind. Optional `OIDC_SCOPES=openid email`
+setzen; Keycloak gibt `profile` als Standard-Client-Scope in der Regel trotzdem mit, die App wertet
+die Angaben daraus aber nicht aus.
+
+**Telemetrie der Worker.** Beide Worker (`worker`, `worker-gpu`) setzen:
+
+| Variable | Wirkung |
+|---|---|
+| `PYANNOTE_METRICS_ENABLED=false` | pyannote.audio 4.0.7 sendet sonst Nutzungsmetriken an `otel.pyannote.ai` (Laden von Modell und Pipeline; bei der Sprechererkennung Dauer der Aufnahme und Sprecherzahlen) |
+| `OTEL_SDK_DISABLED=true` | das OpenTelemetry-SDK (Abhängigkeit von pyannote) erzeugt nur leere Tracer, exportiert also nichts |
+| `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1` | keine Nutzungsmeldungen von huggingface_hub; Modell-Downloads funktionieren weiter |
+
+Dieselben Werte setzt der Worker-Code als Vorgabe, falls ein Worker ohne Compose startet; ein
+ausdrücklich gesetzter Wert hat Vorrang. Geprüft am Quelltext von pyannote.audio 4.0.7 und
+opentelemetry-sdk 1.44.0 (die Versionen aus den Locks). Modell-Downloads vom Hugging Face Hub
+bleiben ausgehende Verbindungen.
+
+**Temporäre Dateien.** Kopien von Aufnahmen, die ein hart beendeter Prozess hinterlassen hat
+(OOM-Kill, hartes Zeitlimit, Container-Stopp), entfernt:
+
+- die API beim Start aus `UPLOAD_TMPDIR` (Volume `apicache`), älter als 6 h;
+- der Worker beim Start eines Worker-Prozesses aus `TMPDIR` (`/models/tmp`), älter als das harte
+  Task-Zeitlimit plus 1 h.
+
+Nur Dateien `tmp*` direkt im Verzeichnis, nie Unterverzeichnisse (Caches der ML-Bibliotheken).
+
 ## Backups
 
 `backup`-Profil startet einen `pg_dump`-Sidecar (Intervall via `BACKUP_INTERVAL_SECONDS`,
@@ -605,10 +678,23 @@ SMTP_FROM=skriptor@example.com
 SMTP_STARTTLS=true
 SMTP_SSL=false
 NOTIFY_MIN_SECONDS=120
+NOTIFY_INCLUDE_FILENAME=false   # true = Dateiname der Aufnahme in Betreff und Text
 ```
 
-Der Versand ist best-effort: schlägt er fehl, wird das geloggt, der Job bleibt davon unberührt.
-Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine Benachrichtigung.
+Der Versand ist best-effort: schlägt er fehl, wird das geloggt (nur Auftrags-ID und Fehlerart, nie
+die Empfängeradresse), der Job bleibt davon unberührt.
+
+Sparsam ausgelegt (die Mail verlässt den Einflussbereich der App, Relays und Postfächer behalten
+sie):
+
+- Inhalt: Status und Link zum Auftrag. Den Dateinamen der Aufnahme nur mit
+  `NOTIFY_INCLUDE_FILENAME=true`; Transkripttext nie.
+- Empfänger: nur Konten mit bestätigter Adresse (`email_verified`; SSO-Konten ohne bestätigte
+  Adresse haben eine Platzhalteradresse `…@sso.local` und bekommen nichts), die die Mails nicht
+  abgeschaltet haben. Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine.
+- Abschalten: Jede Person kann die Mails auf der Kontoseite („Benachrichtigungen“) abschalten
+  (`PATCH /api/account/preferences`, `notify_on_completion`). Der Schalter erscheint nur, wenn SMTP
+  eingerichtet ist.
 
 ## Observability
 

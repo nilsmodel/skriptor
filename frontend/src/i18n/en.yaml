@@ -166,6 +166,10 @@ account:
   twofa_enabled_msg: Two-factor authentication enabled.
   twofa_disabled_msg: Two-factor authentication disabled.
   err_generic: Action failed.
+  notify_title: Notifications
+  notify_label: E-mail me when a transcription has finished
+  notify_hint: The e-mail contains only the status and a link, no file name and no text.
+  notify_hint_filename: The e-mail contains the status, the recording's file name and a link, no text.
   retention_title: Retention of your data
   retention_inactive: Data is currently not deleted automatically by period. You can delete your transcriptions yourself at any time.
   retention_media: Source recordings

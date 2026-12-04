@@ -164,6 +164,8 @@ async def test_enabled_sso_account_gets_session(client, monkeypatch):
     row = _user_row(user_id)
     assert row.last_activity_at >= before
     assert row.last_login_at == row.last_activity_at
+    # The IdP's name claim is not kept, and the one stored before is gone (D16).
+    assert row.display_name is None
 
 
 @pytest.mark.asyncio

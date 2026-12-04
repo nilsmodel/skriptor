@@ -921,6 +921,40 @@ def lifecycle_overview(eff: policy.EffectiveRetention) -> list[LifecycleArea]:
     ]
 
 
+def purge_media_on_completion(job_id: uuid.UUID) -> bool:
+    """Delete a finished job's source media right away (decision D7): the
+    worker's hook at every end of a job. Only while retention deletes (mode
+    "on") and the policy says so; never while another unfinished job uses the
+    same upload. Every finished job of that upload gets ``media_purged_at``.
+
+    Returns True when the media was deleted now. Raises
+    ``minio_client.StorageError``: the ``media`` step of the next run retries
+    (``MEDIA_COMPLETION_GRACE`` after the job's end)."""
+    with SyncSessionLocal() as db:
+        eff = effective_retention(get_row_sync(db))
+        if not (eff.deletes and eff.policy.media_delete_on_completion):
+            return False
+        job = db.get(Job, job_id)
+        if job is None or job.status not in TERMINAL or job.media_purged_at is not None:
+            return False
+        if db.execute(select(_unfinished_user_of(job.input_key))).scalar_one():
+            return False
+        user_id, input_key = job.user_id, job.input_key
+    _remove_media(user_id, input_key)
+    with SyncSessionLocal() as db:
+        db.execute(
+            update(Job)
+            .where(
+                Job.input_key == input_key,
+                Job.status.in_(TERMINAL),
+                Job.media_purged_at.is_(None),
+            )
+            .values(media_purged_at=func.now(), updated_at=Job.updated_at)
+        )
+        db.commit()
+    return True
+
+
 def _remove_media(user_id: uuid.UUID, input_key: str) -> None:
     """Delete a job's source media: its upload folder, or the single object when
     the key has an unexpected shape."""

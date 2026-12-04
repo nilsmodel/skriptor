@@ -75,18 +75,22 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 
 ## Datenmodell (Kern)
 
-- **users**: id, email (unique), identity_provider (`local`/`keycloak`), external_issuer/subject
+- **users**: id, email (unique), email_verified, display_name (nur lokale Konten, z. B.
+  „Administrator“; für SSO-Konten wird kein Anzeigename gespeichert), identity_provider
+  (`local`/`keycloak`), external_issuer/subject
   (unique), app_role, password_hash (Argon2id, nur lokal), totp_* (totp_setup_at: Beginn einer
   noch nicht bestätigten 2FA-Einrichtung), must_change_password, disabled,
   last_login_at, last_activity_at (letzte Anmeldung, lokal oder SSO), deletion_requested_at
   (Konto wird gelöscht: keine Anmeldung, nicht wieder aktivierbar) und deletion_requested_by
   (`admin`/`self`/`retention`), notify_on_completion,
   approval_status (`pending`/`approved`/`rejected`, Pilotmodus).
-- **jobs**: id, user_id, status, params (JSONB), input_key, output_keys, progress, stage,
+- **jobs**: id, user_id, original_filename (geht mit den Transkripten), status, params (JSONB),
+  input_key (ein Upload gehört zu genau einem Auftrag), output_keys, progress, stage,
   detected_language, error, idempotency_key (unique je user), Zeitstempel, media_purged_at,
   artifacts_purged_at.
 - **transcript_artifacts**: job_id, kind, object_key, bytes.
-- **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail.
+- **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail
+  (E-Mail-Adressen nur als Referenz `email_ref`, `app/security/pseudonym.py`).
 - **runtime_settings**: genau eine Zeile mit den zur Laufzeit änderbaren Einstellungen
   (Aufbewahrungsfristen und -modus, Markierung „Vorschau ausstehend“, Pilotmodus); Regeln in
   `app/privacy/policy.py`, Zugriff über `app/runtime_settings.py`.

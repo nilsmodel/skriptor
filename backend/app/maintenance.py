@@ -19,7 +19,12 @@ profiles and without the ML stack (decision D1). The loop polls every
   ``python -m app.maintenance --healthcheck`` checks its age (compose
   healthcheck);
 - SIGTERM/SIGINT end the loop: a run in progress stops after the current item,
-  records itself and the process exits.
+  records itself and the process exits;
+- once a day (the first time right after the start) Redis is asked to rewrite
+  its append-only file (``BGREWRITEAOF``, T87-17): the AOF otherwise keeps
+  every write since the last rewrite, including sessions, lockout counters and
+  queue messages long deleted or expired, until it has doubled in size (Redis'
+  own rewrite trigger, rarely reached on a small installation).
 
 An error never ends the loop (database or storage down): it is logged with its
 type only, and the loop waits ``RETRY_SECONDS`` before it tries again.
@@ -51,6 +56,8 @@ HEARTBEAT_FILE = Path(
 HEARTBEAT_MAX_AGE_SECONDS = 600
 # A run asks "stop?" between items, often many per second: touch at most this often.
 _HEARTBEAT_EVERY_SECONDS = 10.0
+# Seconds between two rewrites of Redis' append-only file.
+AOF_REWRITE_SECONDS = 86400
 
 
 def _log():
@@ -75,6 +82,8 @@ class Maintenance:
         clear_request: Callable[[datetime], None] | None = None,
         sync_lifecycle: Callable[[], Any] | None = None,
         heartbeat: Callable[[], None] | None = None,
+        aof_rewrite: Callable[[], Any] | None = None,
+        aof_interval: float = AOF_REWRITE_SECONDS,
     ) -> None:
         if None in (interval, run, state, clear_request, sync_lifecycle):
             from app.config import settings
@@ -94,6 +103,9 @@ class Maintenance:
         self._clear_request = clear_request
         self._sync_lifecycle = sync_lifecycle
         self._heartbeat = heartbeat or touch_heartbeat
+        self._aof_rewrite = aof_rewrite or rewrite_redis_aof
+        self.aof_interval = float(aof_interval)
+        self.next_aof = clock()  # the first rewrite right after the start
         self._last_beat: float | None = None
         self.stop = threading.Event()
         self.next_scheduled = clock()  # the first run right after the start
@@ -118,6 +130,9 @@ class Maintenance:
         self.beat(force=True)
         if self.clock() < self.not_before:
             return None
+        if self.clock() >= self.next_aof:
+            self.next_aof = self.clock() + self.aof_interval
+            self._aof_rewrite()  # never raises
         requested, version = self._state()
         if requested is not None:
             trigger = "manual"
@@ -155,6 +170,23 @@ class Maintenance:
                 self.not_before = self.clock() + self.retry
             self.stop.wait(self.poll)
         log.info("maintenance_stopped")
+
+
+def rewrite_redis_aof() -> bool:
+    """Ask Redis for a background rewrite of its append-only file (the rewritten
+    file holds only the current keys). Returns False when Redis refused or was
+    unreachable (logged; tried again a day later); never raises."""
+    from redis.exceptions import RedisError
+
+    from app.redis_client import sync_ratelimit_redis
+
+    try:
+        sync_ratelimit_redis().bgrewriteaof()
+    except RedisError as exc:  # e.g. a rewrite is running already
+        _log().warning("redis_aof_rewrite_failed", error=type(exc).__name__)
+        return False
+    _log().info("redis_aof_rewrite_started")
+    return True
 
 
 def touch_heartbeat() -> None:

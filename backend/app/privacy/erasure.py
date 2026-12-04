@@ -314,12 +314,7 @@ def request_user_erasure(
     except Exception as exc:  # noqa: BLE001 — Redis or the broker is unavailable
         log.warning("erasure_stop_failed", user_id=str(user_id), error=str(exc))
     if first:
-        log_audit(
-            USER_DELETION_REQUESTED,
-            actor_user_id=actor_id,
-            ip=meta.source_ip if meta else None,
-            detail=detail,
-        )
+        log_audit(USER_DELETION_REQUESTED, actor_user_id=actor_id, detail=detail)
     return running
 
 
@@ -397,7 +392,7 @@ def finish_user_erasure(user_id: uuid.UUID, *, now: datetime | None = None) -> E
         db.commit()
 
     try:
-        forget_user_counters(sync_ratelimit_redis(), user_id=str(user_id), emails=emails)
+        forget_user_counters(sync_ratelimit_redis(), user_id=str(user_id), refs=refs)
     except RedisError as exc:  # they expire on their own (lockout window, one hour)
         log.warning("erasure_counters_left", user_id=str(user_id), error=str(exc))
     log_audit(USER_DELETED, detail=detail)

@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException, Request, status
 
-from app.audit import LOGIN_LOCKED, REAUTH_FAILURE, record_audit
+from app.audit import LOGIN_LOCKED, REAUTH_FAILURE, email_detail, record_audit
 from app.models import User
 from app.security.passwords import verify_password_async
 from app.security.ratelimit import (
@@ -57,7 +57,7 @@ async def reauth_guard(request: Request, user: User, action: str) -> None:
             event_type=LOGIN_LOCKED,
             actor_user_id=user.id,
             request=request,
-            detail={"email": user.email, "action": action},
+            detail={**email_detail(user.email), "action": action},
         )
         raise account_locked()
 
@@ -70,7 +70,7 @@ async def reauth_failed(request: Request, user: User, action: str, reason: str) 
         event_type=REAUTH_FAILURE,
         actor_user_id=user.id,
         request=request,
-        detail={"email": user.email, "action": action, "reason": reason},
+        detail={**email_detail(user.email), "action": action, "reason": reason},
     )
 
 

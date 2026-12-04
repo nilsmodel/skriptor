@@ -33,6 +33,10 @@ async def lifespan(app: FastAPI):
     if not settings.local_login_enabled and not settings.oidc_enabled:
         # LOCAL_LOGIN_ENABLED=false needs SSO; without it nobody could sign in.
         log.warning("local_login_kept_on", reason="oidc_disabled")
+    # Proxy uploads a killed predecessor left behind (copies of recordings).
+    from app.tempfiles import UPLOAD_TMP_MAX_AGE, UPLOAD_TMPDIR, sweep_stale
+
+    sweep_stale(UPLOAD_TMPDIR, UPLOAD_TMP_MAX_AGE)
     try:
         from app.auth.bootstrap import bootstrap_admin
 
@@ -127,6 +131,7 @@ def _register_routers(app: FastAPI) -> None:
 
 
 def _register_middleware(app: FastAPI) -> None:
+    from app.request_log import RequestLogMiddleware
     from app.security.headers import SecurityHeadersMiddleware
 
     # CORS is normally a no-op (SPA + API share one origin) but is locked to the
@@ -140,6 +145,8 @@ def _register_middleware(app: FastAPI) -> None:
         expose_headers=["X-Reason"],
     )
     app.add_middleware(SecurityHeadersMiddleware)
+    # Outermost: logs every request once, also the ones an inner layer refused.
+    app.add_middleware(RequestLogMiddleware)
 
 
 app = create_app()

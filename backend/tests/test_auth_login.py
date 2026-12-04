@@ -11,6 +11,7 @@ import redis
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import settings
+from app.security.ratelimit import lockout_key
 
 pytestmark = pytest.mark.asyncio
 
@@ -118,7 +119,7 @@ async def test_login_disabled_account_looks_like_wrong_password(client, create_u
 
     rl = _rl()
     assert rl.get(LOCAL_MIN) == "2"  # neither attempt refunded
-    assert rl.get(f"lockout:{user.email}") == "2"  # both count on the lockout
+    assert rl.get(lockout_key(user.email)) == "2"  # both count on the lockout
     with SyncSessionLocal() as db:
         events = db.execute(
             select(AuditEvent)
@@ -336,7 +337,7 @@ async def test_rejections_do_not_keep_the_request_body_alive(
 
     user = create_user()
     assert (await login(client, user)).status_code == 200
-    _rl().set(f"lockout:{user.email}", settings.account_lockout_threshold)
+    _rl().set(lockout_key(user.email), settings.account_lockout_threshold)
     r = await client.post(
         "/api/auth/change-password",
         json={"current_password": secret, "new_password": secret},

@@ -10,6 +10,7 @@ switched on again.
 
 from __future__ import annotations
 
+from app.audit import USER_CREATED, audit_row, log_audit
 from app.auth.service import count_users, normalize_email
 from app.config import settings
 from app.db import AsyncSessionLocal
@@ -40,7 +41,12 @@ async def bootstrap_admin() -> None:
             must_change_password=True,
         )
         db.add(user)
+        await db.flush()  # the id, for the audit row of the same transaction
+        detail = {"target": str(user.id), "via": "bootstrap", "role": AppRole.admin.value}
+        db.add(audit_row(event_type=USER_CREATED, detail=detail))
         await db.commit()
-        log.info("bootstrap_admin_created", email=user.email)
+        log_audit(USER_CREATED, detail=detail)
+        # The address is in the environment already; the log gets the account id.
+        log.info("bootstrap_admin_created", user_id=str(user.id))
         if not settings.local_login_active:
             log.warning("bootstrap_admin_cannot_sign_in", reason="local_login_disabled")

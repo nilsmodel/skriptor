@@ -166,6 +166,16 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_ssl: bool = False
     notify_min_seconds: int = 120
+    # The original filename in subject and body. Off: the mail says only that a
+    # transcription finished, with the link (the name of a recording can itself be
+    # personal data, and mailboxes keep it outside the retention periods).
+    notify_include_filename: bool = False
+
+    # ---- Audit log --------------------------------------------------------
+    # Store only the network of client IPs in audit rows (IPv4 /24, IPv6 /48)
+    # instead of the full address. Off by default: the full address helps to tell
+    # brute-force sources apart and is removed after RETENTION_AUDIT_NETWORK_DAYS.
+    audit_truncate_ip: bool = False
 
     # ---- Retention (app/privacy/policy.py) -------------------------------
     # The environment seeds the runtime settings row once (fresh install, or the

@@ -3,6 +3,11 @@
 Identity key is (issuer, subject) — NEVER email alone (nOAuth / pre-hijacking).
 An OIDC login is never auto-linked to a pre-existing account that owns the same
 email (especially local admins); that is refused and surfaced to the user.
+
+Data minimisation (decision D16): only what the app uses is taken from the IdP:
+issuer, subject, the e-mail address (if verified) and the role. The display name
+is not stored; one stored by an earlier version is removed at the next sign-in
+(and by migration 0006).
 """
 
 from __future__ import annotations
@@ -12,7 +17,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import OIDC_PROVISIONED, record_audit
+from app.audit import OIDC_PROVISIONED, USER_CREATED, audit_row, email_detail, log_audit
 from app.auth.service import get_user_by_email, get_user_by_external, normalize_email
 from app.config import settings
 from app.logging_config import get_logger
@@ -46,7 +51,6 @@ async def provision_user(
     subject: str,
     email: str | None,
     email_verified: bool,
-    display_name: str | None,
     roles: list[str],
 ) -> User:
     app_role = _role_for(roles)
@@ -67,8 +71,7 @@ async def provision_user(
         # Sync authoritative attributes from the IdP on each login.
         user.app_role = app_role
         user.email_verified = email_verified
-        if display_name:
-            user.display_name = display_name
+        user.display_name = None  # not kept for SSO accounts (D16)
         if email and normalize_email(email) != user.email:
             clash = await get_user_by_email(db, email)
             if clash is None:
@@ -87,7 +90,6 @@ async def provision_user(
     user = User(
         email=normalize_email(email) if email else f"{subject}@sso.local",
         email_verified=email_verified,
-        display_name=display_name,
         identity_provider=IdentityProvider.keycloak,
         external_issuer=issuer,
         external_subject=subject,
@@ -96,10 +98,14 @@ async def provision_user(
         last_activity_at=now,
     )
     db.add(user)
+    await db.flush()  # the id, for the audit rows of the same transaction
+    events = [
+        (OIDC_PROVISIONED, {**email_detail(user.email), "role": app_role.value}),
+        (USER_CREATED, {"target": str(user.id), "via": "oidc", "role": app_role.value}),
+    ]
+    for event_type, detail in events:
+        db.add(audit_row(event_type=event_type, actor_user_id=user.id, detail=detail))
     await db.commit()
-    await record_audit(
-        event_type=OIDC_PROVISIONED,
-        actor_user_id=user.id,
-        detail={"email": user.email, "role": app_role.value},
-    )
+    for event_type, detail in events:
+        log_audit(event_type, actor_user_id=user.id, detail=detail)
     return user

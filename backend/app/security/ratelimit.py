@@ -13,6 +13,7 @@ from fastapi import HTTPException, Request, status
 
 from app.config import settings
 from app.redis_client import ratelimit_redis
+from app.security.pseudonym import email_ref
 
 
 def _client_ip(request: Request) -> str:
@@ -91,21 +92,30 @@ async def oidc_login_rate_exceeded(request: Request) -> bool:
 
 
 # ---- Per-account lockout ------------------------------------------------
-def _lockout_key(email: str) -> str:
-    return f"lockout:{email.strip().lower()}"
+# The counter is keyed by the address's pseudonymous reference (HMAC, see
+# app/security/pseudonym.py), never by the address itself: Redis persists its
+# keys (AOF, RDB), and failed logins also count for addresses that have no
+# account. Counters under the former key ``lockout:<address>`` expire on their
+# own within ACCOUNT_LOCKOUT_WINDOW_SECONDS.
+def lockout_key_for_ref(ref: str) -> str:
+    return f"lockout:{ref}"
+
+
+def lockout_key(email: str) -> str:
+    return lockout_key_for_ref(email_ref(email))
 
 
 async def record_failed_login(email: str) -> int:
-    return await _incr(_lockout_key(email), settings.account_lockout_window_seconds)
+    return await _incr(lockout_key(email), settings.account_lockout_window_seconds)
 
 
 async def is_account_locked(email: str) -> bool:
-    raw = await ratelimit_redis().get(_lockout_key(email))
+    raw = await ratelimit_redis().get(lockout_key(email))
     return raw is not None and int(raw) >= settings.account_lockout_threshold
 
 
 async def reset_failed_login(email: str) -> None:
-    await ratelimit_redis().delete(_lockout_key(email))
+    await ratelimit_redis().delete(lockout_key(email))
 
 
 # ---- Admin unlock (python -m app.manage unlock) ---------------------------
@@ -116,7 +126,7 @@ def unlock_counters(
     Never touches ``totp_used:*`` (TOTP anti-replay). Returns the keys removed."""
     keys: list[str] = []
     if email:
-        keys.append(_lockout_key(email))
+        keys.append(lockout_key(email))
     if ip:
         keys += [key for key, _ in _login_keys(ip)] + [_oidc_key(ip)]
     if everything:  # SCAN, not KEYS (KEYS is renamed away in redis.conf)
@@ -126,12 +136,16 @@ def unlock_counters(
 
 
 # ---- Erasure (app/privacy/erasure.py) -------------------------------------
-def forget_user_counters(r, *, user_id: str, emails: Iterable[str]) -> int:
+def forget_user_counters(
+    r, *, user_id: str, emails: Iterable[str] = (), refs: Iterable[str] = ()
+) -> int:
     """Delete what the rate-limit DB keeps about an erased account, using a SYNC
-    client: the lockout counter of each of its addresses, its hourly per-user
-    counters (``rl:<action>:hour:<id>``) and its TOTP replay marker. Per-IP
-    counters are not per person and expire on their own. Returns the keys removed."""
-    keys = [_lockout_key(e) for e in emails]
+    client: the lockout counter of each of its addresses (given as addresses or
+    as their references), its hourly per-user counters (``rl:<action>:hour:<id>``)
+    and its TOTP replay marker. Per-IP counters are not per person and expire on
+    their own. Returns the keys removed."""
+    all_refs = set(refs) | {email_ref(e) for e in emails}
+    keys = [lockout_key_for_ref(ref) for ref in sorted(all_refs)]
     keys += r.scan_iter(match=f"rl:*:hour:{user_id}", count=500)
     keys.append(f"totp_used:{user_id}")
     return int(r.delete(*keys))

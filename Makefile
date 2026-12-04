@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
-        create-admin unlock reset-totp finish-erasures retention-preview retention-run \
+        create-admin unlock reset-totp audit-ref finish-erasures retention-preview retention-run \
         trust-ca fmt lock lock-gpu clean
 
 help: ## Show this help
@@ -53,6 +53,9 @@ unlock: ## Lift login lockout / per-IP limits: make unlock EMAIL=you@example.com
 
 reset-totp: ## Switch off a user's 2FA (lost authenticator): make reset-totp EMAIL=you@example.com
 	$(COMPOSE) exec api python -m app.manage reset-totp --email "$(EMAIL)"
+
+audit-ref: ## Audit rows about an e-mail address (stored as a reference): make audit-ref EMAIL=x@example.com
+	$(COMPOSE) exec api python -m app.manage audit-ref --email "$(EMAIL)" --list
 
 finish-erasures: ## Finish pending account erasures now (jobs ended or past the time limit)
 	$(COMPOSE) exec api python -m app.manage finish-erasures

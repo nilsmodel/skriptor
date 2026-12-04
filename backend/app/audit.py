@@ -6,19 +6,35 @@ log line. Code that must not change data without its audit row (erasure) adds
 ``audit_row(...)`` to its own transaction instead and calls ``log_audit`` after
 the commit. Never pass secrets, passwords, session ids, CSRF tokens or TOTP codes
 in ``detail``.
+
+Personal data in audit rows is kept small (decisions D5, D8):
+
+- e-mail addresses only as their pseudonymous reference (``email_detail``,
+  ``{"email_ref": …}``; ``python -m app.manage audit-ref --email …`` computes it
+  for an investigation). That also covers addresses typed at the login that
+  belong to no account;
+- the client IP and the user agent sit in the row only (retention removes them
+  after ``audit_network_days``), never in the log line; with
+  ``AUDIT_TRUNCATE_IP=true`` only the network part of the IP is stored;
+- the request id (``correlation_id``) is the client's ``X-Request-ID`` only if
+  it looks like an id, otherwise a random one per request.
 """
 
 from __future__ import annotations
 
+import ipaddress
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi import Request
 
+from app.config import settings
 from app.db import AsyncSessionLocal
 from app.logging_config import get_logger
 from app.models import AuditEvent
+from app.security.pseudonym import email_ref
 
 log = get_logger("audit")
 
@@ -54,6 +70,58 @@ RETENTION_RUN_REQUESTED = "retention_run_requested"
 # A data export (Art. 15/20; app/privacy/export.py) was handed out: by the account
 # itself or, with ``target``, by an admin. Counts only.
 DATA_EXPORTED = "data_exported"
+# An admin downloaded a transcript of another account's job (``owner``, ``job_id``,
+# ``kind``).
+FOREIGN_ARTIFACT_ACCESSED = "foreign_artifact_accessed"
+
+
+def email_detail(email: str) -> dict[str, str]:
+    """The audit ``detail`` entry for an e-mail address: its reference, never the
+    address itself."""
+    return {"email_ref": email_ref(email)}
+
+
+# X-Request-ID comes from the client (Caddy passes it on unchanged), so it is kept
+# only if it looks like an id (UUID, hex, ULID, W3C traceparent, ...): no free
+# text, nothing longer than the column, never cut down to a different value.
+_REQUEST_ID_RE = re.compile(r"[A-Za-z0-9._:-]{8,64}")
+
+
+def _supplied_request_id(request: Request) -> str | None:
+    """The X-Request-ID header if it was sent exactly once and is id-shaped."""
+    values = request.headers.getlist("x-request-id")
+    if len(values) == 1 and _REQUEST_ID_RE.fullmatch(values[0]):
+        return values[0]
+    return None
+
+
+def correlation_id(request: Request | None) -> str | None:
+    """One id per request: a valid X-Request-ID, otherwise a random UUID. Cached
+    in the request state (shared by every Request object of the same request),
+    so all audit events of one request carry the same id."""
+    if request is None:
+        return None
+    corr = getattr(request.state, "audit_correlation_id", None)
+    if corr is None:
+        corr = _supplied_request_id(request) or str(uuid.uuid4())
+        request.state.audit_correlation_id = corr
+    return corr
+
+
+def stored_ip(ip: str | None) -> str | None:
+    """The client address as audit rows keep it: in full, or with
+    ``AUDIT_TRUNCATE_IP=true`` only its network (IPv4 /24, IPv6 /48). A value
+    that is no IP address is not stored when truncating."""
+    if ip is None or not settings.audit_truncate_ip:
+        return ip
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    prefix = 24 if addr.version == 4 else 48
+    return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False).network_address)
 
 
 @dataclass(frozen=True)
@@ -69,11 +137,10 @@ def audit_meta(request: Request | None) -> AuditMeta:
     if request is None:
         return AuditMeta()
     ua = request.headers.get("user-agent")
-    corr = request.headers.get("x-request-id")
     return AuditMeta(
-        source_ip=request.client.host if request.client else None,
+        source_ip=stored_ip(request.client.host if request.client else None),
         user_agent=(ua or "")[:512] or None,
-        correlation_id=(corr or "")[:64] or None,
+        correlation_id=correlation_id(request),
     )
 
 
@@ -101,12 +168,13 @@ def log_audit(
     event_type: str,
     *,
     actor_user_id: uuid.UUID | str | None = None,
-    ip: str | None = None,
     detail: dict[str, Any] | None = None,
 ) -> None:
-    """The structured log line of an audit event."""
+    """The structured log line of an audit event. No IP address or user agent:
+    container logs are kept outside the retention periods (size-rotated), the
+    audit row holds them until ``audit_network_days``."""
     actor = str(actor_user_id) if actor_user_id else None
-    log.info("audit", event_type=event_type, actor=actor, ip=ip, **(detail or {}))
+    log.info("audit", event_type=event_type, actor=actor, **(detail or {}))
 
 
 async def record_audit(
@@ -126,6 +194,7 @@ async def record_audit(
             )
             await db.commit()
     except Exception as exc:  # noqa: BLE001 — auditing must never break the request
-        log.warning("audit_persist_failed", event_type=event_type, error=str(exc))
+        # Type only: the text of a database error may carry the row's values.
+        log.warning("audit_persist_failed", event_type=event_type, error=type(exc).__name__)
 
-    log_audit(event_type, actor_user_id=actor_user_id, ip=meta.source_ip, detail=detail)
+    log_audit(event_type, actor_user_id=actor_user_id, detail=detail)

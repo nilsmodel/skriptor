@@ -228,6 +228,7 @@ async def test_public_policy_needs_no_session(client):
         "inactive_account_days": 0,
     }
     assert body["notifications_enabled"] is False
+    assert body["notifications_include_filename"] is False
     assert r.headers["cache-control"] == "no-store"
 
 

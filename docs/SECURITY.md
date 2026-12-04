@@ -99,7 +99,8 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Per-IP-Rate-Limit** auf Login (Standard 10/min, 100/h; nur Fehlversuche zählen — ein bewiesenes
   Passwort wird zurückerstattet, damit sich Nutzer hinter einem gemeinsamen NAT/Proxy nicht
   gegenseitig sperren) + **Per-Account-Lockout** (10 Fehlversuche inkl. falscher 2FA-Codes sperren
-  die E-Mail-Adresse bis 15 min nach dem ersten, auch für unbekannte Adressen; Redis-Zähler,
+  die E-Mail-Adresse bis 15 min nach dem ersten, auch für unbekannte Adressen; Redis-Zähler unter
+  der pseudonymen Referenz der Adresse (`lockout:<email_ref>`, HMAC), nicht der Adresse selbst,
   INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0); Per-IP-Limit auch auf den
   OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, Standard 60, 0 = aus).
   Dieselben Grenzen gelten für Passwort- und Code-Prüfungen in einer Session (Passwortänderung,
@@ -121,9 +122,16 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Storage-Proxy-Modus (`STORAGE_PROXY_MODE=true`, im Subpath-Modus nötig) zählt die API die Bytes
   gegen `MAX_UPLOAD_BYTES` (sonst `413`), legt den Body auf dem Platten-Volume `apicache` ab und lädt
   ihn nach MinIO; `PUT /api/uploads/blob` nur für Keys, die `POST /uploads` diesem Nutzer
-  ausgestellt hat. Harte Größen-Caps am Edge (Caddy) **und** Server-HEAD-Recheck vor Enqueue, dazu
-  ein Byte-Cap beim Download im Worker; strikte Format- und Ownership-Prüfung des Objekt-Keys.
-  Upload-URLs gelten 1 h. → `app/jobs/routes.py`, `app/storage/minio_client.py`
+  ausgestellt hat, und nur einmal (danach `403`). Harte Größen-Caps am Edge (Caddy) **und**
+  Server-HEAD-Recheck vor Enqueue, dazu ein Byte-Cap beim Download im Worker; strikte Format- und
+  Ownership-Prüfung des Objekt-Keys; ein Upload gehört zu genau einem Auftrag (ein zweiter
+  `POST /jobs` mit demselben Key: `409`). Upload-URLs gelten 1 h.
+  → `app/jobs/routes.py`, `app/jobs/repository.py`, `app/storage/minio_client.py`
+- **Originalaufnahme nach Abschluss gelöscht**: Ist die Aufbewahrung aktiv (Modus `on`) und
+  „nach Abschluss löschen“ gesetzt, löscht der Worker die Aufnahme, sobald der Auftrag endet
+  (erfolgreich, fehlgeschlagen, abgebrochen); der Löschlauf holt Fehlschläge nach. Kopien, die ein
+  hart beendeter Prozess in den Temp-Verzeichnissen von API und Worker hinterlassen hat, entfernt
+  der nächste Start. → `app/transcription/tasks.py`, `app/privacy/retention.py`, `app/tempfiles.py`
 - Job-Fehlertexte im UI sind feste deutsche Meldungen; Exception-Details nur im Worker-Log.
   → `app/transcription/tasks.py`
 - **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
@@ -216,7 +224,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Schnittstellen); hinter einem äußeren Proxy `CADDY_BIND_ADDRESS=127.0.0.1` setzen (Docker-Ports
   umgehen die Host-Firewall). Über Caddy erreichbar sind außerdem die gebündelte Keycloak in beiden
   Modi (Multihost: eigene Site, Subpath: `/<BASE_SEG>/auth`) und die S3-API nur im Multihost-Modus.
-  → `docker-compose.yml`, `caddy/`
+  Eine Egress-Allowlist gibt es nicht. → `docker-compose.yml`, `caddy/`
+- **Telemetrie der ML-Bibliotheken aus**: pyannote.audio 4.0.7 sendet standardmäßig
+  Nutzungsmetriken an `otel.pyannote.ai`; beide Worker setzen `PYANNOTE_METRICS_ENABLED=false`,
+  `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` und `DO_NOT_TRACK=1` (Compose und als
+  Vorgabe im Code). → `app/transcription/__init__.py`
 - **Edge (Caddy)**: `admin off`; Body-Limits 10 MB für `/api/*`, `MAX_UPLOAD_SIZE` für die S3-Site
   bzw. `/api/uploads/blob`; Body-Idle-Timeouts 5 min (Multi-GB-Uploads); im Subpath-Modus
   Request-Header bis 64 KiB (geteilter Host). `/api/metrics` → `404`; die API prüft dort keine
@@ -249,11 +261,19 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
   Fehlschlag mit Grund, Sperre), Logout, Passwortänderung, 2FA an/aus und Kontolöschung (auch
   falsche Passwörter und Codes dabei: `reauth_failure`; 2FA auch per CLI `reset-totp`, dort ohne
-  Logzeile), SSO-Login und -Provisionierung, Rollen-/Statuswechsel durch Admins, Datenexporte
-  (`data_exported`) und Job-Ereignisse; mit Client-IP,
-  User-Agent und z. B. E-Mail, nie Passwörter/Session-IDs/CSRF/TOTP. Lücken: „Bekannte
-  Einschränkungen“.
-  → `app/audit.py`
+  Logzeile), SSO-Login und -Provisionierung, Anlegen von Konten (`user_created`: Bootstrap,
+  `create-admin`, SSO), Rollen-/Statuswechsel durch Admins (auch per `create-admin`, `via: cli`),
+  Datenexporte (`data_exported`), Downloads fremder Transkripte durch Admins
+  (`foreign_artifact_accessed`) und Job-Ereignisse. Mit Client-IP (optional nur das Netz,
+  `AUDIT_TRUNCATE_IP`), User-Agent und Request-ID (`X-Request-ID` nur, wenn ID-förmig, sonst
+  zufällig); E-Mail-Adressen nur als pseudonyme Referenz `email_ref` (HMAC-SHA256 mit eigenem
+  HKDF-Schlüssel aus `app_secret_key`; `app.manage audit-ref --email …` findet die Einträge), nie
+  Passwörter/Session-IDs/CSRF/TOTP. Die Logzeile enthält weder IP noch User-Agent. Migration
+  `0006` hat ältere Einträge mit Klartext-Adresse umgestellt. Lücken: „Bekannte Einschränkungen“.
+  → `app/audit.py`, `app/security/pseudonym.py`
+- **Logs ohne personenbezogene Daten**: kein uvicorn-Access-Log (Client-IP, volle URL mit Query);
+  stattdessen eine Zeile je Anfrage mit Routen-Vorlage, Status und Dauer. Benachrichtigungen
+  loggen keinen Empfänger. → `app/request_log.py`, `app/logging_config.py`
 
 ## Lieferkette
 
@@ -317,16 +337,19 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   gelesen, ein Fehlversuch erst danach gezählt (Login wie Prüfungen in der Session). Versuche, die
   beim Erreichen der Schwelle schon laufen, werden noch entschieden; wer parallel aus vielen
   IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
-- **Audit-Lücken**: nicht auditiert werden lokales Anlegen/Befördern
-  (Bootstrap, `create-admin`), `unlock`, beim SSO-Login übernommene Rollenwechsel, abgelehnte
-  SSO-Logins, Per-IP-Limit-Treffer sowie Up- und Downloads. Von den abgelehnten SSO-Logins
+- **Audit-Lücken**: nicht auditiert werden `unlock`, beim SSO-Login übernommene Rollenwechsel,
+  abgelehnte SSO-Logins, Per-IP-Limit-Treffer, Uploads, Downloads eigener Transkripte (der Download
+  fremder durch Admins schon) und das Ansehen fremder Aufträge in Liste und Detailansicht durch
+  Admins (Dateiname, Status). Von den abgelehnten SSO-Logins
   protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
   keine Session. `audit_events` werden nach `audit_days` gelöscht, IP-Adresse und User-Agent darin
   nach `audit_network_days`, aber nur im Aufbewahrungsmodus `on` (nach einem Update erst nach der
   Aktivierung durch einen Admin).
 - **Objektspeicher**: API und Worker nutzen die MinIO-Root-Zugangsdaten (Presigned-URLs enthalten
   die Root-Access-Key-ID, nicht das Secret); im Multihost-Modus ist die S3-API öffentlich und nur
-  per Signatur geschützt. Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar; parallele
+  per Signatur geschützt. Presigned Upload-URLs sind bis zum Ablauf (1 h) mehrfach beschreibbar
+  (im Proxy-Modus nur einmal): Ein erneuter PUT nach dem Löschen der Originalaufnahme legt sie
+  wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach 24 h); parallele
   Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die Stundenlimits).
 - **Container**: Als root im Container laufen Caddy (zudem ohne `cap_drop`), MinIO, `minio-init`,
   der Backup-Sidecar `pg-backup` und der einmalige Kopierjob `frontend` (Images ohne `USER`; bei
@@ -382,8 +405,9 @@ Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikat
   `secrets/hf_token` ist keine Alternative: Compose setzt `HF_TOKEN` immer (notfalls leer), und die
   Umgebungsvariable hat Vorrang vor der Secret-Datei. Für SMTP ist kein Secret vorgesehen; eines
   griffe aus demselben Grund nicht. Der Mailversand ist best-effort und beeinflusst nie das
-  Job-Ergebnis; die E-Mails enthalten Dateiname, Status und Link, keine Transkripte, Zugangsdaten
-  oder Session-Daten (`app/notifications.py`).
+  Job-Ergebnis; die E-Mails enthalten Status und Link (den Dateinamen nur mit
+  `NOTIFY_INCLUDE_FILENAME=true`), keine Transkripte, Zugangsdaten oder Session-Daten, und gehen nur
+  an bestätigte Adressen von Konten, die sie nicht abgeschaltet haben (`app/notifications.py`).
 - **Redis `CONFIG` aktiviert** — Missbrauch erfordert bereits das Redis-Passwort (Secret, internes Netz).
   Für Prod `rename-command CONFIG ""` (Kommentar in `redis/redis.conf`).
 - **`FORWARDED_ALLOW_IPS`** (Default: private Bereiche statt `*`) — uvicorn übernimmt `X-Forwarded-*` nur von

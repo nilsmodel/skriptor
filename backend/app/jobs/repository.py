@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,6 +17,12 @@ _ACTIVE = (JobStatus.pending, JobStatus.queued, JobStatus.running)
 
 class ActiveJobLimit(Exception):
     """The user already has ``max_active`` unfinished jobs."""
+
+
+class UploadAlreadyUsed(Exception):
+    """Another job references the same upload. One upload, one job: the source
+    media is deleted when its job ends (retention), which would pull it from
+    under a second job."""
 
 
 async def count_active_jobs(db: AsyncSession, user_id: uuid.UUID) -> int:
@@ -39,20 +45,37 @@ async def create_job(
     """Create a job (or return an existing one for the same idempotency key).
 
     Returns (job, created) where ``created`` is False on an idempotent replay.
-    Raises ActiveJobLimit if ``max_active`` (> 0) unfinished jobs already exist;
-    a replay is answered before that check.
+    Raises ActiveJobLimit if ``max_active`` (> 0) unfinished jobs already exist,
+    UploadAlreadyUsed if a job already references ``object_key``; a replay is
+    answered before both checks.
     """
-    if idempotency_key:
-        existing = (
+
+    async def _replayed() -> Job | None:
+        if not idempotency_key:
+            return None
+        return (
             await db.execute(
                 select(Job).where(Job.user_id == user_id, Job.idempotency_key == idempotency_key)
             )
         ).scalar_one_or_none()
-        if existing is not None:
-            return existing, False
+
+    if (existing := await _replayed()) is not None:
+        return existing, False
 
     if max_active and await count_active_jobs(db, user_id) >= max_active:
         raise ActiveJobLimit()
+
+    # Serialise jobs on the same upload until this transaction ends, so two
+    # concurrent requests cannot both pass the check below.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"upload:{object_key}"}
+    )
+    if (await db.execute(select(exists().where(Job.input_key == object_key)))).scalar_one():
+        # A concurrent replay of the same request created it meanwhile.
+        if (existing := await _replayed()) is not None:
+            return existing, False
+        await db.rollback()
+        raise UploadAlreadyUsed()
 
     job = Job(
         user_id=user_id,

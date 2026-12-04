@@ -143,6 +143,12 @@ export interface LifecycleStatus {
 export interface PrivacyPolicy {
   retention: Omit<RetentionPolicy, "mode"> & { active: boolean; mode: RetentionMode };
   notifications_enabled: boolean;
+  // Completion e-mails name the recording (otherwise status and link only).
+  notifications_include_filename?: boolean;
+}
+
+export interface Preferences {
+  notify_on_completion: boolean;
 }
 
 // 202 of DELETE /admin/users/{id}: the account is locked out, the rest follows.
@@ -264,6 +270,8 @@ export const api = {
   exportMyData: () => req<ExportLink>("/account/export", { method: "POST" }),
   deleteAccount: (body: { email: string; password?: string; totp_code?: string }) =>
     req<AccountDeleted>("/account", { method: "DELETE", body: JSON.stringify(body) }),
+  updatePreferences: (prefs: Partial<Preferences>) =>
+    req<Preferences>("/account/preferences", { method: "PATCH", body: JSON.stringify(prefs) }),
 
   capabilities: () => req<Capabilities>("/jobs/capabilities"),
   createUpload: (filename: string) =>
