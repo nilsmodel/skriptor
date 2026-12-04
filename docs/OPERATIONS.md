@@ -566,7 +566,9 @@ ohne `IMAGE_TAG` als `skriptor-keycloak`; ein Rollback baut sie aus dem alten St
 sich Keycloak geändert hat (Schritt 4). Wird ein Update unter einem
 **neuen** Tag gebaut, bleiben die Images des Vorgängers liegen, und ein Rollback schaltet nur den
 Tag zurück, ohne Neubau (wichtig für das GPU-Image). Der Tag-Name ändert den Build-Cache nicht:
-Neu gebaut wird nur, was sich am Quellstand geändert hat.
+Neu gebaut wird nur, was sich am Quellstand oder an `OS_UPGRADE_CACHE_BUST` („Sicherheitsupdates
+beim Neubau“) geändert hat. Ein `up` ohne `--no-build` nach einem Rollback baut mit einem neueren
+Wert also api-, CPU-Worker-, Frontend- und Backup-Image des alten Tags neu (den GPU-Worker nicht).
 
 - **Tag-Schema:** für ein Release die Version (Zeile `IMAGE_TAG` in `.env` löschen), für
   Zwischenstände Version plus Commit, z. B. `0.2.0-1a2b3c4` (`git rev-parse --short HEAD`). Ohne
