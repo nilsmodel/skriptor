@@ -114,7 +114,6 @@ services:
       AUTH_HOSTNAME: ${AUTH_HOSTNAME:-auth.localhost}
       S3_HOSTNAME: ${S3_HOSTNAME:-s3.localhost}
       MAX_UPLOAD_SIZE: ${MAX_UPLOAD_SIZE:-5GB}
-      TLS_MODE: ${TLS_MODE:-internal}
       BASE_SEG: ${BASE_SEG:-whisperx}
       # Caddyfile.subpath only: peers trusted for X-Forwarded-For (space-separated
       # CIDRs or private_ranges) — narrow to the outer proxy's Docker network subnet.

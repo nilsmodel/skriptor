@@ -74,7 +74,6 @@ sodass MinIO keine eigene Route braucht.
 **1. `.env` für den Subpath-Modus:**
 ```
 COMPOSE_PROFILES=gpu                 # gpu auf der Spark; lokal cpu (+ keycloak, s. u.)
-DEPLOY_MODE=subpath
 BASE_PATH=/skriptor
 BASE_SEG=skriptor
 VITE_BASE_PATH=/skriptor/
@@ -101,6 +100,9 @@ OIDC_INTERNAL_URL=https://sso.example.com/realms/your-realm
 ```
 Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PATH` ist ein
 **Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
+Einen eigenen Modus-Schalter gibt es nicht: Den Subpfad-Modus ergeben `CADDYFILE`,
+`BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` und `STORAGE_PROXY_MODE` zusammen. Ein
+`DEPLOY_MODE` aus älteren `.env`-Dateien wurde nie ausgewertet und kann entfallen.
 
 **2. Vertrag mit dem äußeren Proxy (dein bestehender Reverse-Proxy).**
 Sechs Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
@@ -232,7 +234,9 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
 
 ## TLS / Domains
 
-Dev nutzt Caddys interne CA (`tls internal`). Für Produktion in `caddy/Caddyfile`:
+Dev nutzt Caddys interne CA (`tls internal`, fest in den Caddyfiles; einen `.env`-Schalter
+dafür gibt es nicht, ein `TLS_MODE` aus älteren `.env`-Dateien wurde nie ausgewertet).
+Für Produktion in `caddy/Caddyfile`:
 - `*.localhost`-Hostnamen durch echte Domains ersetzen (`APP_HOSTNAME`, `AUTH_HOSTNAME`, `S3_HOSTNAME`).
 - `tls internal`-Zeilen entfernen → Caddy holt automatisch Let's-Encrypt-Zertifikate.
 - Im globalen Block `email <address>` setzen (ACME).

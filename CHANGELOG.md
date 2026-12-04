@@ -634,6 +634,20 @@ installation.
   The bootstrap admin and `create-admin` still create local accounts; they can
   sign in once local login is switched on again (see docs/OPERATIONS.md).
 
+### Removed
+
+- `DEPLOY_MODE` and `TLS_MODE` from `.env.example`, `.env.subpath.example`,
+  the docs and the caddy service: neither setting ever had an effect. The
+  deployment mode is `CADDYFILE` (`Caddyfile` or `Caddyfile.subpath`) together
+  with `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE`;
+  `.env.example` now sets `CADDYFILE=Caddyfile` (the default) explicitly. TLS
+  stays `tls internal` in the Caddyfiles (real certificates: docs/OPERATIONS.md,
+  "TLS / Domains"). Both lines may stay in an existing `.env`, they are
+  ignored. The next `docker compose up -d` recreates the caddy container once
+  (its environment changed). A unit test now fails when an `.env` template sets
+  a key that docker-compose.yml does not use, or when the caddy service passes
+  a variable that no Caddyfile reads.
+
 ## [0.2.0] — 2026-12-02
 
 Hardening release. It tightens client-IP trust behind proxies, the bundled

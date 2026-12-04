@@ -243,7 +243,7 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 |---|---|
 | `COMPOSE_PROFILES` | Which services run — pick `cpu` **or** `gpu`, optionally add `keycloak`, `observability`, `backup`. |
 | `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, and refuses to start with placeholder/weak secrets, the dev OIDC client secret or `COOKIE_SECURE=false`). |
-| `DEPLOY_MODE` | `multihost` (three `*.localhost` hosts, presigned direct-to-MinIO) or `subpath` (single origin behind an external proxy). |
+| `CADDYFILE` | `Caddyfile` (default, multihost: three `*.localhost` hosts, presigned direct-to-MinIO) or `Caddyfile.subpath` (single origin behind an external proxy; also set `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE=true`, see `.env.subpath.example`). |
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
 | `HSTS_VALUE` | `Strict-Transport-Security` value sent by Caddy; default `max-age=31536000` (this host only). `includeSubDomains` / `preload` are opt-in (docs/OPERATIONS.md, "TLS / Domains"). |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
@@ -266,7 +266,7 @@ See `.env.example` for the complete, commented list.
   TLS, presigned direct-to-MinIO uploads — this is what `make up` gives you.
 - **DGX Spark subpath (production test):** Skriptor runs under a path
   (`your-host.example/whisperx/`) behind an **existing** Caddy that also serves other
-  services, in single-origin mode: `DEPLOY_MODE=subpath`, `STORAGE_PROXY_MODE=true`
+  services, in single-origin mode: `STORAGE_PROXY_MODE=true`
   (uploads/downloads via the API so MinIO needs no route of its own),
   `CADDYFILE=Caddyfile.subpath`, and this stack's Caddy published on high ports
   bound to loopback (`CADDY_BIND_ADDRESS=127.0.0.1`).
