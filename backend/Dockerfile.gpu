@@ -100,7 +100,7 @@ RUN mkdir -p app && touch app/__init__.py && pip install .
 # whisperx must be --no-deps too: it pins `torch~=2.8.0`, which the NGC torch 2.9
 # does not satisfy, so a normal install fails with ResolutionImpossible.
 COPY requirements-gpu.lock ./
-RUN pip install --no-deps whisperx==3.8.6 \
+RUN pip install --no-deps whisperx==3.8.7rc1 \
  && pip install --no-deps --require-hashes -r requirements-gpu.lock
 # Separate layer, and deliberately NOT `|| true`: appending it to the chain above
 # would swallow a pip resolution failure too (shell reads it as `((A && B) && C) || true`).
@@ -114,7 +114,7 @@ RUN python -m nltk.downloader -d /usr/local/share/nltk_data punkt punkt_tab \
 ARG TORCHAUDIO_VERSION=2.9.1
 RUN pip install --no-deps --force-reinstall "torchaudio==${TORCHAUDIO_VERSION}"
 
-# The NGC base ships a torchao older than transformers 4.57.6 expects.
+# The NGC base ships a torchao older than transformers expects (seen with 4.57.6).
 # transformers lazily imports torchao.prototype.safetensors.safetensors_utils
 # (absent in NGC's torchao) when `transformers.Pipeline` is accessed, so pyannote
 # diarization dies with "Could not import module 'Pipeline'". We don't use torchao

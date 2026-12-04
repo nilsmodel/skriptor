@@ -44,19 +44,22 @@ dependencies = [
 [project.optional-dependencies]
 # Installed only in the worker image. torch/torchaudio come from a variant-specific
 # index (see backend/Dockerfile ARG TORCH_INDEX_URL). The full ML stack is pinned
-# here for reproducible builds (versions verified working together, 2026-07).
-# NOTE: Dockerfile.gpu mirrors this list by hand, because on the NGC base whisperx
-# must be installed with --no-deps (it pins torch~=2.8.0, which conflicts with the
-# NGC torch) and its remaining deps are pinned explicitly (no constraints file —
-# see the comment in Dockerfile.gpu). Keep both lists in sync.
+# here for reproducible builds.
+# NOTE: the GPU image cannot resolve this list on the NGC base: it installs whisperx
+# with --no-deps (it pins torch~=2.8.0, which conflicts with the NGC torch) and the
+# rest from the hashed requirements-gpu.lock (no constraints file — see the comment
+# in Dockerfile.gpu). Keep the lock (`make lock-gpu`) and Dockerfile.gpu's whisperx
+# pin in sync with this list; tests/test_dependency_lock.py checks both.
 worker = [
-    "whisperx==3.8.6",
+    # 3.8.7rc1 ships the same code as 3.8.6; it only drops 3.8.6's
+    # huggingface-hub<1.0 cap, which rules out transformers 5 (hub >= 1.31).
+    "whisperx==3.8.7rc1",
     "faster-whisper==1.2.1",
     "ctranslate2==4.8.1",
     "pyannote.audio==4.0.7",
-    "transformers==4.57.6",
+    "transformers==5.24.1",
     "pandas==3.0.5",
-    "nltk==3.10.0",
+    "nltk==3.10.4",
     "onnxruntime==1.28.0",
     # A whisperx dependency; pinned explicitly because the GPU image installs
     # whisperx with --no-deps and would otherwise miss it at runtime.

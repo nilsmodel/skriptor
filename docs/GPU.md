@@ -35,12 +35,15 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   `v=$(sed -n 's/^CT2_VERSION=//p' .env); git ls-remote https://github.com/OpenNMT/CTranslate2.git "refs/heads/v${v:-4.8.1}" "refs/tags/v${v:-4.8.1}^{}"`
   muss genau eine Zeile `refs/tags/v…^{}` mit diesem Commit liefern.
 - Installiert WhisperX + die Skriptor-App, ohne torch/CTranslate2 zu überschreiben: Die ML-Schicht
-  (faster-whisper, pyannote.audio, transformers … samt allen Unterabhängigkeiten) kommt gehasht und
-  mit `--no-deps` aus `backend/requirements-gpu.lock`, also exakt im auf der Spark verifizierten
-  Stand. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17, pyannote-core 6.1 …) das
-  NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr. Pins nur gemeinsam mit
-  `[worker]` in `pyproject.toml` ändern (ein Test prüft das), dann `make lock-gpu` und auf der Spark
-  verifizieren.
+  (faster-whisper, pyannote.audio, transformers … samt allen Unterabhängigkeiten, die das NGC-Image
+  nicht oder zu alt mitbringt) kommt gehasht und mit `--no-deps` aus `backend/requirements-gpu.lock`,
+  also in genau den Versionen des Locks. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17,
+  pyannote-core 6.1 …) das NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr.
+  Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
+  whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
+  pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
+  abgleichen (Versionen, die NGC zu alt mitbringt, gehören in den Lock), danach auf der Spark bauen
+  und einen Auftrag mit Alignment und Diarization laufen lassen.
 - Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
   und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.
 
@@ -89,7 +92,7 @@ durch einen echten Fehlschlag motiviert — wer sie entfernt, bricht den GPU-Wor
 | Eingriff | Warum |
 |---|---|
 | `ffmpeg` installieren | WhisperX ruft `ffprobe`/`ffmpeg` als Binaries auf → sonst `[Errno 2] No such file or directory: 'ffprobe'`. |
-| `pip uninstall -y torchao` | NGCs torchao ist älter, als `transformers 4.57.6` erwartet; beim **lazy** Zugriff auf `transformers.Pipeline` importiert transformers `torchao.prototype.safetensors.safetensors_utils` → Diarization stirbt mit „Could not import module 'Pipeline'". torchao wird nicht gebraucht (Quantisierung macht CTranslate2). |
+| `pip uninstall -y torchao` | NGCs torchao ist älter, als transformers erwartet; mit `transformers 4.57.6` gesehen: beim **lazy** Zugriff auf `transformers.Pipeline` importiert transformers `torchao.prototype.safetensors.safetensors_utils` → Diarization stirbt mit „Could not import module 'Pipeline'". torchao wird nicht gebraucht (Quantisierung macht CTranslate2). |
 | `torchaudio==2.9.1` pinnen | NGC 25.10 liefert **gar kein** torchaudio. pyannote braucht es, pip nähme das neueste (2.11, gegen torch 2.11 gebaut) → `Could not load _torchaudio.abi3.so` gegen NGC-torch 2.9. 2.9.1 passt zur torch-2.9-ABI. |
 | `whisperx` mit `--no-deps` + `omegaconf` explizit | whisperx pinnt `torch~=2.8.0` → mit Deps `ResolutionImpossible` gegen NGC-torch 2.9. `--no-deps` verliert aber `omegaconf` → separat **mit** Deps installieren (braucht `antlr4-python3-runtime`). |
 | `pip list --format=freeze` (nicht `pip freeze`) | NGC installiert torch aus einem Wheel; `pip freeze` schreibt `torch @ file://…` ohne `==`, der Constraints-`grep` läuft leer und der Build bricht ab. |

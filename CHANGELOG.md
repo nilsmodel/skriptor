@@ -84,6 +84,15 @@ installation.
   checks).
 - pytest 8.3.4 → 9.2.0 (GHSA-6w46-j5rx-g56g). A backend dev dependency:
   it runs the tests and is in no image.
+- Worker ML stack (see Changed): transformers 4.57.6 → 5.24.1
+  (GHSA-69w3-r845-3855, GHSA-29pf-2h5f-8g72, GHSA-fgcw-684q-jj6r,
+  GHSA-xrqw-3rrv-vx5w, GHSA-x9r9-c232-4q39: code execution or file writes
+  through a crafted model repository, in the Trainer, `save_pretrained`,
+  LightGlue and custom-generation paths, none of which the workers use) and
+  nltk 3.10.0 → 3.10.4 (51 advisories, among them the critical
+  GHSA-x99w-6fgc-pmfw and GHSA-m4rf-3fr8-xwx3, mostly in corpus readers,
+  parsers, external-tool wrappers and the downloader; the workers use nltk
+  only to split sentences with the punkt_tab data built into the image).
 - Bundled Keycloak 26.8.0 → 26.8.2: 26.8.1 and 26.8.2 fix more than 50
   CVEs, among them a stored XSS on the login page (CVE-2026-107889), session
   takeover through an injected `id_token_hint` on logout (CVE-2026-107124),
@@ -957,6 +966,32 @@ installation.
     (`/api/jobs/{job_id}`); dashboards and alert rules need no change.
     fastapi now pulls in `opentelemetry-api` (no SDK, no exporter: nothing is
     sent).
+- **Worker ML stack** (`[worker]` in `backend/pyproject.toml` and
+  `backend/requirements-gpu.lock`): transformers 4.57.6 → 5.24.1, nltk
+  3.10.0 → 3.10.4 and whisperx 3.8.6 → 3.8.7rc1. The whisperx release
+  candidate ships the same code as 3.8.6; it only drops 3.8.6's
+  `huggingface-hub<1.0` cap, which ruled out transformers 5 (it needs
+  huggingface-hub 1.31 or newer). With it come huggingface-hub 2.5 (HTTP via
+  httpx2 instead of requests) and tokenizers 0.23; the GPU lock also gains
+  regex, safetensors and idna, whose NGC 25.10 versions are older than
+  transformers 5 and huggingface-hub need, and the new dependencies typer,
+  shellingham, truststore, httpx2 and httpcore2. pyannote.audio, faster-whisper
+  and the rest of the stack keep their versions; no configuration change.
+  - Checked without a GPU: the CPU worker's dependencies resolve for amd64 and
+    arm64; an offline smoke test on CPU runs WhisperX's batched ASR pipeline
+    (a `transformers.Pipeline` subclass) through transformers 5, the bundled
+    pyannote VAD model, alignment on the Hugging Face path and the subtitle
+    writers, with the versions of the GPU lock; nltk 3.10.4 downloads
+    punkt/punkt_tab at build time and the worker user (uid 10001) loads them.
+    nltk now refuses data that is not owned by root or the current user or
+    that is group- or world-writable; the images keep the data root-owned
+    with mode 755/644.
+  - **GPU worker: not yet verified on the DGX Spark.** The lock is resolved
+    against the package list of the NGC 25.10 image (no new conflict with
+    it) and every wheel downloads for linux/aarch64 cp312 with its hash.
+    Build the image on the target and run a job with alignment and
+    diarization before relying on it (docs/GPU.md); to go back, rebuild the
+    GPU worker from the previous version.
 - **Frontend dependencies:** @testing-library/react 16.3.2 → 16.3.3 and
   @types/react 18.3.31 → 18.3.32; `frontend/package-lock.json` takes the
   current patch and minor releases of the build and test tree (Rollup 4.68.8,

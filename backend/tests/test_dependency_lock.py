@@ -102,6 +102,16 @@ def test_gpu_image_installs_the_lock_without_resolving():
     )
 
 
+def test_gpu_image_installs_the_worker_whisperx():
+    # whisperx has its own --no-deps step in Dockerfile.gpu, outside the lock.
+    extra = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]["worker"]
+    pin = next(d for d in extra if (m := _PIN.match(d)) and _norm(m[1]) == "whisperx")
+    dockerfile = (_ROOT / "Dockerfile.gpu").read_text()
+    assert f"pip install --no-deps {pin} " in dockerfile, f"Dockerfile.gpu must install {pin}"
+
+
 def test_kombu_accepts_the_pinned_redis_client():
     # kombu >= 5.7 rejects redis-py < 6.1 when the worker opens its broker channel
     # (VersionMismatch: crash loop), and its Redis transport imports `packaging`, which
