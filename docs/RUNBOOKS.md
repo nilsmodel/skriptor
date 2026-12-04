@@ -114,7 +114,7 @@ erstellt werden.
 | `minio_app_access_key`, `minio_app_secret_key` | vorher `docker compose run --rm minio-init`, dann `api maintenance "$W"` (Profil `backup`: + `pg-backup`) | Service-User der App; Ablauf, neuer Access-Key und Kompromittierung: OPERATIONS.md, „Secrets“. Ausgegebene Presigned-URLs (Multihost-Modus) werden ungültig. |
 | `kc_db_password` | `keycloak` (Profil `backup`: + `pg-backup`) | Zuerst die Rolle in `keycloak-db` ändern, s. u. |
 | `oidc_client_secret` | `api` | Zuerst am Client im IdP neu erzeugen, s. u. |
-| `app_secret_key` | `api maintenance` | Nur bei Kompromittierung, s. u. |
+| `app_secret_key` | `api maintenance "$W"` | Nur bei Kompromittierung, s. u. Der Worker braucht ihn für Kontolöschungen (`email_ref`). |
 | `hf_token` | `"$W"` | Oder `HF_TOKEN` in `.env`, s. u. |
 | `smtp_password` | `api "$W"` | Oder `SMTP_PASSWORD` in `.env`, s. u. |
 | `keycloak_admin_password` | — | Wirkt nur beim ersten Start von Keycloak (Admin im Realm `master`); danach das Passwort in der Admin-Konsole ändern. |
@@ -224,31 +224,36 @@ scheitern mit `403`) und die gespeicherten 2FA-Secrets unlesbar (die Anmeldung d
 mit einem Serverfehler). `make audit-ref` findet zu einer Adresse nur noch Einträge ab der
 Rotation, laufende Sperren entfallen. Ein Umschlüsseln ist nicht vorgesehen, und nach einer
 Kompromittierung gelten die 2FA-Secrets ohnehin als offengelegt. Daher: laufende Untersuchungen mit
-`make audit-ref` vorher abschließen, 2FA aller Konten abschalten, alle Sitzungen beenden, dann den
-Schlüssel tauschen.
+`make audit-ref` vorher abschließen, den Worker [drainen](#worker-drainen), 2FA aller Konten
+abschalten, alle Sitzungen beenden, dann den Schlüssel tauschen.
 
 ```bash
-docker compose stop api maintenance   # keine Anmeldungen und Löschläufe während des Wechsels
+# Nach dem Drain; keine Anmeldungen, Löschläufe und Jobs während des Wechsels:
+docker compose stop api maintenance "${W:?W setzen, s. Vorbemerkungen}"
 # Konten mit 2FA notieren, sie richten 2FA danach neu ein:
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql \
   -c "SELECT email FROM users WHERE totp_enabled;"
 # 2FA abschalten, alle Sitzungen beenden (FLUSHDB und KEYS sind in redis/redis.conf gesperrt),
-# Schlüssel tauschen:
-docker compose exec -T postgres \
-  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' psql -c \
-  "UPDATE users SET totp_enabled = false, totp_secret_enc = NULL WHERE totp_enabled OR totp_secret_enc IS NOT NULL;" \
+# Schlüssel tauschen, api, Wartungsdienst und Worker mit dem neuen Schlüssel starten:
+: "${W:?W setzen, s. Vorbemerkungen}" \
+  && docker compose exec -T postgres \
+    sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' psql -c \
+    "UPDATE users SET totp_enabled = false, totp_secret_enc = NULL WHERE totp_enabled OR totp_secret_enc IS NOT NULL;" \
   && docker compose exec -T redis sh -c 'export REDISCLI_AUTH="$(cat /run/secrets/redis_password)"
     for p in "sess:*" "usess:*"; do
       redis-cli -n 0 --scan --pattern "$p" | xargs -r -n 500 redis-cli -n 0 unlink >/dev/null
     done' \
   && mv secrets/app_secret_key secrets/app_secret_key.old && make secrets \
-  && [ -s secrets/app_secret_key ] && docker compose up -d --force-recreate api maintenance
+  && [ -s secrets/app_secret_key ] && docker compose up -d --force-recreate api maintenance "$W"
 ```
 
 Danach `secrets/app_secret_key.old` löschen; alle Nutzer melden sich neu an. Anders als
 `make reset-totp` schreibt der SQL-Reset keinen Audit-Eintrag, die Rotation daher im
-Betriebsprotokoll festhalten. Der Worker liest den Schlüssel, nutzt ihn aber nicht: ihn beim
-nächsten Drain mit neu erstellen. Ein Dump von vor der Rotation enthält 2FA-Secrets unter dem
+Betriebsprotokoll festhalten. Der Worker braucht den Schlüssel für Kontolöschungen (`email_ref`):
+Endet der letzte Job eines Kontos, das gelöscht wird, schließt er die Löschung ab und findet dessen
+Audit-Einträge und Login-Sperre über die `email_ref`. Mit dem alten Schlüssel verfehlte er die
+unter dem neuen angelegten; deshalb startet er hier mit api und Wartungsdienst neu (danach nimmt er
+wieder Jobs an). Ein Dump von vor der Rotation enthält 2FA-Secrets unter dem
 alten Schlüssel; nach seinem Restore dasselbe `UPDATE users …` ausführen.
 
 ## Wiederherstellung

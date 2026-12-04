@@ -1216,7 +1216,7 @@ bis er rotiert: in der Regel nach `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (St
 ein Teil über mehrere Läufe aus, bleiben ältere vollständige Sätze entsprechend länger liegen
 („Aufbewahrung“); den Ausfall dann beheben. Die App liest beide Werte (sie stehen in `backend_env`
 wie im Dienst `pg-backup`) und zeigt das Fenster in der Admin-Oberfläche unter „Aufbewahrung &
-Löschung“ → „Datenbank-Sicherungen“; ist es länger als das Audit-Protokoll (`audit_days`), warnt
+Löschung“ → „Sicherungen“; ist es länger als das Audit-Protokoll (`audit_days`), warnt
 die Karte. Dann `BACKUP_KEEP` senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen
 ([DATENSCHUTZ.md](DATENSCHUTZ.md)).
 
@@ -1234,12 +1234,18 @@ Damit ein Restore gelöschte Konten und Aufträge nicht dauerhaft zurückbringt,
   Einträge bei jeder Abfrage (alle 30 s) an die Datei im Volume `erasurejournal` an
   (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). Läuft das Profil `backup`, kopiert
   `pg-backup` sie nach jedem Dump der App-Datenbank und zwischen den Läufen alle 5 Minuten nach
-  `./backups/erasure-journal.jsonl`, also neben die Sätze (unverschlüsselt, nur UUIDs).
+  `./backups/erasure-journal.jsonl`, also neben die Sätze (unverschlüsselt, nur UUIDs; lesbar
+  für alle, damit `make erasure-replay FILE=…` sie ohne root lesen kann).
 
-Ein Eintrag bleibt so lange, wie ein Satz von vor der Löschung noch eingespielt werden kann: das
-Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Wer Sätze zusätzlich an anderer
-Stelle länger aufbewahrt (Kopie außer Haus), setzt `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch)
-entsprechend höher.
+Ein Eintrag bleibt so lange, wie ein Satz von vor der Löschung **im Regelfall** noch in `./backups`
+liegt: das Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Ältere Sätze deckt
+das Journal nicht ab: Löschungen aus der ersten Zeit nach einem solchen Satz sind schon vergessen,
+nach seinem Restore kämen diese Konten und Aufträge zurück, ohne dass `erasure-replay` sie erneut
+löscht. Solche Sätze entstehen, wenn ein Teil über viele Läufe ausfällt (die neuesten vollständigen
+Sätze bleiben dann länger, siehe „Aufbewahrung“; ab etwa 7 Tagen Ausfall älter als das Journal),
+und durch Kopien außer Haus. Dann `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch) rechtzeitig
+entsprechend höher setzen: Es wirkt nur auf Einträge, die noch da sind. `restore-probe` warnt bei
+einem Satz, der älter ist als das Journal.
 Migration `0007` legt die Tabelle an und übernimmt die Löschungen, die das Audit-Protokoll noch
 verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr bestehen).
 
@@ -1284,7 +1290,10 @@ dieser Schlüssel noch passt. Auf einem anderen Host: `backup/` und `./backups` 
 Weitere Fälle (unverschlüsselte Dumps, Keycloak-Dumps ohne `BACKUP_KEYCLOAK_DB`, Totalverlust):
 [RUNBOOKS.md](RUNBOOKS.md#wiederherstellung).
 
-Nur im Wartungsfenster und erst nach einer erfolgreichen Restore-Probe des Satzes. App-DB,
+Nur im Wartungsfenster und erst nach einer erfolgreichen Restore-Probe des Satzes. Meldet sie
+`WARNING: set … is … days old`, ist der Satz älter als das Löschjournal („Löschjournal“):
+Konten und Aufträge, die in den ersten Tagen nach ihm gelöscht wurden, kämen zurück, und
+`erasure-replay` löschte sie nicht erneut. Dann einen neueren Satz nehmen. App-DB,
 Keycloak-DB und Bucket aus **demselben Satz** nehmen: SSO-Konten hängen an Issuer und `sub` der
 Keycloak. Nur in dieselbe oder eine neuere Skriptor-Version einspielen (`migrate` hebt das Schema
 an, ein Downgrade gibt es nicht). Die Befehle lesen Datenbank, Rolle und Bucket aus der Umgebung
@@ -1395,7 +1404,8 @@ Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Sch
 noch angehalten, er schreibt dieselbe Datei) aus dem Journal: `make erasure-forget ID=<UUID>` (bzw.
 `docker compose run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id …`)
 entfernt den Eintrag aus Tabelle und Datei; aus einem Export oder der Kopie in `./backups` die Zeile
-von Hand löschen. Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
+von Hand löschen (die Kopie gehört root: mit `sudo` oder in einer eigenen Kopie, die dann `FILE`
+erhält). Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
 `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "SELECT id FROM users WHERE email = '…'"`.
 Findet der Wartungsdienst beim Start (und danach täglich)
 Konten oder Aufträge, die laut Journal gelöscht sind, schreibt er die Warnung

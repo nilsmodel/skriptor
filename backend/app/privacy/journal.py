@@ -11,7 +11,7 @@ records each such deletion as a UUID only (no address, no filename):
   entry. Not part of the audit log, so audit retention never prunes it;
 - a JSON-lines file outside the database (``ERASURE_JOURNAL_DIR``; in compose
   the volume ``erasurejournal`` of the maintenance service, which the backup
-  sidecar also copies next to the dumps). The maintenance service appends new
+  service also copies next to its backup sets). The maintenance service appends new
   entries at every poll (``mirror``). A restore replaces the table with the
   dump's copy; the file keeps what happened after the dump.
 
@@ -21,9 +21,11 @@ that exists: UUIDs are random, so an existing one came back from a backup. It
 is never automatic, because an operator may restore a dump precisely to undo a
 deletion; the maintenance service only warns when it finds such subjects.
 
-Entries are kept as long as a dump from before them may still be restored
-(``BACKUP_KEEP`` x ``BACKUP_INTERVAL_SECONDS`` plus 7 days, or
-``ERASURE_JOURNAL_DAYS``); then table rows and file lines go (``prune``).
+Entries are kept as long as a backup set from before them is, as a rule, still
+kept (``BACKUP_KEEP`` x ``BACKUP_INTERVAL_SECONDS`` plus 7 days, or
+``ERASURE_JOURNAL_DAYS``); then table rows and file lines go (``prune``). An
+older set (kept while a part of the backups kept failing, or copied elsewhere)
+is not covered; ``restore-probe`` warns about it.
 """
 
 from __future__ import annotations
@@ -130,7 +132,7 @@ def read_entries(source: Path | IO[str]) -> tuple[list[Entry], int]:
 
 
 def _open_append(path: Path) -> IO[str]:
-    # Readable for the backup sidecar (root), not for everybody.
+    # Readable for the backup service (root), not for everybody.
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
     return os.fdopen(fd, "a", encoding="utf-8")
 

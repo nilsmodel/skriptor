@@ -297,9 +297,10 @@ services:
       # Maintenance service: seconds between scheduled retention runs, rows/objects per batch.
       RETENTION_INTERVAL_SECONDS: ${RETENTION_INTERVAL_SECONDS:-3600}
       RETENTION_BATCH_SIZE: ${RETENTION_BATCH_SIZE:-200}
-      # Backups (profile "backup", pg-backup below): dumps kept and seconds between
-      # them. The app shows how long deleted data stays in them and keeps the erasure
-      # journal that long plus 7 days (ERASURE_JOURNAL_DAYS overrides; 0 = automatic).
+      # Backups (profile "backup", pg-backup below): files kept per kind and seconds
+      # between sets. The app shows how long deleted data stays in them and keeps
+      # the erasure journal that long plus 7 days (ERASURE_JOURNAL_DAYS overrides;
+      # 0 = automatic).
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       ERASURE_JOURNAL_DAYS: ${ERASURE_JOURNAL_DAYS:-0}
@@ -997,6 +998,9 @@ services:
       # Files kept per kind (and complete sets protected); the app reads the same
       # value (backend_env above).
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # Only for restore-probe: it warns about a set older than the erasure journal
+      # keeps deletions (same rule as the app).
+      ERASURE_JOURNAL_DAYS: ${ERASURE_JOURNAL_DAYS:-0}
       # age public key(s), age1...; required. The private key stays off this host.
       BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
       # true with the bundled keycloak profile (an external IdP is backed up elsewhere).

@@ -42,12 +42,12 @@ class RetentionSettingsResponse(BaseModel):
 
 
 class BackupInfo(BaseModel):
-    """The database dumps of the backup sidecar (profile "backup"), as configured:
+    """The backup sets of the backup service (profile "backup"), as configured:
     deleted data stays in them until they rotate (decision D14)."""
 
     keep: int  # BACKUP_KEEP
     interval_seconds: int  # BACKUP_INTERVAL_SECONDS
-    # Days the oldest kept dump reaches back.
+    # Days the oldest kept backup set reaches back.
     window_days: int
     # Days the erasure journal remembers a deletion (app/privacy/journal.py).
     journal_days: int

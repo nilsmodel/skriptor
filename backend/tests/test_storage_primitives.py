@@ -31,6 +31,7 @@ _REAL = {
         "object_exists",
         "open_object",
         "presigned_get",
+        "ensure_buckets",
     )
 }
 _T0 = datetime(2026, 11, 1, tzinfo=UTC)
@@ -405,3 +406,53 @@ def test_presigned_downloads_are_not_cached_by_the_browser(monkeypatch):
     seen.clear()
     presigned_get("transcripts", "transcripts/u/j/result.txt")
     assert seen == {"response-cache-control": "no-store"}
+
+
+# ---- ensure_buckets ---------------------------------------------------------------
+class _Buckets:
+    """bucket_exists and a make_bucket the app's service user may not call."""
+
+    def __init__(self, existing, error=None):
+        self.existing, self.error, self.made = set(existing), error, []
+
+    def bucket_exists(self, bucket):
+        if self.error is not None:
+            raise self.error
+        return bucket in self.existing
+
+    def make_bucket(self, bucket):
+        self.made.append(bucket)
+
+
+class _Log:
+    def __init__(self):
+        self.events = []
+
+    def error(self, event, **kw):
+        self.events.append(("error", event, kw))
+
+    def warning(self, event, **kw):
+        self.events.append(("warning", event, kw))
+
+
+def test_a_missing_bucket_points_to_minio_init_and_is_never_created(monkeypatch):
+    # The service user may not create buckets (minio-init does): a make_bucket would
+    # only fail with AccessDenied and hide the cause.
+    uploads, transcripts = mc.settings.minio_bucket_uploads, mc.settings.minio_bucket_transcripts
+    client, log = _Buckets({uploads}), _Log()
+    monkeypatch.setattr(mc, "internal_client", lambda: client)
+    monkeypatch.setattr(mc, "log", log)
+    _REAL["ensure_buckets"]()
+    assert client.made == []
+    ((level, event, kw),) = log.events
+    assert (level, event, kw["bucket"]) == ("error", "bucket_missing", transcripts)
+    assert "minio-init" in kw["hint"]
+
+
+def test_bucket_check_errors_are_logged_not_raised(monkeypatch):
+    client, log = _Buckets(set(), error=_s3("AccessDenied")), _Log()
+    monkeypatch.setattr(mc, "internal_client", lambda: client)
+    monkeypatch.setattr(mc, "log", log)
+    _REAL["ensure_buckets"]()
+    assert [e[:2] for e in log.events] == [("warning", "bucket_check_failed")] * 2
+    assert client.made == []

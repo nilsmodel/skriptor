@@ -279,7 +279,7 @@ describe("RetentionSettings: runs", () => {
 describe("RetentionSettings: backups (decision D14)", () => {
   it("states how long the backups and the erasure journal keep deletions", async () => {
     renderCard();
-    expect(await screen.findByText("Datenbank-Sicherungen")).toBeInTheDocument();
+    expect(await screen.findByText("Sicherungen")).toBeInTheDocument();
     expect(
       screen.getByText(/die letzten 14 Sicherungen auf, also in der Regel bis zu 14 Tage/),
     ).toBeInTheDocument();

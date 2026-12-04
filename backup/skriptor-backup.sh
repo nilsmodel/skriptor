@@ -110,9 +110,12 @@ tar_zst() { tar -C "$1" -cf - "$2" | zstd -q -c; }
 
 # copy_journal: refresh $BACKUP_DIR/erasure-journal.jsonl from the journal volume
 # (atomically: a reader never sees half a file). No journal yet is not an error.
+# World-readable despite the umask (it holds only UUIDs and times): the operator's
+# shell reads it for `make erasure-replay FILE=backups/erasure-journal.jsonl`.
 copy_journal() {
   [ -f "$JOURNAL" ] || return 0
   if cp "$JOURNAL" "$BACKUP_DIR/.erasure-journal.tmp" &&
+    chmod 0644 "$BACKUP_DIR/.erasure-journal.tmp" &&
     mv "$BACKUP_DIR/.erasure-journal.tmp" "$BACKUP_DIR/erasure-journal.jsonl"; then
     return 0
   fi

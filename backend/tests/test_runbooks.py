@@ -228,6 +228,20 @@ def test_empty_new_secret_is_not_applied(tmp_path, marker, never):
     assert never not in calls, calls
 
 
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
+def test_secret_key_rotation_restarts_the_worker(tmp_path):
+    """The worker finishes account erasures and derives their ``email_ref`` from
+    ``app_secret_key``: left on the old key, it would miss the audit rows and the
+    lockout filed under the new one. The rotation stops it with api and maintenance
+    and recreates all three on the new key, and the table says so."""
+    calls = _run_block(tmp_path, "secrets/app_secret_key.old", fail="-no-such-call-")
+    stop = calls.index("docker compose stop api maintenance worker")
+    assert stop < calls.index("mv secrets/app_secret_key")
+    assert calls.rstrip().endswith("docker compose up -d --force-recreate api maintenance worker")
+    (row,) = (r for r in DOC.splitlines() if r.startswith("| `app_secret_key` |"))
+    assert row.split("|")[2].strip() == '`api maintenance "$W"`'
+
+
 def test_restore_stops_maintenance_migrates_and_replays_erasures():
     """The restore keeps the maintenance service out with api and worker (its runs would
     act on a half-restored database), brings the dump to the current schema before it

@@ -111,11 +111,13 @@ Datenschutzhinweise:
   „Wiederherstellung“): bis der Betreiber sie löscht, es gibt keine Rotation. Dumps vor Updates
   nicht länger aufheben als die Images des Stands, von dem sie stammen.
 - **Nach einem Restore** sind gelöschte Konten und Aufträge wieder da. Das Löschjournal hält fest,
-  was seit dem Dump gelöscht wurde; `make erasure-replay` löscht es erneut. Das geschieht bewusst
-  nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Umgekehrt entfernt der
-  Wartungsdienst die Aufnahmen und Transkripte von Aufträgen, die nach dem Dump entstanden sind, als
-  verwaiste Objekte (bei ungewöhnlich vielen erst nach Bestätigung durch den Betreiber). Die zeitbasierten Fristen greifen
-  wieder, sobald die eingespielte Datenbank im Modus `on` ist.
+  was seit dem Dump gelöscht wurde, sofern er nicht älter ist als das Journal (Backup-Fenster plus
+  7 Tage; bei einem älteren Satz warnt `restore-probe`); `make erasure-replay` löscht es erneut.
+  Das geschieht bewusst nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Umgekehrt
+  entfernt der Wartungsdienst die Aufnahmen und Transkripte von Aufträgen, die nach dem Dump
+  entstanden sind, als verwaiste Objekte (bei ungewöhnlich vielen erst nach Bestätigung durch den
+  Betreiber). Die zeitbasierten Fristen greifen wieder, sobald die eingespielte Datenbank im Modus
+  `on` ist.
 - **Container-Logs**: nur nach Größe rotiert. API, Worker und Wartungsdienst schreiben weder
   IP-Adressen noch URL-Parameter, E-Mail-Adressen oder Dateinamen hinein: SQL-Fehlermeldungen
   ohne die Parameter der Anfrage, ffmpeg-Fehlerausgaben ohne die Metadaten der Aufnahme. Ausnahme:
@@ -174,10 +176,10 @@ Skriptor bringt diese Maßnahmen mit (Details und Grenzen in [SECURITY.md](SECUR
   nicht.
 - **Trennung und Minimierung**: Netzsegmentierung (Datenbank, Redis, MinIO ohne Internetzugang und
   ohne Host-Ports), optional eine Datenbankrolle ohne DDL- und Superuser-Rechte für api,
-  Wartungsdienst und Worker (`POSTGRES_APP_USER`), E-Mail-Adressen im Audit-Protokoll und in der Kontosperre nur als pseudonyme
-  Referenz, optional nur das Netz der IP-Adresse (`AUDIT_TRUNCATE_IP`), keine Anzeigenamen von SSO-Konten,
-  keine Dateinamen in E-Mails (Standard), Access-Logs ohne volle IP-Adressen (Caddy: nur das Netz,
-  API: keine).
+  Wartungsdienst und Worker (`POSTGRES_APP_USER`), E-Mail-Adressen im Audit-Protokoll und in der
+  Kontosperre nur als pseudonyme Referenz, optional nur das Netz der IP-Adresse
+  (`AUDIT_TRUNCATE_IP`), keine Anzeigenamen von SSO-Konten, keine Dateinamen in E-Mails
+  (Standard), Access-Logs ohne volle IP-Adressen (Caddy: nur das Netz, API: keine).
 - **Transportverschlüsselung**: TLS zwischen Browser und Caddy. Innerhalb des Docker-Netzes
   sprechen die Dienste unverschlüsselt miteinander.
 - **Löschkonzept**: Fristen, Vorschau, Lauf-Protokoll, zweiphasige Kontolöschung, Löschjournal

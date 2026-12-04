@@ -124,13 +124,20 @@ async def ping_async() -> None:
 
 
 def ensure_buckets() -> None:
+    """Log a clear error when a bucket is missing; never raises (the upload itself
+    then fails). Creating buckets is minio-init's job: the app's bucket-scoped
+    service user may not, so a missing bucket means minio-init has not run."""
     client = internal_client()
     for bucket in (settings.minio_bucket_uploads, settings.minio_bucket_transcripts):
         try:
             if not client.bucket_exists(bucket):
-                client.make_bucket(bucket)
+                log.error(
+                    "bucket_missing",
+                    bucket=bucket,
+                    hint="minio-init creates the buckets: docker compose up minio-init",
+                )
         except S3Error as exc:  # noqa: PERF203
-            log.warning("ensure_bucket_failed", bucket=bucket, error=str(exc))
+            log.warning("bucket_check_failed", bucket=bucket, error=str(exc))
 
 
 def presigned_put(bucket: str, key: str, expires: int | None = None) -> str:

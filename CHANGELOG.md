@@ -28,8 +28,9 @@ installation.
    `docker-compose.yml` rebuilds Skriptor's own images on every `up`
    (`pull_policy: build`), but with `--no-build` Compose would start
    `maintenance` from the old API image (it restarts with `No module named
-   app.maintenance`) and leave the database at `0002`. `migrate` runs `0003` to `0007`; `maintenance` and, with the
-   `backup` profile, `pg-backup` are (re)created with the new volume. If a
+   app.maintenance`) and leave the database at `0002`. `migrate` runs `0003`
+   to `0007`; `maintenance` and, with the `backup` profile, `pg-backup` are
+   (re)created with the new volume. If a
    job is running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
    old containers still get Docker's 10-second stop timeout.
 3. **What happens at once:** an installation that already has accounts starts
@@ -237,7 +238,9 @@ installation.
   buckets and their lifecycle rules (which the maintenance service manages),
   no admin API, no other buckets, no creating or deleting buckets. Only
   `minio` and `minio-init` mount the root credentials, and presigned URLs
-  carry the service user's access key ID. **Upgrade:** the new secret files
+  carry the service user's access key ID. The API no longer tries to create a
+  missing bucket at upload; it logs `bucket_missing` with a pointer to
+  `minio-init`. **Upgrade:** the new secret files
   `secrets/minio_app_access_key` and `secrets/minio_app_secret_key` must exist
   (step 2 of "Upgrading from 0.2.0"); Compose refuses to start without them.
   If you deploy with extra Compose files, check that none of them mounts
@@ -504,9 +507,10 @@ installation.
   whether completion e-mails are configured.
 - **Users can delete their own account** on the account page ("Konto
   löschen", `DELETE /api/account`; decision D9). Final and without a grace
-  period, through the same two-phase erasure as the admin deletion (`deletion_requested_by:
-  self`). It asks for the account's e-mail address as confirmation and a new
-  authentication: local accounts give the password and, with 2FA on, a code
+  period, through the same two-phase erasure as the admin deletion
+  (`deletion_requested_by: self`). It asks for the account's e-mail address
+  as confirmation and a new authentication: local accounts give the
+  password and, with 2FA on, a code
   (single-use, counted on the lockout and the per-IP login budget like the
   login; failures are audited as `reauth_failure`). SSO accounts need a sign-in
   at the identity provider at most 15 minutes old, judged by the ID token's
@@ -577,26 +581,30 @@ installation.
   filename) to the new table `erasure_journal` in the same transaction. The
   maintenance service appends new entries at every poll to
   `erasure-journal.jsonl` on the new volume `erasurejournal` (outside
-  `pgdata`), and the backup sidecar copies that file next to the dumps every 5
-  minutes. `python -m app.manage erasure-journal export` writes the journal as
-  JSON lines (`make erasure-export`, before a restore);
+  `pgdata`), and the backup service copies that file next to the backup sets
+  every 5 minutes. `python -m app.manage erasure-journal export` writes the
+  journal as JSON lines (`make erasure-export`, before a restore);
   `python -m app.manage erasure-journal replay [--file …] [--dry-run]`
   (`make erasure-replay [FILE=…] [DRY_RUN=1]`, in a one-off `maintenance`
-  container, so the service and its runs stay stopped) merges the file and the exports into the table and deletes again
-  every journaled account and job that exists: accounts through the two-phase
-  erasure with `deletion_requested_by: restore`, jobs with their objects;
-  audited as `erasure_replayed` (counts only). The replay never runs on its
-  own, since a dump may be restored to undo a deletion (`python -m app.manage
+  container, so the service and its runs stay stopped) merges the file and
+  the exports into the table and deletes again every journaled account and
+  job that exists: accounts through the two-phase erasure with
+  `deletion_requested_by: restore`, jobs with their objects; audited as
+  `erasure_replayed` (counts only). The replay never runs on its own, since
+  a dump may be restored to undo a deletion (`python -m app.manage
   erasure-journal forget --id …`, `make erasure-forget ID=…`, takes one account
   or job out of table and file first); the maintenance service logs
   `erasure_journal_replay_needed` at its start and daily when journaled
   subjects exist. Entries are kept for the backup window plus 7 days
-  (`ERASURE_JOURNAL_DAYS` overrides, `0` = automatic), in table and file.
-- `BACKUP_KEEP` (default 14): the number of dumps the `backup` profile keeps,
-  formerly fixed at 14. The app reads it with `BACKUP_INTERVAL_SECONDS` (both
-  now in the shared backend environment): the admin card "Aufbewahrung &
-  Löschung" shows how far back the dumps reach and how long the journal
-  remembers deletions, and warns when the dumps outlive the audit log.
+  (`ERASURE_JOURNAL_DAYS` overrides, `0` = automatic), in table and file. A
+  set older than that (kept longer while a part keeps failing, or copied
+  elsewhere) is not covered; `restore-probe` warns about it.
+- `BACKUP_KEEP` (default 14): the number of backups of each kind the `backup`
+  profile keeps, formerly 14 dumps. The app reads it with
+  `BACKUP_INTERVAL_SECONDS` (both now in the shared backend environment): the
+  admin card "Aufbewahrung & Löschung" shows how far back the backups reach
+  and how long the journal remembers deletions, and warns when the backups
+  outlive the audit log.
   `GET /api/admin/settings` carries `backup` (`keep`, `interval_seconds`,
   `window_days`, `journal_days`).
 - `docs/DATENSCHUTZ.md`, a privacy guide for operators (German): data map with
@@ -636,7 +644,8 @@ installation.
 - `restore-probe` (`make restore-probe KEY=…`) decrypts a backup set and
   restores it into a throwaway PostgreSQL inside the backup container, then
   reports the Alembic revision, row counts, Keycloak realms and transcript
-  files missing from the archive; the running stack is not touched.
+  files missing from the archive, and warns when the set is older than the
+  erasure journal keeps deletions; the running stack is not touched.
 - `IMAGE_TAG` tags all self-built images (`skriptor/api`, also used by
   `migrate` and `maintenance`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
   `skriptor/frontend`, `skriptor/backup`); unset, it is the release version
@@ -651,6 +660,30 @@ installation.
   `./backups` and its rotation), the rollback (Alembic downgrade or app dump
   followed by the erasure-journal replay, Keycloak dump when its image
   changed, Caddy restart) and cleanup.
+- `LOCAL_LOGIN_ENABLED` (default `true`) for SSO-only operation. Set to
+  `false`, the API refuses `POST /api/auth/login` with `403`, ends open
+  password sessions on their next request, and `GET /api/auth/config` reports
+  `local_login_enabled: false`, so the login page shows only the SSO button.
+  The setting is ignored while `OIDC_ENABLED=false`, so nobody is locked out.
+  The bootstrap admin and `create-admin` still create local accounts; they can
+  sign in once local login is switched on again (see docs/OPERATIONS.md).
+- Stuck jobs are detected: a job that is `running` while no worker holds its
+  run lease (worker hard-killed, job killed at the hard time limit) shows up
+  in the Prometheus gauge `whisperx_jobs_stuck` and in
+  `python -m app.manage stuck-jobs` (exit code 1 if there are any) at most
+  two minutes after its worker died. `stuck-jobs --fail` marks them failed so
+  their owners can start them again. Otherwise such a job shows "running"
+  until the broker redelivers it or the maintenance service fails it (hard
+  time limit plus 1 h).
+- Container healthchecks for `caddy`, `minio`, `worker` and `worker-gpu`
+  (`docker compose ps` shows their status). Caddy answers on a new plain-HTTP
+  site `:8099` bound to the container's loopback (not published, the admin API
+  stays off): a custom `CADDYFILE` needs that block too. MinIO uses
+  `/minio/health/live`. The workers touch `/tmp/worker-heartbeat` every 15 s
+  while connected to the broker; the check fails once it is older than 90 s
+  (stuck worker, lost Redis connection) and recovers after a reconnect. The
+  checks only report: Docker does not restart unhealthy containers, and
+  `minio-init` still waits with its own loop.
 
 ### Changed
 
@@ -738,10 +771,6 @@ installation.
   replaces e-mail addresses in audit rows by their reference. It needs the
   deployment's `app_secret_key` (the `migrate` service has it); references
   depend on it.
-- The `pg-backup` sidecar keeps `BACKUP_KEEP` dumps instead of 14 and stops
-  with an error instead of deleting dumps when the value is not a whole number
-  of at least 1 or has a leading zero (`00` would have deleted every dump). It mounts the `erasurejournal` volume read-only to copy the
-  journal into `./backups/erasure-journal.jsonl`.
 - The `maintenance` service mounts the volume `erasurejournal` at
   `/var/lib/skriptor/journal` (`ERASURE_JOURNAL_DIR`); the API image creates
   that directory for the app user. `users.deletion_requested_by` accepts
@@ -753,9 +782,10 @@ installation.
   turns `restore` into `admin`. When the journal file is gone (volume
   recreated), the maintenance service writes every entry of the table into it
   again.
-- API, worker and maintenance logs use one format: lines from libraries (uvicorn's server
-  and error lines, SQLAlchemy, Celery, the ML stack) pass through the same
-  structlog processors as the app's own events, so with `ENVIRONMENT=prod`
+- API, worker and maintenance logs use one format: lines from libraries
+  (uvicorn's server and error lines, SQLAlchemy, Celery, the ML stack) pass
+  through the same structlog processors as the app's own events, so with
+  `ENVIRONMENT=prod`
   they are JSON lines with `timestamp`, `level` and `logger` instead of bare
   messages. The worker no longer uses Celery's log format or turns the app's
   log lines into `WARNING` records; `LOG_LEVEL` applies to it, and the
@@ -813,10 +843,16 @@ installation.
   Unencrypted `whisperx-<ts>.dump` files of older versions are no longer
   rotated (the service warns about them): delete them once the first
   encrypted set exists. A failed `pg_dump` no longer leaves a partial dump
-  that counted towards the `BACKUP_KEEP` kept, which let a series of failed
-  runs rotate out every good dump. `BACKUP_KEEP` and the erasure-journal copy
-  work as before. The backup service uses the bucket-scoped MinIO service
-  user to read the transcripts bucket, never the root credentials.
+  that counted towards the dumps kept, which let a series of failed runs
+  rotate out every good dump. It keeps the `BACKUP_KEEP` newest files of each
+  kind (formerly 14 dumps) plus every file of the `BACKUP_KEEP` newest
+  complete sets, and stops with an error instead of deleting backups when the
+  value is not a whole number of at least 1 or has a leading zero (`00` would
+  have deleted every backup). It mounts the `erasurejournal` volume read-only
+  to copy the journal into `./backups/erasure-journal.jsonl` (mode 0644, so
+  `make erasure-replay FILE=…` reads it without root). The backup service uses
+  the bucket-scoped MinIO service user to read the transcripts bucket, never
+  the root credentials.
 - The production bundle stays equivalent after the Vite 7 update:
   `vite.config.ts` pins Vite 5's browser target (Chrome 87, Edge 88,
   Firefox 78, Safari 14; Vite 7 would raise it to Chrome/Edge 107, Firefox
@@ -824,33 +860,6 @@ installation.
   the bundle (Vite 6+ strips them). Same files and texts; CommonJS
   dependencies (React) are now wrapped lazily, +1.4 kB (+0.7 kB gzip).
   Running the frontend toolchain on the host needs Node.js 22.12 or newer.
-
-### Added
-
-- `LOCAL_LOGIN_ENABLED` (default `true`) for SSO-only operation. Set to
-  `false`, the API refuses `POST /api/auth/login` with `403`, ends open
-  password sessions on their next request, and `GET /api/auth/config` reports
-  `local_login_enabled: false`, so the login page shows only the SSO button.
-  The setting is ignored while `OIDC_ENABLED=false`, so nobody is locked out.
-  The bootstrap admin and `create-admin` still create local accounts; they can
-  sign in once local login is switched on again (see docs/OPERATIONS.md).
-- Stuck jobs are detected: a job that is `running` while no worker holds its
-  run lease (worker hard-killed, job killed at the hard time limit) shows up
-  in the Prometheus gauge `whisperx_jobs_stuck` and in
-  `python -m app.manage stuck-jobs` (exit code 1 if there are any) at most
-  two minutes after its worker died. `stuck-jobs --fail` marks them failed so
-  their owners can start them again. Otherwise such a job shows "running"
-  until the broker redelivers it or the maintenance service fails it (hard
-  time limit plus 1 h).
-- Container healthchecks for `caddy`, `minio`, `worker` and `worker-gpu`
-  (`docker compose ps` shows their status). Caddy answers on a new plain-HTTP
-  site `:8099` bound to the container's loopback (not published, the admin API
-  stays off): a custom `CADDYFILE` needs that block too. MinIO uses
-  `/minio/health/live`. The workers touch `/tmp/worker-heartbeat` every 15 s
-  while connected to the broker; the check fails once it is older than 90 s
-  (stuck worker, lost Redis connection) and recovers after a reconnect. The
-  checks only report: Docker does not restart unhealthy containers, and
-  `minio-init` still waits with its own loop.
 
 ### Fixed
 

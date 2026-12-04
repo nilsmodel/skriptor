@@ -248,14 +248,15 @@ class Settings(BaseSettings):
     retention_batch_size: int = Field(default=200, ge=1, le=5000)
 
     # ---- Backups and the erasure journal (app/privacy/journal.py) ---------
-    # The pg-backup sidecar (profile "backup") keeps BACKUP_KEEP dumps, one every
-    # BACKUP_INTERVAL_SECONDS. The app reads both to tell how long a backup keeps
-    # deleted data (admin area) and how long the erasure journal must remember a
-    # deletion: until no backup from before it is left.
+    # The backup service pg-backup (profile "backup") writes a backup set every
+    # BACKUP_INTERVAL_SECONDS and keeps BACKUP_KEEP of each kind. The app reads both
+    # to tell how long a backup keeps deleted data (admin area) and how long the
+    # erasure journal must remember a deletion: until no set from before it is left
+    # (as a rule; restore-probe warns about an older set).
     backup_keep: int = Field(default=14, ge=1, le=1000)
     backup_interval_seconds: int = Field(default=86400, ge=60)
     # Days the erasure journal keeps an entry; 0 = the backup window plus 7 days.
-    # Set it higher when copies of the dumps are kept longer elsewhere.
+    # Set it higher when backup sets are kept longer (copies elsewhere, a part failing).
     erasure_journal_days: int = Field(default=0, ge=0, le=3650)
     # Directory of the journal file outside the database (compose: the volume
     # "erasurejournal" of the maintenance service). Empty = no file.
@@ -403,7 +404,7 @@ class Settings(BaseSettings):
 
     @property
     def backup_window_days(self) -> int:
-        """Days the oldest kept dump reaches back (BACKUP_KEEP x interval)."""
+        """Days the oldest kept backup set reaches back (BACKUP_KEEP x interval)."""
         return math.ceil(self.backup_keep * self.backup_interval_seconds / 86400)
 
     @property

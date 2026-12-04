@@ -14,12 +14,16 @@ import pathlib
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tarfile
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import yaml
+
+from app.config import settings
 
 pytestmark = [
     pytest.mark.unit,
@@ -335,6 +339,11 @@ def test_copies_the_erasure_journal_next_to_the_backups(env):
     assert _run(BACKUP, env, "once").returncode == 0
     copy = pathlib.Path(env["BACKUP_DIR"]) / "erasure-journal.jsonl"
     assert copy.read_text() == journal.read_text()
+    # Readable for the operator's shell (make erasure-replay FILE=...) despite umask 077;
+    # the encrypted sets stay private.
+    assert stat.S_IMODE(copy.stat().st_mode) == 0o644
+    dump = next(pathlib.Path(env["BACKUP_DIR"]).glob("whisperx-*.dump.age"))
+    assert stat.S_IMODE(dump.stat().st_mode) == 0o600
     assert not (pathlib.Path(env["BACKUP_DIR"]) / ".erasure-journal.tmp").exists()
     # Not a backup kind: never rotated, never counted.
     assert len([f for f in _files(env) if f.endswith(".age")]) == 2
@@ -565,6 +574,53 @@ def test_probe_reads_what_the_backup_wrote(env):
     assert b"1 objects; 0 of 1 artifact files missing" in result.stdout
 
 
+def _days_ago(days: int) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y%m%d-%H%M%S")
+
+
+@non_root
+@pytest.mark.parametrize(
+    ("age", "config", "window"),
+    [
+        (30, {}, 21),  # 14 daily sets plus 7 days
+        (20, {}, None),
+        (30, {"ERASURE_JOURNAL_DAYS": "60"}, None),
+        (400, {"ERASURE_JOURNAL_DAYS": "365"}, 365),
+        (30, {"BACKUP_KEEP": "30"}, None),  # 37 days
+        (5, {"BACKUP_KEEP": "6", "BACKUP_INTERVAL_SECONDS": "3600"}, None),  # 1 + 7 days
+        (9, {"BACKUP_KEEP": "6", "BACKUP_INTERVAL_SECONDS": "3600"}, 8),
+    ],
+)
+def test_probe_warns_when_the_set_is_older_than_the_erasure_journal(env, age, config, window):
+    # Deletions made soon after such a set have already left the journal: restoring it
+    # would bring them back without erasure-replay deleting them again.
+    env.update(ERASURE_JOURNAL_DAYS="0", BACKUP_KEEP="14", BACKUP_INTERVAL_SECONDS="86400")
+    env.update(config)
+    ts = _days_ago(age)
+    _make_set(env, ts, objects=_tar())
+    result = _run(PROBE, env, stdin=b"GOODKEY\n")
+    out = result.stdout.decode()
+    assert result.returncode == 0, result.stderr  # a warning, the set restores
+    assert out.rstrip().endswith(f"RESTORE PROBE OK: set {ts}")
+    # The same window as the app's (backend/app/config.py).
+    app = settings.model_copy(
+        update={
+            "erasure_journal_days": int(env["ERASURE_JOURNAL_DAYS"]),
+            "backup_keep": int(env["BACKUP_KEEP"]),
+            "backup_interval_seconds": int(env["BACKUP_INTERVAL_SECONDS"]),
+        }
+    )
+    if window is None:
+        assert "WARNING" not in out
+        assert app.erasure_journal_keep_days >= age
+    else:
+        assert app.erasure_journal_keep_days == window
+        assert (
+            f"WARNING: set {ts} is {age} days old, but the erasure journal keeps a deletion"
+            f" for {window} days only." in out
+        )
+
+
 # --------------------------------------------------------------------------- #
 # Compose wiring and image
 # --------------------------------------------------------------------------- #
@@ -581,6 +637,7 @@ def test_compose_runs_the_backup_image_with_its_inputs():
         "BACKUP_KEYCLOAK_DB",
         "BACKUP_INTERVAL_SECONDS",
         "BACKUP_KEEP",
+        "ERASURE_JOURNAL_DAYS",  # restore-probe's journal window
     ):
         assert key in svc["environment"], key
     # The owner, not POSTGRES_APP_USER: the dump needs every table.

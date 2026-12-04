@@ -10,6 +10,8 @@
 #
 # Without <ts> (e.g. 20260101-030000) the newest complete set is probed. Exit status 0
 # means the set decrypts and restores; any failure prints "RESTORE PROBE FAILED: ...".
+# A set older than the erasure journal keeps deletions gets a WARNING line: deletions
+# made soon after it could not be replayed after its restore.
 set -o pipefail
 umask 077
 
@@ -151,5 +153,44 @@ report "bucket $BUCKET" "OK  $have objects; $missing of $want artifact files mis
 if [ "$missing" -gt 0 ]; then
   echo "  (normal for files the bucket lifecycle had already deleted while the job rows" \
     "were kept, and for jobs deleted during the run)"
+fi
+
+# journal_days: days the erasure journal keeps a deletion, as the app computes it
+# (erasure_journal_keep_days in backend/app/config.py): ERASURE_JOURNAL_DAYS, or with
+# 0 the backup window (BACKUP_KEEP x BACKUP_INTERVAL_SECONDS, whole days) plus 7.
+journal_days() {
+  local days=${ERASURE_JOURNAL_DAYS:-0} keep=${BACKUP_KEEP:-14}
+  local interval=${BACKUP_INTERVAL_SECONDS:-86400}
+  case $days$keep$interval in *[!0-9]*) return 1 ;; esac
+  if [ $((10#$days)) -gt 0 ]; then
+    echo $((10#$days))
+  else
+    echo $(((10#$keep * 10#$interval + 86399) / 86400 + 7))
+  fi
+}
+
+# set_epoch <ts>: seconds since 1970 of a set's UTC timestamp. Computed from the civil
+# date (days_from_civil), since BusyBox and BSD date parse dates differently.
+set_epoch() {
+  local y=$((10#${1:0:4})) m=$((10#${1:4:2})) d=$((10#${1:6:2})) era yoe doy
+  if [ "$m" -le 2 ]; then y=$((y - 1)); fi
+  era=$((y / 400))
+  yoe=$((y - era * 400))
+  doy=$(((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1))
+  echo $(((era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468) * 86400 +
+    10#${1:9:2} * 3600 + 10#${1:11:2} * 60 + 10#${1:13:2}))
+}
+
+# The journal forgets a deletion after its window. A set older than that may bring
+# back accounts and jobs deleted soon after it, and erasure-replay no longer knows them.
+if window=$(journal_days); then
+  elapsed=$(($(date -u +%s) - $(set_epoch "$ts")))
+  if [ "$elapsed" -gt $((window * 86400)) ]; then
+    echo "WARNING: set $ts is $((elapsed / 86400)) days old, but the erasure journal keeps" \
+      "a deletion for $window days only. Accounts and jobs deleted in the first" \
+      "$(((elapsed - window * 86400 + 86399) / 86400)) day(s) after this set would come back" \
+      "with it, and erasure-replay would not delete them again. Use a newer set; to keep" \
+      "older sets usable, raise ERASURE_JOURNAL_DAYS in time (docs/OPERATIONS.md, Backups)."
+  fi
 fi
 echo "RESTORE PROBE OK: set $ts"
