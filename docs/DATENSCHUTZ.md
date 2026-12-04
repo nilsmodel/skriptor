@@ -105,6 +105,9 @@ Datenschutzhinweise:
   es länger ist als das Audit-Protokoll. Kopien an anderen Orten (Offsite) hält der Betreiber selbst
   nach. Originalaufnahmen (Bucket `uploads`) sichert das Profil nicht. Während eines Laufs liegt
   eine unverschlüsselte Kopie der Transkripte im Arbeitsspeicher des Backup-Containers.
+- **Dumps vor Updates** (`backups-pre-update/`, unverschlüsselt, nur wenn der Betreiber sie nach
+  [OPERATIONS.md](OPERATIONS.md), „Updates & Rollback“, zieht): bis der Betreiber sie löscht;
+  nicht länger aufheben als die Images des Stands, von dem sie stammen.
 - **Nach einem Restore** sind gelöschte Konten und Aufträge wieder da. Das Löschjournal hält fest,
   was seit dem Dump gelöscht wurde; `make erasure-replay` löscht es erneut. Das geschieht bewusst
   nicht automatisch ([OPERATIONS.md](OPERATIONS.md), „Backups“). Umgekehrt entfernt der

@@ -585,6 +585,20 @@ installation.
   restores it into a throwaway PostgreSQL inside the backup container, then
   reports the Alembic revision, row counts, Keycloak realms and transcript
   files missing from the archive; the running stack is not touched.
+- `IMAGE_TAG` tags all self-built images (`skriptor/api`, also used by
+  `migrate` and `maintenance`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
+  `skriptor/frontend`, `skriptor/backup`); unset, it is the release version
+  as before. A build
+  between releases (e.g. `main`) needs its own tag in `.env`, such as
+  `<version>-<short commit>`, or it overwrites the images of the release it is
+  based on. With a new tag per update the previous images stay, so a rollback
+  sets the old tag again and runs `docker compose up -d --no-build`, without
+  rebuilding the GPU image. docs/OPERATIONS.md, "Updates & Rollback", covers
+  the update (worker drained first; unencrypted dumps of the app and
+  Keycloak databases in the new, gitignored `backups-pre-update/`, outside
+  `./backups` and its rotation), the rollback (Alembic downgrade or app dump
+  followed by the erasure-journal replay, Keycloak dump when its image
+  changed, Caddy restart) and cleanup.
 
 ### Changed
 

@@ -8,6 +8,7 @@ import re
 import tomllib
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -40,15 +41,25 @@ def test_frontend_package_and_lock_carry_the_version():
     assert lock["packages"][""]["version"] == VERSION
 
 
-def test_compose_images_are_tagged_with_the_version():
-    # Literal tag, or the default of a ${VAR:-tag} override.
-    images = re.findall(
-        r"^\s+image: skriptor/([\w-]+):(?:\$\{\w+:-)?([^}\s]+)\}?$",
-        _read("docker-compose.yml"),
-        re.M,
-    )
-    assert {name for name, _ in images} == {"api", "worker-cpu", "worker-gpu", "frontend", "backup"}
-    assert {tag for _, tag in images} == {VERSION}
+def test_compose_images_share_image_tag_defaulting_to_the_version():
+    # Every self-built service, and every service reusing such an image, is tagged
+    # ${IMAGE_TAG:-<version>}: a new tag per update keeps the previous images for a
+    # rollback without rebuild (docs/OPERATIONS.md, "Updates & Rollback").
+    services = yaml.safe_load(_read("docker-compose.yml"))["services"]
+    own = {
+        name: svc.get("image", "")
+        for name, svc in services.items()
+        if "build" in svc or svc.get("image", "").startswith("skriptor/")
+    }
+    assert {image.partition(":")[0] for image in own.values()} == {
+        "skriptor/api",
+        "skriptor/worker-cpu",
+        "skriptor/worker-gpu",
+        "skriptor/frontend",
+        "skriptor/backup",
+    }
+    tag = f"${{IMAGE_TAG:-{VERSION}}}"
+    assert {name: image for name, image in own.items() if image.partition(":")[2] != tag} == {}
 
 
 def test_changelog_has_a_section_for_the_version():

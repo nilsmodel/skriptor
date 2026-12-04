@@ -246,6 +246,7 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 | `CADDYFILE` | `Caddyfile` (default, multihost: three `*.localhost` hosts, presigned direct-to-MinIO) or `Caddyfile.subpath` (single origin behind an external proxy; also set `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE=true`, see `.env.subpath.example`). |
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
 | `HSTS_VALUE` | `Strict-Transport-Security` value sent by Caddy; default `max-age=31536000` (this host only). `includeSubDomains` / `preload` are opt-in (docs/OPERATIONS.md, "TLS / Domains"). |
+| `IMAGE_TAG` | Tag of the self-built `skriptor/*` images; unset = the release version. A new tag per update keeps the previous images for a rollback without rebuild. |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
 | `HF_TOKEN` | HuggingFace token — enables diarization (alternatively `secrets/hf_token`). |
@@ -274,7 +275,8 @@ See `.env.example` for the complete, commented list.
 - **GPU (DGX Spark / Blackwell):** the GPU worker uses `Dockerfile.gpu` (NGC
   CUDA 13 base + CTranslate2 built from source, because there is no official
   aarch64 CUDA wheel). See [docs/GPU.md](docs/GPU.md).
-- **Production Keycloak, real TLS domains, backups, image pinning, hardening:**
+- **Production Keycloak, real TLS domains, backups, image pinning, updates and
+  rollback, hardening:**
   see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Security highlights

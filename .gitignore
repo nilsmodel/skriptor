@@ -27,6 +27,8 @@ frontend/public/custom-*
 
 # Backups & data
 backups/
+# Unencrypted database dumps taken before an update (docs/OPERATIONS.md, "Updates & Rollback").
+backups-pre-update/
 data/
 
 # Python

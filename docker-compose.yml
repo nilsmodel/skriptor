@@ -186,7 +186,10 @@ services:
     build:
       context: ./backend
       target: api
-    image: skriptor/api:0.2.0
+    # IMAGE_TAG (default: the release version) tags all self-built images alike.
+    # Build every update under a new tag: the previous images stay, and a rollback
+    # switches the tag back without a rebuild (docs/OPERATIONS.md "Updates & Rollback").
+    image: skriptor/api:${IMAGE_TAG:-0.2.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -328,7 +331,7 @@ services:
     build:
       context: ./backend
       target: api
-    image: skriptor/api:0.2.0
+    image: skriptor/api:${IMAGE_TAG:-0.2.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -390,7 +393,7 @@ services:
     build:
       context: ./backend
       target: api
-    image: skriptor/api:0.2.0
+    image: skriptor/api:${IMAGE_TAG:-0.2.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -454,7 +457,7 @@ services:
       args:
         TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
         TORCH_SPEC: "torch==2.8.0 torchaudio==2.8.0"
-    image: skriptor/worker-cpu:0.2.0
+    image: skriptor/worker-cpu:${IMAGE_TAG:-0.2.0}
     depends_on:
       redis:
         condition: service_healthy
@@ -536,7 +539,7 @@ services:
         CUDA_ARCH_LIST: ${CUDA_ARCH_LIST:-9.0+PTX}
         # Must match the NGC torch ABI (NGC ships no torchaudio of its own).
         TORCHAUDIO_VERSION: ${TORCHAUDIO_VERSION:-2.9.1}
-    image: skriptor/worker-gpu:0.2.0
+    image: skriptor/worker-gpu:${IMAGE_TAG:-0.2.0}
     depends_on:
       redis:
         condition: service_healthy
@@ -606,7 +609,7 @@ services:
       context: ./frontend
       args:
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
-    image: skriptor/frontend:0.2.0
+    image: skriptor/frontend:${IMAGE_TAG:-0.2.0}
     command: ["sh", "-c", "rm -rf /srv/spa/* && cp -r /app/dist/. /srv/spa/"]
     volumes:
       - spa_dist:/srv/spa
@@ -955,7 +958,7 @@ services:
     profiles: [backup]
     build:
       context: ./backup
-    image: skriptor/backup:0.2.0
+    image: skriptor/backup:${IMAGE_TAG:-0.2.0}
     depends_on:
       postgres:
         condition: service_healthy

@@ -419,6 +419,147 @@ docker compose up -d keycloak
 Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
 `Possibly incorrect state of migration` enthalten.
 
+## Updates & Rollback
+
+Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),
+`skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend` und `skriptor/backup` tragen
+gemeinsam den Tag `IMAGE_TAG`; ohne Eintrag in `.env` ist das die Release-Version aus
+`docker-compose.yml`. Wird ein Update unter einem
+**neuen** Tag gebaut, bleiben die Images des Vorgängers liegen, und ein Rollback schaltet nur den
+Tag zurück, ohne Neubau (wichtig für das GPU-Image). Der Tag-Name ändert den Build-Cache nicht:
+Neu gebaut wird nur, was sich am Quellstand geändert hat.
+
+- **Tag-Schema:** für ein Release die Version (Zeile `IMAGE_TAG` in `.env` löschen), für
+  Zwischenstände Version plus Commit, z. B. `0.2.0-1a2b3c4` (`git rev-parse --short HEAD`). Ohne
+  eigenen Tag überschreibt ein Zwischenstand die Images des Releases, auf dem er aufbaut.
+- **`IMAGE_TAG` gehört in die `.env`**, nicht nur in die Shell: Jeder spätere Aufruf
+  (`docker compose up`, `run --rm migrate`, `make migrate`) muss denselben Tag auflösen, sonst
+  startet er wieder die Images des Default-Tags. Umgekehrt hat ein in der Shell exportiertes
+  `IMAGE_TAG` Vorrang vor der `.env` (`unset IMAGE_TAG`). Eine `image:`-Zeile für diese Dienste
+  in einem `docker-compose.override.yml` setzt `IMAGE_TAG` ebenfalls außer Kraft.
+  `docker compose config --images` zeigt die Images, die Compose tatsächlich verwendet.
+- In Ständen ohne `IMAGE_TAG` (bis einschließlich 0.2.0) steht der Tag fest in
+  `docker-compose.yml`. Ein Rollback auf sie läuft genauso, `IMAGE_TAG` wirkt dort nur nicht.
+
+Update (die Werte mit `->` für einen Rollback notieren):
+
+```bash
+git rev-parse --short HEAD                                    # -> OLD_REF
+docker compose ps -a --format '{{.Image}}' | grep '^skriptor/' | sort -u   # -> OLD_TAG (nach ':')
+docker compose run --rm migrate alembic current               # -> OLD_REV (nur die ID, z. B. 0002)
+# Dumps beider Datenbanken; unverschlüsselt mit personenbezogenen Daten, daher 0700 und
+# nicht in ./backups (dessen verschlüsselte Sätze außer Haus kopiert werden dürfen):
+install -d -m 700 backups-pre-update
+D=backups-pre-update/$(date +%Y%m%d-%H%M%S); echo "$D"        # -> DUMP
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' \
+  > "$D-app.dump"
+docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c \
+  > "$D-kc.dump"                                              # nur mit keycloak-Profil
+ls -l "$D"-*.dump                                             # keine Datei mit 0 Byte
+git checkout main && git pull                                 # Release: danach git checkout v<Version>
+# .env: IMAGE_TAG=<neuer Tag> (Release: Zeile löschen). Der Tag darf noch nicht existieren:
+for i in $(docker compose config --images | grep '^skriptor/' | sort -u); do
+  docker image inspect "$i" >/dev/null 2>&1 && echo "SCHON VORHANDEN: $i"
+done
+# Worker drainen, sonst bleibt die API bis zum Ende des laufenden Auftrags aus
+# („Updates und Neustarts ohne Jobverlust (Drain)“, Schritte 1 und 2)
+docker compose up -d --build
+docker compose restart caddy                                  # Caddyfiles des neuen Stands laden
+docker image ls 'skriptor/*'                                  # alter und neuer Tag nebeneinander
+```
+
+Den Keycloak-Dump bei aktivem `keycloak`-Profil vor **jedem** Update ziehen: Ob sich das
+Keycloak-Image ändert, zeigt erst der neue Stand, und `up` startet die neue Version sofort, die ihr
+Schema dabei irreversibel migriert („Image-Pinning“). Die Dumps sind, anders als die Sätze des
+Profils `backup`, unverschlüsselt: Ein Rollback soll ohne den privaten age-Schlüssel gehen, der
+nicht auf dem Server liegt. Deshalb liegen sie in `backups-pre-update/` (gitignoriert), außerhalb
+von `./backups`, dessen Rotation sie nicht erfasst und das eine Kopie außer Haus unverändert
+übernehmen darf. Der Zeitstempel im Namen verhindert, dass ein zweites Update am selben Tag den Dump
+überschreibt. Caddy liest die Caddyfiles (Bind-Mount) nur
+beim Start, und Compose startet ihn nicht neu, wenn sich nur `api` oder `frontend` ändern; daher
+der Neustart.
+
+Rollback ohne Neubau:
+
+```bash
+OLD_REF=<…> OLD_TAG=<…> OLD_REV=<…> DUMP=<…>                 # die notierten Werte
+# 1. Prüfen, bevor etwas gestoppt ist:
+git status --porcelain --untracked-files=no                   # muss leer sein, s. u.
+for i in $(docker compose config --images | grep '^skriptor/' | cut -d: -f1 | sort -u); do
+  docker image inspect "$i:$OLD_TAG" >/dev/null || echo "FEHLT: $i:$OLD_TAG"   # dann abbrechen
+done
+git diff "$OLD_REF" -- docker-compose.yml | grep '^[-+].*keycloak/keycloak:'  # Treffer: Schritt 3
+ls -l "$DUMP"-*.dump                                          # für Schritt 3 und den Notweg (s. u.)
+# 2. Nur wenn `alembic current` nicht OLD_REV zeigt: mit dem NEUEN Image zurückführen
+#    (laufende Aufträge vorher drainen, s. „Drain“)
+docker compose run --rm migrate alembic current
+docker compose stop api maintenance worker worker-gpu
+docker compose run --rm migrate alembic downgrade "$OLD_REV"
+# 3. Nur mit keycloak-Profil und Treffer in Schritt 1: Keycloak-Dump von vor dem Update einspielen
+docker compose stop keycloak
+docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP=1 \
+  -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
+docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error \
+  < "$DUMP-kc.dump"
+# 4. Alten Stand auschecken, Tag zurückschalten, ohne Build starten
+git checkout "$OLD_REF"
+# .env: IMAGE_TAG=<OLD_TAG> (Stände bis 0.2.0: ohne Wirkung, Tag fest in docker-compose.yml)
+docker compose up -d --no-build
+docker compose restart caddy
+```
+
+`--no-build` verhindert, dass Compose ein fehlendes Image aus dem gerade ausgecheckten Quellstand
+unter dem alten Tag neu baut; ohne den Schalter versucht Compose zuerst einen Pull aus der Registry
+und baut danach. Mit dem Schalter bricht `up` bei einem fehlenden Image ab (Compose v5:
+`No such image`), ältere Compose-Versionen können vorher einen Pull versuchen. Schritt 1 findet
+fehlende Images deshalb, bevor etwas gestoppt ist. Compose-Datei und Caddyfiles kommen aus dem
+Arbeitsverzeichnis und gehören deshalb mit zum Rollback. Ohne Git auf dem Server (kopierter Stand)
+die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `backups/` und
+`backups-pre-update/` bleiben, wie sie sind.
+
+- **Lokale Änderungen** an versionierten Dateien (z. B. `caddy/Caddyfile`, „TLS / Domains“) zeigt
+  `git status` in Schritt 1. Vor Schritt 2 mit `git stash` beiseitelegen und nach Schritt 4 mit
+  `git stash pop` zurückholen (Konflikte von Hand lösen). Sonst bricht `git checkout` in Schritt 4
+  ab, wenn API und Worker bereits gestoppt sind und die Datenbank zurückgeführt ist.
+- **Migrationen:** Ohne Schritt 2 bricht `migrate` mit dem alten Image ab (unbekannte Revision),
+  und API und Worker starten nicht; Beispiel 0002 unter „Health / Betrieb“. Schlägt das Downgrade
+  fehl, stattdessen den App-Dump von vor dem Update in eine leere Datenbank zurückspielen und mit
+  Schritt 3 weitermachen (Daten seit dem Update gehen verloren):
+
+  ```bash
+  docker compose stop api maintenance worker worker-gpu
+  docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE $POSTGRES_DB WITH (FORCE)" \
+    -c "CREATE DATABASE $POSTGRES_DB OWNER $POSTGRES_USER"'
+  docker compose exec -T postgres \
+    sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < "$DUMP-app.dump"
+  ```
+
+  Mit dem Dump kehren auch Konten und Aufträge zurück, die seit dem Update gelöscht wurden. Ab
+  dieser Version kennt sie das Löschjournal (Datei im Volume `erasurejournal`): nach Schritt 4
+  `docker compose stop maintenance`, `make erasure-replay DRY_RUN=1`, `make erasure-replay` und
+  wieder `docker compose up -d --no-build` („Backups“, „Restore“, Schritte 8 und 9). Bei einem
+  älteren Ziel-Stand ohne Löschjournal diese Konten und Aufträge von Hand erneut löschen.
+
+- **Keycloak:** Ein Image-Rollback macht die Schema-Migration von Keycloak nicht rückgängig; die
+  alte Version beantwortet den Login auf dem migrierten Schema mit HTTP 500. Deshalb Schritt 3 mit
+  dem Dump `$DUMP-kc.dump` aus dem Update-Block, sobald der `git diff` in Schritt 1 eine geänderte
+  Keycloak-Zeile zeigt. Der Vergleich läuft gegen das Arbeitsverzeichnis und ist nach
+  `git checkout "$OLD_REF"` leer, gehört also vor Schritt 4. Änderungen in Keycloak seit dem Update
+  (Konten, Passwörter, Rollen) gehen dabei verloren.
+- **Danach** steht das Repository auf einem losgelösten HEAD (`detached HEAD`), auf dem `git pull`
+  fehlschlägt. Das nächste Update beginnt deshalb mit `git checkout main` (im Update-Block
+  enthalten) bzw. dem Ziel-Tag.
+- **Browser:** Der `frontend`-Job ersetzt die SPA-Dateien; offene Tabs nach Update und Rollback
+  neu laden.
+- **Aufräumen:** Ältere Tags erst löschen, wenn der neue Stand bestätigt ist, und mindestens den
+  direkten Vorgänger behalten, z. B. `docker image rm skriptor/worker-gpu:<Tag>`. Die Dumps in
+  `backups-pre-update/` enthalten personenbezogene Daten, auch gelöschter Konten: nicht länger
+  aufheben als die Images des Stands, von dem sie stammen ([DATENSCHUTZ.md](DATENSCHUTZ.md),
+  Restkopien). Platz mit `docker system df` prüfen: Die Tags teilen sich gemeinsame
+  Layer, ab der ersten geänderten Schicht liegt ein Image doppelt vor. `docker image prune -a` und
+  `docker system prune -a` löschen alle Images ohne Container, also auch die Rollback-Images.
+
 ## Branding & i18n
 
 Marke, Organisation, Logos und Akzentfarben sind über `BRAND_*`-Umgebungsvariablen konfigurierbar
@@ -1558,7 +1699,7 @@ Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Imag
 Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0.2.0:
 `docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
 TOTP-Secrets auf den alten Schlüssel zurück; ohne diesen Schritt startet `migrate` des alten
-Images nicht (unbekannte Revision).
+Images nicht (unbekannte Revision). Vollständiger Ablauf unter „Updates & Rollback“.
 
 **Authenticator verloren** (lokales Konto mit 2FA): `make reset-totp EMAIL=…` (bzw.
 `docker compose exec api python -m app.manage reset-totp --email …`) schaltet die 2FA des Kontos ab
