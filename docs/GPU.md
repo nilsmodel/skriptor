@@ -96,6 +96,12 @@ die GPU über `deploy.resources.reservations.devices`.
 > CI baut dieses Image **nicht** (kein Blackwell-Runner) — Änderungen an `Dockerfile.gpu` daher immer
 > auf der Zielhardware bauen.
 
+> ⚠️ **Der aktuelle Lock ist noch nicht auf der Spark geprüft.** Die Messung oben gilt für den
+> Stand vor dem Update auf transformers 5.24.1, nltk 3.10.4 und whisperx 3.8.7rc1 (samt den
+> ersetzten NGC-Paketen, CHANGELOG, Unreleased). Mit dem aktuellen `requirements-gpu.lock` ist das
+> Image noch nicht auf der Spark gebaut und kein Auftrag mit Alignment und Diarization gelaufen:
+> vor dem Einsatz dort bauen und einen solchen Auftrag laufen lassen.
+
 ### Python-Abhängigkeiten auf dem NGC-Image (bitte nicht „aufräumen")
 
 Das NGC-Image ist **kein** normales PyPI-Umfeld. Diese fünf Eingriffe im `Dockerfile.gpu` sind jeweils
