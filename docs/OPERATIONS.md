@@ -506,6 +506,43 @@ docker compose up -d --build keycloak
 Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
 `Possibly incorrect state of migration` enthalten.
 
+### Sicherheitsupdates beim Neubau
+
+`backend/Dockerfile` (api, CPU-Worker), `frontend/Dockerfile` und `backup/Dockerfile` spielen beim
+Build die Debian- bzw. Alpine-Sicherheitsupdates ein, die im gepinnten Basis-Image noch fehlen
+(`apt-get upgrade`, `apk upgrade`). Docker legt diese Schicht in den Build-Cache: Jedes spätere
+`docker compose up`, `run` oder `build` (auch `make up`) nimmt sie von dort, solange sich
+Basis-Image und Build-Argument nicht ändern, und bringt **keine** neueren Pakete. Die CI baut die
+Schicht bei jedem Lauf neu (Build-Argument `OS_UPGRADE_CACHE_BUST` = Run-ID) und prüft die Images
+mit Trivy.
+
+Frische Updates holen: in der `.env` `OS_UPGRADE_CACHE_BUST` auf einen neuen Wert setzen (z. B.
+das Datum, `OS_UPGRADE_CACHE_BUST=2026-12-04`), dann wie bei jedem Update (Worker vorher drainen,
+„Updates und Neustarts ohne Jobverlust (Drain)“):
+
+```bash
+docker compose up -d --build
+```
+
+- **Der Wert bleibt in der `.env`.** Compose baut die eigenen Images bei jedem `up` und `run`
+  neu (`pull_policy: build`); ohne den Wert (Default `0`) nähme es wieder die alte Schicht aus dem
+  Cache. Ein einmaliges `docker compose build --build-arg OS_UPGRADE_CACHE_BUST=…` hält deshalb
+  nur bis zum nächsten `up`.
+- Neu gebaut werden die Upgrade-Schicht und alles danach (im api-Image auch die
+  Python-Abhängigkeiten, im CPU-Worker torch und der ML-Stack), der Rest kommt aus dem Cache.
+- Die neuen Images ersetzen die unter dem aktuellen `IMAGE_TAG`; der Quellstand ist derselbe. Wer
+  die bisherigen für einen Rollback behalten will, setzt zugleich einen neuen `IMAGE_TAG` („Updates
+  & Rollback“).
+- Alternative: `docker compose build --no-cache`, dann `docker compose up -d`. Das baut alle aktiven
+  Images ohne Cache neu und bleibt danach im Cache, dauert aber länger (mit dem GPU-Worker auch
+  CTranslate2).
+- Der GPU-Worker (`backend/Dockerfile.gpu`) hat keine Upgrade-Schicht; sein Basis-Image (NGC)
+  wird von Hand angehoben (docs/GPU.md), seine apt-Schichten erneuert nur `--no-cache`. Die
+  gebündelte Keycloak hat keinen Paketmanager; Keycloak veröffentlicht Neubauten mit
+  Basis-Updates als Tag `X.Y.Z-N`, die Dependabot vorschlägt. Die übrigen Fremd-Images laufen
+  unverändert; ihre Updates kommen als neue Tags bzw. Digests (Postgres, Redis, Caddy, Prometheus
+  über Dependabot, MinIO von Hand).
+
 ## Updates & Rollback
 
 Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),

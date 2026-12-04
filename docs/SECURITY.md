@@ -500,7 +500,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `backend/Dockerfile`, `frontend/Dockerfile` und `backup/Dockerfile` spielen beim Build die
   Debian- bzw. Alpine-Sicherheitsupdates ein (`apt-get upgrade`, `apk upgrade`), `backup/Dockerfile`
   installiert zudem `age` und den MinIO-Client aus Alpine; diese Schichten hängen also vom
-  Stand der Paketquellen ab und sind nicht bitgenau reproduzierbar;
+  Stand der Paketquellen ab und sind nicht bitgenau reproduzierbar. Die CI baut sie bei jedem Lauf
+  neu (`OS_UPGRADE_CACHE_BUST`), lokal bleiben sie im Build-Cache, bis ein neuer Wert in der `.env`
+  oder `--no-cache` sie erneuert ([OPERATIONS.md](OPERATIONS.md), „Sicherheitsupdates beim
+  Neubau“);
   `minio/*`, das GPU-Basisimage, das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`,
   Dependabot liest die Zeile nicht), torch und der ML-Stack werden von Hand aktualisiert.
 

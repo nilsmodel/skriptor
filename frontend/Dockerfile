@@ -18,8 +18,12 @@ RUN npm run build
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # Alpine security updates the upstream image has not been rebuilt with yet; the
-# digest pins the base, this layer only upgrades installed packages.
-RUN apk upgrade --no-cache
+# digest pins the base, this layer only upgrades installed packages. A new value
+# of OS_UPGRADE_CACHE_BUST runs it again instead of reusing a cached layer (CI:
+# the run ID; compose: .env, default 0; docs/OPERATIONS.md,
+# "Sicherheitsupdates beim Neubau").
+ARG OS_UPGRADE_CACHE_BUST=0
+RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" && apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 CMD ["sh", "-c", "echo built"]

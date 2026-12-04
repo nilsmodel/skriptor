@@ -6,8 +6,13 @@ FROM postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072
 
 # Alpine security updates the upstream image has not been rebuilt with yet, then the
 # two tools. gosu only serves the postgres entrypoint, which this image never runs
-# (and it is a Go binary built with an old toolchain), so it is removed.
-RUN apk upgrade --no-cache \
+# (and it is a Go binary built with an old toolchain), so it is removed. A new value
+# of OS_UPGRADE_CACHE_BUST runs this layer again instead of reusing a cached one
+# (CI: the run ID; compose: .env, default 0; docs/OPERATIONS.md,
+# "Sicherheitsupdates beim Neubau").
+ARG OS_UPGRADE_CACHE_BUST=0
+RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache age minio-client \
     && rm -f /usr/local/bin/gosu
 

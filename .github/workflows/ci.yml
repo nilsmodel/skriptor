@@ -281,12 +281,15 @@ jobs:
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # No cache export for the worker: its multi-GB layers would fill the runner
-      # disk and the repository's Actions cache.
+      # disk and the repository's Actions cache. A new OS_UPGRADE_CACHE_BUST per run
+      # (and attempt) re-runs the apt/apk upgrade layer instead of taking it from
+      # that cache, so Trivy scans the packages of today, not of the first build.
       - name: Build ${{ matrix.name }} image (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           target: ${{ matrix.target }}
+          build-args: OS_UPGRADE_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
           load: true
           tags: skriptor/${{ matrix.name }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}

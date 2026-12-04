@@ -103,6 +103,16 @@ installation.
 - The frontend image applies Alpine security updates at build time
   (`apk upgrade`), like the backend image does for Debian; it no longer waits
   for a rebuilt upstream image (busybox, OpenSSL).
+- The OS security updates of a build no longer stay frozen in the build
+  cache: the `apt-get upgrade`/`apk upgrade` layer of the api, worker,
+  frontend and backup images depends on the new build argument
+  `OS_UPGRADE_CACHE_BUST`. CI sets it per run, so each run upgrades again and
+  Trivy scans today's packages instead of a layer cached since the first
+  build. Compose passes `OS_UPGRADE_CACHE_BUST` from `.env` (default `0`: the
+  build cache as before); to get fresh updates on a server, set a new value
+  there, e.g. the date, keep it and rebuild (docs/OPERATIONS.md,
+  "Sicherheitsupdates beim Neubau"). `docker compose build --no-cache` works
+  too.
 - Argon2id hashing and verification in requests (login, password change,
   disabling 2FA) runs in a worker thread, at most two at a time. A burst of
   logins no longer stalls every other request on the API's single event loop

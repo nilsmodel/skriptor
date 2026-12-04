@@ -22,7 +22,12 @@ FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7af
 
 # Debian security updates the upstream image has not been rebuilt with yet. The
 # digest pins the base; this layer only upgrades installed packages, nothing new.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+# A cached layer keeps the packages of the day it was built: a new value of
+# OS_UPGRADE_CACHE_BUST runs it again (CI: the run ID; compose: .env, default 0;
+# docs/OPERATIONS.md, "Sicherheitsupdates beim Neubau").
+ARG OS_UPGRADE_CACHE_BUST=0
+RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" \
+    && apt-get update && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
