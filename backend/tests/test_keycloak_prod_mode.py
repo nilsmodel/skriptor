@@ -78,7 +78,11 @@ def test_hostname_and_cache_settings_for_production():
 
 def test_base_image_is_pinned_and_updated_by_dependabot():
     (base,) = re.findall(r"^FROM (\S+)", DOCKERFILE, re.M)
-    assert re.fullmatch(r"quay\.io/keycloak/keycloak:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base)
+    # Keycloak tags rebuilds of a release (base image updates) as X.Y.Z-N, and
+    # Dependabot pins that form.
+    assert re.fullmatch(
+        r"quay\.io/keycloak/keycloak:\d+\.\d+\.\d+(-\d+)?@sha256:[0-9a-f]{64}", base
+    )
     # No image: the build is named after the compose project and never pulled.
     assert "image" not in KEYCLOAK
     dependabot = yaml.safe_load((REPO / ".github" / "dependabot.yml").read_text())

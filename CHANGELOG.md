@@ -18,6 +18,9 @@ installation.
    Migration `0006` replaces the e-mail addresses in audit rows by their
    reference and clears the display names of SSO accounts during the automatic
    `migrate`; that cannot be undone. The dump is also the cleanest way back.
+   With the bundled Keycloak (profile `keycloak`) dump its database too
+   (docs/OPERATIONS.md, "Image-Pinning"): Keycloak 26.8.2 migrates the realm
+   data on its first start, and 26.8.0 cannot take that back (see Changed).
 2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
    GPU worker `make up-gpu`). It also creates the new secret files
    `secrets/minio_app_access_key` and `secrets/minio_app_secret_key` (the
@@ -81,6 +84,13 @@ installation.
   checks).
 - pytest 8.3.4 → 9.2.0 (GHSA-6w46-j5rx-g56g). A backend dev dependency:
   it runs the tests and is in no image.
+- Bundled Keycloak 26.8.0 → 26.8.2: 26.8.1 and 26.8.2 fix more than 50
+  CVEs, among them a stored XSS on the login page (CVE-2026-107889), session
+  takeover through an injected `id_token_hint` on logout (CVE-2026-107124),
+  account takeover through an authentication race (CVE-2026-103112), the
+  missing audience check of the Admin REST API (CVE-2026-19688) and
+  unauthenticated denial of service through the theme gzip cache
+  (CVE-2026-110932) and the SAML endpoints.
 - Images with security fixes: PostgreSQL 17.12 (CVE-2026-6460,
   CVE-2026-116306 and further server and `pg_restore` fixes), Prometheus
   3.13.5 (Go `net/http`, `crypto/tls` and HTTP/2 fixes; distrusts the
@@ -739,7 +749,7 @@ installation.
   it.
 - **Bundled Keycloak runs in production mode** (`kc.sh start --optimized`
   instead of `start-dev`). Compose builds a local image from the new
-  `keycloak/Dockerfile`, which now holds the Keycloak pin (still 26.8.0) and
+  `keycloak/Dockerfile`, which now holds the Keycloak pin (26.8.2, below) and
   bakes in the database vendor, the health endpoint and `KC_RELATIVE_PATH`.
   Public URLs come only from `KC_HOSTNAME_URL` (`KC_HOSTNAME_STRICT=true`), and
   `KC_CACHE=local` keeps the single node out of clustering. Realm, users and
@@ -750,6 +760,24 @@ installation.
   now skips the `keycloak` service. `scripts/test-keycloak-prod.sh` (CI)
   builds and starts it for multihost and subpath.
 - Base images: Python 3.13.18, Node.js 22.23.5, Alpine 3.24.4.
+- **Bundled Keycloak 26.8.0 → 26.8.2** (image tag `26.8.2-3`, a rebuild of
+  26.8.2 on an updated base image). The database schema does not change (the
+  Liquibase changelog is the one of 26.8.0), but the first start migrates the
+  realm data ("Migrating older model to 26.8.2"), which 26.8.0 cannot take
+  back: every realm gets the new client scope `kc-admin-api`, a default scope
+  of `admin-cli` and `security-admin-console`, and the client registration
+  policies *Default Roles Disabled* (anonymous and authenticated) and *Full
+  Scope Disabled* (authenticated). The Admin REST API now accepts only tokens
+  with that scope: `kcadm.sh` through `admin-cli`, as docs/OPERATIONS.md uses
+  it, keeps working; your own clients or service accounts that call the Admin
+  API need the `kc-admin-api` scope. Changes that matter only for realms
+  configured for them: SMTP with *Enable StartTLS* fails instead of falling
+  back to plaintext (26.8.1), identity-provider auto-linking needs a verified
+  e-mail or *Trust Email*, SAML 1.1 parsing is off, and protocol mappers on
+  clients can only be managed with `manage-realm`. The bundled realm uses none
+  of these. Back up the Keycloak database, then `docker compose up -d --build
+  keycloak` (single node: the rolling upgrade Keycloak does not support here
+  never happens); the way back is the restore in docs/OPERATIONS.md.
 - Images: Caddy 2.11.7 → 2.11.9, PostgreSQL 17.11 → 17.12 (`postgres`,
   `keycloak-db` and the `pg-backup` image), Redis 7.4.11 → 7.4.12 and
   Prometheus 3.13.4 → 3.13.5 (LTS line), all in place without dump/restore.

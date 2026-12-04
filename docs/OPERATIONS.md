@@ -478,7 +478,10 @@ Caddy vor 2.11.6 kennt die `timeouts`-Optionen der Caddyfiles nicht: Ein Caddy-R
 eine ältere Version braucht auch die Caddyfiles dieses Stands.
 
 Minor-/Patch-Updates von Postgres und Redis laufen in-place, ohne Dump/Restore. **Keycloak**
-migriert sein Datenbankschema beim ersten Start einer neuen Version irreversibel. Vorher sichern:
+migriert beim ersten Start einer neuen Version sein Datenbankschema und die Realm-Daten
+irreversibel, auch bei Patch-Versionen (26.8.2: neuer Client-Scope `kc-admin-api` in jedem Realm,
+ohne den die Admin-REST-API ein Token ablehnt; `kcadm.sh` über `admin-cli` wie in dieser Anleitung
+bekommt ihn automatisch, eigene Clients für die Admin-API brauchen ihn). Vorher sichern:
 
 ```bash
 docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
