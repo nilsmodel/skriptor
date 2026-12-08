@@ -547,19 +547,6 @@ docker compose up -d --build
   von `minio/Dockerfile`; ein neuer Alpine-Build von MinIO erreicht den Host also mit einem neuen
   `OS_UPGRADE_CACHE_BUST`.
 
-### torch im CPU-Worker
-
-Der CPU-Worker installiert torch, torchaudio und torchcodec aus dem PyTorch-CPU-Index in den
-Versionen von `TORCH_SPEC` (derzeit torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0). Der Wert
-steht zweimal, als Default in `backend/Dockerfile` (damit baut und scannt die CI) und als
-Build-Argument des Dienstes `worker` in `docker-compose.yml`; ein Test hält beide gleich. whisperx
-kommt mit `--no-deps` dazu, weil es selbst noch torch 2.8 pinnt; den Rest von `[worker]` löst pip
-gegen diesen torch auf, und ein `pip check` lässt den Build scheitern, wenn etwas nicht
-zusammenpasst. Dependabot sieht `TORCH_SPEC` nicht: torch von Hand anheben (beide Stellen, die
-torchcodec-Version muss zum torch passen), den Worker bauen und einen Auftrag mit Alignment laufen
-lassen. Der GPU-Worker nutzt das torch seines NGC-Images und ist davon nicht betroffen
-(docs/GPU.md).
-
 ## Updates & Rollback
 
 Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),
@@ -713,6 +700,19 @@ die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `
   Restkopien). Platz mit `docker system df` prüfen: Die Tags teilen sich gemeinsame
   Layer, ab der ersten geänderten Schicht liegt ein Image doppelt vor. `docker image prune -a` und
   `docker system prune -a` löschen alle Images ohne Container, also auch die Rollback-Images.
+
+### torch im CPU-Worker
+
+Der CPU-Worker installiert torch, torchaudio und torchcodec aus dem PyTorch-CPU-Index in den
+Versionen von `TORCH_SPEC` (derzeit torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0). Der Wert
+steht zweimal, als Default in `backend/Dockerfile` (damit baut und scannt die CI) und als
+Build-Argument des Dienstes `worker` in `docker-compose.yml`; ein Test hält beide gleich. whisperx
+kommt mit `--no-deps` dazu, weil es selbst noch torch 2.8 pinnt; den Rest von `[worker]` löst pip
+gegen diesen torch auf, und ein `pip check` lässt den Build scheitern, wenn etwas nicht
+zusammenpasst. Dependabot sieht `TORCH_SPEC` nicht: torch von Hand anheben (beide Stellen, die
+torchcodec-Version muss zum torch passen), den Worker bauen und einen Auftrag mit Alignment laufen
+lassen. Der GPU-Worker nutzt das torch seines NGC-Images und ist davon nicht betroffen
+(docs/GPU.md).
 
 ## Branding & i18n
 
