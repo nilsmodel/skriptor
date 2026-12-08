@@ -40,10 +40,10 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   also in genau den Versionen des Locks. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17,
   pyannote-core 6.1 …) das NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr.
   Der Lock ersetzt auch NGC-Pakete, die die Basis-Installation (`pip install .`) behält, weil sie
-  deren offene Anforderungen erfüllen: solche, die für transformers 5 zu alt sind (numpy, regex,
-  safetensors, idna), und solche mit bekannten Schwachstellen (urllib3, certifi, anyio, filelock,
-  fsspec, requests, protobuf, Pillow, msgpack). Die CI prüft den Lock mit pip-audit und seine
-  Hashes gegen PyPI.
+  deren offene Anforderungen erfüllen: solche, die für den ML-Stack zu alt sind (numpy für
+  pyannote-metrics, regex und safetensors für transformers 5, idna für httpx2), und solche mit
+  bekannten Schwachstellen (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
+  msgpack). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI.
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
   whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
   pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
@@ -112,16 +112,27 @@ durch einen echten Fehlschlag motiviert — wer sie entfernt, bricht den GPU-Wor
 | `ffmpeg` installieren | WhisperX ruft `ffprobe`/`ffmpeg` als Binaries auf → sonst `[Errno 2] No such file or directory: 'ffprobe'`. |
 | `pip uninstall -y torchao` | NGCs torchao ist älter, als transformers erwartet; mit `transformers 4.57.6` gesehen: beim **lazy** Zugriff auf `transformers.Pipeline` importiert transformers `torchao.prototype.safetensors.safetensors_utils` → Diarization stirbt mit „Could not import module 'Pipeline'". torchao wird nicht gebraucht (Quantisierung macht CTranslate2). |
 | `torchaudio==2.9.1` pinnen | NGC 25.10 liefert **gar kein** torchaudio. pyannote braucht es, pip nähme das neueste (2.11, gegen torch 2.11 gebaut) → `Could not load _torchaudio.abi3.so` gegen NGC-torch 2.9. 2.9.1 passt zur torch-2.9-ABI. |
-| `whisperx` mit `--no-deps` + `omegaconf` explizit | whisperx pinnt `torch~=2.8.0` → mit Deps `ResolutionImpossible` gegen NGC-torch 2.9. `--no-deps` verliert aber `omegaconf` → separat **mit** Deps installieren (braucht `antlr4-python3-runtime`). |
-| `pip list --format=freeze` (nicht `pip freeze`) | NGC installiert torch aus einem Wheel; `pip freeze` schreibt `torch @ file://…` ohne `==`, der Constraints-`grep` läuft leer und der Build bricht ab. |
+| `whisperx` mit `--no-deps` | whisperx pinnt `torch~=2.8.0` → mit Deps `ResolutionImpossible` gegen NGC-torch 2.9. Seine Laufzeit-Abhängigkeiten (omegaconf samt `antlr4-python3-runtime`, pyannote.audio, transformers …) kommen aus dem Lock. |
+| ML-Schicht aus `requirements-gpu.lock` mit `--no-deps --require-hashes` | Ohne Auflösung kann kein PyPI-Release das NGC-torch ersetzen: Frei aufgelöst hatten torchcodec 0.17, pyannote-core 6.1 … torch 2.15 nachgezogen, danach lud torchaudio nicht mehr. Eine Constraints-Datei statt des Locks hilft nicht: pip bricht mit `resolution-too-deep` ab, weil es die Metadaten von torchaudio und torchcodec nicht mit dem NGC-Vorabrelease von torch vereinbaren kann. |
 
-Unkritisch und ignorierbar: pip-Warnungen „whisperx requires torchaudio~=2.8.0 … incompatible" (reine
-Metadaten-Pins, zur Laufzeit unproblematisch) sowie eine `libtorchcodec_core4.so`-Ladewarnung
-(torchaudio fällt auf ffmpeg zurück). `triton` wirkt in naiven Dep-Checks als fehlend — NGC liefert es
-als **`pytorch-triton`**; PyPI-`triton` bitte **nicht** nachinstallieren. Erwartet sind in einem
-`pip check` außerdem `numba … requires numpy<2.4` und `nvidia-dali-cuda130 … requires
-packaging<=25.0` (kombu 5.7 pinnt mit `[redis]` `packaging==26.3`); beide Pakete bringt das
-NGC-Image mit, der Worker nutzt sie nicht.
+Unkritisch und ignorierbar: eine `libtorchcodec_core4.so`-Ladewarnung (torchaudio fällt auf ffmpeg
+zurück). `triton` wirkt in naiven Dep-Checks als fehlend — NGC liefert es als **`pytorch-triton`**;
+PyPI-`triton` bitte **nicht** nachinstallieren. Ein `pip check` im fertigen Image sollte nur diese
+Zeilen melden (ermittelt per Simulation über die Paketliste des NGC-Images, auf der Spark noch nicht
+geprüft), alle harmlos: Metadaten-Pins, die `--no-deps` bewusst übergeht, oder NGC-Pakete, die der
+Worker nicht nutzt.
+
+- whisperx verlangt `torch~=2.8.0`, `torchaudio~=2.8.0` und `torchvision~=0.23.0` (NGC hat torch
+  2.9.0a0 und torchvision 0.24.0a0): reine Metadaten-Pins, zur Laufzeit unproblematisch.
+- `torchaudio 2.9.1 has requirement torch==2.9.1, but you have torch 2.9.0a0+…nv25.10`: dieselbe
+  ABI, deshalb installiert der Build torchaudio mit `--no-deps`.
+- `numba … requires numpy<2.4` (NGC-numba, ungenutzt).
+- `nvidia-dali-cuda130 … requires packaging<=25.0`: kombu 5.7 pinnt mit `[redis]`
+  `packaging==26.3`; DALI ist ungenutzt.
+- `nvidia-resiliency-ext … requires pynvml`: NGCs eigener Build entfernt pynvml schon; das Paket
+  ist ungenutzt.
+
+Jede andere Zeile ist neu und vor dem Einsatz zu klären.
 
 ## Alternativen (nicht nötig — nur zur Einordnung)
 

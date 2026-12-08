@@ -1059,14 +1059,17 @@ installation.
     the worker only logged `align_skipped`), so the build now stops, like the
     GPU build always did.
   - **GPU worker: not yet verified on the DGX Spark.** The lock is checked
-    against the package list of the NGC 25.10 image, and every wheel
-    downloads for linux/aarch64 cp312 with its hash. A simulated `pip check`
+    against the package list of the NGC 25.10 image, and every package
+    downloads for linux/aarch64 cp312 with its hash (antlr4-python3-runtime
+    as an sdist, which the build compiles, as before). A simulated `pip check`
     over the NGC packages, the base install and the lock finds one new
     metadata conflict: kombu 5.7's `[redis]` extra pins `packaging==26.3`, so
     the base install upgrades NGC's packaging 25.0, while NVIDIA DALI
     (`nvidia-dali-cuda130` 1.51.2, not used by the worker) declares
-    `packaging<=25.0`. The other entries are the known ones: whisperx's torch
-    pins and numba's `numpy<2.4` (docs/GPU.md).
+    `packaging<=25.0`. The other entries are known and harmless; docs/GPU.md
+    now lists every expected line (whisperx's torch, torchaudio and
+    torchvision pins, torchaudio's `torch==2.9.1`, numba's `numpy<2.4` and
+    NGC's own nvidia-resiliency-ext without pynvml).
     Build the image on the target and run a job with alignment and
     diarization before relying on it (docs/GPU.md); to go back, rebuild the
     GPU worker from the previous version.
