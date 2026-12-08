@@ -60,9 +60,12 @@ flow and useful `make` targets (`make logs S=<service>`, `make ps`,
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install --require-hashes -r requirements.lock  # exact base deps = what the API image ships
-pip install ".[dev]"          # base + dev tools (ruff, pytest, testcontainers)
+pip install --require-hashes -r requirements-dev.lock  # base deps of the API image + dev tools
 ```
+
+`requirements-dev.lock` is `requirements.lock` plus the `[dev]` extra (ruff, pytest,
+testcontainers and what they pull in), all hashed; it is what the `backend` CI job
+installs. The project itself is not installed: run the tools from `backend/`.
 
 For the ML/worker stack (heavy), install it the way the CPU worker image does
 (the worker stage of `backend/Dockerfile`): only the wheels of `TORCH_SPEC` from the
@@ -91,11 +94,24 @@ whisperx 3.8.7rc1 declares (torch 2.8, which has known vulnerabilities, torchvis
 
 Base dependencies are pinned in `pyproject.toml` **and** locked with hashes (full
 tree) in `backend/requirements.lock`, which the API image installs with
-`pip install --require-hashes`. After changing `[project].dependencies` (also on
-Dependabot PRs), run `make lock` (needs [uv](https://docs.astral.sh/uv/)) and commit
-both files. Dependabot does not read the lock, so transitive pins only move when you
-re-lock: run `make lock UV_ARGS=--upgrade` at least monthly. CI fails on a stale lock,
-and so does the API image build (`pip check`).
+`pip install --require-hashes`. After changing `[project].dependencies` or the `[dev]`
+extra (also on Dependabot PRs), run `make lock` (needs [uv](https://docs.astral.sh/uv/))
+and commit `pyproject.toml`, `requirements.lock` and `requirements-dev.lock`. Dependabot
+does not read the locks, so transitive pins only move when you re-lock: run `make lock
+UV_ARGS=--upgrade` at least monthly. CI fails on a stale lock, and so does the API
+image build (`pip check`).
+
+The Python tools of the other CI jobs have their own locks in `ci/`: each
+`requirements-*.in` names a tool at an exact version, the `.txt` next to it locks it
+with hashes. After changing an `.in` file, run `make lock-ci`: it takes only releases
+that are at least 7 days old, like Dependabot's cooldown, and CI rejects a pin that is
+younger. On a Dependabot PR for `ci/`, check out its branch, run `make lock-ci` and push
+the result: Dependabot re-compiles the `.txt` with pip-compile, not with uv's universal
+resolution, so CI may report the lock as stale until then.
+
+Before any job installs from a lock, the `locks` CI job checks all of them: only pins,
+hashes and comments (pip would obey an option line such as `--extra-index-url`), pins
+that match their sources, and hashes that PyPI publishes for that release.
 
 The GPU worker's ML layer is pinned separately in `backend/requirements-gpu.lock`
 (installed with `--no-deps`, so nothing can replace the NGC torch). Change a pin there
@@ -203,7 +219,7 @@ enforces key parity) and keep technical jargon out of the UI.
 - **Open a PR against `main`.** In the description, explain the *what* and the
   *why*, link any related issue, and note security or migration impact. If you
   changed the data model, include the Alembic migration.
-- **CI must be green.** All CI jobs (`backend`, `frontend`, `compose`,
+- **CI must be green.** All CI jobs (`locks`, `backend`, `frontend`, `compose`,
   `audit`, `images`, `secrets`; see the README's Testing section) must pass;
   the Trivy scan of the CPU worker image is report-only. Maintainers review
   after that.

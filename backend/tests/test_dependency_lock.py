@@ -246,3 +246,51 @@ def test_kombu_is_declared_with_its_redis_extra():
     deps = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
     kombu = [d for d in deps if _norm(re.split(r"[\[=]", d)[0]) == "kombu"]
     assert kombu and "[redis]" in kombu[0], f"{kombu}: declare kombu[redis]"
+
+
+# ---- hashed locks of tools: CI installs nothing without hashes ---------------------
+def _pins(lines: list[str]) -> dict[str, str]:
+    return {_norm(m[1]): m[2] for line in lines if (m := _PIN.match(line))}
+
+
+def _assert_hashed_pins_only(name: str, lines: list[str]) -> None:
+    unexpected = [line for line in lines if line and not _LOCK_LINE.fullmatch(line)]
+    assert not unexpected, f"unexpected lines in {name}: {unexpected}"
+    for i, line in enumerate(lines):
+        if _PIN.match(line):
+            assert lines[i + 1].lstrip().startswith("--hash=sha256:"), f"{line!r} has no hash"
+
+
+_DEV_LOCK = (_ROOT / "requirements-dev.lock").read_text().splitlines()
+
+
+def test_dev_lock_is_the_base_lock_plus_the_pinned_dev_tools():
+    _assert_hashed_pins_only("requirements-dev.lock", _DEV_LOCK)
+    dev = _pins(_DEV_LOCK)
+    # The tests run on exactly the versions the api image ships.
+    assert dev.items() >= _locked().items(), "requirements-dev.lock is stale: run make lock"
+    extra = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"][
+        "optional-dependencies"
+    ]["dev"]
+    for dep in extra:
+        m = _PIN.match(dep)
+        assert m, f"{dep!r}: dev dependencies must be pinned with =="
+        assert dev.get(_norm(m[1])) == m[2], f"{dep} not in requirements-dev.lock: run make lock"
+
+
+_CI_TOOLS = _ROOT.parent / "ci"
+
+
+@pytest.mark.parametrize(
+    "source", sorted(_CI_TOOLS.glob("requirements-*.in")), ids=lambda p: p.name
+)
+def test_ci_tool_lock_pins_its_tools_with_hashes(source):
+    lock = source.with_suffix(".txt")
+    lines = lock.read_text().splitlines()
+    _assert_hashed_pins_only(lock.name, lines)
+    pins = _pins(lines)
+    for req in source.read_text().splitlines():
+        if req and not req.startswith("#"):
+            m = _PIN.match(req)
+            assert m, f"{req!r}: CI tools must be pinned with =="
+            assert pins.get(_norm(m[1])) == m[2], f"{req} not in {lock.name}: run make lock-ci"

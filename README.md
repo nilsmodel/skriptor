@@ -369,8 +369,10 @@ operator duties; it is not legal advice.
 
 CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on every PR and weekly:
 
-- **backend** — `backend/requirements.lock` checked against `pyproject.toml` and PyPI,
-  then `ruff check` + `ruff format --check` + `pytest` on exactly the locked versions: unit tests for the
+- **locks** — the hashed locks (`backend/requirements.lock`, `backend/requirements-dev.lock`
+  with the dev tools, the CI tool locks in `ci/`, the GPU lock's hashes) checked against
+  their sources and PyPI, before the jobs that install from them start.
+- **backend** — `ruff check` + `ruff format --check` + `pytest` on exactly the locked versions: unit tests for the
   security-critical pure logic plus integration tests against real PostgreSQL 17 +
   Redis 7 via testcontainers (locally this needs Docker) — login/lockout, CSRF,
   RBAC, tenant isolation, admin guards and the jobs API.
@@ -386,7 +388,7 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
 - **images** — builds the api, CPU worker, frontend, backup and MinIO images (no
   push) and scans them with Trivy (HIGH/CRITICAL with an available fix; the worker
   is report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
-  lock's hashes are checked against PyPI in the backend job.
+  lock's hashes are checked against PyPI in the locks job.
 - **secrets** — gitleaks over the full git history.
 
 ### End-to-end smoke test

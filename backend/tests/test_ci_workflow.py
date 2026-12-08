@@ -93,3 +93,43 @@ def test_trivy_cli_is_checksum_verified_and_nothing_comes_from_the_cache():
     # cache: no vulnerability database from the Actions cache either.
     assert scan["with"]["skip-setup-trivy"] is True and scan["with"]["cache"] is False
     assert "version" not in scan["with"]
+
+
+def _needs(job: str) -> list[str]:
+    needs = JOBS[job].get("needs", [])
+    return [needs] if isinstance(needs, str) else needs
+
+
+def test_jobs_install_from_a_lock_only_after_the_lock_check():
+    # pip obeys option lines in a requirements file (--extra-index-url and the like), and
+    # code of an installed package runs in the job: the format, pin and PyPI hash checks
+    # come first, in a job of their own that every installing job waits for.
+    check = _step("locks", "Locks in sync")["run"]
+    assert "check requirements.lock lock pyproject.toml" in check
+    assert "check requirements-dev.lock lock " in check
+    assert "for src in ../ci/requirements-*.in; do" in check
+    # The 7-day rule of `make lock-ci` holds for the committed CI tool locks too.
+    assert 'check "${src%.in}.txt" lock-ci "$src" --exclude-newer "$cutoff"' in check
+    installing = {
+        name
+        for name, step in _steps()
+        if re.search(r"pip install [^\n]*-r \S+\.(lock|txt)", step.get("run", ""))
+    }
+    assert "backend" in installing and "audit" in installing
+    for name in installing:
+        assert "locks" in _needs(name), name
+    assert not any("pip install" in step.get("run", "") for step in JOBS["locks"]["steps"])
+
+
+def test_python_tools_come_only_from_hash_locks():
+    # No unpinned `pip install pip`, no `pip install .[dev]` resolving at run time.
+    installs = [
+        (name, cmd)
+        for name, step in _steps()
+        for cmd in re.findall(r"pip install[^\n]*", step.get("run", ""))
+    ]
+    assert installs
+    for name, cmd in installs:
+        assert re.fullmatch(
+            r"pip install --require-hashes --only-binary=:all: -r \S+\.(lock|txt)", cmd
+        ), (name, cmd)

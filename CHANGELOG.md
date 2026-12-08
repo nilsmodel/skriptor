@@ -488,6 +488,24 @@ installation.
   later runs, pull requests included, would have restored unchecked. Each
   matrix job now downloads the database afresh. Dependabot does not track the
   CLI version: change version and checksum together.
+- CI installs its Python tools only from hash locks, as wheels. The backend
+  job used to upgrade pip to whatever was newest and to install the dev tools
+  with `pip install ".[dev]"`, which pinned ruff, pytest, pytest-asyncio and
+  testcontainers but resolved everything they pull in (pluggy, docker,
+  requests, …) and the setuptools build backend at run time, unhashed; the
+  audit job installed pip-audit's whole tree the same way. Code from such a
+  package could fake test and audit results or, on `main`, poison the Actions
+  cache. The new `backend/requirements-dev.lock` is `requirements.lock` plus
+  the `[dev]` extra (`make lock` writes both; the project itself is no longer
+  installed, the tests import `app/` from `backend/`), pip-audit comes from
+  `ci/requirements-audit.txt` (`make lock-ci`, only releases at least 7 days
+  old; CI rejects a younger pin). A new job `locks` checks every lock (only
+  pins, hashes and comments, pins in sync with their sources, hashes published
+  on PyPI) before any job that installs from one starts; branch protection has
+  to require it too, since GitHub reports a skipped job as successful.
+  Dependabot proposes updates for `ci/` but re-compiles the lock with
+  pip-compile: run `make lock-ci` on its branch. Developers install with `pip
+  install --require-hashes -r requirements-dev.lock` (CONTRIBUTING.md).
 
 ### Added
 

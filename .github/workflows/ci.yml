@@ -25,10 +25,86 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
+  # The hashed Python locks, checked before any job installs from them: pip obeys option
+  # lines such as --extra-index-url in a requirements file, and code of an installed
+  # package runs in that job (on main it could poison the Actions cache). Every job that
+  # installs from a lock needs this one (backend/tests/test_ci_workflow.py). Branch
+  # protection must require it as well: GitHub reports a skipped job as successful, so
+  # the jobs skipped after a failed lock check would not block a merge on their own.
+  locks:
     runs-on: ubuntu-latest
     # Every job has a time limit (GitHub's default is 6 hours), roughly five times
     # its usual duration.
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # 0.13.10 fixes GHSA-vjvj-3m3f-fgmm. setup-uv 10.4.0 predates it and does not know
+          # its checksum: sha256 of uv-x86_64-unknown-linux-gnu.tar.gz from the release.
+          version: "0.13.10"
+          checksum: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
+          enable-cache: false
+      # The api image installs requirements.lock, the backend job requirements-dev.lock
+      # (the base lock plus the dev tools), the audit job pip-audit from ci/.
+      - name: Locks in sync with their sources
+        run: |
+          d="$(mktemp -d)"
+          # check <lock> <make target> <sources and options of `uv pip compile`>
+          check() {
+            lock="$1" target="$2"
+            shift 2
+            # Only pins, hashes and comments: pip obeys option lines such as --index-url.
+            bad="$(grep -vE '^((#.*|    #.*|[a-z0-9][a-z0-9._-]*==[^ ;\\]+( ; .+)? \\|    --hash=sha256:[0-9a-f]{64}( \\)?))?$' "$lock" || true)"
+            if [ -n "$bad" ]; then echo "::error::unexpected lines in $lock: $bad"; exit 1; fi
+            # Pins match a re-resolution that prefers the committed versions.
+            cp "$lock" "$d/seeded.lock"
+            uv pip compile "$@" --universal --python-version 3.13 \
+              --generate-hashes --quiet -o "$d/seeded.lock" \
+              || { echo "::error::$lock does not resolve from its sources - run 'make $target'"; exit 1; }
+            diff <(grep -E '^[^#[:space:]]' "$lock") <(grep -E '^[^#[:space:]]' "$d/seeded.lock") \
+              || { echo "::error::$lock is stale - run 'make $target'"; exit 1; }
+            # Every committed hash belongs to that release on PyPI (fresh, unseeded resolution;
+            # hash lists may grow when PyPI adds files to a release).
+            grep -E '^[^#[:space:]]' "$lock" | sed 's/ \\$//' > "$d/pins.txt"
+            uv pip compile "$@" -c "$d/pins.txt" --universal --python-version 3.13 \
+              --generate-hashes --quiet -o "$d/fresh.lock"
+            unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' "$lock" | sort -u) \
+              <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
+            if [ -n "$unknown" ]; then echo "::error::$lock: hashes not published on PyPI: $unknown"; exit 1; fi
+          }
+          check requirements.lock lock pyproject.toml
+          check requirements-dev.lock lock pyproject.toml --extra dev -c requirements.lock
+          # The CI tools take only releases that are at least 7 days old, as `make lock-ci`
+          # does: a pin released later does not resolve.
+          cutoff="$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')"
+          for src in ../ci/requirements-*.in; do
+            check "${src%.in}.txt" lock-ci "$src" --exclude-newer "$cutoff"
+          done
+      # The GPU image installs requirements-gpu.lock with --no-deps and CI never builds it,
+      # so a bad hash would surface only on the GPU host: every committed hash must belong
+      # to that release on PyPI (the format is checked by tests/test_dependency_lock.py).
+      - name: GPU lock hashes published on PyPI
+        run: |
+          d="$(mktemp -d)"
+          grep -E '^[^#[:space:]]' requirements-gpu.lock | sed 's/ \\$//' > "$d/pins.txt"
+          uv pip compile "$d/pins.txt" --no-deps --generate-hashes --python-version 3.12 \
+            --python-platform aarch64-manylinux_2_28 --quiet -o "$d/fresh.lock"
+          unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements-gpu.lock | sort -u) \
+            <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
+          if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
+
+  backend:
+    needs: locks
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     # GitHub-hosted runners ship a working Docker daemon, so the integration
     # tests bring up REAL Postgres 17 + Redis 7 via testcontainers-python (see
@@ -48,53 +124,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          # 0.13.10 fixes GHSA-vjvj-3m3f-fgmm. setup-uv 10.4.0 predates it and does not know
-          # its checksum: sha256 of uv-x86_64-unknown-linux-gnu.tar.gz from the release.
-          version: "0.13.10"
-          checksum: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
-          enable-cache: false
-      # The api image installs this hashed lock; check it before anything installs it.
-      - name: Lock in sync with pyproject.toml
+      # Tests run against exactly the locked versions, and the dev tools and everything
+      # they pull in come hashed from the same lock. The project itself is not
+      # installed: pytest imports app/ from this directory.
+      - name: Install (locked base + dev tools)
         run: |
-          d="$(mktemp -d)"
-          # Only pins, hashes and comments: pip obeys option lines such as --index-url.
-          bad="$(grep -vE '^((#.*|    #.*|[a-z0-9][a-z0-9._-]*==[^ ;\\]+( ; .+)? \\|    --hash=sha256:[0-9a-f]{64}( \\)?))?$' requirements.lock || true)"
-          if [ -n "$bad" ]; then echo "::error::unexpected lines in requirements.lock: $bad"; exit 1; fi
-          # Pins match a re-resolution that prefers the committed versions.
-          cp requirements.lock "$d/seeded.lock"
-          uv pip compile pyproject.toml --universal --python-version 3.13 \
-            --generate-hashes --quiet -o "$d/seeded.lock"
-          diff <(grep -E '^[^#[:space:]]' requirements.lock) <(grep -E '^[^#[:space:]]' "$d/seeded.lock") \
-            || { echo "::error::backend/requirements.lock is stale - run 'make lock'"; exit 1; }
-          # Every committed hash belongs to that release on PyPI (fresh, unseeded resolution;
-          # hash lists may grow when PyPI adds files to a release).
-          grep -E '^[^#[:space:]]' requirements.lock | sed 's/ \\$//' > "$d/pins.txt"
-          uv pip compile pyproject.toml -c "$d/pins.txt" --universal --python-version 3.13 \
-            --generate-hashes --quiet -o "$d/fresh.lock"
-          unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements.lock | sort -u) \
-            <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
-          if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
-      # The GPU image installs requirements-gpu.lock with --no-deps and CI never builds it,
-      # so a bad hash would surface only on the GPU host: every committed hash must belong
-      # to that release on PyPI (the format is checked by tests/test_dependency_lock.py).
-      - name: GPU lock hashes published on PyPI
-        run: |
-          d="$(mktemp -d)"
-          grep -E '^[^#[:space:]]' requirements-gpu.lock | sed 's/ \\$//' > "$d/pins.txt"
-          uv pip compile "$d/pins.txt" --no-deps --generate-hashes --python-version 3.12 \
-            --python-platform aarch64-manylinux_2_28 --quiet -o "$d/fresh.lock"
-          unknown="$(comm -23 <(grep -oE 'sha256:[0-9a-f]{64}' requirements-gpu.lock | sort -u) \
-            <(grep -oE 'sha256:[0-9a-f]{64}' "$d/fresh.lock" | sort -u))"
-          if [ -n "$unknown" ]; then echo "::error::hashes not published on PyPI: $unknown"; exit 1; fi
-      # Tests run against exactly the locked versions: dev tools may not move them.
-      - name: Install (locked base + dev)
-        run: |
-          python -m pip install --upgrade pip
-          pip install --require-hashes --only-binary=:all: -r requirements.lock
-          grep -E '^[^#[:space:]]' requirements.lock | sed 's/ \\$//' > "$RUNNER_TEMP/lock-pins.txt"
-          pip install ".[dev]" -c "$RUNNER_TEMP/lock-pins.txt"
+          pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
       - name: Lint (ruff)
         run: ruff check app tests
       - name: Format check (ruff)
@@ -264,6 +299,7 @@ jobs:
 
   # Known vulnerabilities in both backend locks and the whole frontend tree.
   audit:
+    needs: locks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -278,7 +314,7 @@ jobs:
           node-version: "22"
       - name: pip-audit (backend/requirements.lock)
         run: |
-          python -m pip install "pip-audit==2.10.1"
+          python -m pip install --require-hashes --only-binary=:all: -r ci/requirements-audit.txt
           pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements.lock
       # The ML layer of the GPU image, including the NGC base packages it replaces.
       # Dependabot does not read this lock.

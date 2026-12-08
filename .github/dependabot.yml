@@ -38,6 +38,25 @@ updates:
       - dependency-name: onnxruntime
       - dependency-name: omegaconf
 
+  # Python tools of the CI jobs: ci/requirements-*.in name them, the .txt next to each
+  # locks them with hashes (`make lock-ci`, releases at least 7 days old). Dependabot
+  # re-compiles a .txt with pip-compile, not with uv's universal resolution: run
+  # `make lock-ci` on its PR's branch and push the result (the CI's locks job fails on
+  # a lock whose pins `make lock-ci` would change).
+  - package-ecosystem: pip
+    directory: /ci
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
   # Frontend: package.json + package-lock.json.
   - package-ecosystem: npm
     directory: /frontend

@@ -6,7 +6,7 @@ COMPOSE := docker compose
 .PHONY: help secrets env up up-gpu down restart build logs ps config migrate \
         create-admin approve unlock reset-totp audit-ref finish-erasures retention-preview \
         retention-run erasure-export erasure-replay erasure-forget restore-probe trust-ca fmt \
-        lock lock-gpu clean
+        lock lock-gpu lock-ci clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -96,13 +96,27 @@ trust-ca: ## (macOS) Trust Caddy's dev root CA so browsers/backend accept *.loca
 fmt: ## Format/lint backend
 	$(COMPOSE) run --rm api ruff check --fix app && $(COMPOSE) run --rm api ruff format app
 
-lock: ## Re-lock backend base deps after editing pyproject.toml (UV_ARGS=--upgrade: bump all)
+lock: ## Re-lock backend base deps + dev tools after editing pyproject.toml (UV_ARGS=--upgrade: bump all)
 	cd backend && uv pip compile pyproject.toml --universal --python-version 3.13 \
 	  --generate-hashes --quiet $(UV_ARGS) -o requirements.lock
+	cd backend && uv pip compile pyproject.toml --extra dev -c requirements.lock --universal \
+	  --python-version 3.13 --generate-hashes --quiet $(UV_ARGS) -o requirements-dev.lock
 
 lock-gpu: ## Re-hash backend/requirements-gpu.lock after editing a pin (then verify on the GPU)
 	cd backend && uv pip compile requirements-gpu.lock --no-deps --generate-hashes \
 	  --python-version 3.12 --python-platform aarch64-manylinux_2_28 --quiet -o requirements-gpu.lock
+
+# The CI tools in ci/ take only releases that are at least 7 days old, like
+# Dependabot's cooldown (uv's --exclude-newer; the CI's locks job checks it too).
+# The header names this target, not the cutoff: a run that moves no pin changes nothing.
+CI_LOCK_CUTOFF = $(shell python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) - d.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+
+lock-ci: ## Re-lock the CI tools after editing ci/*.in and on Dependabot PRs (UV_ARGS=--upgrade: bump all)
+	for f in ci/requirements-*.in; do \
+	  uv pip compile "$$f" --universal --python-version 3.13 --generate-hashes --quiet \
+	    --exclude-newer "$(CI_LOCK_CUTOFF)" --custom-compile-command "make lock-ci" \
+	    $(UV_ARGS) -o "$${f%.in}.txt" || exit 1; \
+	done
 
 clean: ## Stop and remove volumes (DESTROYS DATA)
 	$(COMPOSE) down -v

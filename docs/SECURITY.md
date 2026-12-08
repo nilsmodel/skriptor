@@ -382,7 +382,16 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   gegen PyPI und testet mit genau diesen Versionen; der API-Build scheitert an einem veralteten
   Lock (`pip check`). Die Laufzeit-Images von API und CPU-Worker enthalten kein pip (das GPU-Image
   behält das pip der NGC-Basis). Die Hashes des GPU-Locks (`requirements-gpu.lock`) prüft die CI
-  ebenfalls gegen PyPI; das GPU-Image baut sie nicht.
+  ebenfalls gegen PyPI; das GPU-Image baut sie nicht. Auch ihre eigenen Python-Werkzeuge
+  installiert die CI nur mit Hashes und nur als Wheels: ruff, pytest und testcontainers samt
+  Abhängigkeiten aus `backend/requirements-dev.lock` (der Basis-Lock plus die Dev-Werkzeuge, ohne
+  das Projekt selbst zu bauen), pip-audit aus `ci/requirements-audit.txt` (`make lock-ci`: nur
+  Releases, die mindestens 7 Tage alt sind; jüngere Pins lehnt die CI ab). Alle diese Locks prüft
+  der Job `locks`, bevor ein anderer Job aus ihnen installiert: pip befolgt Optionszeilen wie
+  `--extra-index-url`, und der Code eines installierten Pakets läuft im Job. Der Branch-Schutz
+  muss auch `locks` verlangen, denn einen übersprungenen Job meldet GitHub als erfolgreich.
+  Dependabot kompiliert die `.txt` in `ci/` mit pip-compile statt mit uvs universeller Auflösung;
+  auf dem Branch eines solchen PRs deshalb `make lock-ci` ausführen.
 - **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
   `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
 - **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
