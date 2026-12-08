@@ -393,9 +393,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend-, Backup- und
   MinIO-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO blockierend, Worker nur
   berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
-  Begründung in `.gitleaksignore`). Trivy prüft die Go-Module von Programmen nicht, die ein
-  Alpine-Paket installiert (MinIO-Server und -Client, age): Diese Gates decken nur die Alpine-Pakete
-  selbst ab. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, Prometheus, Keycloak) scannt die
+  Begründung in `.gitleaksignore`). Die CLIs von Trivy und gitleaks lädt die CI aus dem Release und
+  prüft sie gegen einen gepinnten SHA-256; Trivy nimmt weder sein Programm noch seine Datenbank aus
+  dem Actions-Cache, in den Code eines früheren Laufs hätte schreiben können. Trivy prüft die
+  Go-Module von Programmen nicht, die ein Alpine-Paket installiert (MinIO-Server und -Client, age):
+  Diese Gates decken nur die Alpine-Pakete selbst ab. Die Fremd-Images aus Compose (Postgres, Redis,
+  Caddy, Prometheus, Keycloak) scannt die
   CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
   `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
   einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle

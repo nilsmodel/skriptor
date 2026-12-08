@@ -479,6 +479,15 @@ installation.
   floating `buildx-stable-1` tag points to today) instead of following that
   tag. Dependabot does not read the line; it is bumped by hand like the
   BuildKit frontend (docs/OPERATIONS.md, "Image-Pinning").
+- CI: the Trivy CLI of the image scan is downloaded from its release and
+  checked against a pinned SHA-256, as gitleaks is; trivy-action's own
+  installer (`setup-trivy`) compared it only with the checksums file of the
+  same release. The scan also takes neither the binary nor the vulnerability
+  database from the GitHub Actions cache any more (`cache: false`): code that
+  ran in an earlier job on `main` could have planted an entry there, which
+  later runs, pull requests included, would have restored unchecked. Each
+  matrix job now downloads the database afresh. Dependabot does not track the
+  CLI version: change version and checksum together.
 
 ### Added
 

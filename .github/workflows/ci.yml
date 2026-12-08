@@ -341,12 +341,28 @@ jobs:
           tags: skriptor/${{ matrix.name }}:ci
           cache-from: ${{ matrix.name == 'frontend' && 'type=gha,scope=frontend' || '' }}
           cache-to: ${{ matrix.name == 'frontend' && 'type=gha,mode=max,scope=frontend' || '' }}
-      # trivy-action >= 0.35.0 only (GHSA-69fq-xp46-6x23); the Trivy CLI version is
-      # set explicitly rather than taken from the action's default.
+      # The Trivy CLI from its release tarball, checked against a pinned sha256 like
+      # gitleaks: the action's installer only compares it with the checksums file of
+      # the same release. Dependabot does not track it: change both values together.
+      - name: Install Trivy CLI (checksum-verified)
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/trivy.tgz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+      # trivy-action >= 0.35.0 only (GHSA-69fq-xp46-6x23). It runs the CLI installed
+      # above and uses no Actions cache: neither the binary nor the vulnerability
+      # database comes from a cache entry that code of an earlier run could have written.
       - name: Trivy scan ${{ matrix.name }} (HIGH/CRITICAL with a fix)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          version: v0.77.0
+          skip-setup-trivy: true
+          cache: false
           image-ref: skriptor/${{ matrix.name }}:ci
           scanners: vuln
           severity: CRITICAL,HIGH

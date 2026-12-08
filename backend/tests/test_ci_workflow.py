@@ -82,3 +82,14 @@ def test_buildkit_daemon_is_digest_pinned():
     assert re.fullmatch(
         r"image=moby/buildkit:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", setup["with"]["driver-opts"]
     )
+
+
+def test_trivy_cli_is_checksum_verified_and_nothing_comes_from_the_cache():
+    install = _step("images", "Install Trivy CLI")
+    assert re.fullmatch(r"[0-9a-f]{64}", install["env"]["TRIVY_SHA256"])
+    assert '"${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -' in install["run"]
+    (scan,) = [s for _, s in _steps() if s.get("uses", "").startswith("aquasecurity/trivy-action@")]
+    # skip-setup-trivy: the action's installer neither downloads nor caches a binary;
+    # cache: no vulnerability database from the Actions cache either.
+    assert scan["with"]["skip-setup-trivy"] is True and scan["with"]["cache"] is False
+    assert "version" not in scan["with"]
