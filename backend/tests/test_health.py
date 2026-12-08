@@ -217,7 +217,9 @@ def test_worker_heartbeat_survives_broker_reconnect(tmp_path):
         assert _wait_for(hb.exists), log_path.read_text()[-3000:]
 
         # Drop the worker's consuming connection (blocked in BRPOP) on the server side.
-        r = redis.Redis(host=settings.redis_host, port=settings.redis_port)
+        r = redis.Redis(
+            host=settings.redis_host, port=settings.redis_port, password=settings.redis_password
+        )
 
         def _consuming() -> list[str]:
             return [c["id"] for c in r.client_list() if c["cmd"] == "brpop"]

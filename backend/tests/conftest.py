@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import secrets
 import socket
 import uuid
 from types import SimpleNamespace
@@ -60,8 +61,12 @@ def _reserve_ports() -> tuple[int, int]:
 
 # Fixed host ports: the app's engines are built from them at import, long before
 # the containers start (assumes a local Docker daemon: Docker Desktop, CI runner).
+# The containers publish them on loopback only and get fresh passwords per test
+# session: a developer's machine must not offer them to its network.
 _DB_HOST = "127.0.0.1"
 _PG_PORT, _REDIS_PORT = _reserve_ports()
+_PG_PASSWORD = secrets.token_hex(16)
+_REDIS_PASSWORD = secrets.token_hex(16)
 
 # ---------------------------------------------------------------------------
 # 2. Point app Settings at the containers + set test-friendly cookie/CSRF/limits.
@@ -71,11 +76,11 @@ os.environ.update(
         "POSTGRES_HOST": _DB_HOST,
         "POSTGRES_PORT": str(_PG_PORT),
         "POSTGRES_USER": "whisperx",
-        "POSTGRES_PASSWORD": "whisperx_test_pw",
+        "POSTGRES_PASSWORD": _PG_PASSWORD,
         "POSTGRES_DB": "whisperx",
         "REDIS_HOST": _DB_HOST,
         "REDIS_PORT": str(_REDIS_PORT),
-        "REDIS_PASSWORD": "",
+        "REDIS_PASSWORD": _REDIS_PASSWORD,
         # Signing key for CSRF HMAC + session/TOTP crypto.
         "APP_SECRET_KEY": "test-app-secret-key-do-not-use-in-prod-0123456789",
         # Origin used by the CSRF Origin allowlist and the httpx test client.
@@ -122,7 +127,7 @@ _admin_engine = create_engine(settings.database_url_sync, future=True)
 
 import redis as _redis_sync  # noqa: E402
 
-_redis_flusher = _redis_sync.Redis(host=_DB_HOST, port=_REDIS_PORT, db=0)
+_redis_flusher = _redis_sync.Redis(host=_DB_HOST, port=_REDIS_PORT, db=0, password=_REDIS_PASSWORD)
 
 _TABLES = (
     "audit_events, transcript_artifacts, jobs, users, runtime_settings, retention_runs, "
@@ -185,11 +190,15 @@ def _infra():
         pg = PostgresContainer(
             _PG_IMAGE,
             username="whisperx",
-            password="whisperx_test_pw",  # noqa: S106 — throwaway container credential
+            password=_PG_PASSWORD,
             dbname="whisperx",
             driver="psycopg",  # psycopg3 (the app's driver); psycopg2 is not installed
-        ).with_bind_ports(5432, _PG_PORT)
-        redis = RedisContainer(_REDIS_IMAGE).with_bind_ports(6379, _REDIS_PORT)
+        )
+        redis = RedisContainer(_REDIS_IMAGE, password=_REDIS_PASSWORD)
+        # Loopback only: the Docker SDK takes (host_ip, port), while with_bind_ports
+        # would publish on every interface of the host.
+        pg.ports["5432"] = (_DB_HOST, _PG_PORT)
+        redis.ports["6379"] = (_DB_HOST, _REDIS_PORT)
     except DockerException as exc:
         if _REQUIRE_DOCKER:
             raise

@@ -454,6 +454,12 @@ installation.
   covers the whole frontend tree, dev dependencies included, and fails from
   `moderate` on (before: runtime dependencies, from `high`), as Dependabot
   raises alerts for both.
+- The integration tests' throwaway PostgreSQL and Redis containers publish
+  their ports on `127.0.0.1` only and get random passwords per test session.
+  Before, testcontainers published them on every interface of the
+  developer's machine, PostgreSQL with a password from the repository and
+  Redis without one, so anyone on the same network could reach the test
+  databases while a test run lasted.
 
 ### Added
 
