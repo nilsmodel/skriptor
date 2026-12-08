@@ -1223,13 +1223,22 @@ installation.
   database names and table columns its commands use, that each shell block
   parses, and, with stubbed `docker` and `make`, that a failing step stops
   the rest of its chain.
-- docs/SECURITY.md lists two more known limitations. **MinIO:** the project
-  is archived; the stack now builds MinIO from Alpine's package of the last
+- docs/SECURITY.md lists more known limitations. **MinIO:** the project is
+  archived; the stack now builds MinIO from Alpine's package of the last
   community release (see Security), which still has open advisories, several
   without a fix, and in multihost mode its S3 API is public (the S3 site
   refuses the requests that trigger them). Moving to a maintained S3 server
-  remains open. **NGC base:** the GPU image keeps Jupyter and other tools of the NGC image with
-  known advisories that the worker never imports.
+  remains open. **NGC base:** the GPU image keeps Jupyter and other tools of
+  the NGC image with known advisories that the worker never imports.
+  **Third-party images:** the open findings of the Caddy (among them a crash
+  of its HTTP/1 server, GO-2026-6859), PostgreSQL, Redis, Keycloak and
+  Prometheus images, and the upstream rebuilds that close them once they are
+  past the 7-day cooldown. **CPU worker:** the Debian findings without a fix
+  (ffmpeg, libxml2) and how decoding is bounded. **GitHub Actions:** the npm
+  packages bundled in the pinned actions. Also the Go modules of
+  Alpine-packaged programs (MinIO, `mcli`, age), which Trivy does not report.
+  A closing table lists every known advisory that stays open, why, and what
+  closes it.
 
 ## [0.2.0] — 2026-12-02
 

@@ -391,9 +391,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Begründung in `.gitleaksignore`). Trivy prüft die Go-Module von Programmen nicht, die ein
   Alpine-Paket installiert (MinIO-Server und -Client, age): Diese Gates decken nur die Alpine-Pakete
   selbst ab. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, Prometheus, Keycloak) scannt die
-  CI nicht. Die CI läuft mit `contents: read` und per SHA gepinnten Actions; Dependabot schlägt
-  wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen, Minor/Patch je Ökosystem gebündelt);
-  Majors bleiben Handarbeit.
+  CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
+  `contents: read` und per SHA gepinnten Actions; Dependabot schlägt wöchentlich Updates vor
+  (frühestens 7 Tage nach Erscheinen, Minor/Patch je Ökosystem gebündelt); Majors bleiben
+  Handarbeit.
 
 ## Bekannte Einschränkungen
 
@@ -543,27 +544,132 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   kritischen GHSA-5cx5-wh4m-82fh (OIDC) und GHSA-jv87-32hw-hh99 (LDAP) betreffen Skriptor nicht,
   MinIO läuft hier ohne OIDC und LDAP. Die Go-Module, mit denen Alpine MinIO baut (Stand des
   Releases), haben bekannte Advisories, die Trivy nicht meldet, weil ein Alpine-Paket die Programme
-  installiert: im Server 21 Module, u. a. golang.org/x/crypto 0.37.0, golang.org/x/net 0.39.0,
+  installiert: im Server rund 20 Module (die Zahl hängt vom Scanner ab), u. a. golang.org/x/crypto 0.37.0, golang.org/x/net 0.39.0,
   google.golang.org/grpc 1.72.0, go-jose v4.1.0 und das OpenTelemetry-SDK 1.35.0, im Client (`mcli`,
   ebenso im Backup-Image) 8 Module, u. a. x/crypto 0.40.0, x/net 0.42.0 und grpc 1.71.0 (darunter
   das kritische GHSA-p77j-4mvh-x3m3, das gRPC-Server betrifft; `mcli` ist nur Client), dazu
   GO-2026-6809 und GO-2026-6859 in der Standardbibliothek von Go 1.26.9. Sie schließen sich erst mit
   einem neuen Alpine-Build (dann `OS_UPGRADE_CACHE_BUST` neu setzen) oder mit dem Wechsel des
   S3-Servers.
-- **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der
-  Worker nie importiert und die im Container kein Prozess startet (er startet nur Celery): Jupyter
+- **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der Worker
+  nie importiert und die im Container kein Prozess startet (er startet nur Celery): Jupyter
   (jupyter-server, jupyterlab, notebook, nbconvert, mistune, tornado, bleach, soupsieve), black,
   pytest, werkzeug (TensorBoard), onnx, uv, pip, setuptools, wheel, fonttools, pygments und
   flash-attn. Für ihre Versionen sind Advisories bekannt, teils ohne Fix (mistune
   GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn
-  GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` ersetzt die Pakete, die der Worker lädt
-  (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow und msgpack, das kombu
-  beim Start importiert, obwohl Celery hier nur JSON annimmt); die übrigen
-  anzuheben oder zu entfernen ändert die NGC-Schicht und gehört zur nächsten Prüfung auf der
-  Spark. Das NGC-torch 2.9.0a0 hat ebenfalls bekannte Advisories (behoben in torch 2.9.0 bis 2.13,
-  PYSEC-2026-139 ohne Fix; der Worker lädt nur Modelle aus ihren üblichen Quellen und kompiliert
-  kein TorchScript); ein neueres torch braucht ein neues NGC-Image, das auf der Hardware geprüft
-  ist (docs/GPU.md). Die CI kann das GPU-Image weder bauen noch scannen.
+  GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` ersetzt die Pakete, die der Worker lädt (urllib3,
+  certifi, anyio, filelock, fsspec, requests, protobuf, Pillow und msgpack, das kombu beim Start
+  importiert, obwohl Celery hier nur JSON annimmt); die übrigen anzuheben oder zu entfernen ändert
+  die NGC-Schicht und gehört zur nächsten Prüfung auf der Spark. Das NGC-torch 2.9.0a0 hat ebenfalls
+  bekannte Advisories (behoben in torch 2.9.0 bis 2.13, PYSEC-2026-139 ohne Fix; der Worker lädt nur
+  Modelle aus ihren üblichen Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein
+  neues NGC-Image, das auf der Hardware geprüft ist (docs/GPU.md). Die CI kann das GPU-Image weder
+  bauen noch scannen.
+- **Fremd-Images aus Compose** (Stand 2026-12-08): Die CI scannt sie nicht, Dependabot und
+  GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
+  älter als 7 Tage ist (die Karenz, die auch Dependabot einhält); was offen ist, schließt erst ein
+  neuer Upstream-Build oder ein eigener Neubau.
+  - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, der einzige Dienst mit Host-Ports: Das
+    Caddy-Binary ist mit Go 1.27.3 gebaut und hat GO-2026-6859 (CVE-2026-97054): Laut Advisory kann
+    ein Wettlauf im `MaxBytesReader` von `net/http` den HTTP/1-Server abstürzen lassen, und
+    `request_body max_size` setzt diesen Reader auf der S3-Site und für `/api/*` ein, beide aus
+    dem Internet erreichbar, ein Client aus dem Internet kann Caddy also zum Absturz bringen (Docker startet es neu, `restart: unless-stopped`; laufende
+    Uploads brechen ab). Dazu golang.org/x/net 0.60.0 (CVE-2026-78661, GO-2026-6860, GO-2026-6866),
+    klauspost/compress 1.20.1 (GO-2026-6865), OpenTelemetry 1.46.0 (GO-2026-6974, GO-2026-6975),
+    go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) und im
+    Alpine-3.24.4-Basisimage noch nicht eingespielte Updates: OpenSSL 3.5.10 (CVE-2026-107494,
+    CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Ein Caddy 2.11.10 oder ein neu gebautes Image gibt es nicht (letzter Build
+    2026-11-13). Ein selbst gebautes Caddy (offizielles Builder-Image mit Go 1.27.4 und `xcaddy`,
+    darauf `apk upgrade` wie in `backup/`) würde das beheben, ersetzt aber das Upstream-Binary
+    des Ingress und ist nicht umgesetzt; bis dahin kommt der Fix mit dem nächsten Caddy-Release
+    oder Neubau über Dependabot.
+  - **PostgreSQL** `postgres:17.12-alpine@sha256:f9cf3e1f…` (Dienste `postgres` und
+    `keycloak-db`, Testcontainer in `backend/tests/conftest.py`): Im Basisimage fehlen
+    Alpine-Updates, u. a. OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), busybox
+    (CVE-2026-140044), libxml2, xz, zstd, libffi und apk-tools. `gosu` 1.20 ist mit Go 1.24.6
+    gebaut (u. a. das kritische CVE-2025-68121, insgesamt rund 60 Advisories der
+    Standardbibliothek); es läuft nur im Entrypoint, um von root zum Nutzer `postgres` zu wechseln,
+    und verarbeitet keine Eingaben von außen. Beide Dienste hängen nur am internen Netz `data`.
+    Upstream hat den Tag am 2026-12-08 neu gebaut (`sha256:cc4e2396…`, Alpine 3.25 mit OpenSSL
+    3.5.10, libxml2 2.13.9-r5 und busybox 1.38; PostgreSQL bleibt 17.12, ICU 78.1 → 78.3 ohne neue
+    Collation-Version). Er wird nach der Karenz ab 2026-12-15 und nach einem Trivy-Lauf über den
+    neuen Digest (vuln, HIGH/CRITICAL, `--ignore-unfixed`) an allen vier Stellen übernommen
+    (beide Compose-Dienste, `backup/Dockerfile`, `backend/tests/conftest.py`; der Dependabot-PR
+    ändert die Testdatei nicht). gosu ist darin unverändert und bleibt offen, bis ein gosu-Release
+    mit neuerem Go erscheint. `skriptor/backup` spielt die Alpine-Updates selbst ein und entfernt
+    gosu.
+  - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, gebaut 2026-11-12): Es fehlen
+    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), ein busybox-Update (CVE-2026-140044) und
+    zlib 1.4. Ein Redis 7.4.13 oder einen neueren Build gibt
+    es nicht. Redis hängt nur am internen Netz `data` und verlangt ein Passwort. Schließen: neuer
+    Upstream-Build über Dependabot oder ein dünnes Image `FROM <Pin>` mit `apk upgrade` wie
+    `backup/`.
+  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e…` (Profil `keycloak`): Die
+    Distribution bündelt Guava 33.6.0-jre (GHSA-xxph-c9ww-hj94, CVE-2026-102554, hoch:
+    Speicher-DoS beim Deserialisieren bestimmter Guava-Collections; behoben in 33.7.2, das noch
+    kein Keycloak-Release mitbringt), dazu sqlite-libs 3.34.1-11.el9_8 (CVE-2026-119373, CVE-2026-119379, CVE-2026-119586, je hoch)
+    und java-21-openjdk-headless 21.0.13 (CVE-2026-91403, hoch, ohne Fix in UBI 9). Der
+    Neubau 26.8.2-4 (`sha256:b12c63c2…`, 2026-12-07) ändert nur sqlite-libs (3.34.1-12.el9_9) und
+    wird nach der Karenz ab 2026-12-14 übernommen, danach `scripts/test-keycloak-prod.sh`; die
+    Keycloak-Version bleibt 26.8.2, es gibt keine Schema-Migration. Guava bleibt offen bis zu einem
+    Keycloak-Release mit Guava 33.7.2 oder neuer, das OpenJDK-Finding bis zu einem Neubau mit
+    gepatchtem Red-Hat-Paket.
+  - **Prometheus** `prom/prometheus:v3.13.5@sha256:aafa9d69…` (nur Profil `observability`, nur
+    internes Netz): v3.13.6 behebt GO-2026-6859 (Go 1.26.11), golang.org/x/net (GO-2026-6860,
+    GO-2026-6866), OpenTelemetry (GO-2026-6974, GO-2026-6975), klauspost/compress (GO-2026-6865),
+    grpc (GO-2026-6443) und eine offene Weiterleitung in der Web-UI. v3.13.6 gibt es aber nur als
+    `v3.13.6-distroless` (`sha256:87693aa0…`, 2026-12-03): Diese Variante läuft als uid 65532 statt
+    `nobody` und deklariert kein `VOLUME`, braucht also ein benanntes Volume für `/prometheus`
+    (sonst kann die TSDB auf dem read-only Rootfs nicht schreiben). Der Wechsel folgt nach der
+    Karenz ab 2026-12-10 oder mit einem `v3.13.6`-Tag ohne Zusatz; einen Wechsel der Tag-Variante
+    schlägt Dependabot nicht vor.
+  - **Backup-Image** (`skriptor/backup`): `age` 1.3.2 aus Alpine ist mit Go 1.26.9 gebaut und
+    enthält golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355: DoS über SSH-Kanäle; age liest
+    nur SSH-Schlüssel, öffnet aber keine SSH-Verbindung) sowie GO-2026-6809 und GO-2026-6859 der
+    Standardbibliothek; zu `mcli` siehe „MinIO ohne Upstream“. Neuere Pakete haben weder Alpine
+    3.24 noch 3.25. Trivy meldet beides nicht (Alpine-Pakete), das blockierende Gate des Images
+    ist also grün, ohne dass diese Programme frei von Advisories sind.
+- **Debian-Pakete ohne Fix im CPU-Worker**: Für Pakete aus Debian 13 (trixie) gibt es Findings
+  ohne Fix, darunter die kritischen CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 und
+  CVE-2026-6653 in libxml2 sowie mehrere HIGH-Findings. Das Trivy-Gate übergeht Findings ohne Fix
+  absichtlich (`--ignore-unfixed`; der Worker-Scan ist ohnehin nur berichtend), und Dependabot und
+  GitHub-Alerts sehen Debian-Pakete nicht. ffmpeg dekodiert die hochgeladenen Dateien fremder
+  Nutzer; der Worker begrenzt das (`-t`, `-fs` und ein Timeout,
+  `app/transcription/pipeline.py`) und läuft ohne root (uid 10001), ohne Capabilities, mit
+  `no-new-privileges` und read-only Rootfs. Schließen: Sobald trixie-security einen Fix bringt,
+  holt ihn ein Neubau mit neuem `OS_UPGRADE_CACHE_BUST` ([OPERATIONS.md](OPERATIONS.md),
+  „Sicherheitsupdates beim Neubau“); die CI baut so bei jedem Lauf.
+- **Abhängigkeiten in den GitHub Actions**: Die per SHA gepinnten Actions bringen npm-Pakete in
+  ihren Bundles mit, die weder Dependabot-Alerts noch die Audits der CI sehen: actions/checkout
+  v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 und
+  minimatch 10.2.5; actions/setup-node v7.1.0 undici 6.29.0 (u. a. GHSA-2m5v-pch6-74hx, hoch:
+  TLS-Zertifikatsprüfung umgangen); astral-sh/setup-uv v10.4.0 undici 6.24.1 und 8.11.0,
+  fast-xml-parser 5.5.5, brace-expansion, minimatch und smol-toml; docker/setup-buildx-action und
+  docker/build-push-action u. a. tar 6.2.1 bzw. 7.5.15 und undici 6.28.0. Sie laufen nur auf
+  GitHub-Runnern gegen GitHub und die Paket-Registries, mit `contents: read`. Ein neueres Release
+  gibt es bisher nur für setup-node (7.2.0 mit undici 6.29.1; es wird nach der Karenz ab
+  2026-12-09 übernommen, Dependabot schlägt es mit den Action-Updates vor); die übrigen folgen mit
+  neuen Releases der Actions.
+
+### Übersicht: bekannte, derzeit nicht behebbare Advisories
+
+Stand 2026-12-08; Begründung und Erreichbarkeit stehen in den Punkten oben. Passende
+GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
+
+| Komponente | Advisories | Warum offen | Schließt sich mit |
+|---|---|---|---|
+| MinIO-Server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (ohne Fix), GHSA-xh8f-g2qw-gcm7 (Fix in keinem Community-Release) | Projekt archiviert, kein Release mit Fix; im Multihost-Modus weist Caddy die auslösenden Anfragen ab, GHSA-xh8f braucht `/minio/` (dort `403`) und das Root-JWT | Wechsel auf einen gepflegten S3-Server |
+| Go-Module der Alpine-Pakete `minio`, `minio-client` (`mcli`), `age` | u. a. golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry-SDK; Go 1.26.9: GO-2026-6809, GO-2026-6859 | neueste Pakete in Alpine 3.24 und 3.25; Trivy meldet sie nicht | neuer Alpine-Build, dann neues `OS_UPGRADE_CACHE_BUST` |
+| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
+| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2; gosu (Go 1.24.6): CVE-2025-68121 u. a. | neuer Digest erst seit 2026-12-08 (Karenz); gosu ohne neueres Release | Digest `sha256:cc4e2396…` ab 2026-12-15; gosu: neues gosu-Release |
+| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (noch nicht eingespielt) | kein Redis 7.4.13 und kein Neubau | Upstream-Neubau oder eigenes Image mit `apk upgrade` |
+| Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); sqlite-libs: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586; OpenJDK: CVE-2026-91403 | kein Keycloak-Release mit Guava 33.7.2; 26.8.2-4 (sqlite) noch in der Karenz; OpenJDK ohne Fix | sqlite: 26.8.2-4 ab 2026-12-14; Guava: Keycloak-Release; OpenJDK: Neubau mit gepatchtem Paket |
+| Prometheus 3.13.5 | GO-2026-6859, GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-6443, offene Weiterleitung in der Web-UI | 3.13.6 nur als `-distroless` (braucht ein benanntes Volume), noch in der Karenz | Wechsel ab 2026-12-10 oder Tag `v3.13.6` |
+| Debian 13 im CPU-Worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) und weitere HIGH-Findings ohne Fix | kein Fix in trixie-security | Neubau mit neuem `OS_UPGRADE_CACHE_BUST` nach dem Debian-Fix |
+| NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |
+| Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
+| whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
+| npm-Pakete in den GitHub Actions | u. a. GHSA-2m5v-pch6-74hx (undici in setup-node 7.1.0) und weitere undici-, fast-xml-parser-, minimatch-, tar-Advisories | keine neueren Action-Releases; setup-node 7.2.0 noch in der Karenz | setup-node 7.2.0 ab 2026-12-09, übrige Action-Releases |
 
 ## Adversariale Reviews & Restrisiken
 
