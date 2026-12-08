@@ -57,3 +57,19 @@ def test_new_pull_request_push_cancels_the_older_run_only():
     assert "format('pr-{0}', github.event.pull_request.number)" in group
     assert "github.run_id" in group
     assert "head_ref" not in group and "github.ref" not in group
+
+
+def _step(job: str, name: str) -> dict:
+    (step,) = [s for s in JOBS[job]["steps"] if s.get("name", "").startswith(name)]
+    return step
+
+
+def test_floating_caddy_tag_only_in_weekly_and_manual_runs():
+    # Third-party images run by digest; the one exception is the early warning
+    # against the newest Caddy, kept out of pushes and pull requests.
+    step = _step("compose", "Validate Caddyfiles")
+    assert step["env"]["LATEST_CADDY"] == (
+        '${{ contains(fromJSON(\'["schedule", "workflow_dispatch"]\'), github.event_name)'
+        " && 'caddy:2-alpine' || '' }}"
+    )
+    assert all("caddy:2-alpine" not in s.get("run", "") for _, s in _steps())

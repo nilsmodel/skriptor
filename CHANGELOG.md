@@ -468,6 +468,12 @@ installation.
   (`backend/tests/test_ci_workflow.py`) guards these settings together with
   the read-only token, the commit-pinned actions and the checkouts without
   stored credentials.
+- CI: the Caddyfiles are validated against the unpinned `caddy:2-alpine`
+  only in the weekly and manual runs, as an early warning before
+  Dependabot's bump of the pin; pushes and pull requests use only the
+  digest-pinned Caddy from `docker-compose.yml`. That tag was the one
+  third-party image CI ran without a digest, also for pull requests from
+  forks, and it skipped the 7-day cooldown.
 
 ### Added
 

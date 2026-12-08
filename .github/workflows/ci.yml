@@ -201,12 +201,17 @@ jobs:
           assert s["pg-backup"]["environment"]["POSTGRES_USER"] == "whisperx", "pg-backup"' "$app_user" \
               || { echo "::error::POSTGRES_APP_USER='$app_user' wired wrongly"; exit 1; }
           done
-      - name: Validate Caddyfiles (pinned + latest Caddy)
+      - name: Validate Caddyfiles (pinned; latest Caddy weekly and manual)
+        env:
+          # The floating tag is the one image CI runs without a digest: only the weekly
+          # and manual runs use it, as an early warning before Dependabot's bump of the
+          # pin (docs/SECURITY.md, "Lieferkette"). Pushes and pull requests: pinned only.
+          LATEST_CADDY: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'caddy:2-alpine' || '' }}
         run: |
           # The pinned image comes from docker-compose.yml, so CI and compose cannot drift.
           pinned="$(docker compose config --images | grep -m1 -E '(^|/)caddy(:[^@/]+)?@sha256:')" \
             || { echo "::error::caddy image in docker-compose.yml is not tag@digest-pinned"; exit 1; }
-          for img in "$pinned" caddy:2-alpine; do
+          for img in "$pinned" ${LATEST_CADDY:+"$LATEST_CADDY"}; do
             for f in Caddyfile Caddyfile.subpath; do
               docker run --rm -v "$PWD/caddy/$f:/etc/caddy/Caddyfile:ro" "$img" \
                 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -218,7 +223,7 @@ jobs:
             hsts="$(HSTS_VALUE="$v" docker compose config --format json | python3 -c \
               'import json,sys; print(json.load(sys.stdin)["services"]["caddy"]["environment"]["HSTS_VALUE"])')"
             [ "$hsts" = "${v:-max-age=31536000}" ] || { echo "::error::compose resolved HSTS_VALUE to '$hsts'"; exit 1; }
-            for img in "$pinned" caddy:2-alpine; do
+            for img in "$pinned" ${LATEST_CADDY:+"$LATEST_CADDY"}; do
               for f in Caddyfile Caddyfile.subpath; do
                 docker run --rm -e HSTS_VALUE="$hsts" -v "$PWD/caddy/$f:/etc/caddy/Caddyfile:ro" "$img" \
                   caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
