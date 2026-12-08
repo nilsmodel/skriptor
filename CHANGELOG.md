@@ -1253,6 +1253,12 @@ installation.
   FIPS-restricted OpenSSL. New unit tests pin the protocol: only the
   5-character prefix is sent (with `Add-Padding`), the suffix is matched
   locally, and API errors fail open.
+- Ruff's `S105` (hardcoded password) now checks `backend/app/config.py` too,
+  which was exempt as a whole, so a secret added there fails the lint. Its
+  four known literals carry their suppression at the line, with the reason:
+  the development defaults of `app_secret_key`, `postgres_password` and
+  `minio_secret_key`, which the production check refuses, and the published
+  dev OIDC client secret, which it rejects.
 
 ### Fixed
 

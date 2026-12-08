@@ -27,7 +27,7 @@ from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_viola
 # scripts/patch-keycloak-realm.py writes a new random secret there; an already
 # imported realm keeps the old one until it is changed at the client in Keycloak
 # (admin console or kcadm.sh).
-_DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"  # nosec B105  # denylist entry, never a credential
+_DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"  # nosec B105  # denylist entry, never a credential  # noqa: S105
 _MIN_SECRET_KEY_LEN = 32
 # The erasure journal outlives the last backup that predates an entry by this much.
 _JOURNAL_MARGIN_DAYS = 7
@@ -96,14 +96,14 @@ class Settings(BaseSettings):
     # Master secret: the CSRF HMAC key and the Fernet key for TOTP secrets are
     # separate HKDF subkeys of it (app.security.keys).
     # REQUIRED (secret file). Changing it makes stored TOTP secrets unreadable.
-    app_secret_key: str = "change-me-in-secrets"
+    app_secret_key: str = "change-me-in-secrets"  # noqa: S105 — dev placeholder, refused in prod
 
     # ---- PostgreSQL ------------------------------------------------------
     postgres_host: str = "postgres"
     postgres_port: int = 5432
     postgres_db: str = "whisperx"
     postgres_user: str = "whisperx"
-    postgres_password: str = "postgres"
+    postgres_password: str = "postgres"  # noqa: S105 — dev placeholder, refused in prod
     # Optional least-privilege role for api, maintenance and worker (app/db_roles.py).
     # Only the migrate service acts on these (and only it has the password): it
     # connects as the owner above and (re)creates this role after every upgrade; the
@@ -127,7 +127,7 @@ class Settings(BaseSettings):
     minio_public_endpoint: str = "https://s3.localhost"  # browser-facing (presigned)
     minio_secure_internal: bool = False
     minio_access_key: str = "whisperx"
-    minio_secret_key: str = "minio-secret"
+    minio_secret_key: str = "minio-secret"  # noqa: S105 — dev placeholder, refused in prod
     minio_region: str = "us-east-1"
     minio_bucket_uploads: str = "uploads"
     minio_bucket_transcripts: str = "transcripts"

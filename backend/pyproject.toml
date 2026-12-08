@@ -109,8 +109,6 @@ extend-immutable-calls = [
 # migrations are generated.
 "tests/**" = ["S101", "S105", "S106", "S110", "S311", "E501"]
 "alembic/**" = ["E501"]
-# config.py default values are dev placeholders, always overridden by docker secrets.
-"app/config.py" = ["S105"]
 
 [build-system]
 requires = ["setuptools>=68"]
