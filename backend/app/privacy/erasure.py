@@ -329,7 +329,11 @@ def finish_user_erasure(user_id: uuid.UUID, *, now: datetime | None = None) -> E
     now = now or datetime.now(UTC)
     with SyncSessionLocal() as db:
         try:
-            db.execute(text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+            # SET LOCAL with a bound value: set_config(..., is_local => true).
+            db.execute(
+                text("SELECT set_config('lock_timeout', :timeout, true)"),
+                {"timeout": _LOCK_TIMEOUT},
+            )
             user = db.execute(
                 select(User).where(User.id == user_id).with_for_update()
             ).scalar_one_or_none()

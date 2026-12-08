@@ -1148,6 +1148,12 @@ installation.
     the tests pass unchanged. jsdom 31 drops 39 packages from the dev tree
     (among them ws, form-data and the deprecated whatwg-encoding) and needs
     Node.js 22.22.2 or newer (CONTRIBUTING.md).
+- The account erasure sets its lock timeout with
+  `set_config('lock_timeout', :timeout, true)` and a bound value instead of
+  formatting `SET LOCAL lock_timeout = '…'` from a constant: `backend/app`
+  no longer builds SQL text with an f-string. The effect is the same: the
+  timeout applies to the current transaction only, and a new test checks
+  that it does not stay on the pooled connection afterwards.
 
 ### Fixed
 

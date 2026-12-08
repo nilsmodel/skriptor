@@ -13,6 +13,7 @@ from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
 from app.audit import (
@@ -412,6 +413,31 @@ async def test_busy_when_another_finisher_holds_the_account(create_user, monkeyp
     finally:
         engine.dispose()
     assert erasure.finish_user_erasure(target.id).done is True
+
+
+async def test_lock_timeout_does_not_outlive_the_erasure_transaction(create_user, monkeypatch):
+    # set_config(..., true) is SET LOCAL: the wait for the account row ends with the
+    # transaction and must not stay on the pooled connection for the later work of the
+    # worker or maintenance process. A pool of one connection, so the check after the
+    # committed erasure runs on the connection that erased.
+    engine = create_engine(settings.database_url_sync, pool_size=1, max_overflow=0)
+    monkeypatch.setattr(
+        erasure, "SyncSessionLocal", sessionmaker(engine, expire_on_commit=False, class_=Session)
+    )
+    show = text("SELECT current_setting('lock_timeout')")
+    try:
+        target = create_user()
+        erasure.request_user_erasure(target.id, by="admin")
+        with engine.connect() as conn:
+            before = conn.execute(show).scalar_one()
+        assert erasure.finish_user_erasure(target.id).done is True
+        with engine.connect() as conn:
+            after = conn.execute(show).scalar_one()
+    finally:
+        engine.dispose()
+    assert _user(target.id) is None
+    assert before != erasure._LOCK_TIMEOUT
+    assert after == before
 
 
 async def test_an_erased_account_counts_as_done():
