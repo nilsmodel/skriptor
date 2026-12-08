@@ -392,9 +392,10 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Alpine-Paket installiert (MinIO-Server und -Client, age): Diese Gates decken nur die Alpine-Pakete
   selbst ab. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, Prometheus, Keycloak) scannt die
   CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
-  `contents: read` und per SHA gepinnten Actions; Dependabot schlägt wöchentlich Updates vor
-  (frühestens 7 Tage nach Erscheinen, Minor/Patch je Ökosystem gebündelt); Majors bleiben
-  Handarbeit.
+  `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
+  einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle
+  nie). Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen,
+  Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit.
 
 ## Bekannte Einschränkungen
 

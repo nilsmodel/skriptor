@@ -460,6 +460,14 @@ installation.
   developer's machine, PostgreSQL with a password from the repository and
   Redis without one, so anyone on the same network could reach the test
   databases while a test run lasted.
+- CI: every job has a time limit (10 to 45 minutes instead of GitHub's
+  default of 6 hours), and a new push to a pull request cancels that pull
+  request's older run. Runs on `main`, the weekly run and manual runs are
+  never cancelled. Once the repository is public, a pull request from a fork
+  can no longer hold runners for hours or pile up runs. A unit test
+  (`backend/tests/test_ci_workflow.py`) guards these settings together with
+  the read-only token, the commit-pinned actions and the checkouts without
+  stored credentials.
 
 ### Added
 

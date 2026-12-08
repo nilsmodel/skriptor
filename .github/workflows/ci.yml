@@ -16,9 +16,20 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's older run. Pushes to main,
+# the weekly schedule and manual runs each get a group of their own (the run ID), so
+# none of them is cancelled. The group uses the PR number, not a branch name a fork
+# controls.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # Every job has a time limit (GitHub's default is 6 hours), roughly five times
+    # its usual duration.
+    timeout-minutes: 20
     # GitHub-hosted runners ship a working Docker daemon, so the integration
     # tests bring up REAL Postgres 17 + Redis 7 via testcontainers-python (see
     # backend/tests/conftest.py) — the exact same path developers run locally.
@@ -95,6 +106,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -116,6 +128,7 @@ jobs:
 
   compose:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -247,6 +260,7 @@ jobs:
   # Known vulnerabilities in both backend locks and the whole frontend tree.
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -332,6 +346,7 @@ jobs:
   # rather than gitleaks-action (licence key once the repo moves to an org).
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
