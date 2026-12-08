@@ -120,10 +120,13 @@ installation.
   (GHSA-6v7p-g79w-8964: out-of-bounds read when an `Unpacker` is reused;
   GHSA-j586-36cw-2gc2: memory leak when `strict_map_key` fails): kombu
   imports it when the worker starts, although Celery accepts only JSON here
-  and refuses msgpack messages before decoding them. idna and OpenTelemetry
-  now match `backend/requirements.lock` (3.21, 1.45.3); the GPU lock used to
-  downgrade what the base install had put in. NGC packages the worker never
-  imports keep their versions (docs/SECURITY.md, "Bekannte Einschränkungen").
+  and refuses msgpack messages before decoding them. idna 3.21 (NGC ships
+  3.11, which httpx2 rejects: it needs 3.18 or newer) and the OpenTelemetry
+  packages (1.45.3) take the versions of `backend/requirements.lock`. The base
+  install of `Dockerfile.gpu` resolves opentelemetry-api freely (fastapi needs
+  1.44 or newer, NGC ships none) and may put in a newer release, which the
+  lock moves back to 1.45.3. NGC packages the worker never imports keep their
+  versions (docs/SECURITY.md, "Bekannte Einschränkungen").
 - CPU worker: torch 2.8.0 → 2.15.0 (see Changed), which whisperx's own
   `torch~=2.8.0` pin had held back. Fixes GHSA-63cw-57p8-fm3p
   (CVE-2026-24747: code execution when loading a crafted checkpoint),
