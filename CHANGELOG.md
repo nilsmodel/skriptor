@@ -876,6 +876,46 @@ installation.
   (stuck worker, lost Redis connection) and recovers after a reconnect. The
   checks only report: Docker does not restart unhealthy containers, and
   `minio-init` still waits with its own loop.
+- **Static analysis in CI** (new blocking job `sast`): Bandit 1.9.4 over
+  `backend/app`, `backend/alembic`, `backend/tests` and `scripts/` (every
+  check at every severity and confidence), Semgrep 1.187.0 with the registry
+  rulesets for Python, FastAPI, React, TypeScript/JavaScript, Dockerfiles,
+  Compose, secrets, OWASP Top 10, security-audit and GitHub Actions over the
+  whole repository, tests included (`--metrics=off`), and zizmor 1.33.1 over
+  the workflows (offline, auditor persona). Any finding that is not suppressed
+  fails the job; the tools come hash-locked from `ci/requirements-sast.txt`.
+  The scan before going public found nothing exploitable; its fixes are listed
+  under Security, Changed and Fixed. Every other finding is a reviewed false
+  positive or a documented accepted risk and is suppressed at its line with
+  the rule ID and the reason; the only exclusions by configuration are asserts
+  in the tests and zizmor's audit of unnamed jobs. docs/SECURITY.md
+  ("Statische Analyse (SAST)") describes the levels and when a suppression is
+  allowed, CONTRIBUTING.md how to run the checks locally. Semgrep's registry
+  rulesets are not version-pinned, so a newly published rule can fail a run,
+  and they are downloaded on every run, so an outage of semgrep.dev fails the
+  job too (re-run it); their licence does not allow copying them into the
+  repository. Semgrep takes a file for a Dockerfile only if its name ends in
+  `Dockerfile` or `dockerfile`, so a second scan runs the Dockerfile rules on
+  `backend/Dockerfile.gpu` by name, and a test requires every other Dockerfile
+  it does not recognise in that scan. `--error` does not fail on code Semgrep
+  could parse only in part, so `scripts/check-semgrep-errors.py` does, except
+  for the one known gap: bash's `10#` base prefix in
+  `backup/restore-probe.sh`, checked region by region, so any other region
+  Semgrep skips in that file fails too; `--max-target-bytes=0` keeps Semgrep
+  from skipping large files without an error. `backend/Dockerfile` spells the
+  empty default of `NLTK_ALLOW_PROXIED_URLOPEN` as `""` (the same for Docker),
+  because Semgrep skipped the NLTK download step after a bare `=`. A `# nosec`
+  covers the whole dict or call around the value, and one whose test IDs
+  Bandit does not know switches off every test, so
+  `scripts/check-bandit-suppressions.py` matches the suppressions against a
+  second Bandit run without them: every finding needs a `# nosec` naming it on
+  its own line, every `# nosec` names exactly the findings of its line, and a
+  file Bandit could not scan fails the job. Unit tests keep every Semgrep
+  suppression in the exact form `# nosemgrep: <rule-id>` (Semgrep reads other
+  spellings as covering every rule) and every call and function to one literal
+  password at most (B106 and B107 report only the first). The job waits for
+  the `locks` job like the other jobs that install from a lock. CodeQL follows
+  once the repository is public.
 
 ### Changed
 

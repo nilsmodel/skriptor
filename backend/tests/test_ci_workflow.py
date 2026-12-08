@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess  # nosec B404  # git ls-files only
 
 import pytest
 import yaml
@@ -133,3 +134,73 @@ def test_python_tools_come_only_from_hash_locks():
         assert re.fullmatch(
             r"pip install --require-hashes --only-binary=:all: -r \S+\.(lock|txt)", cmd
         ), (name, cmd)
+
+
+def _command(text: str) -> str:
+    return " ".join(text.replace("\\\n", " ").split())
+
+
+def test_sast_job_fails_on_every_finding_of_the_locked_tools():
+    install = _step("sast", "Install Bandit, Semgrep and zizmor")["run"]
+    assert "-r ci/requirements-sast.txt" in install
+    scope = (
+        "bandit -c backend/pyproject.toml -r backend/app backend/alembic backend/tests scripts"
+        " --severity-level all --confidence-level all"
+    )
+    bandit = _command(_step("sast", "Bandit (Python)")["run"])
+    assert bandit == scope
+    # The same scan without suppressions, matched against them line by line.
+    suppressions = _command(_step("sast", "Bandit suppressions match")["run"])
+    assert suppressions == (
+        f"{scope} --ignore-nosec --exit-zero -f json -o bandit-all.json"
+        " python3 scripts/check-bandit-suppressions.py bandit-all.json"
+    )
+    semgrep = _command(_step("sast", "Semgrep (registry")["run"])
+    assert semgrep.startswith(
+        "semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0"
+        " --json-output=semgrep.json "
+    )
+    assert semgrep.endswith(" .") and "--exclude" not in semgrep
+    # Semgrep does not take Dockerfile.gpu for a Dockerfile: its rules run on it by name.
+    gpu = _command(_step("sast", "Semgrep (GPU Dockerfile)")["run"])
+    assert gpu == (
+        "semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0"
+        " --scan-unknown-extensions --json-output=semgrep-gpu.json --config p/dockerfile"
+        " backend/Dockerfile.gpu"
+    )
+    # --error does not fail on files Semgrep could parse only in part: the next step does,
+    # for both reports.
+    parsed = _command(_step("sast", "Semgrep checked every file")["run"])
+    assert parsed == "python3 scripts/check-semgrep-errors.py semgrep.json semgrep-gpu.json"
+    zizmor = _command(_step("sast", "zizmor")["run"])
+    assert zizmor == "zizmor --offline --persona=auditor --no-progress ."
+    # CONTRIBUTING.md documents the same commands for local runs.
+    contributing = _command((REPO / "CONTRIBUTING.md").read_text())
+    for command in (_command(install), bandit, suppressions, semgrep, gpu, parsed, zizmor):
+        assert command in contributing, command
+
+
+def test_every_dockerfile_semgrep_does_not_detect_gets_the_dockerfile_rules():
+    # Semgrep 1.187 takes a file for a Dockerfile only if its name ends in "Dockerfile" or
+    # "dockerfile" (semgrep_interfaces/lang.json, case-sensitive), so Dockerfile.gpu,
+    # Dockerfile-<x>, x.DOCKERFILE or a Containerfile needs a place in the scan that
+    # names it. The candidates are the files Semgrep would scan: tracked ones and new
+    # ones git does not ignore.
+    try:
+        out = subprocess.run(  # nosec B603 B607  # git ls-files: fixed argv, no shell
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=REPO,
+            capture_output=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    undetected = sorted(
+        name
+        for name in set(out.decode().split("\0"))
+        if re.search(r"(?i)dockerfile|containerfile", pathlib.PurePosixPath(name).name)
+        and not name.endswith(("Dockerfile", "dockerfile"))
+    )
+    assert "backend/Dockerfile.gpu" in undetected
+    gpu = _command(_step("sast", "Semgrep (GPU Dockerfile)")["run"]).split()
+    assert [name for name in undetected if name not in gpu] == []

@@ -1,0 +1,12 @@
+# Semgrep (CI job "sast"). This file replaces Semgrep's built-in ignore list, which
+# would skip tests/ and test/: the tests are scanned like the rest. Semgrep scans only
+# files git tracks or does not ignore; left out here is generated and third-party
+# content, also when it is present in a working copy.
+node_modules/
+frontend/dist/
+frontend/.vite/
+backend/build/
+*.egg-info/
+.venv/
+venv/
+__pycache__/

@@ -1,0 +1,9 @@
+# zizmor (CI job "sast"): offline, auditor persona, every finding fails the job.
+# Reviewed exceptions only, each with its reason; a single finding is better
+# suppressed at its line with `# zizmor: ignore[<audit>]` and a reason.
+rules:
+  # The jobs have no `name:` on purpose: the job IDs are the names of the status
+  # checks (and of the matrix checks, "images (...)"), which branch protection
+  # refers to. A name would only rename them; no security effect.
+  anonymous-definition:
+    disable: true

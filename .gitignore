@@ -62,3 +62,8 @@ caddy/root.crt
 
 # E2E smoke-test screenshots/artifacts
 e2e-artifacts/
+
+# Report of the local Semgrep run (CONTRIBUTING.md, "Static analysis (SAST)")
+/semgrep.json
+/semgrep-gpu.json
+/bandit-all.json

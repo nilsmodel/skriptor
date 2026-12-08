@@ -385,13 +385,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   ebenfalls gegen PyPI; das GPU-Image baut sie nicht. Auch ihre eigenen Python-Werkzeuge
   installiert die CI nur mit Hashes und nur als Wheels: ruff, pytest und testcontainers samt
   Abhängigkeiten aus `backend/requirements-dev.lock` (der Basis-Lock plus die Dev-Werkzeuge, ohne
-  das Projekt selbst zu bauen), pip-audit aus `ci/requirements-audit.txt` (`make lock-ci`: nur
-  Releases, die mindestens 7 Tage alt sind; jüngere Pins lehnt die CI ab). Alle diese Locks prüft
-  der Job `locks`, bevor ein anderer Job aus ihnen installiert: pip befolgt Optionszeilen wie
-  `--extra-index-url`, und der Code eines installierten Pakets läuft im Job. Der Branch-Schutz
-  muss auch `locks` verlangen, denn einen übersprungenen Job meldet GitHub als erfolgreich.
-  Dependabot kompiliert die `.txt` in `ci/` mit pip-compile statt mit uvs universeller Auflösung;
-  auf dem Branch eines solchen PRs deshalb `make lock-ci` ausführen.
+  das Projekt selbst zu bauen), pip-audit und die SAST-Werkzeuge aus `ci/requirements-*.txt`
+  (`make lock-ci`: nur Releases, die mindestens 7 Tage alt sind; jüngere Pins lehnt die CI ab).
+  Alle diese Locks prüft der Job `locks`, bevor ein anderer Job aus ihnen installiert: pip befolgt
+  Optionszeilen wie `--extra-index-url`, und der Code eines installierten Pakets läuft im Job. Der
+  Branch-Schutz muss auch `locks` verlangen, denn einen übersprungenen Job meldet GitHub als
+  erfolgreich. Dependabot kompiliert die `.txt` in `ci/` mit pip-compile statt mit uvs
+  universeller Auflösung; auf dem Branch eines solchen PRs deshalb `make lock-ci` ausführen.
 - **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
   `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
 - **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
@@ -418,6 +418,86 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   mehr die Images, den GPU-Lock und den CTranslate2-Tag auf neue Advisories (die Dependabot-Alerts
   laufen weiter): monatlich mit `gh workflow list --all` prüfen und mit `gh workflow enable ci.yml`
   wieder einschalten.
+
+## Statische Analyse (SAST)
+
+Der CI-Job `sast` prüft den Quellcode bei jedem Push auf `main`, jedem Pull Request, wöchentlich
+und manuell; jedes nicht unterdrückte Finding lässt ihn scheitern. Bandit, Semgrep und zizmor
+kommen aus `ci/requirements-sast.txt` (feste Versionen mit Hashes, nur Wheels, nur Releases, die
+mindestens 7 Tage alt sind; `make lock-ci`). Dazu prüft ruff im Job `backend` `backend/app` und
+`backend/tests` mit den `S`-Regeln (flake8-bandit).
+
+- **Bandit** (Python): `backend/app`, `backend/alembic`, `backend/tests` und `scripts/`, alle
+  Prüfungen, jede Schwere und jede Konfidenz (`--severity-level all --confidence-level all`).
+  Konfiguration: `[tool.bandit]` in `backend/pyproject.toml`. Ein zweiter Lauf ohne
+  Unterdrückungen (`--ignore-nosec`) prüft mit `scripts/check-bandit-suppressions.py`, dass jedes
+  `# nosec` genau die Findings seiner eigenen Zeile nennt (siehe „Unterdrückungen“), und
+  lässt den Job auch an jeder Datei scheitern, die Bandit nicht prüfen konnte: Eine Datei, die
+  sich mit dem Python der CI (3.13) nicht parsen lässt, überginge Bandit sonst ohne Fehler.
+- **Semgrep** (Python, TypeScript/React, Dockerfiles, Compose, GitHub Actions, Shell): die
+  Registry-Regelsätze `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/javascript`,
+  `p/dockerfile`, `p/docker-compose`, `p/secrets`, `p/owasp-top-ten`, `p/security-audit` und
+  `p/github-actions` über alle versionierten Dateien, die Tests eingeschlossen (`--error`;
+  `--metrics=off`: keine Nutzungsdaten an Semgrep; `--max-target-bytes=0`: keine Größengrenze, über
+  der Semgrep eine Datei ohne Fehlermeldung überginge). `backend/Dockerfile.gpu` erkennt Semgrep
+  wegen der Endung nicht als Dockerfile; dort laufen im ersten Scan nur die sprachunabhängigen
+  Regeln, ein zweiter Scan prüft die Datei namentlich mit `p/dockerfile` (ein Test verlangt das
+  für jedes Dockerfile, das Semgrep nicht erkennt; es erkennt nur Namen, die auf `Dockerfile`
+  oder `dockerfile` enden). `.semgrepignore` nimmt nur erzeugte
+  und fremde Inhalte aus (`node_modules/`, Build-Ausgaben, virtuelle Umgebungen); es ersetzt
+  Semgreps eingebaute Liste, die Tests übersprungen hätte. Die Registry-Regelsätze sind nicht
+  versioniert: Eine neu veröffentlichte Regel kann einen Lauf scheitern lassen, auch den
+  wöchentlichen, wie eine neue Trivy-Datenbank; dann das Finding prüfen und beheben oder begründet
+  unterdrücken. Semgrep lädt sie bei jedem Lauf von semgrep.dev (HTTPS, ohne Integritäts-Pin); ist
+  die Registry nicht erreichbar oder drosselt sie, scheitert der Job, auch für Dependabot-PRs: dann
+  den Lauf wiederholen. Ins Repository kopieren lassen sie sich nicht, ihre Lizenz (Semgrep Rules
+  License v1.0) erlaubt keine Weitergabe. `--error` scheitert nur an Findings; was Semgrep nicht
+  parsen oder prüfen konnte, steht nur als Warnung im Bericht. `scripts/check-semgrep-errors.py`
+  liest deshalb die JSON-Berichte beider Scans und lässt den Job an jedem solchen Fehler scheitern,
+  außer an der bekannten Lücke: In `backup/restore-probe.sh` überspringt Semgreps Bash-Parser die
+  Arithmetik mit Basis-Präfix (`$((10#$days))` in `journal_days`), der Rest der Datei wird geprüft.
+  Das Skript vergleicht jeden übersprungenen Bereich, den Semgrep meldet, mit dem Text `10#`;
+  überspringt Semgrep in der Datei noch etwas anderes, scheitert der Job.
+- **zizmor** (GitHub Actions): `.github/workflows/` und `.github/dependabot.yml`, offline (ohne
+  Token und ohne die Online-Audits), Persona `auditor` (alle Audits); jedes Finding, auch ein
+  `informational`, lässt den Job scheitern. Konfiguration: `.github/zizmor.yml`.
+
+**Unterdrückungen** stehen an der Fundstelle, mit Regel-ID und Begründung:
+
+- Bandit: `# nosec B603  # <Grund>`, der Grund nach einem zweiten `#`, sonst liest Bandit seine
+  Wörter als Test-IDs. Ein `# nosec` gilt nicht nur für seine Zeile, sondern für das ganze Dict
+  oder den ganzen Aufruf, der den Wert enthält. Test-IDs, die Bandit nicht kennt, lässt es weg,
+  und ein `# nosec` ohne verbliebene ID schaltet alle Tests für alles ab, was es abdeckt. Deshalb steht es in
+  der Zeile seines Findings und nennt genau deren Test-IDs, durch Leerzeichen getrennt (aus
+  `B603,B607` liest Bandit nur B607); ein unterdrücktes Literal steht in einer kurzen eigenen
+  Anweisung, nicht in einem mehrzeiligen Dict oder Aufruf. Ein Finding in einem mehrzeiligen
+  String wird in der Zeile unterdrückt, in der der String endet, wenn Bandits Bereich für das
+  Finding bis dorthin reicht und davor in diesem Bereich kein anderes `# nosec` steht (Bandit
+  liest dort nur das erste). `scripts/check-bandit-suppressions.py` prüft das im Job `sast`
+  gegen den Lauf ohne Unterdrückungen und meldet auch ein überflüssiges `# nosec`. B106 meldet je
+  Aufruf nur das erste passwortähnliche Argument, B107 je Funktion nur den ersten
+  passwortähnlichen Standardwert; beide bekommen deshalb höchstens ein Passwort als Literal
+  (`backend/tests/test_sast_suppressions.py`).
+- Semgrep: `# nosemgrep: <Regel-ID>` in der Zeile oder als eigene Zeile direkt darüber, mit dem
+  Grund im Kommentar davor; in Dockerfiles immer als eigene Zeile, denn ein Kommentar hinter
+  `CMD [...]` machte aus der Exec- eine Shell-Form. Semgrep erkennt die Markierung ohne Rücksicht
+  auf Groß- und Kleinschreibung, auch als Teil eines längeren Worts und mitten in Prosa, und liest
+  Regel-IDs nur direkt dahinter; ohne sie gilt sie für alle Regeln.
+  `backend/tests/test_sast_suppressions.py` verlangt deshalb in jeder versionierten Datei genau
+  die Form `# nosemgrep: <Regel-ID>`.
+- zizmor: `# zizmor: ignore[<Audit>]`.
+
+Zulässig ist das nur für einen geprüften Fehlalarm oder ein hier beschriebenes, akzeptiertes Risiko
+(etwa die root-Container unter „Bekannte Einschränkungen“, „Container“): Der Grund sagt, warum die
+Stelle nicht ausnutzbar ist („feste argv-Liste, keine Shell“, „Testwert“), und jede neue
+Unterdrückung wird im Review geprüft. Ausnahmen per Konfiguration gibt es nur für systematische
+Fälle, mit Begründung in der Datei: `assert` (B101) in `backend/tests` (`backend/pyproject.toml`)
+und zizmors `anonymous-definition` (`.github/zizmor.yml`: Die Job-IDs sind die Namen der
+Statuschecks).
+
+Lokal ausführen: CONTRIBUTING.md, „Static analysis (SAST)“. Sobald das Repository öffentlich ist,
+kommt CodeQL (GitHub Code Scanning) hinzu; bis dahin lädt die CI keine SARIF-Ergebnisse hoch, denn
+Code Scanning steht diesem privaten Repository nicht zur Verfügung.
 
 ## Bekannte Einschränkungen
 
@@ -755,7 +835,8 @@ ohne Capabilities und übernimmt root-eigene Altdaten. CI (`.github/workflows/ci
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
 `caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,
-`scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“.
+`scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“
+und die statische Analyse (Job `sast`, „Statische Analyse (SAST)“).
 Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht
 in CI).
 **Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak

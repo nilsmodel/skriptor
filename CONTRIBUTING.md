@@ -180,6 +180,86 @@ make config
 #   COMPOSE_PROFILES=gpu,keycloak                      docker compose config >/dev/null
 ```
 
+**Static analysis (SAST)** (from the repo root): Bandit, Semgrep and zizmor, as the
+`sast` CI job runs them (docs/SECURITY.md, "Statische Analyse (SAST)"). The tools have
+their own hashed pins (`ci/requirements-sast.txt`), so install them into a virtual
+environment of their own, outside the repository:
+
+```bash
+python3.13 -m venv ~/.venvs/skriptor-sast && source ~/.venvs/skriptor-sast/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r ci/requirements-sast.txt
+bandit -c backend/pyproject.toml -r backend/app backend/alembic backend/tests scripts \
+  --severity-level all --confidence-level all
+bandit -c backend/pyproject.toml -r backend/app backend/alembic backend/tests scripts \
+  --severity-level all --confidence-level all --ignore-nosec --exit-zero \
+  -f json -o bandit-all.json
+python3 scripts/check-bandit-suppressions.py bandit-all.json
+semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0 \
+  --json-output=semgrep.json \
+  --config p/python --config p/fastapi --config p/react --config p/typescript \
+  --config p/javascript --config p/dockerfile --config p/docker-compose \
+  --config p/secrets --config p/owasp-top-ten --config p/security-audit \
+  --config p/github-actions .
+semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0 \
+  --scan-unknown-extensions --json-output=semgrep-gpu.json --config p/dockerfile \
+  backend/Dockerfile.gpu
+python3 scripts/check-semgrep-errors.py semgrep.json semgrep-gpu.json
+zizmor --offline --persona=auditor --no-progress .
+```
+
+Each command must exit with 0. Semgrep downloads the rulesets from its registry on every
+run (no account needed, no usage data sent). When the registry is down or rate-limits,
+the scan fails, in CI too (Dependabot's pull requests included): run it again later. The
+rulesets are not version-pinned, so a newly published rule can report something on code
+that did not change, and they cannot be copied into this repository, since their licence
+(Semgrep Rules License v1.0) does not allow redistribution. `--error` fails on findings
+only; `scripts/check-semgrep-errors.py` reads the scans' reports (`semgrep.json` and
+`semgrep-gpu.json`, git-ignored) and fails on any file or region Semgrep could not parse
+or check, except the known gaps it lists. `--max-target-bytes=0` keeps Semgrep from
+skipping large files silently. Semgrep takes a file for a Dockerfile only if its name
+ends in `Dockerfile` or `dockerfile`, so the second scan runs the Dockerfile rules on
+`backend/Dockerfile.gpu` by name; any other Dockerfile Semgrep does not recognise
+(`Dockerfile.<suffix>`, `Dockerfile-<suffix>`, a `Containerfile`) belongs in that scan
+too (`backend/tests/test_ci_workflow.py` checks it).
+
+Fix a finding where you can. Suppress only a reviewed false positive or an accepted risk
+that docs/SECURITY.md describes, at the line, with the rule ID and the reason:
+
+```python
+import subprocess  # nosec B404  # ffmpeg only, with a fixed argv list and no shell
+```
+
+```dockerfile
+# Why this container needs root (docs/OPERATIONS.md, "Container-Härtung").
+# nosemgrep: dockerfile.security.missing-user.missing-user
+CMD ["…"]
+```
+
+Put Bandit's reason after a second `#` (otherwise it reads the words as test IDs), and in
+a Dockerfile always put `# nosemgrep: <rule-id>` on its own line above the instruction: a
+comment after `CMD [...]` turns the exec form into a shell form.
+
+A `# nosec` covers more than its line: the whole dict or call that holds the flagged
+value (Bandit checks B105 on the dict, B106 and the subprocess tests on the call).
+Bandit drops test IDs it does not know, and a `# nosec` left without any switches off
+every test for all it covers. So a suppression sits on the line of its finding and names
+exactly that line's test IDs, separated by spaces (Bandit reads `B603,B607` as B607
+alone); keep a suppressed literal in a short statement of its own (like
+`_APP_SECRET_KEY` in `backend/tests/conftest.py`), not inside a multi-line dict or call.
+`scripts/check-bandit-suppressions.py` checks this against the same scan without
+suppressions (`--ignore-nosec`, report `bandit-all.json`, git-ignored), and also fails
+on a stale `# nosec` and on any file Bandit could not scan (a file that does not parse
+on the CI's Python 3.13 would otherwise be skipped without a failure). A finding in a
+string over several lines is suppressed on the line where the string ends, if Bandit's
+range for it reaches that line and no other `# nosec` comes earlier in that range
+(Bandit reads only the first one there). B106 reports only the first password-like keyword of a
+call and B107 only the first password-like default of a function, so each passes one
+literal password at most. Semgrep reads its marker in any case, inside longer words and
+in prose too, and takes rule IDs only right after it, so use exactly
+`# nosemgrep: <rule-id>`. `backend/tests/test_sast_suppressions.py` checks both rules.
+Bandit's warnings `nosec encountered (…), but no failed test` name further lines of the
+node a suppression covers; they do not fail the run.
+
 **End-to-end smoke test** (optional, not part of CI): `scripts/e2e_smoke.py`
 drives a *running* stack with headless Chromium — SPA under its base path,
 local login, upload → job → transcript → download, admin page, logout. See the
@@ -220,7 +300,7 @@ enforces key parity) and keep technical jargon out of the UI.
   *why*, link any related issue, and note security or migration impact. If you
   changed the data model, include the Alembic migration.
 - **CI must be green.** All CI jobs (`locks`, `backend`, `frontend`, `compose`,
-  `audit`, `images`, `secrets`; see the README's Testing section) must pass;
+  `audit`, `images`, `sast`, `secrets`; see the README's Testing section) must pass;
   the Trivy scan of the CPU worker image is report-only. Maintainers review
   after that.
 

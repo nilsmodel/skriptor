@@ -55,7 +55,7 @@ jobs:
           checksum: bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c
           enable-cache: false
       # The api image installs requirements.lock, the backend job requirements-dev.lock
-      # (the base lock plus the dev tools), the audit job pip-audit from ci/.
+      # (the base lock plus the dev tools), the audit and sast jobs their tools from ci/.
       - name: Locks in sync with their sources
         run: |
           d="$(mktemp -d)"
@@ -405,6 +405,75 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: ${{ matrix.gate }}
+
+  # Static analysis (docs/SECURITY.md, "Statische Analyse (SAST)"): Bandit for the
+  # Python code, Semgrep for the whole repository, zizmor for the workflows. Every
+  # finding fails the job; a reviewed false positive is suppressed at its line, with
+  # the rule ID and the reason. CONTRIBUTING.md has the same commands for local runs.
+  sast:
+    needs: locks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install Bandit, Semgrep and zizmor (hash-locked)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r ci/requirements-sast.txt
+      # Every check at every severity and confidence; configuration (the only exclusion:
+      # asserts in the tests) in backend/pyproject.toml.
+      - name: Bandit (Python)
+        run: |
+          bandit -c backend/pyproject.toml -r backend/app backend/alembic backend/tests scripts \
+            --severity-level all --confidence-level all
+      # A nosec reaches beyond its line (the dict or call around the value), and one whose
+      # test IDs Bandit does not know switches off every test. The same scan without
+      # suppressions must therefore match them line by line: every finding a nosec naming
+      # its test ID on its own line, every nosec exactly the findings of its line. A file
+      # Bandit could not scan (one that does not parse) fails here too.
+      - name: Bandit suppressions match their findings
+        run: |
+          bandit -c backend/pyproject.toml -r backend/app backend/alembic backend/tests scripts \
+            --severity-level all --confidence-level all --ignore-nosec --exit-zero \
+            -f json -o bandit-all.json
+          python3 scripts/check-bandit-suppressions.py bandit-all.json
+      # The registry rulesets are not version-pinned: a rule published upstream can fail a
+      # run without a change here, the weekly one included, as a new Trivy database can.
+      # They are downloaded from semgrep.dev on every run, so an outage or rate limit of
+      # the registry fails the job too: re-run it. Their licence does not allow copying
+      # them into this repository. .semgrepignore leaves out only generated and
+      # third-party content; --max-target-bytes=0 lifts the size limit, above which
+      # Semgrep would skip a file without an error.
+      - name: Semgrep (registry rulesets)
+        run: |
+          semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0 \
+            --json-output=semgrep.json \
+            --config p/python --config p/fastapi --config p/react --config p/typescript \
+            --config p/javascript --config p/dockerfile --config p/docker-compose \
+            --config p/secrets --config p/owasp-top-ten --config p/security-audit \
+            --config p/github-actions .
+      # Semgrep does not take backend/Dockerfile.gpu for a Dockerfile (the extension), so
+      # the scan above ran only the generic rules on it. Named as a target, it gets the
+      # Dockerfile rules here.
+      - name: Semgrep (GPU Dockerfile)
+        run: |
+          semgrep scan --metrics=off --disable-version-check --error --max-target-bytes=0 \
+            --scan-unknown-extensions --json-output=semgrep-gpu.json --config p/dockerfile \
+            backend/Dockerfile.gpu
+      # --error fails on findings only: code Semgrep could not parse or check is a warning
+      # in its report. Every such error fails here, except the known gaps the script lists.
+      - name: Semgrep checked every file
+        run: |
+          python3 scripts/check-semgrep-errors.py semgrep.json semgrep-gpu.json
+      # Offline: no token and none of the online audits. The auditor persona runs every
+      # audit; any finding, informational ones included, fails (.github/zizmor.yml).
+      - name: zizmor (GitHub Actions)
+        run: |
+          zizmor --offline --persona=auditor --no-progress .
 
   # Secrets anywhere in the git history: gitleaks CLI (MIT), checksum-verified,
   # rather than gitleaks-action (licence key once the repo moves to an org).

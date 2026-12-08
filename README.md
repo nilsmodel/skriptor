@@ -389,6 +389,10 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
   push) and scans them with Trivy (HIGH/CRITICAL with an available fix; the worker
   is report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
   lock's hashes are checked against PyPI in the locks job.
+- **sast** — static analysis, every unsuppressed finding fails: Bandit (Python, every check
+  at every severity), Semgrep (registry rulesets for Python, React/TypeScript, Dockerfiles,
+  Compose and GitHub Actions, tests included) and zizmor (the workflows, offline). See
+  [docs/SECURITY.md](docs/SECURITY.md) and CONTRIBUTING.md for local runs.
 - **secrets** — gitleaks over the full git history.
 
 ### End-to-end smoke test

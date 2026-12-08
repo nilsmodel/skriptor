@@ -118,3 +118,15 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["app"]
+
+[tool.bandit]
+# Bandit, run by the CI job "sast" from the repository root over backend/app,
+# backend/alembic, backend/tests and scripts with every check at every severity and
+# confidence: any finding fails the job. A reviewed false positive gets
+# `# nosec <ID>  # <reason>` on its line (docs/SECURITY.md, "Statische Analyse (SAST)").
+# The only exclusion by configuration:
+
+[tool.bandit.assert_used]
+# B101 (assert) in the tests: pytest's assertion style (ruff: S101 in per-file-ignores).
+# Code outside tests/ may not rely on asserts, `python -O` strips them.
+skips = ["*/tests/*"]
