@@ -52,6 +52,14 @@ def _seed_statement(has_accounts: bool):
 _ACCOUNTS_EXIST = select(exists().select_from(User))
 
 
+def _require(row: RuntimeSettings | None) -> RuntimeSettings:
+    # Not an assert: `python -O` strips those, and callers would then fail later and
+    # far from the cause (or act on a missing row).
+    if row is None:
+        raise RuntimeError("runtime_settings row missing after seeding")
+    return row
+
+
 async def get_row(db: AsyncSession, *, for_update: bool = False) -> RuntimeSettings:
     """The settings row, seeded first if it is missing. ``for_update`` locks it
     until the session's transaction ends."""
@@ -64,8 +72,7 @@ async def get_row(db: AsyncSession, *, for_update: bool = False) -> RuntimeSetti
         row = await db.get(
             RuntimeSettings, ROW_ID, with_for_update=for_update, populate_existing=True
         )
-    assert row is not None
-    return row
+    return _require(row)
 
 
 def get_row_sync(db: Session, *, for_update: bool = False) -> RuntimeSettings:
@@ -75,8 +82,7 @@ def get_row_sync(db: Session, *, for_update: bool = False) -> RuntimeSettings:
             has_accounts = conn.execute(_ACCOUNTS_EXIST).scalar_one()
             conn.execute(_seed_statement(has_accounts))
         row = db.get(RuntimeSettings, ROW_ID, with_for_update=for_update, populate_existing=True)
-    assert row is not None
-    return row
+    return _require(row)
 
 
 def stored_policy(row: RuntimeSettings) -> policy.RetentionPolicy:

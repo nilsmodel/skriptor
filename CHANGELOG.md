@@ -1183,6 +1183,11 @@ installation.
   fake-mc tests (`backend/tests/test_minio_service_user.py`); its fingerprint
   is listed in the new `.gitleaksignore`, since gitleaks scans the whole
   history.
+- The runtime settings loader (`app/runtime_settings.py`) raises a
+  `RuntimeError` when the settings row is still missing after it seeded it,
+  instead of checking that with `assert`: `python -O` strips asserts, and the
+  callers would then have failed later, far from the cause. Ruff's `S101`
+  (assert) now applies to `backend/app` too; only `tests/` may use asserts.
 
 ### Removed
 

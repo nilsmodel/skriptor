@@ -95,6 +95,30 @@ async def test_async_loader_seeds_and_agrees_with_sync(client, create_user, monk
         assert get_effective_retention_sync(db) == eff
 
 
+# ---- A row that stays missing fails loudly (no assert: python -O strips those) -----
+class _NoRowSession:
+    """Never finds the row, as if it were deleted again right after the seed."""
+
+    def get(self, *_args, **_kwargs):
+        return None
+
+
+class _NoRowAsyncSession:
+    async def get(self, *_args, **_kwargs):
+        return None
+
+
+def test_row_still_missing_after_the_seed_raises():
+    with pytest.raises(RuntimeError, match="missing after seeding"):
+        get_row_sync(_NoRowSession())
+
+
+@pytest.mark.asyncio
+async def test_async_row_still_missing_after_the_seed_raises(client):
+    with pytest.raises(RuntimeError, match="missing after seeding"):
+        await get_row(_NoRowAsyncSession())
+
+
 # ---- The database refuses inconsistent policies ------------------------------------
 @pytest.mark.parametrize(
     "values",
