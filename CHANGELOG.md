@@ -1154,6 +1154,13 @@ installation.
   no longer builds SQL text with an f-string. The effect is the same: the
   timeout applies to the current transaction only, and a new test checks
   that it does not stay on the pooled connection afterwards.
+- The Have-I-Been-Pwned check (`HIBP_CHECK_ENABLED`) marks its SHA-1 digest
+  as `usedforsecurity=False`: the range API is keyed by SHA-1, which is a
+  lookup key there, not a password hash (passwords are stored with Argon2id).
+  The digest is unchanged, and the check also works on Python builds with a
+  FIPS-restricted OpenSSL. New unit tests pin the protocol: only the
+  5-character prefix is sent (with `Add-Padding`), the suffix is matched
+  locally, and API errors fail open.
 
 ### Fixed
 

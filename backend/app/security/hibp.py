@@ -18,7 +18,9 @@ _API = "https://api.pwnedpasswords.com/range/"
 
 
 async def is_password_pwned(password: str) -> bool:
-    digest = hashlib.sha1(password.encode()).hexdigest().upper()  # noqa: S324 — HIBP protocol
+    # The range API is keyed by SHA-1 (a lookup key, not a password hash), so the
+    # digest is marked as not used for security; it also works on FIPS builds.
+    digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
     try:
         async with httpx.AsyncClient(timeout=5) as client:
