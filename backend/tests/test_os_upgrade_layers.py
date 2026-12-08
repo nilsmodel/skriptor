@@ -1,7 +1,7 @@
 """The apt/apk security-upgrade layers are not taken from the build cache forever.
 
-backend/Dockerfile, frontend/Dockerfile and backup/Dockerfile upgrade the OS
-packages of their pinned base image. A cached layer keeps the packages of the day
+backend/Dockerfile, frontend/Dockerfile, backup/Dockerfile and minio/Dockerfile
+upgrade the OS packages of their pinned base image. A cached layer keeps the packages of the day
 it was built, so the layer depends on the build argument OS_UPGRADE_CACHE_BUST:
 CI sets a new value per run, compose passes the one from .env
 (docs/OPERATIONS.md, "Sicherheitsupdates beim Neubau").
@@ -22,6 +22,7 @@ UPGRADES = {
     "backend/Dockerfile": "apt-get upgrade",
     "frontend/Dockerfile": "apk upgrade",
     "backup/Dockerfile": "apk upgrade",
+    "minio/Dockerfile": "apk upgrade",
 }
 
 

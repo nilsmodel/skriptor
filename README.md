@@ -383,9 +383,9 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
 - **audit** — `pip-audit` on `backend/requirements.lock` and
   `backend/requirements-gpu.lock` + `npm audit --audit-level=moderate` (the whole
   frontend tree, dev dependencies included).
-- **images** — builds the api, CPU worker, frontend and backup images (no push) and
-  scans them with Trivy (HIGH/CRITICAL with an available fix; the worker is
-  report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
+- **images** — builds the api, CPU worker, frontend, backup and MinIO images (no
+  push) and scans them with Trivy (HIGH/CRITICAL with an available fix; the worker
+  is report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
   lock's hashes are checked against PyPI in the backend job.
 - **secrets** — gitleaks over the full git history.
 

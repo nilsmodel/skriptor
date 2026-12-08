@@ -77,18 +77,20 @@ the authoritative license text, so always consult the version you ship.
 | Vitest | `MIT` | https://github.com/vitest-dev/vitest |
 | Testing Library (`@testing-library/*`) | `MIT` | https://github.com/testing-library |
 
-## Infrastructure services (run UNMODIFIED via official container images)
+## Infrastructure services (run UNMODIFIED)
 
 These are **separate network services**. Skriptor does not link against them or
 embed their source; it talks to them over the network (SQL, RESP, S3 HTTP, HTTP,
-OIDC). They are pulled as their upstream official images and are not modified.
+OIDC). They are pulled as their upstream official images and are not modified;
+MinIO, whose upstream images are no longer published, is installed unmodified
+from Alpine Linux's packages.
 
 | Service | Image | License (SPDX) | Project |
 |---|---|---|---|
 | PostgreSQL | `postgres` 17.x, Alpine (tag+digest-pinned) | `PostgreSQL` | https://www.postgresql.org/about/licence/ |
 | Redis server | `redis` 7.4.x, Alpine (tag+digest-pinned) | `LicenseRef-RSALv2` **or** `SSPL-1.0` (dual, source-available) | https://redis.io/legal/licenses/ |
-| MinIO server | `minio/minio` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/minio |
-| MinIO client `mc` | `minio/mc` (digest-pinned) | `AGPL-3.0-only` | https://github.com/minio/mc |
+| MinIO server | `skriptor/minio`: Alpine Linux package `minio` (RELEASE.2025-10-15T17-29-55Z), built by `minio/Dockerfile` | `AGPL-3.0-only` | https://github.com/minio/minio |
+| MinIO client `mc` | `skriptor/minio`: Alpine Linux package `minio-client` (`mcli`, linked as `mc`); also in `skriptor/backup` | `AGPL-3.0-only` | https://github.com/minio/mc |
 | Caddy | `caddy` 2.x, Alpine (tag+digest-pinned) | `Apache-2.0` | https://github.com/caddyserver/caddy |
 | Keycloak | `quay.io/keycloak/keycloak` 26.x (tag+digest-pinned) | `Apache-2.0` | https://github.com/keycloak/keycloak |
 | Prometheus | `prom/prometheus` 3.x LTS (tag+digest-pinned) | `Apache-2.0` | https://github.com/prometheus/prometheus |
@@ -143,8 +145,9 @@ unmodified third-party binaries; they are not part of Skriptor's source.
 
 **2. AGPL / source-available components are separate network services, not part of Skriptor's code.**
 **MinIO** is licensed `AGPL-3.0-only`. Skriptor uses MinIO **unmodified**, as a
-standalone S3-compatible object-storage service pulled from MinIO's official
-container image, reached only over the S3 HTTP API via the Apache-2.0-licensed
+standalone S3-compatible object-storage service installed from Alpine Linux's
+`minio` package (MinIO's upstream images are no longer published), reached
+only over the S3 HTTP API via the Apache-2.0-licensed
 MinIO **Python client**. Skriptor contains no MinIO source code and ships no
 modified MinIO binary. Under the AGPL, the copyleft obligation attaches to
 *conveying MinIO or a modified version of it* — it does not reach across a

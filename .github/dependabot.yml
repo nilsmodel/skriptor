@@ -61,7 +61,7 @@ updates:
   # migrates its DB schema irreversibly on upgrade: back up the Keycloak
   # database before deploying such a PR (docs/OPERATIONS.md).
   - package-ecosystem: docker
-    directories: [/backend, /frontend, /backup, /keycloak]
+    directories: [/backend, /frontend, /backup, /keycloak, /minio]
     schedule:
       interval: weekly
     cooldown:
@@ -94,8 +94,6 @@ updates:
         update-types: [version-update:semver-minor]
       # Built locally (build: + image:), never pulled from a registry.
       - dependency-name: "skriptor/*"
-      # Digest-pinned on purpose (docs/OPERATIONS.md), bumped by hand.
-      - dependency-name: "minio/*"
 
   # Workflow actions are SHA-pinned; Dependabot updates the version comment too.
   - package-ecosystem: github-actions

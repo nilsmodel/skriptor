@@ -31,10 +31,14 @@ installation.
    `docker-compose.yml` rebuilds Skriptor's own images on every `up`
    (`pull_policy: build`), but with `--no-build` Compose would start
    `maintenance` from the old API image (it restarts with `No module named
-   app.maintenance`) and leave the database at `0002`. `migrate` runs `0003`
-   to `0007`; `maintenance` and, with the `backup` profile, `pg-backup` are
-   (re)created with the new volume. If a
-   job is running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
+   app.maintenance`) and leave the database at `0002`. MinIO now runs from
+   the new self-built image `skriptor/minio` (see Security) on the existing
+   `miniodata` volume; the old `minio/minio` and `minio/mc` images are no
+   longer used, but keep them (`docker save`) until the update is done: Docker
+   Hub no longer serves them, and the way back (step 6) starts them again.
+   `migrate` runs `0003` to `0007`; `maintenance` and, with the `backup`
+   profile, `pg-backup` are (re)created with the new volume. If a job is
+   running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
    old containers still get Docker's 10-second stop timeout.
 3. **What happens at once:** an installation that already has accounts starts
    in preview (`0003`): nothing is deleted by period until an admin activates
@@ -357,6 +361,23 @@ installation.
   server-side encryption metadata (GHSA-3rh2-v3gr-35p9). The browser's
   presigned GET and PUT requests use none of these.
   `scripts/test-s3-minio-block.sh` covers the new rules.
+- **MinIO from Alpine's package of the last community release:** MinIO's
+  project is archived and its images `minio/minio` and `minio/mc` can no
+  longer be pulled, so a new installation could not start the stack. The
+  stack now builds `skriptor/minio` (`minio/Dockerfile`, Alpine 3.24.4 with
+  `apk upgrade`) from Alpine's unmodified packages `minio`
+  RELEASE.2025-10-15T17-29-55Z (was RELEASE.2025-09-07T16-13-09Z) and
+  `minio-client` (`mcli`, linked as `mc`), for `minio` and `minio-init`
+  alike. This fixes GHSA-jjjj-jwhf-8rgr (CVE-2025-62506, high: privilege
+  escalation through session policies). The advisories without a fixed
+  release stay open (docs/SECURITY.md, "MinIO ohne Upstream"; the S3 site
+  refuses the requests that trigger them, see above). The data volume is
+  taken over as it is (checked in both directions with the old image); the
+  healthcheck now uses busybox `wget`. CI scans the image with Trivy as a
+  blocking gate, Dependabot watches its base image, and the real-MinIO tests
+  build it like Compose does (they used to pull `minio/minio`, which failed
+  in CI). Trivy does not report the Go modules of programs that an Alpine
+  package installs; docs/SECURITY.md lists the known ones.
 - **Container hardening for every service:** all services run with
   `no-new-privileges` and `cap_drop: ALL`; images that start as root get back
   only what their entrypoint needs (Caddy `NET_BIND_SERVICE`; Postgres,
@@ -1199,12 +1220,11 @@ installation.
   parses, and, with stubbed `docker` and `make`, that a failing step stops
   the rest of its chain.
 - docs/SECURITY.md lists two more known limitations. **MinIO:** the project
-  is archived, and Docker Hub no longer serves the pinned `minio/minio` and
-  `minio/mc` images, so a fresh installation cannot pull them (keep the local
-  copies on an existing host); the pinned server release has open advisories,
-  several without a fix, and in multihost mode its S3 API is public. Moving
-  to a self-built MinIO or another S3 server is still to be decided. **NGC
-  base:** the GPU image keeps Jupyter and other tools of the NGC image with
+  is archived; the stack now builds MinIO from Alpine's package of the last
+  community release (see Security), which still has open advisories, several
+  without a fix, and in multihost mode its S3 API is public (the S3 site
+  refuses the requests that trigger them). Moving to a maintained S3 server
+  remains open. **NGC base:** the GPU image keeps Jupyter and other tools of the NGC image with
   known advisories that the worker never imports.
 
 ## [0.2.0] — 2026-12-02

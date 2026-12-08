@@ -718,7 +718,14 @@ services:
   # ------------------------------------------------------------------ #
   minio:
     <<: *hardened
-    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    # MinIO's upstream images can no longer be pulled: built from Alpine's packages
+    # of the last community release (minio/Dockerfile; docs/SECURITY.md).
+    build:
+      context: ./minio
+      args:
+        OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
+    image: skriptor/minio:${IMAGE_TAG:-0.2.0}
+    pull_policy: build
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -736,9 +743,9 @@ services:
     volumes:
       - miniodata:/data
     healthcheck:
-      # Unauthenticated liveness endpoint; the image ships curl. Status only:
+      # Unauthenticated liveness endpoint, through busybox wget. Status only:
       # minio-init keeps waiting with its own loop (service_started).
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -763,12 +770,18 @@ services:
   # ------------------------------------------------------------------ #
   minio-init:
     <<: *hardened
-    image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    # Same image as minio: its client is Alpine's mcli, linked as mc.
+    build:
+      context: ./minio
+      args:
+        OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
+    image: skriptor/minio:${IMAGE_TAG:-0.2.0}
+    pull_policy: build
     depends_on:
       minio:
         condition: service_started
     environment:
-      # The image's HOME (/root, mode 0550) is not writable without DAC_OVERRIDE.
+      # mc keeps its config below HOME (/root), which the read-only rootfs blocks.
       MC_CONFIG_DIR: /tmp/.mc
     entrypoint: ["/bin/sh", "-c"]
     command:

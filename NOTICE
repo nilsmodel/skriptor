@@ -15,9 +15,10 @@ Third-party components
 
 Skriptor builds on the WhisperX transcription pipeline and a number of
 open-source libraries and services. It also runs alongside separately
-distributed services (PostgreSQL, Redis, MinIO, Caddy, Keycloak) that are used
-UNMODIFIED via their official container images and communicate with Skriptor
-only over the network.
+distributed services that are used UNMODIFIED and communicate with Skriptor
+only over the network: PostgreSQL, Redis, Caddy and Keycloak via their official
+container images, and MinIO from Alpine Linux's unmodified packages, installed
+by minio/Dockerfile.
 
 Notable components include, among others:
 

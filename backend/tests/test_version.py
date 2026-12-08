@@ -62,6 +62,7 @@ def test_compose_images_share_image_tag_defaulting_to_the_version():
         "skriptor/worker-gpu",
         "skriptor/frontend",
         "skriptor/backup",
+        "skriptor/minio",
     }
     tag = f"${{IMAGE_TAG:-{VERSION}}}"
     assert {name: image for name, image in own.items() if image.partition(":")[2] != tag} == {}

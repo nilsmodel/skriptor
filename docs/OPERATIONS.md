@@ -433,20 +433,21 @@ docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
 
 Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
 `docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile`,
-`backup/Dockerfile` und `keycloak/Dockerfile`, dazu das BuildKit-Frontend in der `# syntax=`-Zeile
-von `backend/Dockerfile`.
+`backup/Dockerfile`, `minio/Dockerfile` und `keycloak/Dockerfile`, dazu das BuildKit-Frontend in
+der `# syntax=`-Zeile von `backend/Dockerfile`.
 Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
 Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
 Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
-Prometheus außerhalb der LTS-Linie, `minio/minio`/`minio/mc` (nur per Digest gepinnt) und das
-BuildKit-Frontend `docker/dockerfile` (Dependabot liest die `# syntax=`-Zeile nicht). Die CI
+Prometheus außerhalb der LTS-Linie und das BuildKit-Frontend `docker/dockerfile` (Dependabot liest
+die `# syntax=`-Zeile nicht). Die CI
 (`scripts/check-image-pins.py`) lehnt Fremd-Images ohne Digest ab: Compose-Images, die kein
 Compose-Dienst selbst baut, die `# syntax=`-Zeile und jedes Image, das ein Dockerfile nennt
 (`FROM`, `COPY --from`, `RUN --mount=…,from=…`). Als Build-Stage gilt nur ein Name, den ein
 vorheriges `FROM … AS` deklariert; ein nackter Name wie `redis` ist ein Image.
 
 Die eigenen Images (`skriptor/api`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
-`skriptor/frontend`, `skriptor/backup`) baut Compose immer aus dem Quellcode und lädt sie nie
+`skriptor/frontend`, `skriptor/backup`, `skriptor/minio`) baut Compose immer aus dem Quellcode
+und lädt sie nie
 (`pull_policy: build`). Der Name `skriptor/…` zeigt auf Docker Hub, der Namensraum `skriptor`
 dort gehört nicht zu diesem Projekt: Ohne die Einstellung würde `docker compose pull` (und `up`,
 solange das Image lokal fehlt) ein fremdes Image dieses Namens laden und mit den Secrets starten.
@@ -508,8 +509,9 @@ Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
 
 ### Sicherheitsupdates beim Neubau
 
-`backend/Dockerfile` (api, CPU-Worker), `frontend/Dockerfile` und `backup/Dockerfile` spielen beim
-Build die Debian- bzw. Alpine-Sicherheitsupdates ein, die im gepinnten Basis-Image noch fehlen
+`backend/Dockerfile` (api, CPU-Worker), `frontend/Dockerfile`, `backup/Dockerfile` und
+`minio/Dockerfile` (`minio`, `minio-init`) spielen beim Build die Debian- bzw.
+Alpine-Sicherheitsupdates ein, die im gepinnten Basis-Image noch fehlen
 (`apt-get upgrade`, `apk upgrade`). Docker legt diese Schicht in den Build-Cache: Jedes spätere
 `docker compose up`, `run` oder `build` (auch `make up`) nimmt sie von dort, solange sich
 Basis-Image und Build-Argument nicht ändern, und bringt **keine** neueren Pakete. Die CI baut die
@@ -540,8 +542,10 @@ docker compose up -d --build
   wird von Hand angehoben (docs/GPU.md), seine apt-Schichten erneuert nur `--no-cache`. Die
   gebündelte Keycloak hat keinen Paketmanager; Keycloak veröffentlicht Neubauten mit
   Basis-Updates als Tag `X.Y.Z-N`, die Dependabot vorschlägt. Die übrigen Fremd-Images laufen
-  unverändert; ihre Updates kommen als neue Tags bzw. Digests (Postgres, Redis, Caddy, Prometheus
-  über Dependabot, MinIO von Hand).
+  unverändert; ihre Updates kommen als neue Tags bzw. Digests über Dependabot (Postgres, Redis,
+  Caddy, Prometheus). MinIO-Server und -Client kommen als Alpine-Pakete mit der Upgrade-Schicht
+  von `minio/Dockerfile`; ein neuer Alpine-Build von MinIO erreicht den Host also mit einem neuen
+  `OS_UPGRADE_CACHE_BUST`.
 
 ### torch im CPU-Worker
 
@@ -559,7 +563,8 @@ lassen. Der GPU-Worker nutzt das torch seines NGC-Images und ist davon nicht bet
 ## Updates & Rollback
 
 Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),
-`skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend` und `skriptor/backup` tragen
+`skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend`, `skriptor/backup` und
+`skriptor/minio` (auch für `minio-init`) tragen
 gemeinsam den Tag `IMAGE_TAG`; ohne Eintrag in `.env` ist das die Release-Version aus
 `docker-compose.yml`. Die gebündelte Keycloak (`keycloak/Dockerfile`) baut Compose dagegen
 ohne `IMAGE_TAG` als `skriptor-keycloak`; ein Rollback baut sie aus dem alten Stand neu, wenn
@@ -568,7 +573,8 @@ sich Keycloak geändert hat (Schritt 4). Wird ein Update unter einem
 Tag zurück, ohne Neubau (wichtig für das GPU-Image). Der Tag-Name ändert den Build-Cache nicht:
 Neu gebaut wird nur, was sich am Quellstand oder an `OS_UPGRADE_CACHE_BUST` („Sicherheitsupdates
 beim Neubau“) geändert hat. Ein `up` ohne `--no-build` nach einem Rollback baut mit einem neueren
-Wert also api-, CPU-Worker-, Frontend- und Backup-Image des alten Tags neu (den GPU-Worker nicht).
+Wert also api-, CPU-Worker-, Frontend-, Backup- und MinIO-Image des alten Tags neu (den GPU-Worker
+nicht).
 
 - **Tag-Schema:** für ein Release die Version (Zeile `IMAGE_TAG` in `.env` löschen), für
   Zwischenstände Version plus Commit, z. B. `0.2.0-1a2b3c4` (`git rev-parse --short HEAD`). Ohne

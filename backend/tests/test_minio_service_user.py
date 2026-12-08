@@ -2,8 +2,9 @@
 
 * static guards on docker-compose.yml, scripts/gen-secrets.sh and the S3 Caddy site;
 * the real minio-init script against a fake ``mc`` (error handling, no Docker);
-* with Docker and the pinned MinIO images: minio and minio-init as compose runs
-  them, and the service user's permissions checked through minio-py.
+* with Docker and the image both services use (built from minio/Dockerfile, as
+  compose does): minio and minio-init as compose runs them, and the service
+  user's permissions checked through minio-py.
 """
 
 from __future__ import annotations
@@ -140,7 +141,7 @@ _SECRETS = {
     "minio_app_access_key": "app-key",
     "minio_app_secret_key": _FAKE_APP_SECRET,
 }
-# Outputs as the pinned mc prints them (--json errors carry the S3/admin error code).
+# Outputs as the image's mc prints them (--json errors carry the S3/admin error code).
 _FAKE_MC = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$MC_DIR/argv.log"
 err() { echo "{\"status\":\"error\",\"error\":{\"cause\":{\"error\":{\"Code\":\"$1\"}}}}"; exit 1; }
@@ -365,28 +366,52 @@ def _secrets_tar(values: dict[str, str]) -> bytes:
     return buf.getvalue()
 
 
+MINIO_TEST_IMAGE = "skriptor/minio:test"
+
+
+@pytest.mark.unit
+def test_minio_and_minio_init_build_the_same_image():
+    # The fixture below builds that image once for both services, as compose does.
+    builds = {name: SERVICES[name]["build"] for name in ("minio", "minio-init")}
+    assert builds["minio"] == builds["minio-init"]
+    assert builds["minio"]["context"] == "./minio"
+    assert SERVICES["minio"]["image"] == SERVICES["minio-init"]["image"]
+
+
+def _build_minio_image() -> str:
+    # Built from the repository like compose does (`skriptor/*` is never pulled);
+    # the build cache makes later runs cheap.
+    try:
+        proc = subprocess.run(
+            ["docker", "build", "-q", "-t", MINIO_TEST_IMAGE, str(REPO / "minio")],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"docker build failed: {exc}"
+    return "" if proc.returncode == 0 else f"docker build failed: {proc.stderr[-2000:]}"
+
+
 @pytest.fixture(scope="module")
 def real_minio(_infra):
     import docker
-    from docker.errors import APIError, ImageNotFound
 
     client = docker.from_env()
     images = {
-        "minio": os.environ.get("TEST_MINIO_IMAGE", SERVICES["minio"]["image"]),
-        "minio-init": os.environ.get("TEST_MC_IMAGE", SERVICES["minio-init"]["image"]),
+        "minio": os.environ.get("TEST_MINIO_IMAGE", ""),
+        "minio-init": os.environ.get("TEST_MC_IMAGE", ""),
     }
-    for ref in images.values():
-        try:
-            client.images.get(ref)
-        except ImageNotFound:
-            try:
-                client.images.pull(ref)
-            except APIError as exc:
-                reason = f"{ref} not available (set TEST_MINIO_IMAGE/TEST_MC_IMAGE): {exc}"
-                # CI must not lose the only end-to-end check of policy and rerun.
-                if os.environ.get("TEST_REQUIRE_DOCKER", "").lower() == "true":
-                    pytest.fail(reason)
-                pytest.skip(reason)
+    if not all(images.values()):
+        if error := _build_minio_image():
+            reason = (
+                f"{MINIO_TEST_IMAGE} not available (set TEST_MINIO_IMAGE/TEST_MC_IMAGE): {error}"
+            )
+            # CI must not lose the only end-to-end check of policy and rerun.
+            if os.environ.get("TEST_REQUIRE_DOCKER", "").lower() == "true":
+                pytest.fail(reason)
+            pytest.skip(reason)
+        images = {name: ref or MINIO_TEST_IMAGE for name, ref in images.items()}
 
     state = SimpleNamespace(
         root_key=secrets.token_hex(8),
