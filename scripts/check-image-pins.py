@@ -17,9 +17,10 @@ an image - a bare ``redis`` too, Docker Hub's library image - and must end in
 ``@sha256:<64 hex digits>``. Variables are expanded with the ARGs declared
 before the first FROM: their defaults, overridden by compose build args.
 
-Usage (CI):
-  docker compose config --format json \\
-    | python3 scripts/check-image-pins.py --compose-json - $(git ls-files '*Dockerfile*')
+Usage (CI; ``-`` instead of a file reads the compose JSON from stdin):
+  docker compose config --format json > compose.json
+  git ls-files -z '*Dockerfile*' \\
+    | xargs -0 python3 scripts/check-image-pins.py --compose-json compose.json
 
 Prints one line per unpinned reference and exits 1; exits 0 when all are pinned.
 Standard library only.

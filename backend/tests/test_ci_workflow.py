@@ -204,3 +204,13 @@ def test_every_dockerfile_semgrep_does_not_detect_gets_the_dockerfile_rules():
     assert "backend/Dockerfile.gpu" in undetected
     gpu = _command(_step("sast", "Semgrep (GPU Dockerfile)")["run"]).split()
     assert [name for name in undetected if name not in gpu] == []
+
+
+def test_file_lists_are_not_word_split():
+    # shellcheck SC2046: an unquoted $(git ls-files ...) splits names at whitespace and
+    # expands globs in them; a file list goes NUL-separated through xargs -0 instead.
+    for name, step in _steps():
+        assert "$(git ls-files" not in step.get("run", ""), name
+    compose = _step("compose", "Validate compose")["run"]
+    assert "git ls-files -z '*Dockerfile*'" in compose
+    assert "xargs -0 python3 scripts/check-image-pins.py" in compose

@@ -1306,6 +1306,11 @@ installation.
   cannot delete the job's cancel and delivery keys (they expire after a day
   anyway). The job's result is unchanged. Ruff's `S110` (silent
   `try`/`except`/`pass`) now applies to `backend/app` too.
+- CI: the image-pin check of the `compose` job gets the Dockerfile list
+  NUL-separated (`git ls-files -z … | xargs -0`) instead of from an unquoted
+  `$(git ls-files …)`, which split file names at whitespace and expanded globs
+  in them (shellcheck SC2046; harmless with today's file names). A unit test
+  keeps such lists out of the workflow.
 
 ### Removed
 

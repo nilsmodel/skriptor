@@ -193,8 +193,11 @@ jobs:
           # BuildKit frontend (# syntax=) and every image a Dockerfile names (FROM,
           # COPY --from, RUN --mount from=). Only names an earlier FROM ... AS declares
           # are build stages, so a bare `redis` is an image too (unit-tested in backend).
-          COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --format json \
-            | python3 scripts/check-image-pins.py --compose-json - $(git ls-files '*Dockerfile*') \
+          # The Dockerfile list goes NUL-separated through xargs: no word splitting or globbing.
+          compose_json="$(mktemp)"
+          COMPOSE_PROFILES=cpu,gpu,keycloak,observability,backup docker compose config --format json >"$compose_json"
+          git ls-files -z '*Dockerfile*' \
+            | xargs -0 python3 scripts/check-image-pins.py --compose-json "$compose_json" \
             || { echo "::error::third-party image not digest-pinned (listed above)"; exit 1; }
           # Caddy host bind: unset = all interfaces (unchanged), set = that IP only.
           if docker compose config | grep 'host_ip:' >/dev/null; then echo "caddy must publish on all interfaces by default"; exit 1; fi
