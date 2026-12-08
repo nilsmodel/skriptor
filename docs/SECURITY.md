@@ -532,11 +532,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der
   Worker nie importiert und die im Container kein Prozess startet (er startet nur Celery): Jupyter
   (jupyter-server, jupyterlab, notebook, nbconvert, mistune, tornado, bleach, soupsieve), black,
-  pytest, werkzeug (TensorBoard), onnx, uv, pip, setuptools, wheel, msgpack, fonttools, pygments
-  und flash-attn. Für ihre Versionen sind Advisories bekannt, teils ohne Fix (mistune
+  pytest, werkzeug (TensorBoard), onnx, uv, pip, setuptools, wheel, fonttools, pygments und
+  flash-attn. Für ihre Versionen sind Advisories bekannt, teils ohne Fix (mistune
   GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn
   GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` ersetzt die Pakete, die der Worker lädt
-  (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow); die übrigen
+  (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow und msgpack, das kombu
+  beim Start importiert, obwohl Celery hier nur JSON annimmt); die übrigen
   anzuheben oder zu entfernen ändert die NGC-Schicht und gehört zur nächsten Prüfung auf der
   Spark. Das NGC-torch 2.9.0a0 hat ebenfalls bekannte Advisories (behoben in torch 2.9.0 bis 2.13,
   PYSEC-2026-139 ohne Fix; der Worker lädt nur Modelle aus ihren üblichen Quellen und kompiliert

@@ -116,10 +116,14 @@ installation.
   6.33.0 → 6.33.6 (GHSA-7gcm-g887-7qv7) and Pillow 12.0.0 → 13.0.0 (62
   advisories in image decoders the worker does not use). These are the
   versions the CPU worker resolves, except protobuf, which stays on the 6.x
-  line of the NGC base. idna and OpenTelemetry now match
-  `backend/requirements.lock` (3.21, 1.45.3); the GPU lock used to downgrade
-  what the base install had put in. NGC packages the worker never imports
-  keep their versions (docs/SECURITY.md, "Bekannte Einschränkungen").
+  line of the NGC base. NGC's msgpack 1.1.2 → 1.2.4 as well
+  (GHSA-6v7p-g79w-8964: out-of-bounds read when an `Unpacker` is reused;
+  GHSA-j586-36cw-2gc2: memory leak when `strict_map_key` fails): kombu
+  imports it when the worker starts, although Celery accepts only JSON here
+  and refuses msgpack messages before decoding them. idna and OpenTelemetry
+  now match `backend/requirements.lock` (3.21, 1.45.3); the GPU lock used to
+  downgrade what the base install had put in. NGC packages the worker never
+  imports keep their versions (docs/SECURITY.md, "Bekannte Einschränkungen").
 - CPU worker: torch 2.8.0 → 2.15.0 (see Changed), which whisperx's own
   `torch~=2.8.0` pin had held back. Fixes GHSA-63cw-57p8-fm3p
   (CVE-2026-24747: code execution when loading a crafted checkpoint),
