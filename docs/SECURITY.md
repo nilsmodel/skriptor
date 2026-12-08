@@ -373,8 +373,9 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
   im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen `pyproject.toml` und jeden Hash
   gegen PyPI und testet mit genau diesen Versionen; der API-Build scheitert an einem veralteten
-  Lock (`pip check`). Das API-Laufzeit-Image enthält kein pip. Die Hashes des GPU-Locks
-  (`requirements-gpu.lock`) prüft die CI ebenfalls gegen PyPI; das GPU-Image baut sie nicht.
+  Lock (`pip check`). Die Laufzeit-Images von API und CPU-Worker enthalten kein pip (das GPU-Image
+  behält das pip der NGC-Basis). Die Hashes des GPU-Locks (`requirements-gpu.lock`) prüft die CI
+  ebenfalls gegen PyPI; das GPU-Image baut sie nicht.
 - **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
   `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
 - **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
