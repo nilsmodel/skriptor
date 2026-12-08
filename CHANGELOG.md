@@ -1317,6 +1317,11 @@ installation.
   Alpine-packaged programs (MinIO, `mcli`, age), which Trivy does not report.
   A closing table lists every known advisory that stays open, why, and what
   closes it.
+- docs/SECURITY.md notes that GitHub switches the weekly CI run off in a
+  public repository after 60 days without activity, without a failing run,
+  and how to check and re-enable it (`gh workflow list --all`, `gh workflow
+  enable ci.yml`): only that run looks at the images, the GPU lock and the
+  CTranslate2 tag without a push.
 
 ## [0.2.0] — 2026-12-02
 

@@ -412,7 +412,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
   einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle
   nie). Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen,
-  Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit.
+  Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit. In einem öffentlichen
+  Repository schaltet GitHub den wöchentlichen Lauf nach 60 Tagen ohne Aktivität stillschweigend
+  ab (Workflow-Status `disabled_inactivity`, kein fehlschlagender Lauf). Ohne ihn prüft niemand
+  mehr die Images, den GPU-Lock und den CTranslate2-Tag auf neue Advisories (die Dependabot-Alerts
+  laufen weiter): monatlich mit `gh workflow list --all` prüfen und mit `gh workflow enable ci.yml`
+  wieder einschalten.
 
 ## Bekannte Einschränkungen
 

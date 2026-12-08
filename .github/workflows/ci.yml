@@ -5,7 +5,8 @@ on:
     branches: [main, master]
   pull_request:
   # Weekly run, so new advisories (audit, images) and a moved CTranslate2 tag
-  # surface without a push.
+  # surface without a push. GitHub switches it off in a public repository after
+  # 60 days without activity (docs/SECURITY.md, "Lieferkette").
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
