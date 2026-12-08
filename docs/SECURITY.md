@@ -371,10 +371,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   --mount=…,from=…` und ohne Tag oder Registry-Pfad (`redis`), denn als Build-Stage gilt nur ein
   Name, den ein vorheriges `FROM … AS` deklariert (ob Tag und Digest zusammenpassen, prüft sie
   nicht). Aktualisieren und Rückweg: OPERATIONS.md, „Image-Pinning“. Auch die CI startet
-  Fremd-Images nur per Digest (Caddy und Prometheus nimmt sie aus `docker-compose.yml`). Einzige
-  Ausnahme: Der wöchentliche und der manuelle Lauf prüfen die Caddyfiles zusätzlich mit dem
-  ungepinnten `caddy:2-alpine`, als Frühwarnung vor Dependabots Anhebung (Caddyfiles nur lesend
-  eingehängt, ohne Secrets); Pushes und Pull Requests nutzen nur das gepinnte Image.
+  Fremd-Images nur per Digest (Caddy und Prometheus nimmt sie aus `docker-compose.yml`, den
+  BuildKit-Daemon der Image-Builds pinnt `ci.yml`). Einzige Ausnahme: Der wöchentliche und der
+  manuelle Lauf prüfen die Caddyfiles zusätzlich mit dem ungepinnten `caddy:2-alpine`, als
+  Frühwarnung vor Dependabots Anhebung (Caddyfiles nur lesend eingehängt, ohne Secrets); Pushes
+  und Pull Requests nutzen nur das gepinnte Image.
 - **Python**: Die Basis-Schicht (API-Image, Basis des CPU-Workers) kommt aus
   `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
   im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen `pyproject.toml` und jeden Hash

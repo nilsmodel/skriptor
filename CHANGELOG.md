@@ -474,6 +474,11 @@ installation.
   digest-pinned Caddy from `docker-compose.yml`. That tag was the one
   third-party image CI ran without a digest, also for pull requests from
   forks, and it skipped the 7-day cooldown.
+- CI: the BuildKit daemon that builds and caches the images in the `images`
+  job is pinned by digest (`moby/buildkit:v0.35.1@sha256:…`, the version the
+  floating `buildx-stable-1` tag points to today) instead of following that
+  tag. Dependabot does not read the line; it is bumped by hand like the
+  BuildKit frontend (docs/OPERATIONS.md, "Image-Pinning").
 
 ### Added
 

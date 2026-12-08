@@ -73,3 +73,12 @@ def test_floating_caddy_tag_only_in_weekly_and_manual_runs():
         " && 'caddy:2-alpine' || '' }}"
     )
     assert all("caddy:2-alpine" not in s.get("run", "") for _, s in _steps())
+
+
+def test_buildkit_daemon_is_digest_pinned():
+    (setup,) = [
+        s for _, s in _steps() if s.get("uses", "").startswith("docker/setup-buildx-action@")
+    ]
+    assert re.fullmatch(
+        r"image=moby/buildkit:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", setup["with"]["driver-opts"]
+    )

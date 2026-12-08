@@ -438,8 +438,10 @@ der `# syntax=`-Zeile von `backend/Dockerfile`.
 Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
 Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
 Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
-Prometheus außerhalb der LTS-Linie und das BuildKit-Frontend `docker/dockerfile` (Dependabot liest
-die `# syntax=`-Zeile nicht). Die CI
+Prometheus außerhalb der LTS-Linie, das BuildKit-Frontend `docker/dockerfile` (Dependabot liest
+die `# syntax=`-Zeile nicht) und der BuildKit-Daemon, mit dem die CI die Images baut
+(`driver-opts: image=moby/buildkit:…` in `.github/workflows/ci.yml`; Digest eines Releases, das
+mindestens 7 Tage alt ist, per `docker buildx imagetools inspect moby/buildkit:vX.Y.Z`). Die CI
 (`scripts/check-image-pins.py`) lehnt Fremd-Images ohne Digest ab: Compose-Images, die kein
 Compose-Dienst selbst baut, die `# syntax=`-Zeile und jedes Image, das ein Dockerfile nennt
 (`FROM`, `COPY --from`, `RUN --mount=…,from=…`). Als Build-Stage gilt nur ein Name, den ein

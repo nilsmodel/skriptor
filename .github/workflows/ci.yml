@@ -320,6 +320,12 @@ jobs:
           docker image prune --all --force
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The BuildKit daemon of the docker-container driver builds and caches every
+          # image: digest-pinned like the other third-party images (default: the floating
+          # moby/buildkit:buildx-stable-1). Dependabot does not read this line; bump it
+          # by hand (docs/OPERATIONS.md, "Image-Pinning").
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       # A new OS_UPGRADE_CACHE_BUST per run (and attempt) re-runs the apt/apk upgrade
       # layer instead of taking it from a cache, so Trivy scans the packages of today,
       # not of the first build. In the api, worker, backup and minio images that layer
