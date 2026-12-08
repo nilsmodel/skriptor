@@ -1178,6 +1178,10 @@ installation.
   more GPU memory; to keep the previous behaviour set `WHISPERX_BATCH_SIZE=8`
   and recreate only the worker (drain it first, docs/OPERATIONS.md):
   `docker compose up -d --no-build worker-gpu`.
+- CI: the gitleaks job no longer fails on the fake MinIO root secret of the
+  fake-mc tests (`backend/tests/test_minio_service_user.py`); its fingerprint
+  is listed in the new `.gitleaksignore`, since gitleaks scans the whole
+  history.
 
 ### Removed
 

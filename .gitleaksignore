@@ -1,0 +1,5 @@
+# Findings that are not secrets (fingerprints from `gitleaks git`). gitleaks scans the
+# whole history, so a false positive stays listed for the commit that added it.
+#
+# Fake MinIO root secret of the fake-mc tests in backend/tests/test_minio_service_user.py.
+c03c47e60cc36b7262595b4716b7e773a007b3c7:backend/tests/test_minio_service_user.py:generic-api-key:117

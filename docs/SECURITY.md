@@ -387,12 +387,13 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   (`requirements.lock`, `requirements-gpu.lock`), `npm audit` über den ganzen Frontend-Baum samt
   Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend-, Backup- und
   MinIO-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO blockierend, Worker nur
-  berichtend), gitleaks über die gesamte Git-Historie. Trivy prüft die Go-Module von Programmen
-  nicht, die ein Alpine-Paket installiert (MinIO-Server und -Client, age): Diese Gates decken nur
-  die Alpine-Pakete selbst ab. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, Prometheus,
-  Keycloak) scannt die CI nicht. Die CI läuft mit `contents: read` und per SHA gepinnten Actions;
-  Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen, Minor/Patch je
-  Ökosystem gebündelt); Majors bleiben Handarbeit.
+  berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
+  Begründung in `.gitleaksignore`). Trivy prüft die Go-Module von Programmen nicht, die ein
+  Alpine-Paket installiert (MinIO-Server und -Client, age): Diese Gates decken nur die Alpine-Pakete
+  selbst ab. Die Fremd-Images aus Compose (Postgres, Redis, Caddy, Prometheus, Keycloak) scannt die
+  CI nicht. Die CI läuft mit `contents: read` und per SHA gepinnten Actions; Dependabot schlägt
+  wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen, Minor/Patch je Ökosystem gebündelt);
+  Majors bleiben Handarbeit.
 
 ## Bekannte Einschränkungen
 
