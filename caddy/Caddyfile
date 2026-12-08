@@ -137,7 +137,26 @@ https://{$S3_HOSTNAME:s3.localhost} {
 	# URL starts with it; minio-init reaches the admin API on the internal network.
 	@minio_api path /minio /minio/*
 	respond @minio_api 403
+	# The pinned MinIO has flaws without a fixed release (docs/SECURITY.md, "MinIO
+	# ohne Upstream"). Browsers only GET and PUT presigned URLs, so refuse the
+	# request forms that reach them and that Skriptor never sends:
+	# - unsigned-trailer uploads: anyone who knows an access key ID (every
+	#   presigned URL carries one) could write any object (GHSA-9c4q-hq6p-c237,
+	#   GHSA-hv4r-mvr4-25vw);
+	@minio_unsigned_trailer header_regexp X-Amz-Content-Sha256 (?i)UNSIGNED-PAYLOAD-TRAILER
+	respond @minio_unsigned_trailer 403
+	@minio_unsigned_trailer_query query X-Amz-Content-Sha256=STREAMING-UNSIGNED-PAYLOAD-TRAILER
+	respond @minio_unsigned_trailer_query 403
+	# - S3 Select, whose CSV parsing can exhaust MinIO's memory (GHSA-h749-fxx7-pwpg).
+	@minio_select query select=*
+	respond @minio_select 403
+	@minio_select_type query select-type=*
+	respond @minio_select_type 403
 	# Host header is preserved by default so MinIO's SigV4 check matches the
 	# host the backend signed for.
-	reverse_proxy minio:9000
+	reverse_proxy minio:9000 {
+		# MinIO's own headers are for its peers only: replication headers set
+		# server-side encryption metadata (GHSA-3rh2-v3gr-35p9). None reaches it.
+		header_up -X-Minio-*
+	}
 }

@@ -111,6 +111,24 @@ def test_s3_site_blocks_minio_internal_api():
     assert s3_site.index("respond @minio_api 403") < s3_site.index("reverse_proxy minio:9000")
 
 
+@pytest.mark.unit
+def test_s3_site_refuses_the_request_forms_of_minios_unfixed_advisories():
+    # scripts/test-s3-minio-block.sh checks the behaviour against a real Caddy.
+    text = (REPO / "caddy" / "Caddyfile").read_text()
+    s3_site = text.split("https://{$S3_HOSTNAME:s3.localhost} {", 1)[1]
+    proxy = s3_site.index("reverse_proxy minio:9000")
+    for rule in (
+        "@minio_unsigned_trailer header_regexp X-Amz-Content-Sha256 (?i)UNSIGNED-PAYLOAD-TRAILER",
+        "@minio_unsigned_trailer_query query X-Amz-Content-Sha256=STREAMING-UNSIGNED-PAYLOAD-TRAILER",
+        "@minio_select query select=*",
+        "@minio_select_type query select-type=*",
+    ):
+        assert rule in s3_site
+        name = rule.split()[0]
+        assert s3_site.index(f"respond {name} 403") < proxy
+    assert "header_up -X-Minio-*" in s3_site[proxy:]
+
+
 # --------------------------------------------------------------------------- #
 # minio-init against a fake mc (logic and error handling, no Docker)
 # --------------------------------------------------------------------------- #

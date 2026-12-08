@@ -279,8 +279,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Response-Header, Client-IPs auf `/24` bzw. `/48` gekürzt; `scripts/test-caddy-log-redaction.sh`
   prüft das in der CI.
   Auf der S3-Site (Multihost) `/minio/*` (Admin-, Health- und Metrics-API von MinIO) → `403`,
-  auch in Groß-, Prozent- und Punkt-Segment-Schreibweise; `scripts/test-s3-minio-block.sh` prüft
-  das in der CI.
+  auch in Groß-, Prozent- und Punkt-Segment-Schreibweise; ebenso `403` für Unsigned-Trailer-Uploads
+  (`X-Amz-Content-Sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`, als Header oder Query) und S3
+  Select (`?select`, `?select-type`), und MinIOs eigene `X-Minio-*`-Header entfernt Caddy vor der
+  Weitergabe (Gegenmaßnahmen zu offenen MinIO-Advisories, siehe „Bekannte Einschränkungen“);
+  `scripts/test-s3-minio-block.sh` prüft das in der CI.
 - **Objektspeicher mit Least Privilege**: api, migrate, maintenance und Worker nutzen einen
   Bucket-gebundenen MinIO-Service-User (Policy `skriptor-app`: Objekte in `uploads`/`transcripts`
   lesen, schreiben, löschen, deren Lifecycle lesen, setzen und entfernen; kein Admin-API, keine
@@ -513,23 +516,30 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   `minio/*`, das GPU-Basisimage, das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`,
   Dependabot liest die Zeile nicht), torch und der ML-Stack werden von Hand aktualisiert.
 - **MinIO ohne Upstream**: Das Projekt ist archiviert, und die gepinnten Images `minio/minio`
-  (`sha256:14cea493…`, RELEASE.2025-09-07T16-13-09Z) und `minio/mc` (`sha256:a7fe349e…`) lassen
-  sich nicht mehr laden: Docker Hub kennt beide Repositories nicht mehr („repository does not
-  exist“). Ein Host, der sie lokal hat, läuft weiter (nicht mit `docker image prune -a` entfernen,
-  mit `docker save` sichern); eine Neuinstallation kann den Stack so nicht starten. Für diesen
-  Stand sind offene Advisories bekannt: GHSA-jjjj-jwhf-8rgr (CVE-2025-62506, hoch, Rechteausweitung
-  über Session-Policies; behoben erst im Quell-Release RELEASE.2025-10-15T17-29-55Z),
-  GHSA-xh8f-g2qw-gcm7 (mittel, Fix nur im Quellcode) und ohne Fix GHSA-9c4q-hq6p-c237 und
-  GHSA-hv4r-mvr4-25vw (hoch, Schreiben von Objekten ohne gültige Signatur über
-  Unsigned-Trailer-Uploads), GHSA-3rh2-v3gr-35p9 (hoch, SSE-Metadaten über Replikations-Header)
-  und GHSA-h749-fxx7-pwpg (hoch, Speicher-DoS über S3 Select). Im Multihost-Modus ist die S3-API
-  über Caddy öffentlich (Presigned-PUT), die Schreiblücken sind dort erreichbar; im Subpath-Modus
-  (`STORAGE_PROXY_MODE=true`) erreicht nur das interne Netz MinIO. Die kritischen
-  GHSA-5cx5-wh4m-82fh (OIDC) und GHSA-jv87-32hw-hh99 (LDAP) betreffen Skriptor nicht, MinIO läuft
-  hier ohne OIDC und LDAP. Eine Versionsanhebung gibt es nicht; nötig ist eine Entscheidung:
-  MinIO aus dem letzten Community-Stand selbst bauen (Alpine 3.24 paketiert
-  RELEASE.2025-10-15T17-29-55Z als `minio`; das behebt GHSA-jjjj-jwhf-8rgr, nicht die Lücken
-  ohne Fix) oder auf einen gepflegten S3-Server wechseln. Dependabot ignoriert `minio/*`.
+  (`sha256:14cea493…`, RELEASE.2025-09-07T16-13-09Z) und `minio/mc` (`sha256:a7fe349e…`) lassen sich
+  nicht mehr laden: Docker Hub kennt beide Repositories nicht mehr („repository does not exist“).
+  Ein Host, der sie lokal hat, läuft weiter (nicht mit `docker image prune -a` entfernen, mit
+  `docker save` sichern); eine Neuinstallation kann den Stack so nicht starten. Für diesen Stand
+  sind offene Advisories bekannt: GHSA-jjjj-jwhf-8rgr (CVE-2025-62506, hoch, Rechteausweitung über
+  Session-Policies; behoben erst im Quell-Release RELEASE.2025-10-15T17-29-55Z), GHSA-xh8f-g2qw-gcm7
+  (mittel, Fix nur im Quellcode) und ohne Fix GHSA-9c4q-hq6p-c237 und GHSA-hv4r-mvr4-25vw (hoch,
+  Schreiben von Objekten ohne gültige Signatur über Unsigned-Trailer-Uploads), GHSA-3rh2-v3gr-35p9
+  (hoch, SSE-Metadaten über Replikations-Header) und GHSA-h749-fxx7-pwpg (hoch, Speicher-DoS über S3
+  Select). Im Multihost-Modus ist die S3-API über Caddy öffentlich (Presigned-PUT); jede
+  Presigned-URL enthält die Access-Key-ID des Service-Users, also kennt sie jeder angemeldete
+  Nutzer. Caddy weist dort deshalb ab, was diese Lücken auslöst und Skriptor nie sendet (die
+  Umgehungen aus den Advisories selbst): Uploads mit `X-Amz-Content-Sha256:
+  STREAMING-UNSIGNED-PAYLOAD-TRAILER` (GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw), S3 Select
+  (`?select`, `?select-type`; GHSA-h749-fxx7-pwpg), und es entfernt alle `X-Minio-*`-Header,
+  darunter die Replikations-Header (GHSA-3rh2-v3gr-35p9). GHSA-xh8f-g2qw-gcm7 betrifft die interne
+  Storage-REST-API unter `/minio/` (dort `403`) und braucht zudem das Root-JWT. Aus dem internen
+  Netz (api, Worker, `minio-init`, Backup) bleiben die Lücken erreichbar; im Subpath-Modus
+  (`STORAGE_PROXY_MODE=true`) erreicht nur dieses Netz MinIO. Die kritischen GHSA-5cx5-wh4m-82fh
+  (OIDC) und GHSA-jv87-32hw-hh99 (LDAP) betreffen Skriptor nicht, MinIO läuft hier ohne OIDC und
+  LDAP. Eine Versionsanhebung gibt es nicht; nötig ist eine Entscheidung: MinIO aus dem letzten
+  Community-Stand selbst bauen (Alpine 3.24 paketiert RELEASE.2025-10-15T17-29-55Z als `minio`; das
+  behebt GHSA-jjjj-jwhf-8rgr, nicht die Lücken ohne Fix) oder auf einen gepflegten S3-Server
+  wechseln. Dependabot ignoriert `minio/*`.
 - **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der
   Worker nie importiert und die im Container kein Prozess startet (er startet nur Celery): Jupyter
   (jupyter-server, jupyterlab, notebook, nbconvert, mistune, tornado, bleach, soupsieve), black,

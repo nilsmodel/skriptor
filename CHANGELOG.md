@@ -345,6 +345,18 @@ installation.
   mc on stdin, not on the command line.
 - Multihost: the S3 site answers `403` for `/minio/*`, MinIO's admin, health
   and metrics API (`scripts/test-s3-minio-block.sh` checks it in CI).
+- Multihost: the S3 site also refuses the requests that trigger MinIO
+  advisories without a fixed release, following the workarounds in the
+  advisories: uploads with `X-Amz-Content-Sha256:
+  STREAMING-UNSIGNED-PAYLOAD-TRAILER` (as header or query parameter), which
+  let anyone who knows an access key ID write objects; every presigned URL
+  carries the service user's key ID (GHSA-9c4q-hq6p-c237,
+  GHSA-hv4r-mvr4-25vw), and S3 Select requests (`?select`, `?select-type`;
+  GHSA-h749-fxx7-pwpg). Caddy also drops every `X-Minio-*` request header
+  before MinIO sees it, among them the replication headers that set
+  server-side encryption metadata (GHSA-3rh2-v3gr-35p9). The browser's
+  presigned GET and PUT requests use none of these.
+  `scripts/test-s3-minio-block.sh` covers the new rules.
 - **Container hardening for every service:** all services run with
   `no-new-privileges` and `cap_drop: ALL`; images that start as root get back
   only what their entrypoint needs (Caddy `NET_BIND_SERVICE`; Postgres,
