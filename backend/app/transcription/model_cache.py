@@ -107,5 +107,6 @@ def release_transient_memory() -> None:
             import torch
 
             torch.cuda.empty_cache()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001 — best effort: the job's result stands
+            # Often the first sign of a broken CUDA context, which fails later jobs too.
+            log.warning("cuda_empty_cache_failed", error=str(exc))

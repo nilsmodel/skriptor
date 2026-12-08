@@ -1188,6 +1188,13 @@ installation.
   instead of checking that with `assert`: `python -O` strips asserts, and the
   callers would then have failed later, far from the cause. Ruff's `S101`
   (assert) now applies to `backend/app` too; only `tests/` may use asserts.
+- The worker logs the two best-effort cleanups at the end of a job when they
+  fail, instead of passing over them silently: `cuda_empty_cache_failed` when
+  releasing the GPU cache fails (often the first sign of a broken CUDA context
+  that fails the following jobs too) and `job_keys_cleanup_failed` when Redis
+  cannot delete the job's cancel and delivery keys (they expire after a day
+  anyway). The job's result is unchanged. Ruff's `S110` (silent
+  `try`/`except`/`pass`) now applies to `backend/app` too.
 
 ### Removed
 

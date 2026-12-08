@@ -394,5 +394,5 @@ def _run(job_id: str) -> str:
         model_cache.release_transient_memory()
         try:
             sync_control_redis().delete(f"{CANCEL_PREFIX}{job_id}", f"deliv:{job_id}")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001 — both keys expire on their own (TTL)
+            log.warning("job_keys_cleanup_failed", job_id=job_id, error=type(exc).__name__)

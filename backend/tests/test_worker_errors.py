@@ -4,11 +4,13 @@ exception text (paths, endpoints, library internals)."""
 from __future__ import annotations
 
 import os
+import sys
+from types import SimpleNamespace
 
 import pytest
 
 from app.models import JobStatus
-from app.transcription import tasks
+from app.transcription import model_cache, tasks
 
 pytestmark = pytest.mark.unit
 
@@ -107,3 +109,48 @@ def test_copy_is_removed_before_a_successful_end(monkeypatch, tmp_path):
     seen = _worker_with_copy(monkeypatch, tmp_path)
     assert tasks.transcribe.run("job-1") == "succeeded"
     assert seen["copy_left_at_end"] is False
+
+
+# ---- best-effort cleanups at the end of a job: logged, never raised -----------------
+class _LogRecorder:
+    """Stands in for a module's structlog logger and records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict]] = []
+
+    def __getattr__(self, level: str):
+        return lambda event, **kw: self.calls.append((level, event, kw))
+
+
+def test_failed_redis_cleanup_is_logged_and_keeps_the_result(monkeypatch, tmp_path):
+    _worker_with_copy(monkeypatch, tmp_path)
+
+    class _DownRedis:
+        def delete(self, *keys):
+            raise ConnectionError("redis unreachable")
+
+    monkeypatch.setattr(tasks, "sync_control_redis", lambda: _DownRedis())
+    log = _LogRecorder()
+    monkeypatch.setattr(tasks, "log", log)
+    assert tasks._run("job-1") == "succeeded"  # the cleanup is in _run's finally
+    assert (
+        "warning",
+        "job_keys_cleanup_failed",
+        {"job_id": "job-1", "error": "ConnectionError"},
+    ) in log.calls
+
+
+def test_failed_cuda_cache_release_is_logged(monkeypatch):
+    class _Cuda:
+        @staticmethod
+        def empty_cache():
+            raise RuntimeError("CUDA error: an illegal memory access was encountered")
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=_Cuda))
+    monkeypatch.setattr(model_cache, "_device", lambda: "cuda")
+    log = _LogRecorder()
+    monkeypatch.setattr(model_cache, "log", log)
+    model_cache.release_transient_memory()  # must not raise
+    assert [(level, event) for level, event, _ in log.calls] == [
+        ("warning", "cuda_empty_cache_failed")
+    ]
