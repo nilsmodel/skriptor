@@ -442,9 +442,10 @@ installation.
   and astral-sh/setup-uv 10.3.0 → 10.4.0 (pinned by commit SHA), uv 0.13.0 →
   0.13.10 (GHSA-vjvj-3m3f-fgmm, a ZIP parsing differential; its checksum is
   passed explicitly, as setup-uv 10.4.0 predates the release) and the Trivy
-  CLI of the image scan 0.76.0 → 0.76.2 (rebuilt on fixed Alpine, Go module
-  fixes). Releases younger than the 7-day Dependabot cooldown are not taken
-  yet.
+  CLI of the image scan 0.76.0 → 0.77.0 (0.76.2 was rebuilt on fixed Alpine
+  with Go module fixes; 0.77.0 is a feature and bug-fix release, among them
+  Alpine's fuzzy-dependency matching; no advisory concerns 0.76.2). Releases
+  younger than the 7-day Dependabot cooldown are not taken yet.
 - CI audits the GPU worker's lock as well: pip-audit runs on
   `backend/requirements-gpu.lock` next to `backend/requirements.lock`, and the
   backend job checks that each of its hashes belongs to that release on PyPI
