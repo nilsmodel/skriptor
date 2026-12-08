@@ -1362,6 +1362,11 @@ installation.
   and how to check and re-enable it (`gh workflow list --all`, `gh workflow
   enable ci.yml`): only that run looks at the images, the GPU lock and the
   CTranslate2 tag without a push.
+- docs/SECURITY.md ("Container") notes that, apart from Caddy, MinIO is the
+  only root container that handles requests from the internet (the S3 API in
+  multihost mode) and runs an unmaintained release; moving it to a fixed
+  non-root user stays open, as it needs an ownership migration of the
+  `miniodata` volume with a way back.
 
 ## [0.2.0] — 2026-12-02
 

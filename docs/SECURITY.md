@@ -570,6 +570,11 @@ Code Scanning steht diesem privaten Repository nicht zur Verfügung.
   `pg-backup` (liest das Volume `erasurejournal` nur lesend; `restore-probe` bekommt in seinem
   einmaligen Container zusätzlich `CHOWN`, `SETUID` und `SETGID`) und der einmalige Kopierjob
   `frontend` (Images ohne `USER`; bei MinIO und `minio-init` ersetzt `sh -c` den Entrypoint).
+  Außer Caddy selbst verarbeitet von ihnen nur MinIO Anfragen aus dem Internet (über Caddy die
+  S3-API im Multihost-Modus, siehe „Objektspeicher“), und das ungepflegte MinIO-Release hat
+  offene Advisories: Eine Lücke im Server liefe als root, ohne Capabilities, mit
+  read-only-Rootfs und nur im internen Netz `data`. Ein fester Nutzer für MinIO ist offen; er
+  braucht eine Migration der Eigentümer im Volume `miniodata` und einen Rückweg dafür.
   Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Redis (der
   Entrypoint wechselt zu uid 999), Postgres und Keycloak-DB (der Entrypoint wechselt zum Nutzer
   `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`). Keycloak hat kein `read_only`-Rootfs
