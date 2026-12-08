@@ -81,7 +81,8 @@ def _reencrypt(target: Fernet, source: Fernet) -> None:
             new_blob = both.rotate(blob)
         except InvalidToken:
             unreadable += 1
-            log.warning(
+            # Logs the user's ID only: no secret, no key (the rule reacts to the word).
+            log.warning(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
                 "TOTP secret of user %s is unreadable with app_secret_key, left as is", user_id
             )
             continue

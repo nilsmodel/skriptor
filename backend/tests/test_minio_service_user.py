@@ -15,7 +15,7 @@ import os
 import pathlib
 import re
 import secrets
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import tarfile
 import time
 import uuid
@@ -67,10 +67,8 @@ def test_app_services_mount_the_service_user_not_root(name):
         for s in service_secrets
         if isinstance(s, dict) and s["target"].startswith("minio_")
     }
-    assert mapped == {
-        "minio_access_key": "minio_app_access_key",
-        "minio_secret_key": "minio_app_secret_key",
-    }
+    secret = "minio_app_secret_key"  # nosec B105  # names a compose secret, not a value
+    assert mapped == {"minio_access_key": "minio_app_access_key", "minio_secret_key": secret}
 
 
 @pytest.mark.unit
@@ -133,8 +131,8 @@ def test_s3_site_refuses_the_request_forms_of_minios_unfixed_advisories():
 # --------------------------------------------------------------------------- #
 # minio-init against a fake mc (logic and error handling, no Docker)
 # --------------------------------------------------------------------------- #
-_ROOT_SECRET = "root-secret-0123456789"
-_FAKE_APP_SECRET = "app-secret-0123456789"
+_ROOT_SECRET = "root-secret-0123456789"  # nosec B105  # fake secret for a fake mc
+_FAKE_APP_SECRET = "app-secret-0123456789"  # nosec B105  # fake secret for a fake mc
 _SECRETS = {
     "minio_access_key": "root-key",
     "minio_secret_key": _ROOT_SECRET,
@@ -197,7 +195,7 @@ def _run_with_fake_mc(
     for tool in ("mc", "sleep"):
         (bin_dir / tool).chmod(0o755)
     script = _interpolate(INIT_SCRIPT, env).replace("/run/secrets/", f"{secret_dir}/")
-    proc = subprocess.run(
+    proc = subprocess.run(  # nosec B603  # test: repo minio-init script with a stub mc
         ["/bin/sh", "-c", script],
         env={
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -382,7 +380,7 @@ def _build_minio_image() -> str:
     # Built from the repository like compose does (`skriptor/*` is never pulled);
     # the build cache makes later runs cheap.
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607  # test: docker build of the repo's minio/
             ["docker", "build", "-q", "-t", MINIO_TEST_IMAGE, str(REPO / "minio")],
             capture_output=True,
             text=True,
@@ -476,7 +474,7 @@ def real_minio(_infra):
         for c in containers:
             try:
                 c.remove(force=True, v=True)
-            except Exception:  # noqa: BLE001 — best-effort teardown
+            except Exception:  # noqa: BLE001 — best-effort teardown  # nosec B110
                 pass
         net.remove()
 

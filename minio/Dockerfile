@@ -24,4 +24,7 @@ RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" \
 # credentials from the secrets.
 ENV MC_CONFIG_DIR=/tmp/.mc
 EXPOSE 9000
+# Root by design until the miniodata volume moves to a non-root owner: the server owns
+# /data, compose drops every capability (docs/SECURITY.md, "Bekannte Einschränkungen").
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["minio", "server", "/data"]

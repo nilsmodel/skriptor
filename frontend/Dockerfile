@@ -26,4 +26,8 @@ ARG OS_UPGRADE_CACHE_BUST=0
 RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" && apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app/dist ./dist
+# No USER on purpose: the one-shot compose job copies dist/ into the root-owned spa_dist
+# volume, as root without capabilities on a read-only rootfs (docs/OPERATIONS.md,
+# "Container-Härtung"); a non-root job could not clear that volume.
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["sh", "-c", "echo built"]

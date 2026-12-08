@@ -74,7 +74,7 @@ def _fake_idp(monkeypatch) -> None:
     from app.auth import oidc
 
     async def _exchange(code: str, verifier: str) -> dict:
-        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}
+        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}  # nosec B105  # fake tokens of the stubbed IdP
 
     def _validate(id_token: str, expected_nonce: str) -> dict:
         return {

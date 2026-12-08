@@ -19,7 +19,7 @@ pytestmark = pytest.mark.asyncio
 
 ORIGIN = "http://testserver"
 LOCAL_MIN = "rl:login:min:127.0.0.1"  # httpx ASGITransport's default client address
-NEW_PASSWORD = "Brand-New-Passw0rd!"  # noqa: S105 — test credential
+NEW_PASSWORD = "Brand-New-Passw0rd!"  # noqa: S105 — test credential  # nosec B105
 LOCKED = "Konto vorübergehend gesperrt. Bitte später erneut versuchen."
 
 
@@ -102,7 +102,7 @@ async def test_login_failures_block_in_session_checks(client, create_user, login
     for _ in range(5):  # wrong logins from this browser; its session stays valid
         r = await client.post(
             "/api/auth/login",
-            json={"email": user.email, "password": "wrong-password-here"},
+            json={"email": user.email, "password": "wrong-password-here"},  # nosec B105  # wrong password (negative test)
             headers={"Origin": ORIGIN},
         )
         assert r.status_code == 401
@@ -167,7 +167,7 @@ async def test_totp_enable_and_disable_failures_count(client, create_user, login
 
     r = await client.post(
         "/api/auth/totp/disable",
-        json={"password": "wrong-password-here", "code": pyotp.TOTP(secret).now()},
+        json={"password": "wrong-password-here", "code": pyotp.TOTP(secret).now()},  # nosec B105  # wrong password (negative test)
         headers=csrf_headers(client),
     )
     assert r.status_code == 400

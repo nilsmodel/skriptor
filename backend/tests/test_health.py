@@ -7,7 +7,7 @@ import os
 import pathlib
 import re
 import socket
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import sys
 import threading
 import time
@@ -163,7 +163,7 @@ def _worker_probe(service: str, heartbeat: pathlib.Path) -> int:
     assert test[:3] == ["CMD", "python", "-c"]
     assert repr(celery_module.HEARTBEAT_FILE) in test[3]
     code = test[3].replace(repr(celery_module.HEARTBEAT_FILE), repr(str(heartbeat)))
-    return subprocess.run([sys.executable, "-c", code], capture_output=True).returncode
+    return subprocess.run([sys.executable, "-c", code], capture_output=True).returncode  # nosec B603  # test: fixed interpreter, compose healthcheck code
 
 
 @pytest.mark.unit
@@ -207,7 +207,7 @@ def test_worker_heartbeat_survives_broker_reconnect(tmp_path):
     )
     # The environment (from conftest) points the worker's settings at the test Redis.
     with log_path.open("w") as log:
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # nosec B603  # test: fixed interpreter and script
             [sys.executable, "-c", script, str(hb)],
             cwd=BACKEND,
             stdout=log,

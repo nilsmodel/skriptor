@@ -82,7 +82,7 @@ async def test_locked_login_stores_no_address(client, create_user, monkeypatch):
     for _ in range(2):
         await client.post(
             "/api/auth/login",
-            json={"email": user.email, "password": "wrong-password-123"},
+            json={"email": user.email, "password": "wrong-password-123"},  # nosec B105  # wrong password (negative test)
             headers={"Origin": ORIGIN},
         )
     (locked,) = _events("login_locked")

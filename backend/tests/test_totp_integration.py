@@ -14,7 +14,7 @@ from app.security import totp
 pytestmark = pytest.mark.asyncio
 
 # Fixed secret + clock: the codes for the steps -3..+3 around _NOW are all distinct.
-_SECRET = "JBSWY3DPEHPK3PXP"
+_SECRET = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
 _NOW = 1_700_000_010
 _STEP = 30
 _GEN = pyotp.TOTP(_SECRET)
@@ -71,7 +71,7 @@ async def test_totp_enable_requires_password_and_spends_the_code(
         "/api/auth/totp/enable", json={"code": code}, headers=csrf_headers(client)
     )
     assert no_pw.status_code == 422
-    body = {"password": "wrong-password-here", "code": code}
+    body = {"password": "wrong-password-here", "code": code}  # nosec B105  # wrong password (negative test)
     bad = await client.post("/api/auth/totp/enable", json=body, headers=csrf_headers(client))
     assert bad.status_code == 400
     assert bad.json()["detail"] == "Passwort ist falsch"
@@ -104,7 +104,7 @@ async def test_totp_disable_rejects_a_replayed_code(
     assert replay.json()["detail"] == "Code ungültig"
 
     clock.now = _NOW + _STEP
-    body = {"password": "wrong-password-here", "code": _GEN.at(_NOW + _STEP)}
+    body = {"password": "wrong-password-here", "code": _GEN.at(_NOW + _STEP)}  # nosec B105  # wrong password (negative test)
     bad = await client.post("/api/auth/totp/disable", json=body, headers=csrf_headers(client))
     assert bad.status_code == 400
     assert bad.json()["detail"] == "Passwort ist falsch"

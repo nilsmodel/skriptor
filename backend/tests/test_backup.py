@@ -15,7 +15,7 @@ import re
 import shutil
 import signal
 import stat
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import tarfile
 import time
 from datetime import UTC, datetime, timedelta
@@ -129,11 +129,14 @@ def env(tmp_path):
         stub.chmod(0o755)
     secrets = tmp_path / "secrets"
     secrets.mkdir()
+    pg_password = "pg-pass"  # nosec B105  # dummy secret file for stubbed tools
+    kc_password = "kc-pass"  # nosec B105  # dummy secret file for stubbed tools
+    minio_secret = "minio-secret-key"  # nosec B105  # dummy secret file for stubbed tools
     for name, value in {
-        "postgres_password": "pg-pass",
-        "kc_db_password": "kc-pass",
+        "postgres_password": pg_password,
+        "kc_db_password": kc_password,
         "minio_access_key": "access-key",
-        "minio_secret_key": "minio-secret-key",
+        "minio_secret_key": minio_secret,
     }.items():
         (secrets / name).write_text(value)
     for name in ("backups", "log", "tmp", "journal"):
@@ -158,7 +161,7 @@ def env(tmp_path):
 
 
 def _run(script, env, *args, stdin=b""):
-    return subprocess.run(
+    return subprocess.run(  # nosec B603 B607  # test: bash from PATH runs the repo's backup script
         ["bash", str(script), *args], env=env, input=stdin, capture_output=True, timeout=60
     )
 
@@ -399,7 +402,7 @@ def test_run_loop_cleans_up_and_stops_on_sigterm(env):
     leftover = pathlib.Path(env["TMPDIR"]) / "bucket.Ab12Cd" / "transcripts"
     leftover.mkdir(parents=True)
     (leftover / "result.json").write_text("{}")
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosec B603 B607  # test: bash from PATH runs the repo's backup script
         ["bash", str(BACKUP), "run"],
         env=env,
         stdout=subprocess.PIPE,
@@ -432,7 +435,7 @@ def test_run_loop_cleans_up_and_stops_on_sigterm(env):
 def test_stopping_during_the_bucket_copy_leaves_no_plaintext(env, mode, sig, group, status):
     env["STUB_MIRROR_SECONDS"] = "2"
     log = pathlib.Path(env["STUB_LOG"])
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosec B603 B607  # test: bash from PATH runs the repo's backup script
         ["bash", str(BACKUP), mode],
         env=env,
         stdout=subprocess.PIPE,
@@ -662,7 +665,7 @@ def test_compose_runs_the_backup_image_with_its_inputs():
     assert "JOURNAL=${BACKUP_JOURNAL_FILE:-/journal/erasure-journal.jsonl}" in script
     assert "KEEP=${BACKUP_KEEP:-14}" in script
     assert svc["read_only"] is True
-    assert set(svc["tmpfs"]) == {"/tmp", "/var/tmp"}  # noqa: S108
+    assert set(svc["tmpfs"]) == {"/tmp", "/var/tmp"}  # noqa: S108  # nosec B108  # compose config value, no file access
     assert svc["healthcheck"]["test"] == ["CMD", "skriptor-backup", "health"]
     assert svc["healthcheck"]["retries"] == 1  # the state file does not flap
     # Room for the running step to finish, so the trap removes the staged objects.

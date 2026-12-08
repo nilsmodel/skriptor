@@ -33,15 +33,17 @@ def test_cors_origins_strips_subpath():
 
 
 def test_database_and_redis_urls():
+    password = "p"  # nosec B105  # dummy value for the URL assembly
+    redis_password = "rp"  # nosec B105  # dummy value for the URL assembly
     s = Settings(
         postgres_user="u",
-        postgres_password="p",
+        postgres_password=password,
         postgres_host="h",
         postgres_port=5432,
         postgres_db="d",
         redis_host="r",
         redis_port=6379,
-        redis_password="rp",
+        redis_password=redis_password,
     )
     assert s.database_url_async == "postgresql+psycopg://u:p@h:5432/d"
     assert s.redis_url(2) == "redis://:rp@r:6379/2"
@@ -62,6 +64,8 @@ def test_oidc_backchannel_defaults_to_issuer():
 
 # ---- Prod fail-fast ------------------------------------------------------
 # Strong values shaped like scripts/gen-secrets.sh output (+ a rotated OIDC secret).
+# The published dev OIDC client secret, which production refuses.
+_DEV_OIDC_SECRET = "dev-whisperx-oidc-secret-please-change"  # nosec B105  # value under test
 _PROD_OK = {
     "environment": "prod",
     "app_secret_key": "k" * 64,
@@ -81,7 +85,7 @@ def test_prod_accepts_generated_secrets():
 
 def test_prod_worker_without_oidc_secret_file_passes():
     # worker/worker-gpu don't mount oidc_client_secret -> it is "" there.
-    assert Settings(**{**_PROD_OK, "oidc_client_secret": ""}).is_prod
+    assert Settings(**{**_PROD_OK, "oidc_client_secret": ""}).is_prod  # nosec B105  # empty value under test
 
 
 def test_prod_ignores_dev_oidc_secret_when_oidc_disabled():
@@ -89,28 +93,28 @@ def test_prod_ignores_dev_oidc_secret_when_oidc_disabled():
         **{
             **_PROD_OK,
             "oidc_enabled": False,
-            "oidc_client_secret": "dev-whisperx-oidc-secret-please-change",
+            "oidc_client_secret": _DEV_OIDC_SECRET,
         }
     )
     assert s.is_prod
 
 
 def test_dev_keeps_placeholders():
-    s = Settings(environment="dev", app_secret_key="change-me-in-secrets", cookie_secure=False)
+    s = Settings(environment="dev", app_secret_key="change-me-in-secrets", cookie_secure=False)  # nosec B106  # placeholder under test
     assert not s.is_prod
 
 
 @pytest.mark.parametrize(
     ("override", "field"),
     [
-        ({"app_secret_key": "change-me-in-secrets"}, "app_secret_key"),
-        ({"app_secret_key": "too-short"}, "app_secret_key"),
-        ({"postgres_password": "postgres"}, "postgres_password"),
-        ({"postgres_password": ""}, "postgres_password"),
-        ({"redis_password": ""}, "redis_password"),
+        ({"app_secret_key": "change-me-in-secrets"}, "app_secret_key"),  # nosec B105  # rejected value (validator test)
+        ({"app_secret_key": "too-short"}, "app_secret_key"),  # nosec B105  # rejected value (validator test)
+        ({"postgres_password": "postgres"}, "postgres_password"),  # nosec B105  # rejected value (validator test)
+        ({"postgres_password": ""}, "postgres_password"),  # nosec B105  # rejected value (validator test)
+        ({"redis_password": ""}, "redis_password"),  # nosec B105  # rejected value (validator test)
         ({"minio_access_key": "whisperx"}, "minio_access_key"),
-        ({"minio_secret_key": "minio-secret"}, "minio_secret_key"),
-        ({"oidc_client_secret": "dev-whisperx-oidc-secret-please-change"}, "oidc_client_secret"),
+        ({"minio_secret_key": "minio-secret"}, "minio_secret_key"),  # nosec B105  # rejected value (validator test)
+        ({"oidc_client_secret": _DEV_OIDC_SECRET}, "oidc_client_secret"),
         ({"cookie_secure": False}, "cookie_secure"),
         ({"environment": "PROD", "cookie_secure": False}, "cookie_secure"),
     ],

@@ -66,9 +66,10 @@ def upgrade() -> None:
     )
 
     for kind, event_type, key, table in _BACKFILL:
-        # CASE keeps the cast behind the shape check (WHERE gives no order).
+        # CASE keeps the cast behind the shape check (WHERE gives no order). Only table
+        # names and JSON keys of the constant _BACKFILL go into the f-string; values are bound.
         op.execute(
-            sa.text(
+            sa.text(  # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 f"""
                 INSERT INTO erasure_journal (ts, kind, subject_id)
                 SELECT min(ts), CAST(:kind AS varchar), sid FROM (
@@ -82,7 +83,7 @@ def upgrade() -> None:
                   AND NOT EXISTS (SELECT 1 FROM {table} t WHERE t.id = deleted.sid)
                 GROUP BY sid
                 ON CONFLICT ON CONSTRAINT uq_erasure_journal_subject DO NOTHING
-                """  # noqa: S608 — fixed identifiers from _BACKFILL, values bound
+                """  # nosec B608  # table names and JSON keys of the constant _BACKFILL, values bound  # noqa: S608
             ).bindparams(kind=kind, event_type=event_type, uuid_re=_UUID_RE)
         )
 

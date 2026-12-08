@@ -4,7 +4,7 @@ rejected; an unknown duration is accepted and capped by the bounded decode."""
 from __future__ import annotations
 
 import json
-import subprocess
+import subprocess  # nosec B404  # only CompletedProcess and exception types
 
 import pytest
 

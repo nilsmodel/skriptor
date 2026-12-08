@@ -6,7 +6,7 @@ so a cancel is honored promptly without tearing down the warm model.
 
 from __future__ import annotations
 
-import subprocess
+import subprocess  # nosec B404  # ffmpeg only, with a fixed argv list and no shell
 from collections.abc import Callable
 
 from app.config import settings
@@ -71,7 +71,7 @@ def _decode_pcm16(path: str) -> bytes:
     try:
         # Generous: ffmpeg decodes far faster than real time; this only bounds a hang.
         timeout = 600 + settings.max_audio_seconds // 10
-        out = subprocess.run(cmd, capture_output=True, check=True, timeout=timeout).stdout
+        out = subprocess.run(cmd, capture_output=True, check=True, timeout=timeout).stdout  # nosec B603  # fixed argv list, no shell; the path is the worker's own mkstemp file
     except subprocess.CalledProcessError as exc:
         log.warning("decode_failed", stderr=(exc.stderr or b"").decode(errors="replace")[-2000:])
         raise InvalidAudio("Audio konnte nicht dekodiert werden.") from exc

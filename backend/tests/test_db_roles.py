@@ -50,11 +50,16 @@ def _drop_roles(*names: str) -> None:
     with eng.begin() as conn:
         for name in names:
             if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": name}).first():
+                # Constant role names of these tests; DDL takes identifiers, no parameters.
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 conn.execute(text(f'DROP OWNED BY "{name}"'))
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 conn.execute(text(f'DROP ROLE "{name}"'))
     eng.dispose()
 
 
+# APP_PW: the throwaway role's password in the test database.
+# nosemgrep: python.lang.security.audit.hardcoded-password-default-argument.hardcoded-password-default-argument
 def _provision(user: str = APP_USER, password: str = APP_PW) -> None:
     eng = _engine(settings.postgres_user, settings.postgres_password)
     with eng.begin() as conn:
@@ -170,10 +175,12 @@ def test_app_role_is_denied_ddl_and_superuser_powers(app_engine, stmt):
 def test_reprovision_rotates_password_and_resets_grants(app_engine):
     owner = _engine(settings.postgres_user, settings.postgres_password)
     with owner.begin() as conn:  # drift: someone granted more by hand
+        # The constant test role; GRANT takes identifiers, no bind parameters.
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"GRANT TRUNCATE ON audit_events TO {APP_USER}"))
     owner.dispose()
 
-    _provision(password="rotated-app-role-pw-0123")
+    _provision(password="rotated-app-role-pw-0123")  # nosec B106  # throwaway role in the test database
     with pytest.raises(OperationalError):
         app_engine.connect().close()  # old password
     rotated = _engine(APP_USER, "rotated-app-role-pw-0123")

@@ -15,7 +15,7 @@ from app.jobs.schemas import JobCreateRequest
 
 pytestmark = pytest.mark.unit
 
-SECRET = "Sup3rSecret-Passw0rd!"  # noqa: S105 — must never come back in a 422
+SECRET = "Sup3rSecret-Passw0rd!"  # noqa: S105 — must never come back in a 422  # nosec B105
 
 
 def _mini_app() -> FastAPI:

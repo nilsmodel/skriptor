@@ -24,7 +24,7 @@ from docker.errors import APIError
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _SERVICE = yaml.safe_load((_REPO / "docker-compose.yml").read_text())["services"]["redis"]
 _CONF_DIR = "/usr/local/etc/redis"
-_PASSWORD = "redis-user-test-pw"  # noqa: S105 — throwaway container credential
+_PASSWORD = "redis-user-test-pw"  # noqa: S105 — throwaway container credential  # nosec B105
 
 
 def _compose_command() -> list[str]:

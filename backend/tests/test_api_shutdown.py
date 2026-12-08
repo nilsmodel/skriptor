@@ -15,7 +15,7 @@ import os
 import pathlib
 import signal
 import socket
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import sys
 import time
 import uuid
@@ -46,7 +46,7 @@ class _Api:
         self.upload_dir = upload_dir
         self.log_path = log_path
         self._log = log_path.open("wb")
-        self.proc = subprocess.Popen(
+        self.proc = subprocess.Popen(  # nosec B603  # test: uvicorn via sys.executable, fixed argv
             [
                 sys.executable,
                 "-m",

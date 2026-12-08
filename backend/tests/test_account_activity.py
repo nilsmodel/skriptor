@@ -45,7 +45,7 @@ async def test_failed_login_does_not_stamp_activity(client, create_user):
     user = create_user(last_activity_at=_LONG_AGO)
     r = await client.post(
         "/api/auth/login",
-        json={"email": user.email, "password": "wrong-password-123"},
+        json={"email": user.email, "password": "wrong-password-123"},  # nosec B105  # wrong password (negative test)
         headers={"Origin": "http://testserver"},
     )
     assert r.status_code == 401

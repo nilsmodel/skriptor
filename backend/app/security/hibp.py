@@ -20,6 +20,7 @@ _API = "https://api.pwnedpasswords.com/range/"
 async def is_password_pwned(password: str) -> bool:
     # The range API is keyed by SHA-1 (a lookup key, not a password hash), so the
     # digest is marked as not used for security; it also works on FIPS builds.
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
     digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
     try:

@@ -12,7 +12,7 @@ import pathlib
 import re
 import shlex
 import shutil
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 
 import pytest
 import yaml
@@ -108,7 +108,7 @@ def test_blocks_found():
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
 @pytest.mark.parametrize("block", BLOCKS, ids=lambda b: b.strip().splitlines()[0][:50])
 def test_shell_blocks_parse(block):
-    proc = subprocess.run(["bash", "-n"], input=block, text=True, capture_output=True)
+    proc = subprocess.run(["bash", "-n"], input=block, text=True, capture_output=True)  # nosec B603 B607  # test: bash -n only parses a repo doc block
     assert proc.returncode == 0, proc.stderr
 
 
@@ -177,7 +177,7 @@ def _run_block(tmp_path: pathlib.Path, marker: str, *, fail: str, new: str = "ne
     log = tmp_path / "calls.log"
     env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}
     env.update(LOG=str(log), FAIL=fail, NEW=new, SECRETS=" ".join(COMPOSE["secrets"]), W="worker")
-    subprocess.run(
+    subprocess.run(  # nosec B603 B607  # test: repo runbook block, stubbed docker/make/mv
         ["bash", "-c", block], cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True
     )
     return log.read_text()

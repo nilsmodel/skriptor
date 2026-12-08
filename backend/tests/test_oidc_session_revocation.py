@@ -46,7 +46,7 @@ async def test_callback_revokes_the_presented_session(client, create_user, login
         return {"verifier": "v", "nonce": "n", "return_to": "/"}
 
     async def _exchange(_code, _verifier):
-        return {"id_token": "id", "access_token": "at"}
+        return {"id_token": "id", "access_token": "at"}  # nosec B105  # fake tokens of the stubbed IdP
 
     async def _provision(_db, **_claims):
         user = SimpleNamespace(id=sso.id, disabled=False, approval_status=ApprovalStatus.approved)

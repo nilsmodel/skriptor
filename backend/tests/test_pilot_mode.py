@@ -80,7 +80,7 @@ def _fake_idp(monkeypatch, *, subject: str, email: str, roles: list[str] | None 
     identity = {"subject": subject, "email": email, "roles": list(roles or [])}
 
     async def _exchange(code: str, verifier: str) -> dict:
-        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}
+        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}  # nosec B105  # fake tokens of the stubbed IdP
 
     def _validate(id_token: str, expected_nonce: str) -> dict:
         return {
@@ -209,7 +209,7 @@ async def test_token_refresh_checks_the_required_roles(monkeypatch, required, ro
     monkeypatch.setattr(settings, "oidc_admin_roles", "skriptor-admin")
 
     async def _refresh(token):
-        return {"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 300}
+        return {"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 300}  # nosec B105  # fake tokens of the stubbed IdP
 
     persisted: list = []
 
@@ -217,15 +217,22 @@ async def test_token_refresh_checks_the_required_roles(monkeypatch, required, ro
         persisted.append(sid)
 
     monkeypatch.setattr(oidc, "refresh_tokens", _refresh)
-    monkeypatch.setattr(oidc, "extract_roles", lambda token: roles if token == "new-access" else [])
+    monkeypatch.setattr(oidc, "extract_roles", lambda token: roles if token == "new-access" else [])  # nosec B105  # compares a fake token
     monkeypatch.setattr(sessions, "persist_session", _persist)
+    csrf_secret = "x"  # nosec B105  # dummy session field
+    # Fake tokens: the refresh is stubbed.
+    access_token = "old"  # nosec B105  # fake token
+    refresh_token = "old-refresh"  # nosec B105  # fake token
+    tokens = sessions.OIDCTokens(
+        access_token=access_token, refresh_token=refresh_token, expires_at=0.0
+    )
     data = sessions.SessionData(
         user_id=str(uuid.uuid4()),
         auth_method="keycloak",
-        csrf_secret="x",
+        csrf_secret=csrf_secret,
         created_at=0.0,
         last_seen=0.0,
-        oidc=sessions.OIDCTokens(access_token="old", refresh_token="old-refresh", expires_at=0.0),
+        oidc=tokens,
     )
     assert await oidc.ensure_valid_oidc("sid-1", data) is kept
     assert persisted == (["sid-1"] if kept else [])
@@ -346,7 +353,7 @@ async def test_waiting_account_sees_only_its_status(client, create_user, login, 
         ("POST", "/api/account/export", None),
         ("PATCH", "/api/account/preferences", {"notify_on_completion": False}),
         ("POST", "/api/auth/totp/setup", None),
-        ("POST", "/api/auth/change-password", {"current_password": "x", "new_password": "y"}),
+        ("POST", "/api/auth/change-password", {"current_password": "x", "new_password": "y"}),  # nosec B105  # dummy body of a blocked request
         ("GET", "/api/admin/users", None),
     ):
         r = await client.request(method, path, json=body, headers=csrf_headers(client))

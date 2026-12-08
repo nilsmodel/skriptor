@@ -13,7 +13,15 @@ from httpx import ASGITransport, AsyncClient
 
 from app.auth import oidc_routes
 from app.config import settings
-from tests.fakes import INTERNAL, ISSUER, handle_path, install_fake_idp, rsa_key, s256
+from tests.fakes import (
+    CLIENT_SECRET,
+    INTERNAL,
+    ISSUER,
+    handle_path,
+    install_fake_idp,
+    rsa_key,
+    s256,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -123,7 +131,7 @@ async def test_sso_login_end_to_end(idp, monkeypatch, base_path):
         assert form["grant_type"] == "authorization_code"
         assert form["code"] == "auth-code"
         assert form["redirect_uri"] == params["redirect_uri"]
-        assert form["client_secret"] == "test-oidc-client-secret"
+        assert form["client_secret"] == CLIENT_SECRET
         assert s256(form["code_verifier"]) == params["code_challenge"]
 
         # Session + CSRF cookies issued, the state cookie dropped.
@@ -284,7 +292,7 @@ async def test_sso_session_ends_when_the_idp_refuses_a_refresh(idp):
             "grant_type": "refresh_token",
             "refresh_token": first_refresh_token,
             "client_id": settings.oidc_client_id,
-            "client_secret": "test-oidc-client-secret",
+            "client_secret": CLIENT_SECRET,
         }
 
         idp.status = 400

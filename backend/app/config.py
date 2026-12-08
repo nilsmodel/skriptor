@@ -27,7 +27,7 @@ from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_viola
 # scripts/patch-keycloak-realm.py writes a new random secret there; an already
 # imported realm keeps the old one until it is changed at the client in Keycloak
 # (admin console or kcadm.sh).
-_DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"
+_DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"  # nosec B105  # denylist entry, never a credential
 _MIN_SECRET_KEY_LEN = 32
 # The erasure journal outlives the last backup that predates an entry by this much.
 _JOURNAL_MARGIN_DAYS = 7

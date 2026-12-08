@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import pathlib
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import sys
 
 import pytest
@@ -47,7 +47,7 @@ def test_the_package_sets_the_defaults_before_the_ml_stack_loads():
         "import os, app.transcription as t; "
         "print(','.join(os.environ[k] for k in sorted(t.TELEMETRY_OPT_OUTS)))"
     )
-    out = subprocess.run(
+    out = subprocess.run(  # nosec B603  # test: fixed interpreter and code
         [sys.executable, "-c", code],
         cwd=_ROOT / "backend",
         env=env,

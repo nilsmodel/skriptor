@@ -21,6 +21,11 @@ COPY --chmod=0755 restore-probe.sh /usr/local/bin/restore-probe
 
 # Not the postgres entrypoint: run the backup loop directly. The base image stops
 # with SIGINT (fast shutdown of the server); the loop is stopped like any service.
+# No USER on purpose: root with DAC_OVERRIDE as its only capability writes the
+# operator-owned ./backups and reads the erasure journal (uid 10001, 0640); a non-root
+# user gets no effective capabilities (docs/OPERATIONS.md, "Container-Härtung").
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT []
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["skriptor-backup", "run"]
 STOPSIGNAL SIGTERM

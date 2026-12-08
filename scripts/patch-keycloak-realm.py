@@ -33,7 +33,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 CLIENT_ID = "skriptor"
-SECRET_PLACEHOLDER = "${SKRIPTOR_OIDC_CLIENT_SECRET}"  # noqa: S105 — placeholder, not a secret
+SECRET_PLACEHOLDER = "${SKRIPTOR_OIDC_CLIENT_SECRET}"  # nosec B105  # env placeholder, not a secret  # noqa: S105
 DEMO_USERS = ("sso-admin", "sso-user")
 # Values that were published in the repository — never accept them as a secret.
 KNOWN_SECRETS = {"", "dev-whisperx-oidc-secret-please-change"}

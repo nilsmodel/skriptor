@@ -69,7 +69,7 @@ EXPORT_RATE_DETAIL = "Stündliches Limit für Datenexporte erreicht. Bitte spät
 # A transcript is read into memory before it goes into the archive (a broken read
 # must not leave a truncated file); larger ones are listed as missing instead.
 MAX_ARTIFACT_BYTES = 256 * 1024**2
-_TOKEN_PREFIX = "export:"  # noqa: S105 — Redis key prefix, not a secret
+_TOKEN_PREFIX = "export:"  # nosec B105  # Redis key prefix, not a secret  # noqa: S105
 # Audit rows whose network data may belong to someone else (see the docstring).
 _FOREIGN_NETWORK_EVENTS = frozenset({LOGIN_FAILURE, LOGIN_LOCKED})
 # Why a transcript is not in the archive (jobs.json "unavailable", README).

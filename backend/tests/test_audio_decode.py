@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
+import subprocess  # nosec B404  # fakes for the ffmpeg wrapper, one fixed ffmpeg run
 import sys
 import types
 
@@ -69,7 +69,7 @@ def test_ffmpeg_errors_map_to_invalid_audio(monkeypatch, exc, match):
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 def test_real_ffmpeg_honours_the_cap(monkeypatch, tmp_path):
     src = tmp_path / "tone.wav"
-    subprocess.run(
+    subprocess.run(  # nosec B603 B607  # test: ffmpeg from PATH writes a fixture tone
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", str(src)],
         check=True,
     )

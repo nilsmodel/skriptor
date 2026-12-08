@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import pathlib
 import re
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import sys
 import threading
 from datetime import UTC, datetime, timedelta
@@ -319,13 +319,13 @@ def test_healthcheck_imports_neither_settings_nor_the_database():
         "import sys, app.maintenance; "
         "print(sorted(m for m in ('app.config', 'app.db', 'sqlalchemy') if m in sys.modules))"
     )
-    out = subprocess.run(  # noqa: S603 — fixed interpreter and arguments
+    out = subprocess.run(  # noqa: S603 — fixed interpreter and arguments  # nosec B603
         [sys.executable, "-c", code],
         cwd=_ROOT / "backend",
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "APP_SECRET_KEY": ""},
+        env={**os.environ, "APP_SECRET_KEY": ""},  # nosec B105  # empty on purpose (import check)
     )
     assert out.stdout.strip() == "[]"
 
@@ -369,7 +369,7 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     # Data plane only: Postgres, Redis and MinIO; no internet, no host ports.
     assert svc["networks"] == ["data"] and "ports" not in svc
     assert svc["read_only"] is True and svc["cap_drop"] == ["ALL"]
-    assert svc["tmpfs"] == ["/tmp"]  # noqa: S108 — the heartbeat lives on this tmpfs
+    assert svc["tmpfs"] == ["/tmp"]  # noqa: S108 — the heartbeat lives on this tmpfs  # nosec B108
     # The image's HEALTHCHECK probes the API port; this one checks the heartbeat.
     assert svc["healthcheck"]["test"] == ["CMD", "python", "-m", "app.maintenance", "--healthcheck"]
     assert svc["depends_on"]["migrate"]["condition"] == "service_completed_successfully"

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 
 # Fixed secret + clock: the codes for the steps -3..+3 around _NOW are all distinct,
 # so no assertion below depends on luck.
-_SECRET = "JBSWY3DPEHPK3PXP"
+_SECRET = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
 _NOW = 1_700_000_010
 _STEP = 30
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
-import subprocess
+import subprocess  # nosec B404  # ffprobe only, with a fixed argv list and no shell
 
 from app.config import settings
 from app.logging_config import get_logger
@@ -24,7 +24,7 @@ class InvalidAudio(Exception):
 def probe_duration(path: str) -> float:
     """Return audio duration in seconds (0.0 = unknown); raise InvalidAudio if not valid audio."""
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # nosec B603 B607  # fixed argv list, no shell; ffprobe from the image's PATH, the path is the worker's own mkstemp file
             [
                 "ffprobe",
                 "-v",

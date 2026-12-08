@@ -14,12 +14,14 @@ from app.security.sessions import SessionData
 
 pytestmark = pytest.mark.unit
 
+_CSRF_SECRET = "s"  # nosec B105  # dummy session field
+
 
 def _session(auth_method: str, auth_time: float | None) -> SessionData:
     return SessionData(
         user_id="u",
         auth_method=auth_method,
-        csrf_secret="s",
+        csrf_secret=_CSRF_SECRET,
         created_at=0,
         last_seen=0,
         auth_time=auth_time,
@@ -44,7 +46,7 @@ def test_sessions_stored_before_the_field_load_without_auth_time():
     old = {
         "user_id": "u",
         "auth_method": "keycloak",
-        "csrf_secret": "s",
+        "csrf_secret": _CSRF_SECRET,
         "created_at": 1.0,
         "last_seen": 1.0,
     }

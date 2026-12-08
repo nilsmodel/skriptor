@@ -28,6 +28,9 @@ from jwt.algorithms import RSAAlgorithm
 ISSUER = "https://sso.example.com/realms/skriptor"  # public URL: browser + token "iss"
 INTERNAL = "http://keycloak:8080/realms/skriptor"  # back channel: token endpoint + JWKS
 KID = "test-signing-key"
+# The fake IdP's client secret and the OAuth token type: test values, not credentials.
+CLIENT_SECRET = "test-oidc-client-secret"  # nosec B105  # client secret of the fake IdP
+TOKEN_TYPE = "Bearer"  # nosec B105  # OAuth token type, not a token
 
 
 @cache
@@ -107,7 +110,7 @@ class FakeIdP:
             "id_token": self.sign(self.claims(**id_claims)),
             "refresh_token": f"refresh-token-{len(self.requests)}",
             "expires_in": self.expires_in,
-            "token_type": "Bearer",
+            "token_type": TOKEN_TYPE,
         }
         return httpx.Response(200, json=self.issued)
 
@@ -132,7 +135,7 @@ def install_fake_idp(monkeypatch) -> FakeIdP:
 
     monkeypatch.setattr(settings, "oidc_issuer", ISSUER)
     monkeypatch.setattr(settings, "oidc_internal_url", INTERNAL)
-    monkeypatch.setattr(settings, "oidc_client_secret", "test-oidc-client-secret")
+    monkeypatch.setattr(settings, "oidc_client_secret", CLIENT_SECRET)
     monkeypatch.setattr(oidc, "PyJWKClient", _JWKClient)
     monkeypatch.setattr(oidc, "_jwks_client", None)  # rebuilt lazily from the above
     # oidc.py only uses httpx.AsyncClient; a module-local stand-in keeps every other

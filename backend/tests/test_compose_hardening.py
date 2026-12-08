@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 
 import pytest
 import yaml
@@ -103,7 +103,7 @@ def test_minio_refuses_empty_credentials(tmp_path, access_key, secret_key, start
     stub.write_text('#!/bin/sh\necho "minio started as $MINIO_ROOT_USER"\n')
     stub.chmod(0o755)
 
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 B607  # test: sh runs compose's own command with a stub minio
         ["sh", "-c", script],
         env={"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}"},
         capture_output=True,

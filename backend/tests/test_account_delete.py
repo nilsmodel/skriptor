@@ -93,7 +93,7 @@ def _sso_session(client, user, *, auth_time: float | None) -> None:
         created_at=now,
         last_seen=now,
         amr=["oidc"],
-        oidc={"access_token": "at", "id_token": "the-id-token", "expires_at": now + 3600},
+        oidc={"access_token": "at", "id_token": "the-id-token", "expires_at": now + 3600},  # nosec B105  # fake tokens of a seeded session
         auth_time=auth_time,
         csrf_key_version=csrf.CSRF_KEY_VERSION,
     )
@@ -171,7 +171,7 @@ async def test_wrong_password_is_a_counted_reauth_failure(client, create_user, l
     user = create_user()
     assert (await login(client, user)).status_code == 200
 
-    r = await _delete(client, csrf_headers, {"email": user.email, "password": "not-my-password-1"})
+    r = await _delete(client, csrf_headers, {"email": user.email, "password": "not-my-password-1"})  # nosec B105  # wrong password (negative test)
     assert r.status_code == 400
     assert r.json()["detail"] == "Passwort ist falsch"
     assert _user(user.id).deletion_requested_at is None
@@ -211,7 +211,7 @@ async def test_anonymous_request_is_refused(client):
 async def test_two_factor_account_needs_the_code_too(
     client, create_user, login, csrf_headers, monkeypatch
 ):
-    secret = "JBSWY3DPEHPK3PXP"
+    secret = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
     now = 1_700_000_010
     clock = SimpleNamespace(now=now)
     monkeypatch.setattr(totp, "time", SimpleNamespace(time=lambda: clock.now))
@@ -267,7 +267,7 @@ async def test_last_admin_cannot_delete_itself(client, create_user, login, csrf_
     create_user(role=AppRole.admin, disabled=True)  # does not count
     assert (await login(client, admin)).status_code == 200
 
-    r = await _delete(client, csrf_headers, {"email": admin.email, "password": "wrong-anyway-1"})
+    r = await _delete(client, csrf_headers, {"email": admin.email, "password": "wrong-anyway-1"})  # nosec B105  # wrong password (negative test)
     assert r.status_code == 409
     assert "letzte aktive Admin" in r.json()["detail"]
     assert _audit(REAUTH_FAILURE) == []  # refused before any password check
@@ -340,7 +340,7 @@ async def test_sso_account_while_sso_is_switched_off(client, csrf_headers, monke
 
 def _fake_idp(monkeypatch, subject: str, *, auth_time) -> None:
     async def _exchange(code: str, verifier: str) -> dict:
-        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}
+        return {"id_token": "id", "access_token": "at", "refresh_token": "rt", "expires_in": 300}  # nosec B105  # fake tokens of the stubbed IdP
 
     def _validate(id_token: str, expected_nonce: str) -> dict:
         claims = {

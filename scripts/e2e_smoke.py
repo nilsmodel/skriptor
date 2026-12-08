@@ -457,7 +457,7 @@ def main() -> int:
             rep.add("unexpected error", False, f"{type(exc).__name__}: {exc}")
             try:
                 shot("99-error")
-            except Exception:  # noqa: BLE001, S110
+            except Exception:  # nosec B110  # screenshot is best effort, the error is recorded  # noqa: BLE001, S110
                 pass
         finally:
             # Best-effort cleanup of the job this run created.
@@ -470,7 +470,7 @@ def main() -> int:
                         btn.click()
                         page.wait_for_timeout(1_000)
                         print(f"  (cleaned up job {job_id[:8]}…)")
-                except Exception:  # noqa: BLE001, S110
+                except Exception:  # nosec B110  # job cleanup is best effort  # noqa: BLE001, S110
                     pass
             ctx.close()
             browser.close()

@@ -54,7 +54,7 @@ POLL_SECONDS = 30
 # After a failed poll (database or storage down), wait this long before the next try.
 RETRY_SECONDS = 300
 HEARTBEAT_FILE = Path(
-    os.environ.get("MAINTENANCE_HEARTBEAT_FILE", "/tmp/skriptor-maintenance")  # noqa: S108 — the container's tmpfs
+    os.environ.get("MAINTENANCE_HEARTBEAT_FILE", "/tmp/skriptor-maintenance")  # nosec B108  # touch-only heartbeat on the container's private tmpfs  # noqa: S108
 )
 # Older than this, the healthcheck fails. A run touches it between items; one
 # item (an account erasure with many objects) may take a few minutes.

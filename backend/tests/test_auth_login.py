@@ -52,7 +52,7 @@ async def test_login_wrong_password_401(client, create_user):
     user = create_user()
     r = await client.post(
         "/api/auth/login",
-        json={"email": user.email, "password": "totally-wrong-password"},
+        json={"email": user.email, "password": "totally-wrong-password"},  # nosec B105  # wrong password (negative test)
         headers={"Origin": ORIGIN},
     )
     assert r.status_code == 401
@@ -64,7 +64,7 @@ async def test_login_wrong_password_401(client, create_user):
 async def test_login_unknown_user_401_generic(client):
     r = await client.post(
         "/api/auth/login",
-        json={"email": "nobody-here@example.com", "password": "some-password-1234"},
+        json={"email": "nobody-here@example.com", "password": "some-password-1234"},  # nosec B105  # password of an account that does not exist
         headers={"Origin": ORIGIN},
     )
     # Same generic message as a wrong password (anti-enumeration / timing path).
@@ -86,7 +86,7 @@ async def test_login_unknown_user_still_verifies_dummy_hash(client, monkeypatch)
     monkeypatch.setattr(routes, "verify_password_async", spy)
     r = await client.post(
         "/api/auth/login",
-        json={"email": "nobody-here@example.com", "password": "some-password-1234"},
+        json={"email": "nobody-here@example.com", "password": "some-password-1234"},  # nosec B105  # password of an account that does not exist
         headers={"Origin": ORIGIN},
     )
     assert r.status_code == 401
@@ -110,7 +110,7 @@ async def test_login_disabled_account_looks_like_wrong_password(client, create_u
     )
     wrong = await client.post(
         "/api/auth/login",
-        json={"email": user.email, "password": "totally-wrong-password"},
+        json={"email": user.email, "password": "totally-wrong-password"},  # nosec B105  # wrong password (negative test)
         headers={"Origin": ORIGIN},
     )
     assert right.status_code == wrong.status_code == 401
@@ -135,7 +135,7 @@ async def test_account_lockout_after_threshold_returns_429(client, create_user):
     for _ in range(5):
         r = await client.post(
             "/api/auth/login",
-            json={"email": user.email, "password": "wrong-password-here"},
+            json={"email": user.email, "password": "wrong-password-here"},  # nosec B105  # wrong password (negative test)
             headers={"Origin": ORIGIN},
         )
         assert r.status_code == 401
@@ -185,7 +185,7 @@ async def test_must_change_password_blocks_active_routes_then_clears(
     # Changing the password clears the flag and rotates the session.
     changed = await client.post(
         "/api/auth/change-password",
-        json={"current_password": user.password, "new_password": "Brand-New-Passw0rd!"},
+        json={"current_password": user.password, "new_password": "Brand-New-Passw0rd!"},  # nosec B105  # new password of a test user
         headers=csrf_headers(client),
     )
     assert changed.status_code == 200, changed.text
@@ -203,7 +203,7 @@ async def test_change_password_rejects_weak_new_password_422(
     await login(client, user)
     r = await client.post(
         "/api/auth/change-password",
-        json={"current_password": user.password, "new_password": "short"},
+        json={"current_password": user.password, "new_password": "short"},  # nosec B105  # too short on purpose (policy test)
         headers=csrf_headers(client),
     )
     assert r.status_code == 422

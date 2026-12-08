@@ -10,7 +10,7 @@ import pytest
 
 from app.auth import oidc
 from app.config import settings
-from tests.fakes import INTERNAL, ISSUER, install_fake_idp, rsa_key
+from tests.fakes import CLIENT_SECRET, INTERNAL, ISSUER, install_fake_idp, rsa_key
 
 pytestmark = pytest.mark.unit
 
@@ -106,7 +106,7 @@ async def test_code_exchange_sends_pkce_verifier_over_the_back_channel(idp):
                 "code": "auth-code",
                 "redirect_uri": f"{settings.app_public_url}/api/auth/oidc/callback",
                 "client_id": settings.oidc_client_id,
-                "client_secret": "test-oidc-client-secret",
+                "client_secret": CLIENT_SECRET,
                 "code_verifier": "pkce-verifier",
             },
         )

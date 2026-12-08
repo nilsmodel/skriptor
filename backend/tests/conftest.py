@@ -71,6 +71,9 @@ _REDIS_PASSWORD = secrets.token_hex(16)
 # ---------------------------------------------------------------------------
 # 2. Point app Settings at the containers + set test-friendly cookie/CSRF/limits.
 # ---------------------------------------------------------------------------
+# Signing key for CSRF HMAC + session/TOTP crypto. A statement of its own: Bandit applies
+# a nosec comment to the whole dict, so in the one below it would hide any secret.
+_APP_SECRET_KEY = "test-app-secret-key-do-not-use-in-prod-0123456789"  # nosec B105  # test-only signing key
 os.environ.update(
     {
         "POSTGRES_HOST": _DB_HOST,
@@ -81,8 +84,7 @@ os.environ.update(
         "REDIS_HOST": _DB_HOST,
         "REDIS_PORT": str(_REDIS_PORT),
         "REDIS_PASSWORD": _REDIS_PASSWORD,
-        # Signing key for CSRF HMAC + session/TOTP crypto.
-        "APP_SECRET_KEY": "test-app-secret-key-do-not-use-in-prod-0123456789",
+        "APP_SECRET_KEY": _APP_SECRET_KEY,
         # Origin used by the CSRF Origin allowlist and the httpx test client.
         "APP_PUBLIC_URL": "http://testserver",
         # Cookies must not carry the Secure flag or the http test transport drops them.
@@ -137,7 +139,7 @@ _TABLES = (
 # Public constants for the tests.
 ORIGIN = "http://testserver"
 BASE_URL = "http://testserver"
-COMMON_PASSWORD = "Sup3rSecret-Passw0rd!"  # noqa: S105 — test credential
+COMMON_PASSWORD = "Sup3rSecret-Passw0rd!"  # noqa: S105 — test credential  # nosec B105
 CSRF_COOKIE = settings.effective_csrf_cookie_name  # "__Host-csrftoken"
 SID_COOKIE = settings.effective_cookie_name  # "__Host-sid"
 
@@ -149,6 +151,8 @@ def _truncate_all() -> None:
     from app.runtime_settings import seed_values
 
     with _admin_engine.begin() as conn:
+        # The constant table list: TRUNCATE takes identifiers, no bind parameters.
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"TRUNCATE TABLE {_TABLES} RESTART IDENTITY CASCADE"))
         # Every test starts like a fresh installation: settings row from the env.
         conn.execute(insert(RuntimeSettings).values(**seed_values(has_accounts=False)))
@@ -213,7 +217,7 @@ def _infra():
         for c in (redis, pg):
             try:
                 c.stop()
-            except Exception:  # noqa: BLE001 — best-effort teardown
+            except Exception:  # noqa: BLE001 — best-effort teardown  # nosec B110
                 pass
 
 
@@ -255,7 +259,7 @@ async def client(_reset_state):
     ):
         try:
             await factory().aclose()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001  # nosec B110  # best-effort close, cache_clear() follows
             pass
         factory.cache_clear()
 
@@ -265,6 +269,8 @@ async def client(_reset_state):
 # ---------------------------------------------------------------------------
 @pytest.fixture
 def create_user():
+    # The default is COMMON_PASSWORD, the test users' password (test database only).
+    # nosemgrep: python.lang.security.audit.hardcoded-password-default-argument.hardcoded-password-default-argument
     def _make(
         *,
         email: str | None = None,

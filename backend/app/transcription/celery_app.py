@@ -73,7 +73,7 @@ def _configure_worker_logging(**_kwargs) -> None:
 # The worker touches this file; the healthcheck in docker-compose.yml only checks
 # its age. /tmp is a fresh tmpfs per container start in both worker services
 # (deliberately not TMPDIR, which points at the persistent models volume).
-HEARTBEAT_FILE = "/tmp/worker-heartbeat"  # noqa: S108
+HEARTBEAT_FILE = "/tmp/worker-heartbeat"  # nosec B108  # touch-only heartbeat on the container's private tmpfs  # noqa: S108
 HEARTBEAT_SECONDS = 15.0
 
 

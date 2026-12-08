@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import pathlib
 import signal
-import subprocess
+import subprocess  # nosec B404  # test harness: fixed argv lists, no shell
 import sys
 import time
 import uuid
@@ -35,7 +35,7 @@ class _Worker:
     def __init__(self, log_path: pathlib.Path) -> None:
         self.log_path = log_path
         self._log = log_path.open("wb")
-        self.proc = subprocess.Popen(
+        self.proc = subprocess.Popen(  # nosec B603  # test: celery via sys.executable, fixed argv
             [
                 sys.executable,
                 "-m",
