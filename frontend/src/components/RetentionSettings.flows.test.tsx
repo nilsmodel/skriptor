@@ -174,9 +174,15 @@ describe("RetentionSettings: saving", () => {
     const box = within(group).getByRole("checkbox", { name: "Delete once the job has finished" });
     expect(box).toHaveAccessibleDescription(/^As soon as the job ends \(completed, failed or cancelled\)/);
     expect(box).toBeChecked();
+    // A live region inserted together with its text is not announced reliably:
+    // the message goes into one that is already there.
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(await screen.findByText("Saved.")).toHaveClass("alert", "success");
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(/^Saved\.$/);
     expect(saves()[0].body).toEqual({ retention: { ...POLICY, media_delete_on_completion: false } });
     // The lifecycle status is read again after saving.
     expect(count("/admin/settings/retention/lifecycle")).toBe(2);
@@ -191,7 +197,7 @@ describe("RetentionSettings: saving", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/^transcripts cannot outlive their jobs$/);
     // Request validation mixes Pydantic's English with German rules: no lang.
     expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
@@ -278,7 +284,7 @@ describe("RetentionSettings: activation and reset", () => {
     expect(await screen.findByTestId("retention-preview")).toHaveTextContent("In total, 5 entries would be deleted or changed.");
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(count("/admin/settings/retention/activate")).toBe(0);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("activates while locked when .env sets RETENTION_MODE=on", async () => {

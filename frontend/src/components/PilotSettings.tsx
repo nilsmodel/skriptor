@@ -48,11 +48,8 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
           {error.text}
         </div>
       )}
-      {info && (
-        <div className="alert success" role="status">
-          {info}
-        </div>
-      )}
+      {/* Mounted before the message appears, so screen readers announce it. */}
+      <div role="status">{info && <div className="alert success">{info}</div>}</div>
       {settings && (
         <>
           <label className="check">

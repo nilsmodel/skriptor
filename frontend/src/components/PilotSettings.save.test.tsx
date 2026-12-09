@@ -54,10 +54,16 @@ describe("Admin: saving pilot mode", () => {
     saved = () => new Promise<Response>((resolve) => (release = resolve));
     renderCard();
     const checkbox = await box();
+    // A live region inserted together with its text is not announced reliably:
+    // the message goes into one that is already there.
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     fireEvent.click(checkbox);
     await waitFor(() => expect(checkbox).toBeDisabled());
     release(json({ ...adminSettings(), pilot_mode: true, pilot_mode_env: false }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Pilot mode switched on.");
+    expect(await screen.findByText("Pilot mode switched on.")).toHaveClass("alert", "success");
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(/^Pilot mode switched on\.$/);
     expect(checkbox).toBeEnabled();
   });
 
@@ -71,7 +77,7 @@ describe("Admin: saving pilot mode", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("pilot mode is fixed here");
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toBeEnabled();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     // Request validation: Pydantic's messages are English, so no German lang.
     expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
   });

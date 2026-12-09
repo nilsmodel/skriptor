@@ -224,11 +224,8 @@ export default function RetentionSettings() {
           {error.text}
         </div>
       )}
-      {info && (
-        <div className="alert success" role="status">
-          {info}
-        </div>
-      )}
+      {/* Mounted before the message appears, so screen readers announce it. */}
+      <div role="status">{info && <div className="alert success">{info}</div>}</div>
 
       {r.preview_required && (
         <div className="alert info">
