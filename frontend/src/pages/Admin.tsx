@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type AdminUser, type DeletionPending } from "../api";
 import { announcePending, isWaiting } from "../approval";
 import { useAuth } from "../auth";
@@ -22,6 +22,10 @@ export default function Admin() {
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  // Approve, reject and delete remove the button that was used (or its row), so
+  // focus goes to the heading as soon as one of them starts. The result follows
+  // as a status message or alert: moved after it, focus would cut it off.
+  const headRef = useRef<HTMLHeadingElement>(null);
 
   async function load() {
     try {
@@ -63,6 +67,7 @@ export default function Admin() {
 
   async function remove(u: AdminUser) {
     if (!confirmDelete(u)) return;
+    headRef.current?.focus();
     setError(null);
     setInfo(null);
     try {
@@ -79,6 +84,7 @@ export default function Admin() {
 
   // Pilot mode: let a waiting account in, or turn it away (= disable it).
   async function approve(u: AdminUser) {
+    headRef.current?.focus();
     await act(async () => {
       await api.adminApproveUser(u.id);
       setInfo(t("admin.approved_msg", { email: u.email }));
@@ -87,6 +93,7 @@ export default function Admin() {
 
   async function reject(u: AdminUser) {
     if (!confirm(t("admin.reject_confirm", { email: u.email }))) return;
+    headRef.current?.focus();
     await act(async () => {
       await api.adminRejectUser(u.id);
       setInfo(t("admin.rejected_msg", { email: u.email }));
@@ -111,7 +118,7 @@ export default function Admin() {
     <>
       <div className="card">
         <div className="between admin-head">
-          <h2>
+          <h2 ref={headRef} tabIndex={-1}>
             {t("admin.title")}
             {waiting.length > 0 && (
               <span className="badge running title-count">
@@ -142,8 +149,13 @@ export default function Admin() {
             </div>
           )}
         </div>
-        {error && <div className="alert error">{error}</div>}
-        {info && <div className="alert info">{info}</div>}
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
+        {/* Always present, so that a new message is announced reliably. */}
+        <div role="status">{info && <div className="alert info">{info}</div>}</div>
         {shown.length === 0 && filter === "pending" ? (
           <p className="muted">{t("admin.pending_none")}</p>
         ) : (

@@ -294,3 +294,96 @@ describe("Admin: deletion and export errors", () => {
     expect(nav.startDownload).not.toHaveBeenCalled();
   });
 });
+
+describe("Admin: feedback for keyboard and screen reader users", () => {
+  const heading = () => screen.getByRole("heading", { level: 2, name: /^User management/ });
+
+  beforeEach(() => {
+    users.push(user({ id: "u-wait", email: "wait@example.com", identity_provider: "keycloak", approval_status: "pending" }));
+  });
+
+  // The button that was used disappears (with its row, under the filter): focus
+  // must not fall back to the page, and the result is a status message.
+  it("moves focus to the heading after an approval and announces it", async () => {
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: "Awaiting approval (1)" }));
+    const approve = within(await row("wait@example.com")).getByRole("button", { name: "Approve" });
+    approve.focus();
+    action = async () => {
+      users = users.map((u) => (u.id === "u-wait" ? { ...u, approval_status: "approved" } : u));
+      return json(users.find((u) => u.id === "u-wait"));
+    };
+    fireEvent.click(approve);
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(heading()).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("status")).toHaveTextContent("wait@example.com has been approved.");
+    await waitFor(() => expect(approve).not.toBeInTheDocument());
+  });
+
+  it("moves focus to the heading after a rejection, not when it is declined", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    renderAdmin();
+    const reject = within(await row("wait@example.com")).getByRole("button", { name: "Reject" });
+    reject.focus();
+    fireEvent.click(reject);
+    expect(reject).toHaveFocus();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(reject);
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("wait@example.com has been rejected and disabled.");
+  });
+
+  it("moves focus to the heading after a deletion and announces a pending one", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    action = async () => json({ status: "pending", reason: "active_jobs" }, 202);
+    renderAdmin();
+    const remove = within(await row("local@example.com")).getByRole("button", { name: "Delete" });
+    remove.focus();
+    fireEvent.click(remove);
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent(/^local@example\.com is locked; running jobs/);
+  });
+
+  // Moved after the result was shown, focus would cut off its announcement.
+  it("moves focus before the result is shown, so that it is read after the heading", async () => {
+    let release: (r: Response) => void = () => {};
+    action = () => new Promise<Response>((resolve) => (release = resolve));
+    renderAdmin();
+    const approve = within(await row("wait@example.com")).getByRole("button", { name: "Approve" });
+    approve.focus();
+    fireEvent.click(approve);
+    expect(heading()).toHaveFocus();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    users = users.map((u) => (u.id === "u-wait" ? { ...u, approval_status: "approved" } : u));
+    release(json(users.find((u) => u.id === "u-wait")));
+    expect(await screen.findByText("wait@example.com has been approved.")).toBeInTheDocument();
+    expect(heading()).toHaveFocus();
+  });
+
+  it("moves focus before a failed deletion's alert is shown", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    let release: (r: Response) => void = () => {};
+    action = () => new Promise<Response>((resolve) => (release = resolve));
+    renderAdmin();
+    const remove = within(await row("local@example.com")).getByRole("button", { name: "Delete" });
+    remove.focus();
+    fireEvent.click(remove);
+    expect(heading()).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    release(json({ detail: "Deletion failed" }, 500));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Deletion failed");
+    expect(heading()).toHaveFocus();
+  });
+
+  it("announces an error as an alert and leaves the status region empty", async () => {
+    action = async () => json({ detail: "The last admin cannot be demoted" }, 409);
+    renderAdmin();
+    fireEvent.click(within(await row("local@example.com")).getByRole("button", { name: "To admin" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The last admin cannot be demoted");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+});
