@@ -33,12 +33,22 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
   return (
     <div className="card">
       <h2>{t("account.notify_title")}</h2>
-      {error && <div className="alert error">{error}</div>}
+      {error && (
+        <div className="alert error" role="alert">
+          {error}
+        </div>
+      )}
       <label className="check">
-        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy}
+          aria-describedby="notify-hint"
+          onChange={(e) => toggle(e.target.checked)}
+        />
         <span>{t("account.notify_label")}</span>
       </label>
-      <p className="hint" style={{ marginBottom: 0 }}>
+      <p id="notify-hint" className="hint" style={{ marginBottom: 0 }}>
         {policy.notifications_include_filename ? t("account.notify_hint_filename") : t("account.notify_hint")}
       </p>
     </div>
@@ -131,8 +141,13 @@ export default function Account() {
         <p className="hint" style={{ marginTop: "-0.6rem" }}>
           {t("account.twofa_desc")}
         </p>
-        {msg && <div className="alert success">{msg}</div>}
-        {error && <div className="alert error">{error}</div>}
+        {/* Mounted before the message appears, so screen readers announce it. */}
+        <div role="status">{msg && <div className="alert success">{msg}</div>}</div>
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
 
         {!local ? (
           <p className="muted">{t("account.twofa_sso")}</p>

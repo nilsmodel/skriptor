@@ -102,6 +102,9 @@ describe("Account: two-factor authentication", () => {
     renderAccount();
     fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     const twofa = card("Two-factor authentication (2FA)");
+    // The live region is there before the confirmation, so it is announced.
+    const status = within(twofa).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     expect(await within(twofa).findByText("FAKE-KEY")).toBeInTheDocument();
     expect(within(twofa).getByRole("link", { name: "Open directly in the app on a mobile device" })).toHaveAttribute(
       "href",
@@ -112,6 +115,7 @@ describe("Account: two-factor authentication", () => {
     fireEvent.click(within(twofa).getByRole("button", { name: "Activate" }));
 
     expect(await within(twofa).findByText("Two-factor authentication enabled.")).toHaveClass("alert", "success");
+    expect(status).toHaveTextContent("Two-factor authentication enabled.");
     expect(auth.setMe).toHaveBeenCalledWith(expect.objectContaining({ totp_enabled: true }));
     // The key is no longer shown.
     expect(within(twofa).queryByText("FAKE-KEY")).toBeNull();
@@ -127,6 +131,7 @@ describe("Account: two-factor authentication", () => {
     fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
 
     expect(await within(twofa).findByText("Two-factor authentication disabled.")).toBeInTheDocument();
+    expect(within(twofa).getByRole("status")).toHaveTextContent("Two-factor authentication disabled.");
     expect(requests).toContainEqual({
       method: "POST",
       path: "/auth/totp/disable",
@@ -163,6 +168,7 @@ describe("Account: two-factor authentication", () => {
     const twofa = card("Two-factor authentication (2FA)");
     fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
     expect(await within(twofa).findByText("Invalid code")).toHaveClass("alert", "error");
+    expect(within(twofa).getByRole("alert")).toHaveTextContent("Invalid code");
     expect(auth.setMe).not.toHaveBeenCalled();
     expect(within(twofa).queryByText(/disabled\./)).toBeNull();
   });
@@ -174,7 +180,7 @@ describe("Account: two-factor authentication", () => {
     renderAccount();
     fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     const twofa = card("Two-factor authentication (2FA)");
-    expect(await within(twofa).findByText("Action failed.")).toBeInTheDocument();
+    expect(await within(twofa).findByRole("alert")).toHaveTextContent("Action failed.");
     expect(within(twofa).getByRole("button", { name: "Set up two-factor authentication" })).toBeInTheDocument();
   });
 });
@@ -213,6 +219,8 @@ describe("Account: notification preference", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
     const notify = card("Notifications");
     expect(await within(notify).findByText("Preferences are read-only")).toHaveClass("alert", "error");
+    // Announced: the switch itself stays as it was.
+    expect(within(notify).getByRole("alert")).toHaveTextContent("Preferences are read-only");
     expect(auth.setMe).not.toHaveBeenCalled();
   });
 
@@ -222,6 +230,6 @@ describe("Account: notification preference", () => {
     };
     renderAccount();
     fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
-    expect(await within(card("Notifications")).findByText("Action failed.")).toBeInTheDocument();
+    expect(await within(card("Notifications")).findByRole("alert")).toHaveTextContent("Action failed.");
   });
 });

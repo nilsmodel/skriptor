@@ -143,6 +143,8 @@ describe("Account: notifications", () => {
     const box = await screen.findByRole("checkbox", { name: "E-Mail, wenn eine Transkription fertig ist" });
     expect(box).toBeChecked();
     expect(screen.getByText(/nur den Status und einen Link, keinen Dateinamen/)).toBeInTheDocument();
+    // The privacy note belongs to the switch for screen readers, too.
+    expect(box).toHaveAccessibleDescription(/nur den Status und einen Link, keinen Dateinamen/);
 
     fireEvent.click(box);
     await waitFor(() => expect(setMe).toHaveBeenCalled());
@@ -154,5 +156,6 @@ describe("Account: notifications", () => {
     privacy = { ...privacy, notifications_enabled: true, notifications_include_filename: true };
     renderAccount();
     expect(await screen.findByText(/den Dateinamen der Aufnahme und einen Link/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(/den Dateinamen der Aufnahme und einen Link/);
   });
 });
