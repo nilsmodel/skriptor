@@ -162,7 +162,7 @@ describe("RetentionSettings: loading", () => {
     settings = { ...adminSettings(), updated_by: "admin-1" };
     renderCard();
     await screen.findByRole("button", { name: "Save" });
-    expect(value("Last changed")).toBe(new Date("2026-12-01T10:00:00Z").toLocaleString());
+    expect(value("Last changed")).toBe(new Date("2026-12-01T10:00:00Z").toLocaleString("en-US"));
   });
 });
 

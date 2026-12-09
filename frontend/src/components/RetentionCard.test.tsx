@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Me, PrivacyPolicy, RetentionPolicy } from "../api";
-import { I18nProvider } from "../i18n";
+import { I18nProvider, useI18n } from "../i18n";
 import { POLICY } from "../test/retentionFixtures";
 import { RetentionCard } from "./RetentionCard";
 
@@ -34,6 +34,7 @@ const value = (label: string) => screen.getByText(label, { selector: ".k" }).nex
 beforeEach(() => {
   localStorage.setItem("skriptor.locale", "en");
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe("Retention card", () => {
   it("renders nothing until the policy is known", () => {
@@ -97,7 +98,7 @@ describe("Retention card", () => {
   it("explains the deletion of inactive accounts for each kind of reader", () => {
     const inactive = policy({ inactive_account_days: 365 });
     const { unmount } = renderCard(inactive, { ...USER, inactive_deletion_after: "2027-06-01T08:00:00Z" });
-    const date = new Date("2027-06-01T08:00:00Z").toLocaleDateString();
+    const date = new Date("2027-06-01T08:00:00Z").toLocaleDateString("en-US");
     expect(value("Account")).toBe(`deleted from ${date} unless you sign in before then`);
     unmount();
 
@@ -113,5 +114,34 @@ describe("Retention card", () => {
     renderCard(inactive, null);
     expect(value("Account")).toBe("deleted after 365 days without a sign-in");
     expect(screen.getByText(/described in the operator's privacy notice/)).toBeInTheDocument();
+  });
+});
+
+describe("Retention card: dates", () => {
+  function German() {
+    const { setLang } = useI18n();
+    return <button onClick={() => setLang("de")}>de</button>;
+  }
+
+  it("writes the date in the interface language with the browser's region, also right after a switch", () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["de-DE", "en-GB"]);
+    const iso = "2027-06-01T08:00:00Z";
+    const british = new Date(iso).toLocaleDateString("en-GB");
+    const german = new Date(iso).toLocaleDateString("de-DE");
+    // Only two different spellings show a date that lags behind the switch
+    // (en-GB and fr both write 01/06/2027).
+    expect(german).not.toBe(british);
+    render(
+      <I18nProvider>
+        <German />
+        <RetentionCard me={{ ...USER, inactive_deletion_after: iso }} policy={policy({ inactive_account_days: 365 })} />
+      </I18nProvider>,
+    );
+    // English, as a British visitor writes it: day before month.
+    expect(value("Account")).toBe(`deleted from ${british} unless you sign in before then`);
+
+    // <html lang> follows the switch only after this render; the date must not lag behind.
+    fireEvent.click(screen.getByRole("button", { name: "de" }));
+    expect(value("Konto")).toBe(`wird ab ${german} gelöscht, wenn du dich bis dahin nicht anmeldest`);
   });
 });

@@ -15,10 +15,11 @@ describe("formatBytes", () => {
   });
 });
 
-// The dates follow the browser's language and time zone. Node fixes both when it
-// starts, so the test stands in for a browser set to `locale` in `timeZone`: a call
-// without its own locale or time zone gets these.
-function browserIn(locale: string, timeZone: string) {
+// Node fixes the time zone when it starts, so the test stands in for a browser
+// in `timeZone` (a call without its own time zone gets it) that lists
+// `languages` as the visitor's languages.
+function browser(languages: string[], timeZone = "UTC") {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
   const day = Date.prototype.toLocaleDateString;
   const full = Date.prototype.toLocaleString;
   vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (
@@ -26,14 +27,14 @@ function browserIn(locale: string, timeZone: string) {
     locales?: Intl.LocalesArgument,
     options?: Intl.DateTimeFormatOptions,
   ) {
-    return day.call(this, locales ?? locale, { timeZone, ...options });
+    return day.call(this, locales, { timeZone, ...options });
   });
   vi.spyOn(Date.prototype, "toLocaleString").mockImplementation(function (
     this: Date,
     locales?: Intl.LocalesArgument,
     options?: Intl.DateTimeFormatOptions,
   ) {
-    return full.call(this, locales ?? locale, { timeZone, ...options });
+    return full.call(this, locales, { timeZone, ...options });
   });
 }
 
@@ -42,22 +43,55 @@ describe("formatDate and formatDateTime", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("show the day, or the day and the time, in the browser's language", () => {
-    browserIn("en-US", "UTC");
-    expect(formatDate(iso)).toBe("12/1/2026");
+  it("show the day, or the day and the time, in the interface language, not the browser's", () => {
+    browser(["en-US", "en"]);
+    expect(formatDate(iso, "de")).toBe("1.12.2026");
+    expect(formatDateTime(iso, "de")).toBe("1.12.2026, 10:05:00");
+
+    expect(formatDate(iso, "fr")).toBe("01/12/2026");
+    expect(formatDateTime(iso, "fr")).toBe("01/12/2026 10:05:00");
+
+    expect(formatDate(iso, "en")).toBe("12/1/2026");
     // ICU separates "AM" with a space or a narrow no-break space, depending on its version.
-    expect(formatDateTime(iso)).toMatch(/^12\/1\/2026, 10:05:00\sAM$/);
+    expect(formatDateTime(iso, "en")).toMatch(/^12\/1\/2026, 10:05:00\sAM$/);
+  });
+
+  it("keep the region of the browser's first language in the interface language", () => {
+    browser(["de-DE", "en-GB", "en-US"]);
+    expect(formatDate(iso, "en")).toBe("01/12/2026");
+    expect(formatDateTime(iso, "en")).toBe("01/12/2026, 10:05:00");
+    expect(formatDate(iso, "de")).toBe("1.12.2026");
 
     vi.restoreAllMocks();
-    browserIn("de-DE", "UTC");
-    expect(formatDate(iso)).toBe("1.12.2026");
-    expect(formatDateTime(iso)).toBe("1.12.2026, 10:05:00");
+    browser(["de-CH", "fr-CH"]);
+    expect(formatDate(iso, "fr")).toBe("01.12.2026");
+    expect(formatDateTime(iso, "fr")).toBe("01.12.2026 10:05:00");
+  });
+
+  it("compare the primary subtag whole and in any case, and skip tags Intl rejects", () => {
+    // "en_GB" and "en-" would throw in Intl; "eng" is another language.
+    browser(["en_GB", "en-", "eng", "EN-gb"]);
+    expect(formatDate(iso, "en")).toBe("01/12/2026");
+
+    vi.restoreAllMocks();
+    browser(["en-", "fr-CH"]);
+    expect(formatDate(iso, "en")).toBe("12/1/2026");
+  });
+
+  it("use the interface language itself when the browser lists no languages", () => {
+    browser([]);
+    expect(formatDate(iso, "fr")).toBe("01/12/2026");
+
+    vi.restoreAllMocks();
+    // A privacy add-on may remove the list altogether.
+    browser(undefined as unknown as string[]);
+    expect(formatDate(iso, "de")).toBe("1.12.2026");
   });
 
   it("use the browser's time zone, also for the day", () => {
-    browserIn("de-DE", "Europe/Berlin");
+    browser(["de-DE"], "Europe/Berlin");
     // 23:30 UTC is already the next day in Berlin (UTC+1 in December).
-    expect(formatDate("2026-12-01T23:30:00Z")).toBe("2.12.2026");
-    expect(formatDateTime("2026-12-01T23:30:00Z")).toBe("2.12.2026, 00:30:00");
+    expect(formatDate("2026-12-01T23:30:00Z", "de")).toBe("2.12.2026");
+    expect(formatDateTime("2026-12-01T23:30:00Z", "de")).toBe("2.12.2026, 00:30:00");
   });
 });

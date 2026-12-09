@@ -15,7 +15,7 @@ export function RetentionCard({
   policy: PrivacyPolicy | null;
   title?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   if (!policy) return null;
   const r = policy.retention;
@@ -31,7 +31,7 @@ export function RetentionCard({
   const account = !r.inactive_account_days
     ? t("retention.account_kept")
     : me?.inactive_deletion_after
-      ? t("retention.account_until", { date: formatDate(me.inactive_deletion_after) })
+      ? t("retention.account_until", { date: formatDate(me.inactive_deletion_after, lang) })
       : me?.role === "admin"
         ? t("retention.account_kept_admin")
         : t("retention.account_after", { days: days(r.inactive_account_days) });

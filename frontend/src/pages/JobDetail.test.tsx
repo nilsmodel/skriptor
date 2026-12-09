@@ -41,7 +41,8 @@ function renderJob() {
   );
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString();
+// German dates in the German interface, although jsdom's browser speaks en-US.
+const day = (iso: string) => new Date(iso).toLocaleDateString("de");
 
 describe("JobDetail: deletion dates", () => {
   it("shows until when results and entry are kept, and when the media went", async () => {

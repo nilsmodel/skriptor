@@ -103,7 +103,7 @@ describe("Account: retention of my data", () => {
     expect(screen.getAllByText("1 Tag nach Ende des Auftrags")).toHaveLength(2);
     expect(screen.getByText("kurz nach Ende des Auftrags, spätestens 3 Tage nach seinem Anlegen; läuft er länger, mit seinem Ende")).toBeInTheDocument();
     expect(screen.getByText("90 Tage · IP-Adressen: 30 Tage")).toBeInTheDocument();
-    const date = new Date("2027-06-01T08:00:00Z").toLocaleDateString();
+    const date = new Date("2027-06-01T08:00:00Z").toLocaleDateString("de");
     expect(screen.getByText(`wird ab ${date} gelöscht, wenn du dich bis dahin nicht anmeldest`)).toBeInTheDocument();
   });
 });

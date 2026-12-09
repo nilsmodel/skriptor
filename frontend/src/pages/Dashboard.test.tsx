@@ -54,13 +54,16 @@ describe("Dashboard: deletion date line", () => {
       </I18nProvider>,
     );
     const kept = (await screen.findByText("kept.wav")).closest("tr")!;
-    const date = new Date("2026-12-01T10:05:00Z").toLocaleDateString();
+    const date = new Date("2026-12-01T10:05:00Z").toLocaleDateString("de");
     const line = within(kept).getByText(`gelöscht ab ${date}`);
     expect(line.closest("td")).toHaveAttribute("data-label", "Erstellt");
+    // Under the creation time, also German although jsdom's browser speaks en-US.
+    const createdAt = new Date("2026-11-01T10:00:00Z").toLocaleString("de");
+    expect(within(line.closest("td")!).getByText(createdAt)).toBeInTheDocument();
 
     // The filename went with the results: the same fallback title as the job page,
     // which also names the link to the job.
-    const created = new Date("2026-11-01T10:00:00Z").toLocaleDateString();
+    const created = new Date("2026-11-01T10:00:00Z").toLocaleDateString("de");
     const title = screen.getByRole("link", { name: `Transkription vom ${created}` });
     expect(title).toHaveAttribute("href", "/jobs/b");
     const purged = title.closest("tr")!;

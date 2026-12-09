@@ -10,7 +10,7 @@ const TERMINAL = ["succeeded", "failed", "canceled"];
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -132,7 +132,7 @@ export default function JobDetail() {
       <div className="card">
         <div className="between">
           <h2 ref={titleRef} tabIndex={-1} style={{ margin: 0 }}>
-            {job.original_filename ?? t("job.title_from", { date: formatDate(job.created_at) })}
+            {job.original_filename ?? t("job.title_from", { date: formatDate(job.created_at, lang) })}
           </h2>
           {/* The page polls: a change from queued to running to done or failed is announced. */}
           <span className={`badge ${job.status}`} role="status">
@@ -168,19 +168,19 @@ export default function JobDetail() {
           {job.artifacts_expire_at && !purged && (
             <>
               <span className="k">{t("retention.kv_results_until")}</span>
-              <span>{formatDate(job.artifacts_expire_at)}</span>
+              <span>{formatDate(job.artifacts_expire_at, lang)}</span>
             </>
           )}
           {job.expires_at && (
             <>
               <span className="k">{t("retention.kv_entry_until")}</span>
-              <span>{t("retention.from_date", { date: formatDate(job.expires_at) })}</span>
+              <span>{t("retention.from_date", { date: formatDate(job.expires_at, lang) })}</span>
             </>
           )}
           {job.media_purged_at && (
             <>
               <span className="k">{t("retention.kv_media")}</span>
-              <span>{t("retention.media_deleted_on", { date: formatDate(job.media_purged_at) })}</span>
+              <span>{t("retention.media_deleted_on", { date: formatDate(job.media_purged_at, lang) })}</span>
             </>
           )}
         </div>
@@ -191,7 +191,7 @@ export default function JobDetail() {
 
       {purged && (
         <div className="alert info" role="status">
-          {t("retention.results_purged", { date: formatDate(job.artifacts_purged_at!) })}
+          {t("retention.results_purged", { date: formatDate(job.artifacts_purged_at!, lang) })}
         </div>
       )}
 

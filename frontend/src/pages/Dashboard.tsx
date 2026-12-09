@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, errorMessage, uploadToStorage, type Capabilities, type Job, type Message } from "../api";
-import { formatBytes, formatDate } from "../format";
+import { formatBytes, formatDate, formatDateTime } from "../format";
 import { useI18n } from "../i18n";
 import { deletionDate } from "../retention";
 
@@ -12,16 +12,16 @@ const ACTIVE = ["running", "queued", "pending"];
 // Under the created date: when retention deletes the job's results (and with them
 // the filename) or its entry, or that the results are already gone.
 export function DeletionNote({ job }: { job: Job }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (job.artifacts_purged_at) return <span className="deletion-note">{t("retention.results_deleted")}</span>;
   const date = deletionDate(job);
   if (!date) return null;
-  return <span className="deletion-note">{t("retention.deleted_from", { date: formatDate(date) })}</span>;
+  return <span className="deletion-note">{t("retention.deleted_from", { date: formatDate(date, lang) })}</span>;
 }
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [total, setTotal] = useState(0);
@@ -356,7 +356,7 @@ export default function Dashboard() {
                           would leave the job twice in the history, and Back would stay on it. */}
                       <td data-label={t("dashboard.col_file")}>
                         <Link to={`/jobs/${j.id}`} onClick={(e) => e.stopPropagation()}>
-                          {j.original_filename ?? t("job.title_from", { date: formatDate(j.created_at) })}
+                          {j.original_filename ?? t("job.title_from", { date: formatDate(j.created_at, lang) })}
                         </Link>
                       </td>
                       <td data-label={t("dashboard.col_status")}>
@@ -368,7 +368,7 @@ export default function Dashboard() {
                       <td data-label={t("dashboard.col_language")}>{j.detected_language ?? "—"}</td>
                       <td data-label={t("dashboard.col_created")} className="small muted">
                         <span className="cell-lines">
-                          <span>{new Date(j.created_at).toLocaleString()}</span>
+                          <span>{formatDateTime(j.created_at, lang)}</span>
                           <DeletionNote job={j} />
                         </span>
                       </td>

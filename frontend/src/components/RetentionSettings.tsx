@@ -42,7 +42,7 @@ const LIFECYCLE_BADGE: Record<string, string> = {
 };
 
 export default function RetentionSettings() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
   const [preview, setPreview] = useState<RetentionPreview | null>(null);
@@ -249,7 +249,7 @@ export default function RetentionSettings() {
         {settings.updated_by && (
           <>
             <span className="k">{t("retention.last_changed")}</span>
-            <span>{formatDateTime(settings.updated_at)}</span>
+            <span>{formatDateTime(settings.updated_at, lang)}</span>
           </>
         )}
       </div>
@@ -378,7 +378,7 @@ export default function RetentionSettings() {
                   <li key={a.id}>
                     <span className="wrap-anywhere">{a.email}</span>{" "}
                     <span className="muted">
-                      {t("retention.last_activity", { date: formatDate(a.last_activity_at) })}
+                      {t("retention.last_activity", { date: formatDate(a.last_activity_at, lang) })}
                     </span>
                   </li>
                 ))}
@@ -405,7 +405,7 @@ export default function RetentionSettings() {
               </>
             )}
           </div>
-          <p className="hint">{t("retention.preview_hint", { time: formatDateTime(preview.computed_at) })}</p>
+          <p className="hint">{t("retention.preview_hint", { time: formatDateTime(preview.computed_at, lang) })}</p>
         </div>
       )}
 
@@ -421,7 +421,7 @@ export default function RetentionSettings() {
       {requestedAt && (
         <div className="alert info" role="status">
           {t(requestStale ? "retention.run_waiting_stale" : "retention.run_waiting", {
-            time: formatDateTime(requestedAt),
+            time: formatDateTime(requestedAt, lang),
           })}
         </div>
       )}
@@ -450,7 +450,7 @@ export default function RetentionSettings() {
                     items.map(([k, n]) => `${t(`retention.count.${k}`)} ${n}`).join(" · ");
                   return (
                     <tr key={run.id}>
-                      <td data-label={t("retention.col_started")}>{formatDateTime(run.started_at)}</td>
+                      <td data-label={t("retention.col_started")}>{formatDateTime(run.started_at, lang)}</td>
                       <td data-label={t("retention.col_trigger")}>{t(`retention.trigger_${run.trigger}`)}</td>
                       <td data-label={t("retention.col_mode")}>{t(`retention.mode_${run.mode}`)}</td>
                       <td data-label={t("retention.col_result")} className="small">

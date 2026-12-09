@@ -17,7 +17,7 @@ function initialFilter(): Filter {
 
 export default function Admin() {
   const { me, config } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [error, setError] = useState<Message | null>(null);
@@ -219,7 +219,7 @@ export default function Admin() {
                           {u.inactive_deletion_at && (
                             <>
                               <span className="deletion-note" title={t("admin.inactive_deletion_hint")}>
-                                {t("admin.inactive_deletion", { date: formatDate(u.inactive_deletion_at) })}
+                                {t("admin.inactive_deletion", { date: formatDate(u.inactive_deletion_at, lang) })}
                               </span>
                               <span className="deletion-note touch-hint">{t("admin.inactive_deletion_hint")}</span>
                             </>
