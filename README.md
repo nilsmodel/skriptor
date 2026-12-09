@@ -104,7 +104,7 @@ Architecture, auth design and security controls are documented in
 |---|---|
 | ![Skriptor admin user management](docs/img/admin.png) | ![Skriptor dashboard, dark theme](docs/img/dashboard-dark.png) |
 
-| Sign in (light · German) | Sign in (dark · English) |
+| Sign in (light · German) | Sign in (dark · French) |
 |---|---|
 | ![Skriptor login, light theme](docs/img/login.png) | ![Skriptor login, dark theme](docs/img/login-dark.png) |
 

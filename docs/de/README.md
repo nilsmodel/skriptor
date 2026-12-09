@@ -101,7 +101,7 @@ Architektur, Auth-Design und Sicherheitskontrollen sind in [ARCHITECTURE.md](ARC
 |---|---|
 | ![Skriptor-Nutzerverwaltung für Admins](../img/admin.png) | ![Skriptor-Dashboard, dunkle Darstellung](../img/dashboard-dark.png) |
 
-| Anmeldung (hell · Deutsch) | Anmeldung (dunkel · Englisch) |
+| Anmeldung (hell · Deutsch) | Anmeldung (dunkel · Französisch) |
 |---|---|
 | ![Skriptor-Anmeldung, helle Darstellung](../img/login.png) | ![Skriptor-Anmeldung, dunkle Darstellung](../img/login-dark.png) |
 

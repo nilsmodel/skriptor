@@ -109,7 +109,7 @@ dans [docs/fr/ARCHITECTURE.md](ARCHITECTURE.md) et
 |---|---|
 | ![Gestion des utilisateurs dans l’administration de Skriptor](../img/admin.png) | ![Tableau de bord de Skriptor, thème sombre](../img/dashboard-dark.png) |
 
-| Connexion (clair · allemand) | Connexion (sombre · anglais) |
+| Connexion (clair · allemand) | Connexion (sombre · français) |
 |---|---|
 | ![Connexion à Skriptor, thème clair](../img/login.png) | ![Connexion à Skriptor, thème sombre](../img/login-dark.png) |
 
