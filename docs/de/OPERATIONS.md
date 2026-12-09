@@ -722,8 +722,10 @@ lassen. Der GPU-Worker nutzt das torch seines NGC-Images und ist davon nicht bet
 
 Marke, Organisation, Logos und Akzentfarben sind über `BRAND_*`-Umgebungsvariablen konfigurierbar
 und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau nötig. Logo-Assets
-liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
-setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
+liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die Oberfläche gibt
+es auf Deutsch, Englisch und Französisch. `DEFAULT_LOCALE` (`de`|`en`|`fr`) bestimmt die Sprache für
+Besucher, die selbst keine gewählt haben und deren Browsersprache die Oberfläche nicht anbietet;
+ohne die Variable ist das Deutsch.
 
 **Akzentfarben und Kontrast:** `BRAND_PRIMARY` (helles Theme) und `BRAND_PRIMARY_DARK` (dunkles
 Theme) füllen die Hauptschaltflächen, deren Schrift im hellen Theme weiß (`#fff`) und im dunklen

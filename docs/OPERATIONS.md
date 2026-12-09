@@ -721,8 +721,9 @@ The GPU worker uses the torch of its NGC image and is not affected
 
 Brand, organisation, logos and accent colours are configurable through `BRAND_*` environment variables
 and are delivered to the SPA at `/api/branding` — no backend rebuild needed. Logo assets live in
-`frontend/public/` (after a change: `docker compose build frontend`). `DEFAULT_LOCALE` (`de`|`en`)
-sets the active locale; by default the web interface is in German.
+`frontend/public/` (after a change: `docker compose build frontend`). The web interface is in German, English and French. `DEFAULT_LOCALE` (`de`|`en`|`fr`) sets the
+language for visitors who have not picked one and whose browser language the interface does not
+offer; without it, that is German.
 
 **Accent colours and contrast:** `BRAND_PRIMARY` (light theme) and `BRAND_PRIMARY_DARK` (dark
 theme) fill the main buttons, whose text is white (`#fff`) in the light theme and almost black

@@ -139,10 +139,11 @@ server-side; the ID token reaches the browser only at logout, as `id_token_hint`
 - **Dark mode**: switchable (Light / Dark / Automatic) with persistence in `localStorage`;
   "Automatic" follows `prefers-color-scheme`. Each theme has its own accent colour, and there is a
   separate dark logo asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`
-- **i18n**: fully bilingual (German/English) with a language switcher; all UI strings live
-  in YAML language files (`frontend/src/i18n/{de,en}.yaml`), which a small YAML loader in
-  `frontend/vite.config.ts` (js-yaml) turns into plain objects at build time. The
-  locale is persisted; the default comes from the browser language or `DEFAULT_LOCALE`. → `frontend/src/i18n/`
+- **i18n**: trilingual (German/English/French) with a language switcher; all UI strings live
+  in YAML language files (`frontend/src/i18n/{de,en,fr}.yaml`), which a small YAML loader in
+  `frontend/vite.config.ts` (js-yaml) turns into plain objects at build time. A
+  chosen language is saved in the browser; otherwise the browser language applies if the UI offers
+  it, else `DEFAULT_LOCALE`. → `frontend/src/i18n/`
 
 ## Notifications (optional)
 
