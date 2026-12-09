@@ -27,12 +27,15 @@ So an admin account is always approved.
 
 When SMTP is configured, the admins get a mail about a new request (number of
 open requests and a link, no names), at most one every
-``APPROVAL_MAIL_INTERVAL_SECONDS``.
+``APPROVAL_MAIL_INTERVAL_SECONDS``. Only a mail that went out starts that
+interval: a request that finds no admin to mail or nobody waiting, or whose mail
+fails, leaves the next request free to mail.
 """
 
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import Literal
 
 from sqlalchemy import func, select
@@ -53,6 +56,14 @@ _PLACEHOLDER_DOMAIN = "@sso.local"
 # requests, so later ones are not lost, only not announced separately.
 APPROVAL_MAIL_INTERVAL_SECONDS = 600
 _MAIL_THROTTLE_KEY = "pilot:approval-mail"
+# Gives the interval back only while the key is still this attempt's, never a
+# later attempt's (compare and delete in one server-side step).
+_RELEASE_THROTTLE_LUA = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
 
 RefusalReason = Literal["deletion_pending", "not_pending"]
 
@@ -133,17 +144,30 @@ async def notify_admins_of_request() -> None:
     if not settings.notifications_enabled:
         return
     try:
-        if not await ratelimit_redis().set(
-            _MAIL_THROTTLE_KEY, "1", nx=True, ex=APPROVAL_MAIL_INTERVAL_SECONDS
-        ):
-            return
         async with AsyncSessionLocal() as db:
             recipients = await _admin_recipients(db)
             waiting = await pending_count(db)
         if not recipients or waiting == 0:
+            # Nothing to send, and the interval stays free: an admin who confirms
+            # an address a minute later hears of the next request.
             return
-        await asyncio.to_thread(
-            notifications.send_approval_request_emails, recipients, pending=waiting
-        )
+        # Taken only now, right before sending. SET NX: of two requests at the same
+        # moment only one mails; the other's account is in this count or the next.
+        throttle = ratelimit_redis()
+        token = uuid.uuid4().hex
+        if not await throttle.set(
+            _MAIL_THROTTLE_KEY, token, nx=True, ex=APPROVAL_MAIL_INTERVAL_SECONDS
+        ):
+            return
+        sent = 0
+        try:
+            sent = await asyncio.to_thread(
+                notifications.send_approval_request_emails, recipients, pending=waiting
+            )
+        finally:
+            if not sent:
+                # The mail did not go out (SMTP error, logged by the sender): the
+                # next request may try again instead of waiting out the interval.
+                await throttle.eval(_RELEASE_THROTTLE_LUA, 1, _MAIL_THROTTLE_KEY, token)
     except Exception as exc:  # noqa: BLE001 — best-effort, like every notification
         log.warning("approval_notification_skipped", error=type(exc).__name__)

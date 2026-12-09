@@ -557,10 +557,12 @@ installation.
   approved nor rejected, and a rejected account can be enabled again only by
   approving it (`PATCH` with `disabled: false` answers `409`). With SMTP
   configured, the admins get an e-mail about a new request (number of open
-  requests and a link, no name or address), at most one every 10 minutes.
-  `user_created` of a waiting account carries `approval: pending`;
-  `create-admin` also approves the account it promotes. No database
-  migration: the column came with `0003`.
+  requests and a link, no name or address), at most one every 10 minutes;
+  only a mail that went out starts the 10 minutes (no admin with a confirmed
+  address yet, nobody waiting any more or an SMTP error leave the next request
+  free to mail). `user_created` of a waiting account carries
+  `approval: pending`; `create-admin` also approves the account it promotes.
+  No database migration: the column came with `0003`.
 - `OIDC_REQUIRED_ROLES` (comma-separated, default empty = off): an SSO
   sign-in needs one of these roles or an `OIDC_ADMIN_ROLES` role, counted
   like the admin roles (realm roles and roles of `OIDC_CLIENT_ID`).

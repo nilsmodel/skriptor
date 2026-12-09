@@ -894,9 +894,11 @@ Wiederholte Aufrufe ändern nichts und erzeugen keinen weiteren Audit-Eintrag. A
 einer neuen Anfrage jedem aktiven Admin mit bestätigter Adresse eine E-Mail mit der Zahl der offenen
 Anfragen und dem Link `…/admin?approval=pending`, ohne Namen oder Adresse der anfragenden Person.
 Höchstens eine solche E-Mail alle 10 Minuten (Sperre in Redis); weitere Anfragen in dieser Zeit
-stehen in der Zahl der nächsten E-Mail und in der Nutzerverwaltung. Ohne SMTP gibt es keine
-E-Mail. Ein Fehler beim Versand ändert an der Anmeldung nichts (Log `approval_notification_failed`,
-nur der Fehlertyp).
+stehen in der Zahl der nächsten E-Mail und in der Nutzerverwaltung. Die 10 Minuten beginnen erst
+mit einer E-Mail, die tatsächlich verschickt wurde: Hatte noch kein Admin eine bestätigte Adresse,
+wartete niemand mehr oder schlug der Versand fehl, schickt die nächste Anfrage eine. Ohne SMTP gibt
+es keine E-Mail. Ein Fehler beim Versand ändert an der Anmeldung nichts (Log
+`approval_notification_failed`, nur der Fehlertyp).
 
 **Aufbewahrung:** Wartende Konten zählen für die Frist inaktiver Konten wie andere Nutzerkonten;
 abgelehnte sind deaktiviert und werden davon nicht gelöscht. Wer sie nicht mehr als Sperre braucht,

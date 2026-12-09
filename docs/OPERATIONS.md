@@ -888,7 +888,9 @@ Repeated calls change nothing and create no further audit entry. On the command 
 API sends every active admin with a confirmed address an e-mail with the number of open
 requests and the link `…/admin?approval=pending`, without the name or address of the requesting person.
 At most one such e-mail every 10 minutes (lock in Redis); further requests during that time
-are included in the count of the next e-mail and shown in the user management. Without SMTP there
+are included in the count of the next e-mail and shown in the user management. Only an e-mail
+that went out starts the 10 minutes: if no admin had a confirmed address yet, nobody was waiting
+any more or sending failed, the next request sends one. Without SMTP there
 is no e-mail. A sending error does not affect the sign-in (log `approval_notification_failed`,
 only the error type).
 

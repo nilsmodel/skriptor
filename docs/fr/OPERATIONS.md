@@ -907,8 +907,11 @@ indiquant le nombre de demandes ouvertes et le lien `…/admin?approval=pending`
 l’adresse de la personne à l’origine de la demande.
 Au plus un tel e-mail toutes les 10 minutes (verrou dans Redis) ; les autres demandes arrivées
 pendant ce délai sont comprises dans le décompte de l’e-mail suivant et affichées dans la gestion des
-utilisateurs. Sans SMTP, aucun e-mail n’est envoyé. Une erreur d’envoi n’a aucune incidence sur la
-connexion (journal `approval_notification_failed`, uniquement le type d’erreur).
+utilisateurs. Seul un e-mail effectivement parti fait courir les 10 minutes : si aucun
+administrateur n’avait encore d’adresse confirmée, si plus personne n’attendait ou si l’envoi a
+échoué, la demande suivante en envoie un. Sans SMTP, aucun e-mail n’est envoyé. Une erreur d’envoi
+n’a aucune incidence sur la connexion (journal `approval_notification_failed`, uniquement le type
+d’erreur).
 
 **Conservation :** Les comptes en attente sont pris en compte pour la durée applicable aux comptes
 inactifs, comme les autres comptes d’utilisateur ; les comptes refusés sont désactivés et ne sont pas

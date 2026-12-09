@@ -1,13 +1,16 @@
 """Pilot mode, the admins' mail about waiting accounts (app/auth/approval.py): no
 mail while nobody can receive it or nobody waits, only verified admins able to sign
-in receive it, a broken Redis or database is logged and never raised into the
+in receive it, at most one mail per interval, and only a mail that went out starts
+that interval; a broken Redis or database is logged and never raised into the
 sign-in, and which accounts count as waiting."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
+import redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import update
 from sqlalchemy.exc import OperationalError
@@ -58,6 +61,15 @@ def _waiting(create_user, email: str = "waiting@example.com"):
     )
 
 
+def _ratelimit_db() -> redis.Redis:
+    return redis.from_url(settings.redis_url(settings.redis_db_ratelimit), decode_responses=True)
+
+
+def _interval_running() -> bool:
+    """A mail went out within the interval: the next request is not announced."""
+    return _ratelimit_db().exists(approval._MAIL_THROTTLE_KEY) == 1
+
+
 # `client` is requested only for its teardown (disposes this loop's engine and pools).
 @pytest.mark.asyncio
 async def test_no_mail_while_no_admin_can_receive_it(client, create_user, mails, log):
@@ -71,6 +83,31 @@ async def test_no_mail_while_no_admin_can_receive_it(client, create_user, mails,
     )
     await approval.notify_admins_of_request()
     assert mails == [] and log.events == []
+    assert not _interval_running()
+
+
+@pytest.mark.asyncio
+async def test_admin_who_confirms_an_address_later_hears_of_the_next_request(
+    client, create_user, mails, log
+):
+    _waiting(create_user, "one@example.com")
+    admin = create_user(
+        email="sub-1@sso.local",
+        role=AppRole.admin,
+        provider=IdentityProvider.keycloak,
+        password=None,
+    )
+    await approval.notify_admins_of_request()  # nobody to tell yet
+    # Minutes later the identity provider confirms the admin's address at sign-in,
+    # and the next account starts waiting: that request must not be swallowed by
+    # an interval no mail ever started.
+    with SyncSessionLocal() as db:
+        db.execute(update(User).where(User.id == admin.id).values(email="admin@example.com"))
+        db.commit()
+    _waiting(create_user, "two@example.com")
+    await approval.notify_admins_of_request()
+    assert mails == [(["admin@example.com"], 2)]
+    assert log.events == []
 
 
 @pytest.mark.asyncio
@@ -87,6 +124,12 @@ async def test_no_mail_while_nobody_waits(client, create_user, mails, log):
     await approval.notify_admins_of_request()
     assert mails == [] and log.events == []
 
+    # The interval did not start: the next account to wait is announced.
+    assert not _interval_running()
+    _waiting(create_user)
+    await approval.notify_admins_of_request()
+    assert mails == [(["admin@example.com"], 1)]
+
 
 @pytest.mark.asyncio
 async def test_mail_names_the_number_of_waiting_accounts(client, create_user, mails, log):
@@ -95,6 +138,88 @@ async def test_mail_names_the_number_of_waiting_accounts(client, create_user, ma
     _waiting(create_user, "two@example.com")
     await approval.notify_admins_of_request()
     assert mails == [(["admin@example.com"], 2)]
+
+
+@pytest.mark.asyncio
+async def test_at_most_one_mail_per_interval(client, create_user, mails, log):
+    create_user(email="admin@example.com", role=AppRole.admin)
+    _waiting(create_user, "one@example.com")
+    await approval.notify_admins_of_request()
+    _waiting(create_user, "two@example.com")
+    await approval.notify_admins_of_request()  # counted in the next mail, not announced
+    assert mails == [(["admin@example.com"], 1)]
+    ttl = _ratelimit_db().ttl(approval._MAIL_THROTTLE_KEY)
+    assert 0 < ttl <= approval.APPROVAL_MAIL_INTERVAL_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_requests_at_the_same_moment_send_one_mail(client, create_user, mails, log):
+    create_user(email="admin@example.com", role=AppRole.admin)
+    _waiting(create_user, "one@example.com")
+    _waiting(create_user, "two@example.com")
+    # Both background tasks find an admin and two waiting accounts; only one mails.
+    await asyncio.gather(approval.notify_admins_of_request(), approval.notify_admins_of_request())
+    assert mails == [(["admin@example.com"], 2)]
+    assert log.events == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_mail_leaves_the_interval_free(client, create_user, mails, log, monkeypatch):
+    create_user(email="admin@example.com", role=AppRole.admin)
+    _waiting(create_user, "one@example.com")
+    record = notifications.send_approval_request_emails  # the fixture's recorder
+    attempts: list[int] = []
+
+    def _relay_down_once(recipients: list[str], *, pending: int) -> int:
+        attempts.append(pending)
+        if len(attempts) == 1:
+            return 0  # e.g. the relay refused the connection (the sender logs it)
+        return record(recipients, pending=pending)
+
+    monkeypatch.setattr(notifications, "send_approval_request_emails", _relay_down_once)
+    await approval.notify_admins_of_request()
+    assert mails == [] and not _interval_running()
+
+    # The next request tries again instead of waiting out the interval.
+    _waiting(create_user, "two@example.com")
+    await approval.notify_admins_of_request()
+    assert attempts == [1, 2]
+    assert mails == [(["admin@example.com"], 2)]
+    assert _interval_running()
+
+
+@pytest.mark.asyncio
+async def test_an_error_while_sending_is_logged_and_leaves_the_interval_free(
+    client, create_user, mails, log, monkeypatch
+):
+    create_user(email="admin@example.com", role=AppRole.admin)
+    _waiting(create_user)
+
+    def _broken(recipients: list[str], *, pending: int) -> int:
+        raise RuntimeError("no thread to send from")
+
+    monkeypatch.setattr(notifications, "send_approval_request_emails", _broken)
+    await approval.notify_admins_of_request()  # returns normally: the sign-in is answered
+    assert log.events == [("warning", "approval_notification_skipped", {"error": "RuntimeError"})]
+    assert not _interval_running()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_mail_never_ends_another_attempts_interval(
+    client, create_user, mails, log, monkeypatch
+):
+    create_user(email="admin@example.com", role=AppRole.admin)
+    _waiting(create_user)
+
+    def _slow_failure(recipients: list[str], *, pending: int) -> int:
+        # The send hangs past the interval; meanwhile another attempt took the key
+        # and mailed. Freeing it now would let a third request mail at once.
+        _ratelimit_db().set(approval._MAIL_THROTTLE_KEY, "another-attempt", ex=600)
+        return 0
+
+    monkeypatch.setattr(notifications, "send_approval_request_emails", _slow_failure)
+    await approval.notify_admins_of_request()
+    assert _ratelimit_db().get(approval._MAIL_THROTTLE_KEY) == "another-attempt"
 
 
 @pytest.mark.asyncio
