@@ -314,6 +314,7 @@ export default function Dashboard() {
           <h2 style={{ margin: 0 }}>{t("dashboard.list_title")}</h2>
           <div className="toolbar">
             <select
+              aria-label={t("dashboard.col_status")}
               value={statusFilter}
               onChange={(e) => {
                 setPage(0);

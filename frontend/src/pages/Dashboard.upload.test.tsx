@@ -392,7 +392,10 @@ describe("Dashboard: job list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(listQueries().at(-1)).toBe("/jobs?scope=own&limit=20&offset=20"));
 
-    fireEvent.change(screen.getByDisplayValue("All statuses"), { target: { value: "failed" } });
+    // Named by itself: the shown option ("All statuses") is its value, not its name.
+    const filter = screen.getByRole("combobox", { name: "Status" });
+    expect(filter).toHaveDisplayValue("All statuses");
+    fireEvent.change(filter, { target: { value: "failed" } });
     expect(await screen.findByText("No transcriptions with this status.")).toBeInTheDocument();
     expect(listQueries().at(-1)).toBe("/jobs?scope=own&status=failed&limit=20&offset=0");
   });
