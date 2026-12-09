@@ -814,7 +814,8 @@ nowhere, or `500` in proxy mode.
 **Rollback path** to the previous version: the cleanest way is the dump from before the update (see
 "Restore"). Otherwise, first approve or reject waiting accounts and complete pending account
 deletions (`make finish-erasures`), then, with the new image, run
-`docker compose run --rm migrate alembic downgrade 0002`, and only after that start the old version.
+`docker compose run --rm migrate alembic downgrade 0001` (0.2.0's revision), and only after that start
+the old version.
 The following applies:
 
 - The migration aborts (and changes nothing) as long as an account is marked "Deletion in progress":
@@ -822,6 +823,8 @@ The following applies:
   marker.
 - It deactivates accounts that are still awaiting approval; without the column `approval_status` they
   would be fully usable accounts under the old version.
+- `0002` re-encrypts the TOTP secrets back to the old key, so that 2FA keeps working in the old
+  version (with the same `app_secret_key`).
 - Stored periods, pilot mode, the run log, activity timestamps and the erasure journal in the
   database are lost (`0007`; the file in the `erasurejournal` volume remains).
 - `0006` cannot be undone: e-mail addresses in the audit log remain
@@ -1022,7 +1025,7 @@ entries to the file in the `erasurejournal` volume; once a day (the first time d
 starts) it removes entries older than the backup window plus 7 days, and it warns in the log
 if the journal names accounts or jobs that exist again (after a restore).
 
-**After the update** (migrations `0003` to `0007`, new service): If the installation already had
+**After the update** (migrations `0002` to `0007`, new service): If the installation already had
 accounts, retention starts in preview (`0003`). In the process, the service removes the old
 lifecycle rules from `minio-init` (uploads after 3, transcripts after 30 days). **Until an admin
 activates retention, nothing expires at all any more:** source recordings of finished jobs and

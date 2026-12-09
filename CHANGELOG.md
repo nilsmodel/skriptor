@@ -9,37 +9,63 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Upgrading from 0.2.0
 
-Database migrations `0003` to `0007`, a new always-on service `maintenance`
-and a new volume `erasurejournal`. Read this before updating an existing
-installation.
+Database migrations `0002` to `0007`, a new always-on service `maintenance`,
+a new volume `erasurejournal` and new secret files. Read this before
+updating an existing installation; the general procedure, with the values
+to note for the way back, is in docs/OPERATIONS.md, "Updates & rollback".
 
-1. **Back up first:** `docker compose exec -T postgres pg_dump -U whisperx -d
-   whisperx -F c > skriptor-$(date +%F).dump` (and MinIO, if you back it up).
+1. **Back up first** (and MinIO, if you back it up). The commands read the
+   database user and name from the container, so they also work with your
+   own `POSTGRES_USER` and `POSTGRES_DB`:
+
+   ```bash
+   install -d -m 700 backups-pre-update
+   D=backups-pre-update/$(date +%Y%m%d-%H%M%S)
+   docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' \
+     > "$D-app.dump"
+   # only with the bundled Keycloak (profile keycloak):
+   docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > "$D-kc.dump"
+   ```
+
    Migration `0006` replaces the e-mail addresses in audit rows by their
    reference and clears the display names of SSO accounts during the automatic
    `migrate`; that cannot be undone. The dump is also the cleanest way back.
-   With the bundled Keycloak (profile `keycloak`) dump its database too
-   (docs/OPERATIONS.md, "Image pinning"): Keycloak 26.8.2 migrates the realm
-   data on its first start, and 26.8.0 cannot take that back (see Changed).
-2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
-   GPU worker `make up-gpu`). It also creates the new secret files
+   Keycloak 26.8.2 migrates the realm data on its first start, and 26.8.0
+   cannot take that back (see Changed; docs/OPERATIONS.md, "Image pinning").
+2. **Rebuild and start. Run `make secrets` before any `docker compose up`:**
+   the new `docker-compose.yml` mounts the new secret files
    `secrets/minio_app_access_key` and `secrets/minio_app_secret_key` (the
-   MinIO service user) and the optional `secrets/smtp_password` (`make
-   secrets` adds missing files and overwrites none); without them Compose
-   does not start the stack, so with plain `docker compose` run `make secrets`
-   first. The image tags stay `skriptor/*:0.2.0` until the release; the new
+   MinIO service user) and `secrets/smtp_password` (optional, created empty),
+   and a plain `docker compose up` fails without them. `make secrets` adds
+   missing files, overwrites none and shows no existing password (see
+   Security); `make up` runs it itself. Before the build:
+   - Set `IMAGE_TAG` in `.env` to a new tag, e.g. `0.2.0-<commit>` (`git
+     rev-parse --short HEAD`). The default tag stays `0.2.0` until the
+     release, so a build without it overwrites the 0.2.0 images that the way
+     back (step 6) starts again.
+   - With the `backup` profile, set `BACKUP_AGE_RECIPIENTS`: the new
+     `pg-backup` does not start without it (see Changed, "Backup profile
+     upgrade").
+   - If a job is running, drain the worker (docs/OPERATIONS.md, "Drain"):
+     the old containers still get Docker's 10-second stop timeout.
+
+   Then `make up`, or `make secrets && docker compose up -d --build`; both
+   start the profiles in `COMPOSE_PROFILES` of `.env`. `make up-gpu` starts
+   `gpu,keycloak` instead, whatever `.env` says (no `backup`, and the
+   bundled Keycloak even next to an external IdP). The new
    `docker-compose.yml` rebuilds Skriptor's own images on every `up`
-   (`pull_policy: build`), but with `--no-build` Compose would start
+   (`pull_policy: build`); with `--no-build` Compose would start
    `maintenance` from the old API image (it restarts with `No module named
-   app.maintenance`) and leave the database at `0002`. MinIO now runs from
+   app.maintenance`) and leave the database at `0001`. MinIO now runs from
    the new self-built image `skriptor/minio` (see Security) on the existing
    `miniodata` volume; the old `minio/minio` and `minio/mc` images are no
-   longer used, but keep them (`docker save`) until the update is done: Docker
-   Hub no longer serves them, and the way back (step 6) starts them again.
-   `migrate` runs `0003` to `0007`; `maintenance` and, with the `backup`
-   profile, `pg-backup` are (re)created with the new volume. If a job is
-   running, drain the worker first (docs/OPERATIONS.md, "Drain"): the
-   old containers still get Docker's 10-second stop timeout.
+   longer used, but keep them (`docker save`) as long as you may go back:
+   Docker Hub no longer serves them, and the way back (step 6) starts them
+   again. `migrate` runs `0002` to `0007` (`0002` re-encrypts the stored
+   TOTP secrets under their own key, see Security); `maintenance` and, with
+   the `backup` profile, `pg-backup` are (re)created with the new volume.
+   With the bundled Keycloak, switch the existing realm to the new scope
+   mappings once (see Security, "Bundled Keycloak realm").
 3. **What happens at once:** an installation that already has accounts starts
    in preview (`0003`): nothing is deleted by period until an admin activates
    retention, also with `RETENTION_MODE=on` and `RETENTION_LOCKED=true`. The
@@ -49,23 +75,28 @@ installation.
    are failed, pending account erasures finished, and orphaned objects
    removed (files earlier versions left behind; held back when suspiciously
    many, see below). `0007` seeds the erasure journal from the audit log.
-4. **Review and activate soon:** "Vorschau berechnen" under Administration →
-   "Aufbewahrung & Löschung" (or `make retention-preview`), then "Aufbewahrung
-   aktivieren". Until then recordings and transcripts are kept without limit.
+4. **Review and activate soon:** "Calculate preview" under Administration →
+   "Retention & deletion" (or `make retention-preview`), then "Activate
+   retention". Until then recordings and transcripts are kept without limit.
 5. **The restore procedure changed** (docs/OPERATIONS.md, "Backups"): restore
    into an empty database, run `migrate`, export the erasure journal before and
    replay it after, start `maintenance` last.
-6. **Way back:** restore the dump from step 1. Otherwise approve or reject the
-   accounts waiting for approval, finish pending erasures (`make
-   finish-erasures`), then run `docker compose run --rm migrate alembic
-   downgrade 0002` with the new image before starting the old one. The
-   downgrade refuses while an account erasure is pending (0.2.0 could never
-   finish it) and disables accounts still waiting for approval (0.2.0 would
-   let them in). Runtime settings, the run log, activity timestamps and the
-   erasure journal table are lost, `0006` stays as it is, and the old
-   `minio-init` adds its 3- and 30-day lifecycle rules again. The old API and
-   workers use the MinIO root credentials again; the service user stays in
-   MinIO, unused.
+6. **Way back:** restore the dumps from step 1. Otherwise approve or reject
+   the accounts waiting for approval, finish pending erasures (`make
+   finish-erasures`), stop `api`, `maintenance` and the worker, and run
+   `docker compose run --rm migrate alembic downgrade 0001` with the new
+   image before starting the old one. The downgrade refuses while an account
+   erasure is pending (0.2.0 could never finish it), disables accounts still
+   waiting for approval (0.2.0 would let them in) and re-encrypts the TOTP
+   secrets back to the old key (`0002`). Runtime settings, the run log,
+   activity timestamps and the erasure journal table are lost, `0006` stays
+   as it is, and the old `minio-init` adds its 3- and 30-day lifecycle rules
+   again. The old API and workers use the MinIO root credentials again; the
+   service user stays in MinIO, unused. With the bundled Keycloak, restore
+   its dump from step 1 either way. Then start the 0.2.0 images with the old
+   `docker-compose.yml` (docs/OPERATIONS.md, "Updates & rollback", rollback
+   step 4), with `--remove-orphans`: the old file does not know
+   `maintenance`.
 
 ### Security
 

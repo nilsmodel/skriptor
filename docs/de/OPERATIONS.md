@@ -820,7 +820,8 @@ bzw. im Proxy-Modus `500`.
 **Rückweg** auf die Version davor: Am saubersten ist der Dump von vor dem Update (siehe
 „Restore“). Sonst zuerst wartende Konten freigeben oder ablehnen und ausstehende Kontolöschungen
 abschließen (`make finish-erasures`), dann mit dem neuen Image
-`docker compose run --rm migrate alembic downgrade 0002` und erst danach die alte Version starten.
+`docker compose run --rm migrate alembic downgrade 0001` (die Revision von 0.2.0) und erst danach die
+alte Version starten.
 Dabei gilt:
 
 - Die Migration bricht ab (und ändert nichts), solange ein Konto als „Löschung läuft“ markiert ist:
@@ -828,6 +829,8 @@ Dabei gilt:
   verlieren.
 - Konten, die noch auf Freigabe warten, deaktiviert sie; ohne die Spalte `approval_status` wären sie
   unter der alten Version voll nutzbare Konten.
+- `0002` schlüsselt die TOTP-Secrets auf den alten Schlüssel zurück, damit 2FA in der alten Version
+  weiter funktioniert (mit demselben `app_secret_key`).
 - Verloren gehen gespeicherte Fristen, Pilotmodus, Lauf-Protokoll, Aktivitätszeitpunkte und das
   Löschjournal in der Datenbank (`0007`; die Datei im Volume `erasurejournal` bleibt).
 - `0006` lässt sich nicht rückgängig machen: E-Mail-Adressen im Audit-Protokoll bleiben
@@ -1027,7 +1030,7 @@ Einträge an die Datei im Volume `erasurejournal` an, einmal täglich (das erste
 Start) entfernt er Einträge, die älter als das Backup-Fenster plus 7 Tage sind, und warnt im Log,
 wenn das Journal Konten oder Aufträge nennt, die es wieder gibt (nach einem Restore).
 
-**Nach dem Update** (Migrationen `0003` bis `0007`, neuer Dienst): Hatte die Installation schon
+**Nach dem Update** (Migrationen `0002` bis `0007`, neuer Dienst): Hatte die Installation schon
 Konten, startet die Aufbewahrung in der Vorschau (`0003`). Der Dienst entfernt dabei die alten
 Lifecycle-Regeln aus `minio-init` (Uploads nach 3, Transkripte nach 30 Tagen). **Bis ein Admin die
 Aufbewahrung aktiviert, verfällt damit gar nichts mehr:** Originalaufnahmen beendeter Aufträge und

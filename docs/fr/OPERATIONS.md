@@ -827,14 +827,16 @@ menait nulle part, ou `500` en mode proxy.
 **Retour arrière** vers la version précédente : le plus propre est d’utiliser le dump d’avant la mise
 à jour (voir « Restauration »). Sinon, approuvez ou refusez d’abord les comptes en attente et
 terminez les suppressions de compte en attente (`make finish-erasures`), puis exécutez, avec la
-nouvelle image, `docker compose run --rm migrate alembic downgrade 0002`, et ne démarrez l’ancienne
-version qu’ensuite. Les points suivants s’appliquent :
+nouvelle image, `docker compose run --rm migrate alembic downgrade 0001` (la révision de 0.2.0), et ne
+démarrez l’ancienne version qu’ensuite. Les points suivants s’appliquent :
 
 - La migration s’interrompt (sans rien modifier) tant qu’un compte est marqué « En cours de
   suppression » : l’ancienne version ne dispose d’aucun moyen de mener la suppression à terme et
   perdrait le marqueur.
 - Elle désactive les comptes encore en attente d’approbation ; sans la colonne `approval_status`, ils
   seraient des comptes pleinement utilisables sous l’ancienne version.
+- `0002` rechiffre les secrets TOTP avec l’ancienne clé, afin que la 2FA continue de fonctionner dans
+  l’ancienne version (avec le même `app_secret_key`).
 - Les durées enregistrées, le mode pilote, le journal des exécutions, les horodatages d’activité et
   le journal des effacements dans la base de données sont perdus (`0007` ; le fichier dans le volume
   `erasurejournal` est conservé).
@@ -1056,7 +1058,7 @@ jour (la première fois juste après son démarrage), il supprime les entrées p
 fenêtre de sauvegarde plus 7 jours, et il émet un avertissement dans le journal si le journal des
 effacements mentionne des comptes ou des tâches qui existent de nouveau (après une restauration).
 
-**Après la mise à jour** (migrations `0003` à `0007`, nouveau service) : Si l’installation comportait
+**Après la mise à jour** (migrations `0002` à `0007`, nouveau service) : Si l’installation comportait
 déjà des comptes, la conservation démarre en mode aperçu (`0003`). Ce faisant, le service supprime
 les anciennes règles de cycle de vie de `minio-init` (téléversements après 3 jours, fichiers de
 transcription après 30 jours). **Tant qu’un administrateur n’a pas activé la conservation, plus rien
