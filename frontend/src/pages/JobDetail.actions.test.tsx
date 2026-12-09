@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import type { Job } from "../api";
 import { I18nProvider } from "../i18n";
@@ -66,7 +66,10 @@ describe("JobDetail: loading", () => {
     current = () => json({ detail: "boom" }, 500);
     renderJob();
     await waitFor(() => expect(requests).toHaveLength(1));
-    expect(document.querySelector(".spinner")).not.toBeNull();
+    // The spinner tells screen readers what it shows.
+    const status = screen.getByRole("status");
+    expect(status).toHaveClass("spinner");
+    expect(status).toHaveTextContent("Loading …");
     expect(screen.queryByText("Transcription not found.")).toBeNull();
   });
 
@@ -75,7 +78,7 @@ describe("JobDetail: loading", () => {
   // route that forgets the parameter; the page must then not request /jobs/undefined.
   it("asks for nothing without a job id", () => {
     renderJob("/jobs");
-    expect(document.querySelector(".spinner")).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading …");
     expect(requests).toEqual([]);
   });
 
@@ -181,6 +184,20 @@ describe("JobDetail: transcript and downloads", () => {
     expect(transcript).toHaveAttribute("lang", "en");
     transcript.focus();
     expect(transcript).toHaveFocus();
+  });
+
+  it("says that the transcript is loading, beside the job's status", async () => {
+    let release: (r: Response) => void = () => {};
+    fileFetch = () => new Promise<Response>((resolve) => (release = resolve));
+    renderJob();
+    const card = (await screen.findByRole("heading", { name: "Transcript" })).closest(".card") as HTMLElement;
+    const loading = await within(card).findByRole("status");
+    expect(loading).toHaveTextContent("Loading …");
+    // Two status messages for now: the badge keeps its own.
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["Done", "Loading …"]);
+    release(new Response("Hello world", { status: 200 }));
+    expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    expect(loading).not.toBeInTheDocument();
   });
 
   it("leaves the transcript in the page's language when none was detected", async () => {

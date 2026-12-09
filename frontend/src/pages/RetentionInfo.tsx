@@ -11,6 +11,7 @@ import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
 import { LegalLinks } from "../components/LegalLinks";
 import { RetentionCard } from "../components/RetentionCard";
+import { Spinner } from "../components/Spinner";
 
 export default function RetentionInfo() {
   const { me } = useAuth();
@@ -41,7 +42,7 @@ export default function RetentionInfo() {
           <h1>{t("retention_page.title")}</h1>
           <p className="sub">{t("retention_page.intro", { app: branding.name })}</p>
           {failed && <div className="alert error">{t("retention_page.load_error")}</div>}
-          {!policy && !failed && <span className="spinner" />}
+          {!policy && !failed && <Spinner />}
         </div>
         <RetentionCard me={me} policy={policy} title={t("retention_page.card_title")} />
         <p className="small">

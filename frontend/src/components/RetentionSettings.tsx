@@ -26,6 +26,7 @@ import {
   toDraft,
   type PolicyDraft,
 } from "../retention";
+import { Spinner } from "./Spinner";
 
 // The maintenance service polls every 30 s; a request older than this has not been
 // picked up (service stopped, or a long run in progress).
@@ -195,7 +196,7 @@ export default function RetentionSettings() {
             {error.text}
           </div>
         ) : (
-          <span className="spinner" />
+          <Spinner />
         )}
       </div>
     );

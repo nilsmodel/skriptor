@@ -124,6 +124,16 @@ describe("RetentionSettings: loading", () => {
     expect(document.querySelector(".spinner")).toBeNull();
   });
 
+  // The spinner alone was an empty span to screen readers.
+  it("says that it is loading until the settings are there", async () => {
+    renderCard();
+    const status = screen.getByRole("status");
+    expect(status).toHaveClass("spinner");
+    expect(status).toHaveTextContent("Loading …");
+    expect(await screen.findByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(status).not.toBeInTheDocument();
+  });
+
   it("calls the lifecycle status unknown when it cannot be read", async () => {
     getLifecycle = async () => json({ detail: "boom" }, 500);
     renderCard();

@@ -302,6 +302,9 @@ describe("Admin: deletion and export errors", () => {
 
 describe("Admin: feedback for keyboard and screen reader users", () => {
   const heading = () => screen.getByRole("heading", { level: 2, name: /^User management/ });
+  // The card's own status region: the pilot and retention cards below have
+  // theirs, and a loading spinner is a status too.
+  const status = () => within(heading().closest(".card") as HTMLElement).getByRole("status");
 
   beforeEach(() => {
     users.push(user({ id: "u-wait", email: "wait@example.com", identity_provider: "keycloak", approval_status: "pending" }));
@@ -321,7 +324,7 @@ describe("Admin: feedback for keyboard and screen reader users", () => {
     fireEvent.click(approve);
     await waitFor(() => expect(heading()).toHaveFocus());
     expect(heading()).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("status")).toHaveTextContent("wait@example.com has been approved.");
+    expect(status()).toHaveTextContent("wait@example.com has been approved.");
     await waitFor(() => expect(approve).not.toBeInTheDocument());
   });
 
@@ -337,7 +340,7 @@ describe("Admin: feedback for keyboard and screen reader users", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(reject);
     await waitFor(() => expect(heading()).toHaveFocus());
-    expect(screen.getByRole("status")).toHaveTextContent("wait@example.com has been rejected and disabled.");
+    expect(status()).toHaveTextContent("wait@example.com has been rejected and disabled.");
   });
 
   it("moves focus to the heading after a deletion and announces a pending one", async () => {
@@ -348,7 +351,7 @@ describe("Admin: feedback for keyboard and screen reader users", () => {
     remove.focus();
     fireEvent.click(remove);
     await waitFor(() => expect(heading()).toHaveFocus());
-    expect(screen.getByRole("status")).toHaveTextContent(/^local@example\.com is locked; running jobs/);
+    expect(status()).toHaveTextContent(/^local@example\.com is locked; running jobs/);
   });
 
   // Moved after the result was shown, focus would cut off its announcement.
@@ -360,7 +363,7 @@ describe("Admin: feedback for keyboard and screen reader users", () => {
     approve.focus();
     fireEvent.click(approve);
     expect(heading()).toHaveFocus();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(status()).toBeEmptyDOMElement();
 
     users = users.map((u) => (u.id === "u-wait" ? { ...u, approval_status: "approved" } : u));
     release(json(users.find((u) => u.id === "u-wait")));
@@ -389,6 +392,6 @@ describe("Admin: feedback for keyboard and screen reader users", () => {
     renderAdmin();
     fireEvent.click(within(await row("local@example.com")).getByRole("button", { name: "To admin" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The last admin cannot be demoted");
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(status()).toBeEmptyDOMElement();
   });
 });

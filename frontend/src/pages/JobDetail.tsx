@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, errorMessage, SERVER_LANG, type Job, type Message } from "../api";
+import { Spinner } from "../components/Spinner";
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 
@@ -98,7 +99,7 @@ export default function JobDetail() {
   }
 
   if (error) return <div className="alert error">{error}</div>;
-  if (!job) return <span className="spinner" />;
+  if (!job) return <Spinner />;
 
   const params = job.params as Record<string, unknown>;
   const active = !TERMINAL.includes(job.status);
@@ -193,7 +194,7 @@ export default function JobDetail() {
         <div className="card">
           <h2 id="transcript-title">{t("job.transcript_title")}</h2>
           {transcriptLoading ? (
-            <span className="spinner" />
+            <Spinner />
           ) : transcript ? (
             // A scroll area of its own: focusable, so that keys scroll it also where the
             // browser does not focus scroll areas (Safari), and read in the language

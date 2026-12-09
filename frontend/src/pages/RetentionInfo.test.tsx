@@ -84,5 +84,16 @@ describe("Retention periods page", () => {
     response = json({ detail: "boom" }, 500);
     renderPage();
     expect(await screen.findByText("Die Fristen konnten nicht geladen werden.")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // The spinner alone was an empty span to screen readers.
+  it("says that it is loading until the periods are there", async () => {
+    renderPage();
+    const status = screen.getByRole("status");
+    expect(status).toHaveClass("spinner");
+    expect(status).toHaveTextContent("Wird geladen …");
+    expect(await screen.findByText("Derzeit eingestellt")).toBeInTheDocument();
+    expect(status).not.toBeInTheDocument();
   });
 });
