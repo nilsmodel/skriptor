@@ -1,20 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatBytes, formatDate, formatDateTime } from "./format";
 
-describe("formatBytes", () => {
-  it("picks the unit by size, with the units' boundaries at 1024", () => {
-    expect(formatBytes(0)).toBe("0 B");
-    expect(formatBytes(1023)).toBe("1023 B");
-    expect(formatBytes(1024)).toBe("1.0 KB");
-    expect(formatBytes(1536)).toBe("1.5 KB");
-    expect(formatBytes(1024 ** 2 - 1)).toBe("1024.0 KB");
-    expect(formatBytes(1024 ** 2)).toBe("1.0 MB");
-    expect(formatBytes(250 * 1024 ** 2)).toBe("250.0 MB");
-    expect(formatBytes(1024 ** 3)).toBe("1.00 GB");
-    expect(formatBytes(2.5 * 1024 ** 3)).toBe("2.50 GB");
-  });
-});
-
 // Node fixes the time zone when it starts, so the test stands in for a browser
 // in `timeZone` (a call without its own time zone gets it) that lists
 // `languages` as the visitor's languages.
@@ -37,6 +23,64 @@ function browser(languages: string[], timeZone = "UTC") {
     return full.call(this, locales, { timeZone, ...options });
   });
 }
+
+// CLDR separates number and unit with a space, a no-break space or a narrow
+// one (French, German "GB"), and ICU versions differ: the tests compare them
+// as plain spaces.
+const bytes = (n: number, lang: string) => formatBytes(n, lang).replace(/\s/g, " ");
+
+describe("formatBytes", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("picks the unit by size, with the units' boundaries at 1024", () => {
+    browser(["en-US"]);
+    expect(bytes(0, "en")).toBe("0 bytes");
+    expect(bytes(1, "en")).toBe("1 byte");
+    expect(bytes(1023, "en")).toBe("1,023 bytes");
+    expect(bytes(1024, "en")).toBe("1 kB");
+    expect(bytes(1536, "en")).toBe("1.5 kB");
+    expect(bytes(1024 ** 2 - 1, "en")).toBe("1,024 kB");
+    expect(bytes(1024 ** 2, "en")).toBe("1 MB");
+    expect(bytes(250 * 1024 ** 2, "en")).toBe("250 MB");
+    expect(bytes(1024 ** 3, "en")).toBe("1 GB");
+    expect(bytes(2.5 * 1024 ** 3, "en")).toBe("2.5 GB");
+    expect(bytes(2048 * 1024 ** 3, "en")).toBe("2,048 GB");
+  });
+
+  it("writes number and unit in the interface language, not the browser's", () => {
+    browser(["en-US", "en"]);
+    expect(bytes(1023, "de")).toBe("1.023 Byte");
+    expect(bytes(1536, "de")).toBe("1,5 kB");
+    expect(bytes(2.5 * 1024 ** 3, "de")).toBe("2,5 GB");
+
+    expect(bytes(1, "fr")).toBe("1 octet");
+    expect(bytes(1023, "fr")).toBe("1 023 octets");
+    expect(bytes(1536, "fr")).toBe("1,5 ko");
+    expect(bytes(3 * 1024 ** 2, "fr")).toBe("3 Mo");
+    expect(bytes(2.5 * 1024 ** 3, "fr")).toBe("2,5 Go");
+  });
+
+  it("keeps the region of the browser's first language in the interface language", () => {
+    browser(["de-CH", "en-GB"]);
+    expect(bytes(1536, "de")).toBe("1.5 kB");
+    expect(bytes(1536, "fr")).toBe("1,5 ko");
+  });
+
+  it("still writes the number in the language where Intl has no units (Safari before 14.1)", () => {
+    browser(["en-US"]);
+    const NumberFormat = Intl.NumberFormat;
+    vi.spyOn(Intl, "NumberFormat").mockImplementation(function (
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      if (options?.style === "unit") throw new RangeError("style must be decimal, percent or currency");
+      return new NumberFormat(locales, options);
+    } as typeof Intl.NumberFormat);
+    expect(bytes(1023, "de")).toBe("1.023 B");
+    expect(bytes(1536, "de")).toBe("1,5 kB");
+    expect(bytes(2.5 * 1024 ** 3, "en")).toBe("2.5 GB");
+  });
+});
 
 describe("formatDate and formatDateTime", () => {
   const iso = "2026-12-01T10:05:00Z";

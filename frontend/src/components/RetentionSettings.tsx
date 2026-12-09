@@ -122,7 +122,7 @@ export default function RetentionSettings() {
   function countText(p: RetentionPreview, key: string): string {
     const n = p.counts[key] ?? 0;
     const bytes = p.counts.transcript_bytes ?? 0;
-    return key === "transcripts" && n > 0 && bytes > 0 ? `${n} (${formatBytes(bytes)})` : String(n);
+    return key === "transcripts" && n > 0 && bytes > 0 ? `${n} (${formatBytes(bytes, lang)})` : String(n);
   }
 
   // Shows what the next run deletes under ``candidate`` and asks; true = go ahead.

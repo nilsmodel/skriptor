@@ -104,7 +104,7 @@ describe("Dashboard: new transcription", () => {
     const file = audio();
     fireEvent.change(fileInput(), { target: { files: [file] } });
     expect(screen.getByText("talk.wav")).toBeInTheDocument();
-    expect(screen.getByText("2.0 KB · Click to change")).toBeInTheDocument();
+    expect(screen.getByText("2 kB · Click to change")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "base" } });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: " de " } });
@@ -307,12 +307,20 @@ describe("Dashboard: new transcription", () => {
     fireEvent.drop(zone, { dataTransfer: { files: [audio("dropped.mp3", 3 * 1024 ** 2)] } });
     expect(zone).not.toHaveClass("drag");
     expect(within(zone as HTMLElement).getByText("dropped.mp3")).toBeInTheDocument();
-    expect(within(zone as HTMLElement).getByText("3.0 MB · Click to change")).toBeInTheDocument();
+    expect(within(zone as HTMLElement).getByText("3 MB · Click to change")).toBeInTheDocument();
 
     // A drop without a file (e.g. text) leaves no file chosen.
     fireEvent.drop(zone, { dataTransfer: { files: [] } });
     expect(within(zone as HTMLElement).getByText("Drag an audio or video file here")).toBeInTheDocument();
     expect(submitButton()).toBeDisabled();
+  });
+
+  it("shows the size of the chosen file in the interface language", async () => {
+    localStorage.setItem("skriptor.locale", "fr");
+    renderDashboard();
+    await loaded();
+    fireEvent.change(fileInput(), { target: { files: [audio("talk.wav", 1.5 * 1024 ** 2)] } });
+    expect(screen.getByText(/^1,5\sMo · Cliquez pour changer de fichier$/)).toBeInTheDocument();
   });
 
   it("opens the file chooser when the drop zone is clicked", async () => {
@@ -344,7 +352,7 @@ describe("Dashboard: new transcription", () => {
     expect(click).toHaveBeenCalled();
 
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
-    expect(screen.getByRole("button", { name: /^talk\.wav\s*2\.0 KB · Click to change$/ })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^talk\.wav\s*2 kB · Click to change$/ })).toHaveFocus();
   });
 });
 

@@ -183,7 +183,7 @@ export default function Dashboard() {
               <div>
                 <strong>{file.name}</strong>
                 <div className="small muted">
-                  {formatBytes(file.size)} · {t("dashboard.dropzone_change")}
+                  {formatBytes(file.size, lang)} · {t("dashboard.dropzone_change")}
                 </div>
               </div>
             ) : (

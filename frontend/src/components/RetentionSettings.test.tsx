@@ -131,7 +131,7 @@ describe("RetentionSettings: form", () => {
 
 describe("RetentionSettings: preview and confirmation", () => {
   it("previews the unsaved values and lists affected accounts", async () => {
-    preview = previewWith({ transcripts: 2, transcript_bytes: 2048, accounts: 1 }, [
+    preview = previewWith({ transcripts: 2, transcript_bytes: 1536, accounts: 1 }, [
       { id: "u1", email: "idle@example.com", last_activity_at: "2026-01-01T00:00:00Z" },
     ]);
     renderCard();
@@ -140,7 +140,8 @@ describe("RetentionSettings: preview and confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vorschau berechnen" }));
 
     const box = await screen.findByTestId("retention-preview");
-    expect(within(box).getByText("2 (2.0 KB)")).toBeInTheDocument();
+    // The size in German, also in an English browser.
+    expect(within(box).getByText("2 (1,5 kB)")).toBeInTheDocument();
     expect(within(box).getByText("idle@example.com")).toBeInTheDocument();
     expect(within(box).getByText(/Insgesamt würden 3 Einträge/)).toBeInTheDocument();
     const req = calls.find((c) => c.path === "/admin/settings/retention/preview")!;
