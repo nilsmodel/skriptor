@@ -12,10 +12,13 @@ export default function ChangePassword() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Each submit shows its error as a new alert, so the same message is announced again.
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setAttempt((n) => n + 1);
     setError(null);
     if (next !== confirm) {
       setError(t("changepw.mismatch"));
@@ -43,20 +46,46 @@ export default function ChangePassword() {
           <p className="sub">
             {me?.must_change_password ? t("changepw.subtitle_forced") : t("changepw.subtitle")}
           </p>
-          {error && <div className="alert error">{error}</div>}
+          {error && (
+            <div key={attempt} className="alert error" role="alert">
+              {error}
+            </div>
+          )}
           <form onSubmit={submit}>
             <div className="field">
-              <label>{t("changepw.current")}</label>
-              <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+              <label htmlFor="cpw-current">{t("changepw.current")}</label>
+              <input
+                id="cpw-current"
+                type="password"
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                required
+              />
             </div>
             <div className="field">
-              <label>{t("changepw.new")}</label>
-              <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
-              <div className="hint">{t("changepw.new_hint")}</div>
+              <label htmlFor="cpw-new">{t("changepw.new")}</label>
+              <input
+                id="cpw-new"
+                type="password"
+                autoComplete="new-password"
+                aria-describedby="cpw-new-hint"
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+                required
+              />
+              <div className="hint" id="cpw-new-hint">{t("changepw.new_hint")}</div>
             </div>
             <div className="field">
-              <label>{t("changepw.confirm")}</label>
-              <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+              <label htmlFor="cpw-confirm">{t("changepw.confirm")}</label>
+              <input
+                id="cpw-confirm"
+                type="password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                required
+              />
             </div>
             <button className="btn-block" disabled={busy}>
               {busy ? t("changepw.submitting") : t("changepw.submit")}

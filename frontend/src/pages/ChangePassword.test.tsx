@@ -67,10 +67,8 @@ function renderPage() {
   );
 }
 
-// The labels are not tied to their inputs (no htmlFor): find the input in the label's field.
-function input(label: string): HTMLInputElement {
-  return screen.getByText(label, { selector: "label" }).closest(".field")!.querySelector("input")!;
-}
+// Password fields have no role: find them by their label, as a screen reader names them.
+const input = (label: string) => screen.getByLabelText(label);
 
 function fill(current: string, next: string, confirm: string) {
   fireEvent.change(input("Current password"), { target: { value: current } });
@@ -89,6 +87,13 @@ describe("Change password", () => {
     expect(input("New password")).toHaveAttribute("autocomplete", "new-password");
   });
 
+  it("names each password field by its label and the new one by its rule", () => {
+    renderPage();
+    const fields = ["Current password", "New password", "Confirm new password"].map(input);
+    expect(new Set(fields).size).toBe(3);
+    expect(input("New password")).toHaveAccessibleDescription("At least 12 characters.");
+  });
+
   it("uses the plain subtitle for a voluntary change", () => {
     auth.me = { ...ME, must_change_password: false };
     renderPage();
@@ -100,8 +105,19 @@ describe("Change password", () => {
     renderPage();
     fill("old-pw", "new-password-1", "new-password-2");
     submit();
-    expect(screen.getByText("The new passwords do not match.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The new passwords do not match.");
     expect(requests).toEqual([]);
+  });
+
+  it("announces the same mismatch again on the next try", () => {
+    renderPage();
+    fill("old-pw", "new-password-1", "new-password-2");
+    submit();
+    const first = screen.getByRole("alert");
+    submit();
+    // A new alert node: an unchanged one would stay silent.
+    expect(first).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The new passwords do not match.");
   });
 
   it("changes the password, updates the session and goes to the start page", async () => {
@@ -141,7 +157,7 @@ describe("Change password", () => {
     renderPage();
     fill("bad-pw", "new-password-1", "new-password-1");
     submit();
-    expect(await screen.findByText("Current password is wrong")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Current password is wrong");
     expect(screen.queryByText("Start page")).toBeNull();
     expect(auth.setMe).not.toHaveBeenCalled();
   });
@@ -151,7 +167,7 @@ describe("Change password", () => {
     renderPage();
     fill("old-pw", "short", "short");
     submit();
-    expect(await screen.findByText("Too short. Found in a data breach.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too short. Found in a data breach.");
   });
 
   it("falls back to a generic message when the request fails", async () => {
