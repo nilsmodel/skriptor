@@ -88,6 +88,12 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
     toggled.current = true;
     setOpen(next);
   }
+  // The server asked for a new SSO sign-in: the e-mail field and the submit
+  // button, which had focus, give way to that step. Focus goes to the form,
+  // which names the step as its description.
+  useEffect(() => {
+    if (reauthNeeded) formRef.current?.focus();
+  }, [reauthNeeded]);
 
   if (!me) return null;
   const sso = me.auth_method === "keycloak";
@@ -137,7 +143,13 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
           {t("account.delete_open")}
         </button>
       ) : (
-        <form ref={formRef} tabIndex={-1} onSubmit={submit} aria-label={t("account.delete_title")}>
+        <form
+          ref={formRef}
+          tabIndex={-1}
+          onSubmit={submit}
+          aria-label={t("account.delete_title")}
+          aria-describedby={needsReauth ? "delete-reauth-needed" : undefined}
+        >
           <div className="alert info">
             <p style={{ margin: "0 0 0.6rem" }}>{t("account.delete_export_hint")}</p>
             <button type="button" className="secondary small" disabled={exp.busy} onClick={exp.run}>
@@ -158,7 +170,7 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
               {openInitially && (
                 <div className="alert error">{t("account.delete_reauth_failed")}</div>
               )}
-              <p>{t("account.delete_reauth_needed", { provider })}</p>
+              <p id="delete-reauth-needed">{t("account.delete_reauth_needed", { provider })}</p>
               <div className="row">
                 <button type="button" onClick={() => goTo(reauthLoginUrl(DELETE_RETURN_PATH))}>
                   {t("account.delete_reauth_button", { provider })}

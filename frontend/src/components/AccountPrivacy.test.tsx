@@ -202,8 +202,19 @@ describe("Account deletion: SSO account", () => {
     renderCard(<DeleteAccountCard />);
     openDeletion();
     fireEvent.change(screen.getByLabelText(/E-Mail-Adresse ein/), { target: { value: "person@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Konto endgültig löschen" }));
+    // The keyboard's way: the submit button has focus when it is activated.
+    const submit = screen.getByRole("button", { name: "Konto endgültig löschen" });
+    submit.focus();
+    fireEvent.click(submit);
     expect(await screen.findByRole("button", { name: "Bei Example SSO erneut anmelden" })).toBeInTheDocument();
     expect(nav.goTo).not.toHaveBeenCalled();
+    // The submit button is gone: focus moves to the form, and the form's
+    // description says what to do now.
+    expect(screen.queryByRole("button", { name: "Konto endgültig löschen" })).toBeNull();
+    const form = screen.getByRole("form", { name: "Konto löschen" });
+    await waitFor(() => expect(form).toHaveFocus());
+    expect(form).toHaveAccessibleDescription(
+      "Zur Bestätigung meldest du dich erneut bei Example SSO an. Danach hast du 15 Minuten Zeit, die Löschung abzuschließen.",
+    );
   });
 });

@@ -87,6 +87,8 @@ describe("Account deletion: form", () => {
     press(screen.getByRole("button", { name: "Delete account …" }));
     // The button is gone: focus moves to the form that replaced it.
     expect(screen.getByRole("form", { name: "Delete account" })).toHaveFocus();
+    // Its fields have their own labels: no description for a local account.
+    expect(screen.getByRole("form", { name: "Delete account" })).not.toHaveAttribute("aria-describedby");
     press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("form")).toBeNull();
     // And back to the button that opens it again.
@@ -172,7 +174,10 @@ describe("Account deletion: SSO re-authentication", () => {
     state.me = { ...LOCAL, auth_method: "keycloak", reauth_until: null };
     renderCard(<DeleteAccountCard />);
     press(screen.getByRole("button", { name: "Delete account …" }));
-    expect(screen.getByRole("form", { name: "Delete account" })).toHaveFocus();
+    const form = screen.getByRole("form", { name: "Delete account" });
+    expect(form).toHaveFocus();
+    // Focused, the form says what to do first.
+    expect(form).toHaveAccessibleDescription(/^To confirm, sign in at Single Sign-On again\./);
     expect(screen.getByText(/Your account at Single Sign-On remains/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in at Single Sign-On again" })).toBeInTheDocument();
 
