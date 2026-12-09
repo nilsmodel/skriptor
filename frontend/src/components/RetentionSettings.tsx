@@ -42,7 +42,8 @@ const LIFECYCLE_BADGE: Record<string, string> = {
 };
 
 export default function RetentionSettings() {
-  const { t, lang } = useI18n();
+  const { t, tn, lang } = useI18n();
+  const days = (n: number) => tn("retention.days", n);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
   const [preview, setPreview] = useState<RetentionPreview | null>(null);
@@ -177,7 +178,7 @@ export default function RetentionSettings() {
       const p = await api.previewRetention(candidate);
       setPreview(p);
       // The card appears below the button without moving focus: announce its total.
-      setInfo(p.deletions === 0 ? t("retention.preview_nothing") : t("retention.preview_total", { n: p.deletions }));
+      setInfo(p.deletions === 0 ? t("retention.preview_nothing") : tn("retention.preview_total", p.deletions));
     });
 
   const runNow = () =>
@@ -344,7 +345,11 @@ export default function RetentionSettings() {
 
       {backup && backupOutlivesAudit && (
         <div className="alert info" role="note">
-          {t("retention.backup_warning", { window: backup.window_days, audit: auditDays, keep: backup.keep })}
+          {t("retention.backup_warning", {
+            window: days(backup.window_days),
+            audit: days(auditDays),
+            keep: backup.keep,
+          })}
         </div>
       )}
 
@@ -368,7 +373,7 @@ export default function RetentionSettings() {
           <p className="small preview-total">
             {preview.deletions === 0
               ? t("retention.preview_nothing")
-              : t("retention.preview_total", { n: preview.deletions })}
+              : tn("retention.preview_total", preview.deletions)}
           </p>
           {preview.inactive_accounts.length > 0 && (
             <>
@@ -505,7 +510,7 @@ export default function RetentionSettings() {
               <Fragment key={a.area}>
                 <span className="k">{t(`retention.area_${a.area}`)}</span>
                 <span>
-                  {a.days ? t("retention.lifecycle_rule", { days: a.days }) : t("retention.lifecycle_none")}{" "}
+                  {a.days ? t("retention.lifecycle_rule", { days: days(a.days) }) : t("retention.lifecycle_none")}{" "}
                   <span className={`badge ${LIFECYCLE_BADGE[a.state] ?? "queued"}`}>
                     {t(`retention.lifecycle_${a.state}`)}
                   </span>
@@ -526,9 +531,9 @@ export default function RetentionSettings() {
           <h3>{t("retention.backup_title")}</h3>
           <p className="hint">
             {t("retention.backup_hint", {
-              keep: backup.keep,
-              window: backup.window_days,
-              journal: backup.journal_days,
+              backups: tn("retention.last_backups", backup.keep),
+              window: days(backup.window_days),
+              journal: days(backup.journal_days),
             })}
           </p>
         </>

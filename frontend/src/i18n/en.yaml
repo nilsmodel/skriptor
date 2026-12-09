@@ -255,7 +255,7 @@ admin:
   load_error: Failed to load.
   inactive_deletion: "Deleted from {date} unless the account signs in"
   inactive_deletion_hint: Unless the account signs in before then, it is deleted (period for inactive accounts).
-  pending_count_one: 1 awaiting approval
+  pending_count_one: "{n} awaiting approval"
   pending_count_other: "{n} awaiting approval"
   filter_label: Show accounts
   filter_all: "All ({n})"
@@ -348,7 +348,8 @@ retention:
   preview: Calculate preview
   preview_intro: Counts what a run would delete now with the values in the form, even if they are not saved yet. Nothing is changed.
   preview_nothing: Nothing is due under these periods right now.
-  preview_total: "In total, {n} entries would be deleted or changed."
+  preview_total_one: "In total, {n} entry would be deleted or changed."
+  preview_total_other: "In total, {n} entries would be deleted or changed."
   preview_accounts: "Accounts affected by inactivity:"
   last_activity: "(last active {date})"
   preview_accounts_more: More accounts are affected; the 50 inactive for longest are shown.
@@ -396,7 +397,7 @@ retention:
   lifecycle_title: Lifecycle rules in object storage
   area_uploads: Uploads
   area_transcripts: Transcripts
-  lifecycle_rule: "Rule: {days} days"
+  lifecycle_rule: "Rule: {days}"
   lifecycle_none: no rule
   lifecycle_ok: as intended
   lifecycle_missing: missing
@@ -406,8 +407,8 @@ retention:
   lifecycle_hint_off: "While retention is not active, the buckets have no lifecycle rule: nothing disappears by itself."
   lifecycle_unknown: Status unknown.
   backup_title: Backups
-  backup_hint: "The \"backup\" profile keeps the last {keep} backups of the database and of the transcripts, usually up to {window} days. Deleted accounts, jobs, transcripts and audit entries stay in the backups that long. The erasure journal remembers every deletion for {journal} days so it can be repeated after a restore (make erasure-replay, docs/OPERATIONS.md \"Backups\"). Without the profile there are no backups."
-  backup_warning: "The backups reach back up to {window} days (BACKUP_KEEP = {keep}), longer than the audit log is kept ({audit} days). Deleted entries stay in the backups that long. Either lower BACKUP_KEEP or state the longer period in the privacy notice."
+  backup_hint: "The \"backup\" profile keeps {backups} of the database and of the transcripts, usually up to {window}. Deleted accounts, jobs, transcripts and audit entries stay in the backups that long. The erasure journal remembers every deletion for {journal} so it can be repeated after a restore (make erasure-replay, docs/OPERATIONS.md \"Backups\"). Without the profile there are no backups."
+  backup_warning: "The backups reach back up to {window} (BACKUP_KEEP = {keep}), longer than the audit log is kept ({audit}). Deleted entries stay in the backups that long. Either lower BACKUP_KEEP or state the longer period in the privacy notice."
   results_deleted: Results deleted
   deleted_from: "deleted from {date}"
   file_gone: The file no longer exists.
@@ -418,6 +419,8 @@ retention:
   media_deleted_on: "deleted on {date}"
   dates_hint: Deletion happens at the first run of the maintenance service after the given day. If the administrators change the periods, these dates change too.
   results_purged: "The results of this job were deleted on {date} according to the retention period, together with the file name."
+  last_backups_one: "the last backup"
+  last_backups_other: "the last {n} backups"
   days_one: "{n} day"
   days_other: "{n} days"
   after_end: "{days} after the job ended"

@@ -1328,6 +1328,11 @@ installation.
   are written in the interface language too: "1,5 MB" in German, "1,5 Mo"
   in French, instead of "1.5 MB" in every language. Sizes below 1 kB are
   written out ("512 bytes", "512 octets"); the steps stay at 1024.
+- Counts of one read in the singular: the retention preview said "1
+  entries" ("1 Einträge"), and the backup notes "the last 1 backups" and
+  "1 days" for `BACKUP_KEEP=1` or a period of one day. Texts with a count
+  now have a form per count in each language, chosen by the language's own
+  rules.
 - Accessibility of the web interface (WCAG 2.2 AA, the level EN 301 549 and
   BITV 2.0 ask of public bodies), after an audit of every page:
   - Keyboard users can choose a file for upload (the drop zone is a button

@@ -47,10 +47,10 @@ function Nav() {
   const { me, logout } = useAuth();
   const { branding, logoSrc } = useBranding();
   const { resolved } = useTheme();
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const { pathname } = useLocation();
   const pending = usePendingApprovals(me?.role === "admin", pathname);
-  const pendingText = t(pending === 1 ? "admin.pending_count_one" : "admin.pending_count_other", { n: pending });
+  const pendingText = tn("admin.pending_count", pending);
   // Small screens: the menu collapses behind a toggle (CSS decides when).
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);

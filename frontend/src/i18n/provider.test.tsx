@@ -221,6 +221,76 @@ describe("t()", () => {
   });
 });
 
+function Counts({ k, counts }: { k: string; counts: number[] }) {
+  const { tn } = useI18n();
+  return <span data-testid="text">{counts.map((n) => tn(k, n)).join(" | ")}</span>;
+}
+
+function renderCounts(lang: string, k: string, counts: number[]) {
+  localStorage.setItem(KEY, lang);
+  return render(
+    <I18nProvider>
+      <Counts k={k} counts={counts} />
+    </I18nProvider>,
+  );
+}
+
+describe("tn()", () => {
+  it("picks the text for the count by the rules of the interface language", () => {
+    let view = renderCounts("en", "retention.days", [0, 1, 2]);
+    expect(text("text")).toBe("0 days | 1 day | 2 days");
+    view.unmount();
+
+    view = renderCounts("de", "retention.days", [0, 1, 2]);
+    expect(text("text")).toBe("0 Tage | 1 Tag | 2 Tage");
+    view.unmount();
+
+    // French counts 0 like 1; its own form for millions ("many") has no
+    // text in the file and takes the plural.
+    renderCounts("fr", "retention.days", [0, 1, 2, 1_000_000]);
+    expect(text("text")).toBe("0 jour | 1 jour | 2 jours | 1000000 jours");
+  });
+
+  it("shows the key itself for a count text no language has", () => {
+    renderCounts("en", "nope.count", [1, 2]);
+    expect(text("text")).toBe("nope.count | nope.count");
+  });
+});
+
+describe("tn() with an incomplete translation", () => {
+  afterEach(() => {
+    vi.doUnmock("./fr.yaml");
+    vi.resetModules();
+  });
+
+  it("shows the German text, in German's forms, for a count text French lacks", async () => {
+    vi.doMock("./fr.yaml", () => ({
+      default: { upload: { files_one: "{n} fichier dans {folder}", files_other: "{n} fichiers dans {folder}" } },
+    }));
+    vi.resetModules();
+    const i18n = await import("./index");
+    localStorage.setItem(KEY, "fr");
+    function Texts() {
+      const { tn } = i18n.useI18n();
+      const shown = [
+        tn("upload.files", 0, { folder: "inbox" }),
+        // The count fills {n}, also when the other values name one.
+        tn("upload.files", 3, { folder: "inbox", n: 9 }),
+        // German has 0 in the plural, French not.
+        tn("retention.days", 0),
+        tn("retention.days", 1),
+      ];
+      return <span data-testid="text">{shown.join(" | ")}</span>;
+    }
+    render(
+      <i18n.I18nProvider>
+        <Texts />
+      </i18n.I18nProvider>,
+    );
+    expect(text("text")).toBe("0 fichier dans inbox | 3 fichiers dans inbox | 0 Tage | 1 Tag");
+  });
+});
+
 describe("language names", () => {
   afterEach(() => {
     vi.doUnmock("./de.yaml");

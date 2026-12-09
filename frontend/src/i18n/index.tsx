@@ -49,10 +49,21 @@ function interpolate(s: string, vars?: Record<string, string | number>): string 
   return s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
 }
 
+// The text of `key` for the count `n` in language `code`: `key_<form>` with
+// the form Intl.PluralRules gives for `n` in that language ("one" is 1 in
+// German and English, 0 and 1 in French), else `key_other` (French "many"
+// for millions has no text of its own).
+function pluralText(code: string, key: string, n: number): string | undefined {
+  const dict = LOCALES[code];
+  return lookup(dict, `${key}_${new Intl.PluralRules(code).select(n)}`) ?? lookup(dict, `${key}_other`);
+}
+
 interface I18n {
   lang: string;
   setLang: (l: string) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  // A text that names a count `n`: `key_one`, `key_other` and so on, with {n}.
+  tn: (key: string, n: number, vars?: Record<string, string | number>) => string;
   locales: string[];
 }
 
@@ -93,7 +104,16 @@ export function I18nProvider({ children, defaultLocale }: { children: ReactNode;
     [lang],
   );
 
-  const value = useMemo<I18n>(() => ({ lang, setLang, t, locales: Object.keys(LOCALES) }), [lang, setLang, t]);
+  // A missing translation falls back to German as in t(), with German's forms.
+  const tn = useCallback(
+    (key: string, n: number, vars?: Record<string, string | number>): string => {
+      const s = pluralText(lang, key, n) ?? pluralText("de", key, n) ?? key;
+      return interpolate(s, { ...vars, n });
+    },
+    [lang],
+  );
+
+  const value = useMemo<I18n>(() => ({ lang, setLang, t, tn, locales: Object.keys(LOCALES) }), [lang, setLang, t, tn]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

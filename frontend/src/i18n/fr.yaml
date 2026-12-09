@@ -255,7 +255,7 @@ admin:
   load_error: "Échec du chargement."
   inactive_deletion: "Suppression à partir du {date}, sauf connexion d’ici là"
   inactive_deletion_hint: Sans connexion d’ici là, le compte sera supprimé (durée applicable aux comptes inactifs).
-  pending_count_one: 1 en attente d’approbation
+  pending_count_one: "{n} en attente d’approbation"
   pending_count_other: "{n} en attente d’approbation"
   filter_label: Afficher les comptes
   filter_all: "Tous ({n})"
@@ -348,7 +348,8 @@ retention:
   preview: Calculer l’aperçu
   preview_intro: Compte ce qu’une exécution supprimerait maintenant avec les valeurs du formulaire, même si elles ne sont pas encore enregistrées. Rien n’est modifié.
   preview_nothing: Selon ces durées, rien n’arrive à échéance pour le moment.
-  preview_total: "Nombre total d’entrées qui seraient supprimées ou modifiées : {n}."
+  preview_total_one: "Au total, {n} entrée serait supprimée ou modifiée."
+  preview_total_other: "Au total, {n} entrées seraient supprimées ou modifiées."
   preview_accounts: "Comptes concernés par l’inactivité :"
   last_activity: "(dernière activité le {date})"
   preview_accounts_more: D’autres comptes sont concernés ; les 50 inactifs depuis le plus longtemps sont affichés.
@@ -396,7 +397,7 @@ retention:
   lifecycle_title: Règles de cycle de vie dans le stockage objet
   area_uploads: Téléversements
   area_transcripts: Fichiers de transcription
-  lifecycle_rule: "Règle : {days} jours"
+  lifecycle_rule: "Règle : {days}"
   lifecycle_none: aucune règle
   lifecycle_ok: conforme
   lifecycle_missing: absente
@@ -406,8 +407,8 @@ retention:
   lifecycle_hint_off: "Tant que la conservation n’est pas active, les buckets n’ont aucune règle de cycle de vie : rien ne disparaît de soi-même."
   lifecycle_unknown: "État inconnu."
   backup_title: Sauvegardes
-  backup_hint: "Le profil « backup » conserve les {keep} dernières sauvegardes de la base de données et des fichiers de transcription, soit en général jusqu’à {window} jours. Les comptes, tâches, fichiers de transcription et entrées d’audit supprimés restent aussi longtemps dans les sauvegardes. Le journal des effacements garde la trace de chaque suppression pendant {journal} jours, afin qu’elle puisse être rejouée après une restauration (make erasure-replay, docs/fr/OPERATIONS.md « Sauvegardes »). Sans ce profil, il n’y a pas de sauvegardes."
-  backup_warning: "Les sauvegardes remontent jusqu’à {window} jours (BACKUP_KEEP = {keep}), plus longtemps que la durée de conservation du journal d’audit ({audit} jours). Les entrées supprimées restent aussi longtemps dans les sauvegardes. Réduisez BACKUP_KEEP ou indiquez cette durée plus longue dans les informations sur la protection des données."
+  backup_hint: "Le profil « backup » conserve {backups} de la base de données et des fichiers de transcription, soit en général jusqu’à {window}. Les comptes, tâches, fichiers de transcription et entrées d’audit supprimés restent aussi longtemps dans les sauvegardes. Le journal des effacements garde la trace de chaque suppression pendant {journal}, afin qu’elle puisse être rejouée après une restauration (make erasure-replay, docs/fr/OPERATIONS.md « Sauvegardes »). Sans ce profil, il n’y a pas de sauvegardes."
+  backup_warning: "Les sauvegardes remontent jusqu’à {window} (BACKUP_KEEP = {keep}), plus longtemps que la durée de conservation du journal d’audit ({audit}). Les entrées supprimées restent aussi longtemps dans les sauvegardes. Réduisez BACKUP_KEEP ou indiquez cette durée plus longue dans les informations sur la protection des données."
   results_deleted: Résultats supprimés
   deleted_from: "suppression à partir du {date}"
   file_gone: Le fichier n’existe plus.
@@ -418,6 +419,8 @@ retention:
   media_deleted_on: "supprimé le {date}"
   dates_hint: La suppression a lieu lors de la première exécution du service de maintenance après la date indiquée. Si les administrateurs modifient les durées, ces dates changent aussi.
   results_purged: "Les résultats de cette tâche ont été supprimés le {date} conformément à la durée de conservation, de même que le nom du fichier."
+  last_backups_one: "la dernière sauvegarde"
+  last_backups_other: "les {n} dernières sauvegardes"
   days_one: "{n} jour"
   days_other: "{n} jours"
   after_end: "{days} après la fin de la tâche"

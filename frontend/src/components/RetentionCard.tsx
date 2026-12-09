@@ -15,11 +15,11 @@ export function RetentionCard({
   policy: PrivacyPolicy | null;
   title?: string;
 }) {
-  const { t, lang } = useI18n();
+  const { t, tn, lang } = useI18n();
 
   if (!policy) return null;
   const r = policy.retention;
-  const days = (n: number) => t(n === 1 ? "retention.days_one" : "retention.days_other", { n });
+  const days = (n: number) => tn("retention.days", n);
   const after = (n: number) => (n ? t("retention.after_end", { days: days(n) }) : t("retention.unlimited"));
   const media = r.media_delete_on_completion
     ? r.media_max_days

@@ -17,7 +17,7 @@ function initialFilter(): Filter {
 
 export default function Admin() {
   const { me, config } = useAuth();
-  const { t, lang } = useI18n();
+  const { t, tn, lang } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [error, setError] = useState<Message | null>(null);
@@ -122,9 +122,7 @@ export default function Admin() {
             {t("admin.title")}
             {waiting.length > 0 && (
               <span className="badge running title-count">
-                {t(waiting.length === 1 ? "admin.pending_count_one" : "admin.pending_count_other", {
-                  n: waiting.length,
-                })}
+                {tn("admin.pending_count", waiting.length)}
               </span>
             )}
           </h2>

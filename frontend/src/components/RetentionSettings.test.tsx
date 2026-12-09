@@ -304,6 +304,27 @@ describe("RetentionSettings: backups (decision D14)", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it("names a single backup and a single day in the singular", async () => {
+    settings = adminSettings();
+    settings.backup = { keep: 1, interval_seconds: 86400, window_days: 1, journal_days: 1 };
+    renderCard();
+    expect(
+      await screen.findByText(/je die letzte Sicherung auf, also in der Regel bis zu 1 Tag\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/jede Löschung 1 Tag,/)).toBeInTheDocument();
+  });
+
+  it("names a single audit day in the singular in the warning", async () => {
+    settings = adminSettings();
+    settings.backup = { keep: 1, interval_seconds: 2 * 86400, window_days: 2, journal_days: 9 };
+    renderCard();
+    fireEvent.change(await screen.findByLabelText("Audit-Protokoll (Tage)"), { target: { value: "1" } });
+    fireEvent.change(field("IP-Adresse und User-Agent im Audit-Protokoll (Tage)"), { target: { value: "1" } });
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "bis zu 2 Tage zurück (BACKUP_KEEP = 1), länger als das Audit-Protokoll aufbewahrt wird (1 Tag).",
+    );
+  });
+
   it("warns for a long backup window with the saved values", async () => {
     settings = adminSettings();
     settings.backup = { keep: 120, interval_seconds: 86400, window_days: 120, journal_days: 127 };

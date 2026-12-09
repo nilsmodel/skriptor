@@ -352,6 +352,15 @@ describe("RetentionSettings: preview", () => {
     expect(within(box).getByText("More accounts are affected; the 50 inactive for longest are shown.")).toBeInTheDocument();
   });
 
+  it("counts a single entry in the singular", async () => {
+    preview = previewWith({ media: 1 }, 1);
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Calculate preview" }));
+    const box = await screen.findByTestId("retention-preview");
+    expect(within(box).getByText("In total, 1 entry would be deleted or changed.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^In total, 1 entry would be deleted or changed\.$/);
+  });
+
   it.each([
     [{ orphan_uploads: 2 }, "2"],
     [{ orphan_transcripts: 3 }, "3"],
@@ -454,13 +463,13 @@ describe("RetentionSettings: lifecycle rules", () => {
       json({
         effective_mode: "on",
         areas: [
-          { area: "uploads", bucket: "uploads", days: 4, state: "ok" },
+          { area: "uploads", bucket: "uploads", days: 1, state: "ok" },
           { area: "transcripts", bucket: "transcripts", days: 33, state: "drift" },
         ],
       } satisfies LifecycleStatus);
     renderCard();
     expect(await screen.findByText(/Safety net in case the maintenance service is down/)).toBeInTheDocument();
-    expect(value("Uploads")).toBe("Rule: 4 days as intended");
+    expect(value("Uploads")).toBe("Rule: 1 day as intended");
     expect(screen.getByText("as intended")).toHaveClass("badge", "succeeded");
     expect(value("Transcripts")).toBe("Rule: 33 days differs");
     expect(screen.getByText("differs")).toHaveClass("badge", "canceled");

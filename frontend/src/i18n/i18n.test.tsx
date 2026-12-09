@@ -45,6 +45,15 @@ describe("i18n language files", () => {
     }
   });
 
+  // tn() takes `key_other` for a form without a text of its own (French
+  // "many"), so a count text must not lack it.
+  it("give every count text an _other form", () => {
+    const keys = flatten(de);
+    for (const key of keys.filter((k) => /_(zero|one|two|few|many)$/.test(k))) {
+      expect(keys, key).toContain(key.replace(/_[a-z]+$/, "_other"));
+    }
+  });
+
   it("has only non-empty string values", () => {
     for (const [name, dict] of FILES) {
       for (const key of flatten(dict)) {

@@ -255,7 +255,7 @@ admin:
   load_error: Fehler beim Laden.
   inactive_deletion: "Wird ab {date} gelöscht, falls keine Anmeldung erfolgt"
   inactive_deletion_hint: Meldet sich das Konto bis dahin nicht an, wird es gelöscht (Frist für inaktive Konten).
-  pending_count_one: 1 wartet auf Freigabe
+  pending_count_one: "{n} wartet auf Freigabe"
   pending_count_other: "{n} warten auf Freigabe"
   filter_label: Konten anzeigen
   filter_all: "Alle ({n})"
@@ -348,7 +348,8 @@ retention:
   preview: Vorschau berechnen
   preview_intro: Zählt, was ein Lauf jetzt mit den Werten im Formular löschen würde, auch wenn sie noch nicht gespeichert sind. Dabei wird nichts geändert.
   preview_nothing: Nach diesen Fristen ist derzeit nichts fällig.
-  preview_total: "Insgesamt würden {n} Einträge gelöscht oder geändert."
+  preview_total_one: "Insgesamt würde {n} Eintrag gelöscht oder geändert."
+  preview_total_other: "Insgesamt würden {n} Einträge gelöscht oder geändert."
   preview_accounts: "Wegen Inaktivität betroffene Konten:"
   last_activity: "(zuletzt aktiv {date})"
   preview_accounts_more: Weitere Konten sind betroffen; angezeigt werden die 50 am längsten inaktiven.
@@ -396,7 +397,7 @@ retention:
   lifecycle_title: Lifecycle-Regeln im Objektspeicher
   area_uploads: Uploads
   area_transcripts: Transkripte
-  lifecycle_rule: "Regel: {days} Tage"
+  lifecycle_rule: "Regel: {days}"
   lifecycle_none: keine Regel
   lifecycle_ok: wie gewünscht
   lifecycle_missing: fehlt
@@ -406,8 +407,8 @@ retention:
   lifecycle_hint_off: "Solange die Aufbewahrung nicht aktiv ist, haben die Buckets keine Lifecycle-Regel: Nichts verschwindet von selbst."
   lifecycle_unknown: Zustand unbekannt.
   backup_title: Sicherungen
-  backup_hint: "Das Profil „backup“ bewahrt von Datenbank und Transkripten je die letzten {keep} Sicherungen auf, also in der Regel bis zu {window} Tage. Gelöschte Konten, Aufträge, Transkripte und Audit-Einträge stehen so lange noch in den Sicherungen. Das Löschjournal merkt sich jede Löschung {journal} Tage, damit sie nach einem Restore wiederholt werden kann (make erasure-replay, docs/de/OPERATIONS.md „Backups“). Läuft das Profil nicht, gibt es keine Sicherungen."
-  backup_warning: "Die Sicherungen reichen bis zu {window} Tage zurück (BACKUP_KEEP = {keep}), länger als das Audit-Protokoll aufbewahrt wird ({audit} Tage). Gelöschte Einträge bleiben so lange in den Sicherungen. Entweder BACKUP_KEEP senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen."
+  backup_hint: "Das Profil „backup“ bewahrt von Datenbank und Transkripten je {backups} auf, also in der Regel bis zu {window}. Gelöschte Konten, Aufträge, Transkripte und Audit-Einträge stehen so lange noch in den Sicherungen. Das Löschjournal merkt sich jede Löschung {journal}, damit sie nach einem Restore wiederholt werden kann (make erasure-replay, docs/de/OPERATIONS.md „Backups“). Läuft das Profil nicht, gibt es keine Sicherungen."
+  backup_warning: "Die Sicherungen reichen bis zu {window} zurück (BACKUP_KEEP = {keep}), länger als das Audit-Protokoll aufbewahrt wird ({audit}). Gelöschte Einträge bleiben so lange in den Sicherungen. Entweder BACKUP_KEEP senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen."
   results_deleted: Ergebnisse gelöscht
   deleted_from: "gelöscht ab {date}"
   file_gone: Die Datei ist nicht mehr vorhanden.
@@ -418,6 +419,8 @@ retention:
   media_deleted_on: "gelöscht am {date}"
   dates_hint: Gelöscht wird beim ersten Lauf des Wartungsdienstes nach dem genannten Tag. Ändert die Administration die Fristen, ändern sich auch diese Daten.
   results_purged: "Die Ergebnisse dieses Auftrags wurden am {date} gemäß Aufbewahrungsfrist gelöscht, mit ihnen der Dateiname."
+  last_backups_one: "die letzte Sicherung"
+  last_backups_other: "die letzten {n} Sicherungen"
   days_one: "{n} Tag"
   days_other: "{n} Tage"
   after_end: "{days} nach Ende des Auftrags"
