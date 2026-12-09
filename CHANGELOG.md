@@ -509,6 +509,13 @@ installation.
 
 ### Added
 
+- **Test coverage in CI**: the backend job runs the suite under coverage.py
+  7.18.0 (`coverage run -m pytest`, line and branch coverage of `app/`, new
+  dev dependency in `backend/requirements-dev.lock`), the frontend job under
+  Vitest's v8 provider (`npm run test:coverage`, `@vitest/coverage-v8`
+  5.1.2). Both print the uncovered lines of every file. CONTRIBUTING.md
+  ("Coverage") describes the rules: tests assert behaviour, and only code that
+  needs a GPU or a model may be excluded, with the reason at the line.
 - **Pilot mode** (T88; off by default, `PILOT_MODE` seeds the switch, admins
   change it at runtime in the new "Pilotbetrieb" card of the admin area or with
   `PUT /api/admin/settings`). While it is on, an SSO identity signing in for

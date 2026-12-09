@@ -73,6 +73,8 @@ dev = [
     "ruff==0.17.6",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
+    # Line and branch coverage of the test suite (CI: `coverage run -m pytest`).
+    "coverage[toml]==7.18.0",
     # Integration tests spin up throwaway PostgreSQL + Redis via Docker.
     "testcontainers[postgres,redis]==4.15.0",
 ]
@@ -85,6 +87,21 @@ addopts = "-q"
 # are disposed in the client fixture teardown (see tests/conftest.py).
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+# `coverage run -m pytest` from backend/: line and branch coverage of the app package.
+source = ["app"]
+branch = true
+# SQLAlchemy's async API runs its sync core in greenlets. Without tracing their
+# switches, the lines a route runs after an awaited query go unrecorded.
+concurrency = ["greenlet", "thread"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Only for blocks the interpreter never runs. A `# pragma: no cover` needs a reason
+# after it on the same line (CONTRIBUTING.md, "Coverage").
+exclude_also = ["if TYPE_CHECKING:"]
 
 [tool.ruff]
 line-length = 100

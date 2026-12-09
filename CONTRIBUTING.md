@@ -140,6 +140,7 @@ These are what the `backend` and `frontend` CI jobs run
 ruff check app tests           # lint
 ruff format --check app tests  # formatting (use `ruff format app tests` to fix)
 pytest                         # unit + integration tests (integration needs Docker)
+coverage run -m pytest && coverage report   # the same, with line + branch coverage (CI)
 ```
 
 The integration tests need a running Docker daemon: on first use
@@ -163,12 +164,22 @@ test modules `unit` so they keep running without Docker.
 ```bash
 npm run typecheck              # tsc --noEmit (vite build does not type-check)
 npm test                       # vitest run (Vitest + Testing Library, jsdom)
+npm run test:coverage          # the same, with line + branch coverage (CI)
 npm run build                  # production build (vite build)
 ```
 
 > Specs live next to the code as `*.test.ts(x)` — e.g. `src/i18n/i18n.test.tsx`
 > checks German/English key parity, interpolation and the language switch.
 > `npm test` picks them up; new UI logic is a great place to add more.
+
+**Coverage.** CI measures line and branch coverage: the backend over `app/`
+(`[tool.coverage.*]` in `backend/pyproject.toml`), the frontend over `src/`
+without the specs (`coverage` in `frontend/vite.config.ts`). The reports list the
+uncovered lines of each file. A test covers behaviour: it asserts what the code
+does, not only that a line ran. Code no test can reach (in practice only code
+that needs a GPU or a downloaded model) is excluded at the line with
+`# pragma: no cover` and a reason after it on the same line, e.g.
+`# pragma: no cover  # needs CUDA`; nothing is excluded without one.
 
 **Compose** (from the repo root): validate that the stack still renders across
 all profiles, as CI does:

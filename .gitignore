@@ -64,6 +64,10 @@ caddy/root.crt
 e2e-artifacts/
 
 # Report of the local Semgrep run (CONTRIBUTING.md, "Static analysis (SAST)")
+# Coverage output (`coverage run -m pytest`, `npm run test:coverage`)
+/backend/.coverage
+/backend/.coverage.*
+/frontend/coverage/
 /semgrep.json
 /semgrep-gpu.json
 /bandit-all.json

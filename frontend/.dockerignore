@@ -5,6 +5,7 @@
 node_modules
 dist
 .vite
+coverage
 
 # Local noise
 *.log

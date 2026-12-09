@@ -136,9 +136,12 @@ jobs:
       - name: Format check (ruff)
         run: ruff format --check app tests
       # Full suite: pure unit tests + integration tests against real Postgres/Redis
-      # (spun up in-process by testcontainers; no GH Actions `services:` needed).
-      - name: Tests (pytest — unit + integration)
-        run: pytest
+      # (spun up in-process by testcontainers; no GH Actions `services:` needed),
+      # with line and branch coverage of app/ (configuration in pyproject.toml).
+      - name: Tests (pytest — unit + integration, with coverage)
+        run: |
+          coverage run -m pytest
+          coverage report
 
   frontend:
     runs-on: ubuntu-latest
@@ -157,8 +160,9 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Type-check
         run: npm run typecheck
-      - name: Unit tests (vitest)
-        run: npm test
+      # With line and branch coverage of src/ (configuration in vite.config.ts).
+      - name: Unit tests (vitest, with coverage)
+        run: npm run test:coverage
       - name: Build
         run: npm run build
 
