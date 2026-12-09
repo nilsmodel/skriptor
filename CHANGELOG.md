@@ -939,6 +939,18 @@ installation.
 
 ### Changed
 
+- The web interface looks slightly different after the accessibility work
+  (see Fixed). In the dark theme the main buttons carry near-black instead of
+  white text. Status badges and alerts use darker shades of their colour, and
+  light-theme hints a slightly darker grey. Form fields have a visible border,
+  and an invalid field a doubled red one. The chosen theme option and the
+  current page in the navigation are outlined or underlined, and keyboard
+  focus shows an accent ring. The file names in "My transcriptions" are links.
+  The browser tab shows the page name before the brand. **Operators with their
+  own accent colours:** `BRAND_PRIMARY` needs at least 4.5:1 contrast against
+  white and `BRAND_PRIMARY_DARK` at least 4.5:1 against `#0d0f13`, the dark
+  theme's new button text (README, "Branding"); the defaults reach 5.17:1 and
+  5.21:1.
 - `DELETE /api/admin/users/{id}` answers `202` with
   `{"status": "pending", "reason": …}` while the erasure waits for a running
   job (`active_jobs`) or could not reach object storage or Redis (`storage`;
@@ -1282,6 +1294,38 @@ installation.
 
 ### Fixed
 
+- Accessibility of the web interface (WCAG 2.2 AA, the level EN 301 549 and
+  BITV 2.0 ask of public bodies), after an audit of every page:
+  - Keyboard users can choose a file for upload (the drop zone is a button
+    that Enter and Space open) and open an earlier transcription from the job
+    list (the file name is a link); both worked only with a mouse.
+  - Every form field has a name for screen readers: the change-password
+    page, the upload form (quality, language, speakers, output formats as a
+    group), the job list's status filter, and the 2FA fields on the account
+    page, which also get `autocomplete` (`current-password`,
+    `one-time-code`). The SSO sign-in is one button instead of a button
+    inside a link.
+  - Errors, results and progress are announced: alerts are `role="alert"`,
+    results such as "Saved." sit in status regions that stay in the page,
+    the upload progress is a progress bar with a status message in 25 %
+    steps, a job's status badge is a status, and spinners say "Loading …".
+  - Focus stays where users expect it: on the 2FA code field when sign-in
+    asks for it, in the 2FA and account-deletion cards after each step, on
+    the page heading after actions that remove the focused button (user
+    management, cancelling a job), back on the menu button when Escape closes
+    the phone menu, and clear of the sticky header (`scroll-padding`).
+    Keyboard focus is visible on every control, the transcript can be
+    scrolled with the keys.
+  - The page language follows the chosen interface language from the start,
+    each page has its own title, the language select has a translated name,
+    and the server's German messages and the retention run's English summary
+    are marked with their language, so screen readers use the right voice.
+  - Text, badges, alerts, field borders and focus indicators reach 4.5:1
+    (text) and 3:1 (controls) in both themes, and states no longer rely on
+    colour alone; `src/styles.test.ts` checks the ratios. The language and
+    theme controls wrap instead of overflowing on 320 px wide screens.
+  - The pages that showed a bare "Fehler 500" or "[object Object]" (change
+    password) now show the server's detail or a translated message.
 - The SPA no longer rewrites the tab icon link on every branding update when
   it already shows the logo: it compared the link's resolved absolute URL
   with the path it builds, which never matched.
