@@ -18,6 +18,21 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (`backend/tests/test_sast_suppressions.py`) keeps host names out of
   substring tests in the Python code. No application code changed.
 
+### Documentation
+
+- The repository is public on GitHub, with CodeQL code scanning (GitHub's
+  default setup: GitHub Actions, JavaScript/TypeScript and Python, on every
+  push to `main`, on pull requests to `main` other than from forks, and
+  weekly), secret scanning with push
+  protection, and private vulnerability reporting (SECURITY.md).
+  docs/SECURITY.md, "Static analysis (SAST)", no longer says CodeQL will
+  follow: it describes the setup, where its results are, and how a finding
+  is handled (fixed, or dismissed in GitHub with a written reason). It also
+  names the three findings of the first scan that were dismissed, and why:
+  the manual E2E test writing a changed bootstrap admin password into its
+  Docker secret, `create-admin` printing the password it generated, and the
+  SHA-1 that the Pwned Passwords range API requires.
+
 ## [0.3.0] — 2026-12-09
 
 ### Upgrading from 0.2.0

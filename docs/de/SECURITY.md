@@ -497,9 +497,32 @@ Fälle, mit Begründung in der Datei: `assert` (B101) in `backend/tests` (`backe
 und zizmors `anonymous-definition` (`.github/zizmor.yml`: Die Job-IDs sind die Namen der
 Statuschecks).
 
-Lokal ausführen: CONTRIBUTING.md, „Static analysis (SAST)“. Sobald das Repository öffentlich ist,
-kommt CodeQL (GitHub Code Scanning) hinzu; bis dahin lädt die CI keine SARIF-Ergebnisse hoch, denn
-Code Scanning steht diesem privaten Repository nicht zur Verfügung.
+Lokal ausführen: CONTRIBUTING.md, „Static analysis (SAST)“.
+
+**CodeQL** (GitHub Code Scanning): Das öffentliche Repository nutzt das Default Setup von GitHubs
+CodeQL, eingerichtet in den Repository-Einstellungen, nicht in einem Workflow: die Sprachen GitHub
+Actions, JavaScript/TypeScript und Python mit den Standardabfragen, bei jedem Push auf `main`, bei
+Pull Requests auf `main` aus Branches dieses Repositorys (Pull Requests aus Forks überspringt das
+Default Setup; ihre Änderungen werden nach dem Merge gescannt) und wöchentlich. Die Ergebnisse
+stehen unter Security → Code scanning; die CI-Jobs laden keine eigenen SARIF-Ergebnisse hoch. Jeder
+Befund wird behoben oder in GitHub mit schriftlicher Begründung verworfen, nach derselben Regel wie
+eine Unterdrückung: nur ein geprüfter Fehlalarm oder ein akzeptiertes Risiko, und die Begründung
+sagt, warum die Stelle nicht ausnutzbar ist. Von den ersten Befunden wurde einer behoben: Ein Test
+suchte in Audit-Einträgen nach dem Hostnamen `example.com`
+(`py/incomplete-url-substring-sanitization`) und sucht jetzt nach `@example.com`; ein Unit-Test
+(`backend/tests/test_sast_suppressions.py`) hält Hostnamen aus Teilstring-Prüfungen im Python-Code
+heraus. Drei wurden verworfen:
+
+- `py/clear-text-storage-sensitive-data` (won't fix): Mit `--set-password` schreibt der manuelle
+  E2E-Test `scripts/e2e_smoke.py` das neue Passwort in das bestehende Docker-Secret
+  `secrets/bootstrap_admin_password`, das es bestimmungsgemäß im Klartext enthält.
+- `py/clear-text-logging-sensitive-data` (won't fix): `make create-admin` gibt ein im selben Lauf
+  erzeugtes Passwort einmal im Terminal des Betreibers aus, nicht in ein Log, als einzigen Weg zum
+  Betreiber, und das Konto muss es bei der ersten Anmeldung ändern.
+- `py/weak-sensitive-data-hashing` (false positive): Die HIBP-Prüfung
+  (`backend/app/security/hibp.py`) nutzt SHA-1, weil die Range-API von Pwned Passwords nach dem
+  SHA-1-Hash sucht; nur die ersten 5 Hex-Zeichen verlassen den Prozess, und gespeicherte Passwörter
+  nutzen Argon2id.
 
 ## Bekannte Einschränkungen
 

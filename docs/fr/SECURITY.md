@@ -569,9 +569,33 @@ configuration n’existent que pour des cas systématiques, avec une justificati
 `assert` (B101) dans `backend/tests` (`backend/pyproject.toml`) et `anonymous-definition` de zizmor
 (`.github/zizmor.yml` : les identifiants des jobs sont les noms des vérifications d’état).
 
-Pour l’exécuter en local : CONTRIBUTING.md, « Static analysis (SAST) ». Dès que le dépôt sera
-public, CodeQL (GitHub Code Scanning) sera ajouté ; d’ici là, la CI ne téléverse aucun résultat
-SARIF, car Code Scanning n’est pas disponible pour ce dépôt privé.
+Pour l’exécuter en local : CONTRIBUTING.md, « Static analysis (SAST) ».
+
+**CodeQL** (GitHub Code Scanning) : le dépôt public utilise le default setup de CodeQL de GitHub,
+configuré dans les paramètres du dépôt et non dans un workflow : les langages GitHub Actions,
+JavaScript/TypeScript et Python avec les requêtes par défaut, à chaque push vers `main`, pour les
+pull requests vers `main` issues de branches de ce dépôt (le default setup ignore les pull requests
+issues de forks, dont les modifications sont analysées une fois fusionnées) et chaque semaine. Les
+résultats se trouvent sous Security → Code scanning ; les jobs de la CI ne téléversent aucun
+résultat SARIF propre. Chaque résultat est corrigé, ou écarté dans GitHub avec un motif écrit selon
+la même règle qu’une exclusion : seulement un faux positif vérifié ou un risque accepté, et le motif
+indique pourquoi l’endroit concerné ne peut pas être exploité. Parmi les premiers résultats, un a
+été corrigé : un test cherchait le nom d’hôte `example.com` dans les entrées d’audit
+(`py/incomplete-url-substring-sanitization`) et cherche désormais `@example.com` ; un test unitaire
+(`backend/tests/test_sast_suppressions.py`) tient les noms d’hôte à l’écart des tests de sous-chaîne
+dans le code Python. Trois ont été écartés :
+
+- `py/clear-text-storage-sensitive-data` (won't fix) : avec `--set-password`, le test E2E manuel
+  `scripts/e2e_smoke.py` écrit le nouveau mot de passe dans le secret Docker existant
+  `secrets/bootstrap_admin_password`, qui le contient en clair par conception.
+- `py/clear-text-logging-sensitive-data` (won't fix) : `make create-admin` affiche une seule fois
+  un mot de passe généré lors de la même exécution dans le terminal de l’exploitant, et non dans un
+  journal, seul moyen pour qu’il lui parvienne, et le compte doit le changer à la première
+  connexion.
+- `py/weak-sensitive-data-hashing` (false positive) : la vérification HIBP
+  (`backend/app/security/hibp.py`) utilise SHA-1, car l’API de plage de Pwned Passwords recherche
+  par le hachage SHA-1 ; seuls les 5 premiers caractères hexadécimaux quittent le processus, et les
+  mots de passe stockés utilisent Argon2id.
 
 ## Limitations connues
 

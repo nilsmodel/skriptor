@@ -495,9 +495,30 @@ justification in the file: `assert` (B101) in `backend/tests` (`backend/pyprojec
 zizmor's `anonymous-definition` (`.github/zizmor.yml`: the job IDs are the names of the status
 checks).
 
-To run it locally: CONTRIBUTING.md, "Static analysis (SAST)". As soon as the repository is public,
-CodeQL (GitHub Code Scanning) will be added; until then CI uploads no SARIF results, because Code
-Scanning is not available to this private repository.
+To run it locally: CONTRIBUTING.md, "Static analysis (SAST)".
+
+**CodeQL** (GitHub Code Scanning): the public repository runs GitHub's CodeQL default setup, which
+is configured in the repository settings, not in a workflow: the languages GitHub Actions,
+JavaScript/TypeScript and Python with the default queries, on every push to `main`, on pull requests
+to `main` from branches of this repository (default setup skips pull requests from forks, whose
+changes are scanned once merged) and weekly. Its results are under Security → Code scanning; the CI
+jobs upload no SARIF results of their own. Every finding is fixed, or dismissed in GitHub with a
+written reason under the same rule as a suppression: only a verified false positive or an accepted
+risk, and the reason says why the spot cannot be exploited. Of the first findings, one was fixed: a
+test looked for the host name `example.com` in audit rows
+(`py/incomplete-url-substring-sanitization`) and now looks for `@example.com`; a unit test
+(`backend/tests/test_sast_suppressions.py`) keeps host names out of substring tests in the Python
+code. Three were dismissed:
+
+- `py/clear-text-storage-sensitive-data` (won't fix): with `--set-password`, the manual E2E test
+  `scripts/e2e_smoke.py` writes the new password into the existing Docker secret
+  `secrets/bootstrap_admin_password`, which holds it in clear text by design.
+- `py/clear-text-logging-sensitive-data` (won't fix): `make create-admin` prints a password it
+  generated in the same run once, to the operator's terminal and not to a log, as that is the only
+  way it reaches the operator; the account must change it at the first login.
+- `py/weak-sensitive-data-hashing` (false positive): the HIBP check
+  (`backend/app/security/hibp.py`) uses SHA-1 because the Pwned Passwords range API is keyed by
+  it; only the first 5 hex characters leave the process, and stored passwords use Argon2id.
 
 ## Known limitations
 
