@@ -34,7 +34,8 @@ keycloak/   Dev-realm import (client, roles, test users)
 redis/      Redis hardening config
 observability/  Prometheus
 scripts/    Secret generation (gen-secrets.sh), browser E2E smoke test (e2e_smoke.py)
-docs/       Architecture, security, operations, runbooks, GPU notes
+docs/       English guides: architecture, security, privacy, operations, runbooks, GPU notes
+            (German and French translations in docs/de/ and docs/fr/)
 docker-compose.yml
 ```
 
