@@ -159,7 +159,9 @@ describe("keyboard focus", () => {
     expect(declared(rules, "select:focus", "outline")).toBe("2px solid transparent");
   });
 
-  it.each(THEMES)("shows fields and the dropzone with a solid outline of 3:1 (%s)", (name) => {
+  // The transcript is a focusable scroll area (tabIndex 0): the browser's own
+  // ring there differed from the fields' one.
+  it.each(THEMES)("shows fields, the dropzone and the transcript with a solid outline of 3:1 (%s)", (name) => {
     const { c, decl, surfaces } = theme(name);
     // Later than input:focus, which has the same specificity.
     expect(position(rules, "input:focus-visible")).toBeGreaterThan(position(rules, "input:focus"));
@@ -167,8 +169,11 @@ describe("keyboard focus", () => {
       decl("input:focus-visible", "outline-color"),
       decl("select:focus-visible", "outline-color"),
       decl(".dropzone:focus-visible", "outline").split(" ")[2],
+      decl(".transcript:focus-visible", "outline").split(" ")[2],
     ];
     expect(decl(".dropzone:focus-visible", "outline")).toMatch(/^2px solid /);
+    expect(decl(".transcript:focus-visible", "outline")).toBe(decl(".dropzone:focus-visible", "outline"));
+    expect(decl(".transcript:focus-visible", "outline-offset")).toBe(decl(".dropzone:focus-visible", "outline-offset"));
     for (const outline of outlines) {
       for (const [where, bg] of Object.entries(surfaces)) {
         expect(contrast(c(outline), bg), `${outline} on ${where}`).toBeGreaterThanOrEqual(3);
