@@ -239,4 +239,11 @@ describe("Login: errors from the SSO sign-in", () => {
     renderLogin("/login?error=rate");
     expect(screen.getByText("Too many sign-in attempts. Please try again in a minute.")).toBeInTheDocument();
   });
+
+  it("shows the generic error for an unknown code instead of the URL's text", () => {
+    renderLogin("/login?error=Call%20us%20at%20555-0100");
+    expect(screen.getByText("Sign-in failed.")).toBeInTheDocument();
+    expect(screen.queryByText(/555-0100/)).toBeNull();
+    expect(screen.queryByText(/login\.errors/)).toBeNull();
+  });
 });

@@ -52,7 +52,11 @@ export default function Login() {
 
   useEffect(() => {
     const e = params.get("error");
-    if (e) setError(t(`login.errors.${e}`) || t("login.errors.generic"));
+    if (!e) return;
+    // t() answers an unknown key with the key itself: never show the URL's text.
+    const key = `login.errors.${e}`;
+    const text = t(key);
+    setError(text === key ? t("login.errors.generic") : text);
   }, [params, t]);
 
   async function submit(e: React.FormEvent) {

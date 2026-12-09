@@ -69,6 +69,12 @@ installation.
 
 ### Security
 
+- The login page shows only its own error texts. `/login?error=<code>` is
+  meant to pick one of them, but for an unknown code the page showed
+  `login.errors.<code>`, i.e. text taken from the link, so anyone could put
+  words of their choosing into the login page's error box through a link.
+  Unknown codes now show the generic "Sign-in failed."; the codes the SSO
+  callback sends keep their texts.
 - react-router-dom 6.30.6 → 7.18.7: fixes GHSA-wrjc-x8rr-h8h6,
   GHSA-337j-9hxr-rhxg, GHSA-7m2v-44vx-v55w and GHSA-x8j4-g9rr-8j87 (none was
   exploitable with the declarative `BrowserRouter` the SPA uses). No code
