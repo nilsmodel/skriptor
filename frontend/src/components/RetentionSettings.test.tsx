@@ -231,10 +231,13 @@ describe("RetentionSettings: runs", () => {
     const cell = await screen.findByText(/Nur gezählt: Transkripte 3/);
     const row = cell.closest("tr")!;
     expect(within(row).getByText(/Gelöscht\/geändert: Hängende Aufträge 1/)).toBeInTheDocument();
-    // The backend's fixed English text, marked as a technical detail.
-    expect(
-      within(row).getByText("Technische Angabe: orphans: object storage error while listing (1)"),
-    ).toBeInTheDocument();
+    // The backend's fixed English text, marked as a technical detail and as English
+    // (WCAG 3.1.2), so a screen reader does not read it with the German voice.
+    const detail = within(row).getByText("orphans: object storage error while listing (1)");
+    expect(detail).toHaveAttribute("lang", "en");
+    expect(detail.parentElement).toHaveTextContent(
+      "Technische Angabe: orphans: object storage error while listing (1)",
+    );
     expect(within(row).queryByText(/Verwaiste Objekte nicht gelöscht/)).toBeNull();
     expect(within(row).getByText("Zeitplan").closest("td")).toHaveAttribute("data-label", "Auslöser");
     expect(screen.getByText(/Ausstehende Kontolöschungen: 2/)).toBeInTheDocument();

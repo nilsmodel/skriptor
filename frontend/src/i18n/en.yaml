@@ -391,7 +391,7 @@ retention:
   run_changed: "Deleted/changed: {list}"
   run_would: "Counted only: {list}"
   run_incomplete: Time budget reached; the next run continues.
-  error_detail: "Technical detail: {text}"
+  error_detail: "Technical detail:"
   orphans_held: "Orphaned objects not deleted: the database has no account or no job, or unusually many objects have no job (e.g. after a restore). Only once the database is known to be right: make retention-run FORCE_ORPHANS=1."
   lifecycle_title: Lifecycle rules in object storage
   area_uploads: Uploads

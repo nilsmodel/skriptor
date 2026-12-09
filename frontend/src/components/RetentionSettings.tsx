@@ -478,7 +478,9 @@ export default function RetentionSettings() {
                             )}
                             {run.error_summary && (
                               <span className="small muted">
-                                {t("retention.error_detail", { text: run.error_summary })}
+                                {t("retention.error_detail")}{" "}
+                                {/* The run writes this summary in fixed English words. */}
+                                <span lang="en">{run.error_summary}</span>
                               </span>
                             )}
                           </span>

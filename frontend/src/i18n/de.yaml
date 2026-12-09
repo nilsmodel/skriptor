@@ -391,7 +391,7 @@ retention:
   run_changed: "Gelöscht/geändert: {list}"
   run_would: "Nur gezählt: {list}"
   run_incomplete: Zeitbudget erreicht; der nächste Lauf macht weiter.
-  error_detail: "Technische Angabe: {text}"
+  error_detail: "Technische Angabe:"
   orphans_held: "Verwaiste Objekte nicht gelöscht: Die Datenbank hat kein Konto oder keinen Auftrag, oder ungewöhnlich viele Objekte haben keinen Auftrag (etwa nach einem Restore). Erst wenn feststeht, dass die Datenbank stimmt: make retention-run FORCE_ORPHANS=1."
   lifecycle_title: Lifecycle-Regeln im Objektspeicher
   area_uploads: Uploads
