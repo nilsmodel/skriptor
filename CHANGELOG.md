@@ -1291,9 +1291,9 @@ installation.
   and recreate only the worker (drain it first, docs/OPERATIONS.md):
   `docker compose up -d --no-build worker-gpu`.
 - CI: the gitleaks job no longer fails on the fake MinIO root secret of the
-  fake-mc tests (`backend/tests/test_minio_service_user.py`); its fingerprint
-  is listed in the new `.gitleaksignore`, since gitleaks scans the whole
-  history.
+  fake-mc tests (`backend/tests/test_minio_service_user.py`); its
+  fingerprints are listed in the new `.gitleaksignore` (one per commit that
+  changed the line), since gitleaks scans the whole history.
 - The runtime settings loader (`app/runtime_settings.py`) raises a
   `RuntimeError` when the settings row is still missing after it seeded it,
   instead of checking that with `assert`: `python -O` strips asserts, and the

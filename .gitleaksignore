@@ -3,3 +3,5 @@
 #
 # Fake MinIO root secret of the fake-mc tests in backend/tests/test_minio_service_user.py.
 c03c47e60cc36b7262595b4716b7e773a007b3c7:backend/tests/test_minio_service_user.py:generic-api-key:117
+# The same line after its Bandit suppression was added (8383386).
+83833865df2c5a78e3e309fd67e8ff7e41553128:backend/tests/test_minio_service_user.py:generic-api-key:134
