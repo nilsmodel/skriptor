@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-09
+
 ### Upgrading from 0.2.0
 
 Database migrations `0002` to `0007`, a new always-on service `maintenance`,
@@ -39,10 +41,10 @@ to note for the way back, is in docs/OPERATIONS.md, "Updates & rollback".
    and a plain `docker compose up` fails without them. `make secrets` adds
    missing files, overwrites none and shows no existing password (see
    Security); `make up` runs it itself. Before the build:
-   - Set `IMAGE_TAG` in `.env` to a new tag, e.g. `0.2.0-<commit>` (`git
-     rev-parse --short HEAD`). The default tag stays `0.2.0` until the
-     release, so a build without it overwrites the 0.2.0 images that the way
-     back (step 6) starts again.
+   - Remove an `IMAGE_TAG` line from `.env` that names a 0.2.0 tag (or an
+     interim build you no longer need): the 0.3.0 images carry the tag
+     `0.3.0`, so the 0.2.0 images stay for the way back (step 6). Never
+     build 0.3.0 under the tag `0.2.0`.
    - With the `backup` profile, set `BACKUP_AGE_RECIPIENTS`: the new
      `pg-backup` does not start without it (see Changed, "Backup profile
      upgrade").
@@ -1965,6 +1967,7 @@ before release: round 1 confirmed and fixed 12 findings; round 2 (after the
 subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
-[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nilsmodel/skriptor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nilsmodel/skriptor/releases/tag/v0.1.0

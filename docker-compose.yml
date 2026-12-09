@@ -194,7 +194,7 @@ services:
     # IMAGE_TAG (default: the release version) tags all self-built images alike.
     # Build every update under a new tag: the previous images stay, and a rollback
     # switches the tag back without a rebuild (docs/OPERATIONS.md "Updates & rollback").
-    image: skriptor/api:${IMAGE_TAG:-0.2.0}
+    image: skriptor/api:${IMAGE_TAG:-0.3.0}
     # skriptor/* resolves to Docker Hub, a namespace this project does not own:
     # build these images here, never pull them (every service with a skriptor/*
     # image; docs/OPERATIONS.md "Image pinning").
@@ -343,7 +343,7 @@ services:
       target: api
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
-    image: skriptor/api:${IMAGE_TAG:-0.2.0}
+    image: skriptor/api:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       postgres:
@@ -408,7 +408,7 @@ services:
       target: api
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
-    image: skriptor/api:${IMAGE_TAG:-0.2.0}
+    image: skriptor/api:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       postgres:
@@ -475,7 +475,7 @@ services:
         NLTK_ALLOW_PROXIED_URLOPEN: ${NLTK_ALLOW_PROXIED_URLOPEN:-}
         TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
         TORCH_SPEC: "torch==2.15.0 torchaudio==2.11.1 torchcodec==0.17.0"
-    image: skriptor/worker-cpu:${IMAGE_TAG:-0.2.0}
+    image: skriptor/worker-cpu:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       redis:
@@ -558,7 +558,7 @@ services:
         CUDA_ARCH_LIST: ${CUDA_ARCH_LIST:-9.0+PTX}
         # Must match the NGC torch ABI (NGC ships no torchaudio of its own).
         TORCHAUDIO_VERSION: ${TORCHAUDIO_VERSION:-2.9.1}
-    image: skriptor/worker-gpu:${IMAGE_TAG:-0.2.0}
+    image: skriptor/worker-gpu:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       redis:
@@ -630,7 +630,7 @@ services:
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
         VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
-    image: skriptor/frontend:${IMAGE_TAG:-0.2.0}
+    image: skriptor/frontend:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     command: ["sh", "-c", "rm -rf /srv/spa/* && cp -r /app/dist/. /srv/spa/"]
     volumes:
@@ -724,7 +724,7 @@ services:
       context: ./minio
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
-    image: skriptor/minio:${IMAGE_TAG:-0.2.0}
+    image: skriptor/minio:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -775,7 +775,7 @@ services:
       context: ./minio
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
-    image: skriptor/minio:${IMAGE_TAG:-0.2.0}
+    image: skriptor/minio:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       minio:
@@ -1009,7 +1009,7 @@ services:
       context: ./backup
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
-    image: skriptor/backup:${IMAGE_TAG:-0.2.0}
+    image: skriptor/backup:${IMAGE_TAG:-0.3.0}
     pull_policy: build
     depends_on:
       postgres:

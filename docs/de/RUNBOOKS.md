@@ -455,7 +455,7 @@ Richtwerte; die Ziele legt der Betreiber fest und prüft sie mit einer Restore-P
 
   ```bash
   docker image ls skriptor/worker-gpu                                 # Tag ablesen (IMAGE_TAG)
-  TAG=0.2.0
+  TAG=0.3.0
   docker image save "skriptor/worker-gpu:$TAG" | gzip > "worker-gpu-$TAG.tar.gz"
   gunzip -c "worker-gpu-$TAG.tar.gz" | docker image load             # auf dem neuen Host
   ```

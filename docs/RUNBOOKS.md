@@ -456,7 +456,7 @@ Guideline values; the operator sets the objectives and verifies them with a rest
 
   ```bash
   docker image ls skriptor/worker-gpu                                 # read the tag (IMAGE_TAG)
-  TAG=0.2.0
+  TAG=0.3.0
   docker image save "skriptor/worker-gpu:$TAG" | gzip > "worker-gpu-$TAG.tar.gz"
   gunzip -c "worker-gpu-$TAG.tar.gz" | docker image load             # on the new host
   ```
