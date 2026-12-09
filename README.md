@@ -227,6 +227,13 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `DEFAULT_LOCALE` | UI locale (`de` \| `en`) | `de` |
 | `PRIVACY_URL` / `IMPRINT_URL` | The operator's privacy notice and imprint, linked on the login page and in the footer (absolute http(s) URL or a path on this host) | _(empty)_ |
 
+The accent colours fill the main buttons, whose text is white (`#fff`) in the
+light theme and near-black (`#0d0f13`) in the dark theme. For that text to stay
+readable (WCAG 1.4.3, 4.5:1), `BRAND_PRIMARY` needs a contrast of at least
+**4.5:1 against `#fff`** and `BRAND_PRIMARY_DARK` at least **4.5:1 against
+`#0d0f13`**. Links use the same colours on the page and the cards, so leave some
+margin: the defaults reach 5.17:1 and 5.21:1.
+
 To rebrand: set the `BRAND_*` variables, drop your own logo files (light + dark)
 into `frontend/public/`, and rebuild the frontend (`docker compose build frontend`).
 The bundled SPA ships with neutral branding. The UI is fully **bilingual (German/English)**
@@ -236,7 +243,9 @@ live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another langu
 
 > **Hinweis (DE):** Marke, Logos, Akzentfarben und Standardsprache lassen sich ohne
 > Neubau des Backends über `BRAND_*` / `DEFAULT_LOCALE` anpassen; Nutzer können Sprache
-> und Theme (hell/dunkel/auto) jederzeit selbst umschalten.
+> und Theme (hell/dunkel/auto) jederzeit selbst umschalten. Die Akzentfarben brauchen
+> mindestens 4,5:1 Kontrast zur Schrift der Schaltflächen: `BRAND_PRIMARY` zu Weiß,
+> `BRAND_PRIMARY_DARK` zu `#0d0f13`.
 
 ### Key `.env` settings
 

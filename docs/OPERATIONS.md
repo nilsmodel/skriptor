@@ -723,6 +723,13 @@ und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau n�
 liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
 setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
 
+**Akzentfarben und Kontrast:** `BRAND_PRIMARY` (helles Theme) und `BRAND_PRIMARY_DARK` (dunkles
+Theme) füllen die Hauptschaltflächen, deren Schrift im hellen Theme weiß (`#fff`) und im dunklen
+fast schwarz (`#0d0f13`) ist. Damit sie lesbar bleibt (WCAG 1.4.3, 4,5:1), braucht
+`BRAND_PRIMARY` mindestens **4,5:1 Kontrast zu `#fff`** und `BRAND_PRIMARY_DARK` mindestens
+**4,5:1 zu `#0d0f13`**. Links stehen in denselben Farben auf Seite und Karten, daher besser mit
+etwas Reserve: Die Standardfarben `#2563eb` und `#5b7cfa` erreichen 5,17:1 und 5,21:1.
+
 **Datenschutzhinweise und Impressum** (Entscheidung D15): `PRIVACY_URL` und `IMPRINT_URL` verlinken
 die Texte des Betreibers auf der Anmeldeseite, der Warteseite des Pilotmodus und in der Fußzeile
 (neuer Tab). Erlaubt sind absolute `http(s)`-URLs und Pfade auf diesem Host (`/datenschutz.html`);
