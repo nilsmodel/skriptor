@@ -7,6 +7,7 @@ import { useTheme } from "../theme";
 import { useI18n } from "../i18n";
 import { Controls } from "../components/Controls";
 import { LegalLinks } from "../components/LegalLinks";
+import { goTo } from "../navigation";
 import { clearLoginNotice, storedLoginNotice } from "../notices";
 
 const NOTICES = ["account_deleted", "account_deletion_pending"];
@@ -148,11 +149,14 @@ export default function Login() {
           {config?.oidc_enabled && (
             <>
               {localLogin && <div className="divider">{t("login.or")}</div>}
-              <a href={`${API_BASE}/auth/oidc/login?return_to=${encodeURIComponent(from)}`}>
-                <button type="button" className={localLoginAllowed ? "secondary btn-block" : "btn-block"}>
-                  {t("login.sso_button", { provider: config.oidc_display_name })}
-                </button>
-              </a>
+              {/* One control (a button inside a link would be two tab stops). */}
+              <button
+                type="button"
+                className={localLoginAllowed ? "secondary btn-block" : "btn-block"}
+                onClick={() => goTo(`${API_BASE}/auth/oidc/login?return_to=${encodeURIComponent(from)}`)}
+              >
+                {t("login.sso_button", { provider: config.oidc_display_name })}
+              </button>
             </>
           )}
         </div>
