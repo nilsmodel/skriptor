@@ -68,6 +68,16 @@ def test_no_audio_stream_is_rejected(monkeypatch):
         probe_duration("in.mp4")
 
 
+@pytest.mark.parametrize("stdout", [b"", b"Input #0, wav", b'{"streams": ['])
+def test_unreadable_ffprobe_output_is_rejected(monkeypatch, stdout):
+    def run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr=b"")
+
+    monkeypatch.setattr(validate.subprocess, "run", run)
+    with pytest.raises(InvalidAudio, match="unlesbar"):
+        probe_duration("in.mp3")
+
+
 @pytest.mark.parametrize(
     ("exc", "match"),
     [
