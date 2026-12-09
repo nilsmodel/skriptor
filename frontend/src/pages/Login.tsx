@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { api, API_BASE, ApiError } from "../api";
+import { api, API_BASE, ApiError, errorMessage, type Message } from "../api";
 import { useAuth } from "../auth";
 import { useBranding } from "../branding";
 import { useTheme } from "../theme";
@@ -31,7 +31,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [needTotp, setNeedTotp] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The server's refusals are German, also in the English interface (lang).
+  const [error, setError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   // After the account deleted itself (?notice=…, or kept across the identity
   // provider's logout); only known notices are shown.
@@ -57,7 +58,7 @@ export default function Login() {
     // t() answers an unknown key with the key itself: never show the URL's text.
     const key = `login.errors.${e}`;
     const text = t(key);
-    setError(text === key ? t("login.errors.generic") : text);
+    setError({ text: text === key ? t("login.errors.generic") : text });
   }, [params, t]);
 
   async function submit(e: React.FormEvent) {
@@ -69,15 +70,11 @@ export default function Login() {
       setMe(user);
       nav(user.must_change_password ? "/change-password" : from, { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.reason === "totp-required") {
-          setNeedTotp(true);
-          setError(t("login.errors.totp_required"));
-        } else {
-          setError(err.message);
-        }
+      if (err instanceof ApiError && err.reason === "totp-required") {
+        setNeedTotp(true);
+        setError({ text: t("login.errors.totp_required") });
       } else {
-        setError(t("login.errors.unexpected"));
+        setError(errorMessage(err, t("login.errors.unexpected")));
       }
     } finally {
       setBusy(false);
@@ -99,7 +96,11 @@ export default function Login() {
           <p className="sub">{t("login.subtitle")}</p>
 
           {noticeText && !error && <div className="alert success">{noticeText}</div>}
-          {error && <div className="alert error" role="alert">{error}</div>}
+          {error && (
+            <div className="alert error" role="alert" lang={error.lang}>
+              {error.text}
+            </div>
+          )}
 
           {localLogin && (
             <form onSubmit={submit}>

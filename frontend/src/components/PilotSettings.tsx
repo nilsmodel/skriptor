@@ -1,7 +1,7 @@
 // Admin card "Pilotbetrieb": the runtime switch of pilot mode (stored with the
 // retention settings; PILOT_MODE in .env is only its initial value).
 import { useEffect, useState } from "react";
-import { api, errorText, type AdminSettings } from "../api";
+import { api, errorMessage, type AdminSettings, type Message } from "../api";
 import { useI18n } from "../i18n";
 
 // ``ssoEnabled`` false: pilot mode only gates SSO accounts, so it has no effect.
@@ -9,7 +9,7 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
   const { t } = useI18n();
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
       try {
         setSettings(await api.adminSettings());
       } catch (e) {
-        setError(errorText(e, t("pilot.load_error")));
+        setError(errorMessage(e, t("pilot.load_error")));
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -32,7 +32,7 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
       setSettings(saved);
       setInfo(t(saved.pilot_mode ? "pilot.saved_on" : "pilot.saved_off"));
     } catch (e) {
-      setError(errorText(e, t("account.err_generic")));
+      setError(errorMessage(e, t("account.err_generic")));
     } finally {
       setBusy(false);
     }
@@ -44,8 +44,8 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
       <p className="hint">{t("pilot.intro")}</p>
       {ssoEnabled === false && <div className="alert info">{t("pilot.no_sso")}</div>}
       {error && (
-        <div className="alert error" role="alert">
-          {error}
+        <div className="alert error" role="alert" lang={error.lang}>
+          {error.text}
         </div>
       )}
       {info && (

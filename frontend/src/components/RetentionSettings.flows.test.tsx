@@ -106,10 +106,13 @@ const failure = async (): Promise<Response> => {
 };
 
 describe("RetentionSettings: loading", () => {
-  it("shows the server's message when the settings cannot be loaded", async () => {
-    getSettings = async () => json({ detail: "Database unavailable" }, 503);
+  it("shows the server's message, in German, when the settings cannot be loaded", async () => {
+    getSettings = async () => json({ detail: "Datenbank nicht erreichbar" }, 503);
     renderCard();
-    expect(await screen.findByText("Database unavailable")).toHaveClass("alert", "error");
+    const box = await screen.findByText("Datenbank nicht erreichbar");
+    expect(box).toHaveClass("alert", "error");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(box).toHaveAttribute("lang", "de");
     expect(screen.getByRole("heading", { name: "Retention & deletion" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
@@ -117,7 +120,7 @@ describe("RetentionSettings: loading", () => {
   it("shows a generic message when the settings cannot be reached", async () => {
     getSettings = failure;
     renderCard();
-    expect(await screen.findByText("The retention settings could not be loaded.")).toBeInTheDocument();
+    expect(await screen.findByText("The retention settings could not be loaded.")).not.toHaveAttribute("lang");
     expect(document.querySelector(".spinner")).toBeNull();
   });
 
@@ -173,8 +176,20 @@ describe("RetentionSettings: saving", () => {
     fireEvent.change(await screen.findByLabelText("Audit log (days)"), { target: { value: "120" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/^transcripts cannot outlive their jobs$/);
+    // Request validation mixes Pydantic's English with German rules: no lang.
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("marks the server's own refusal as German", async () => {
+    putSettings = async () => json({ detail: "Die Aufbewahrung ist per .env festgelegt (RETENTION_LOCKED=true)" }, 409);
+    renderCard();
+    fireEvent.change(await screen.findByLabelText("Audit log (days)"), { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Die Aufbewahrung ist per .env festgelegt");
+    expect(alert).toHaveAttribute("lang", "de");
   });
 
   it("switches deletion on without asking when nothing would be deleted", async () => {

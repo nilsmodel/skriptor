@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, errorMessage, type Message } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 
@@ -11,7 +11,8 @@ export default function ChangePassword() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // The server's refusals are German, also in the English interface (lang).
+  const [error, setError] = useState<Message | null>(null);
   // Each submit shows its error as a new alert, so the same message is announced again.
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,7 @@ export default function ChangePassword() {
     setAttempt((n) => n + 1);
     setError(null);
     if (next !== confirm) {
-      setError(t("changepw.mismatch"));
+      setError({ text: t("changepw.mismatch") });
       return;
     }
     setBusy(true);
@@ -30,9 +31,9 @@ export default function ChangePassword() {
       setMe(updated);
       nav("/", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(Array.isArray(err.detail) ? err.detail.join(" ") : err.message);
-      } else setError(t("changepw.unexpected"));
+      // A refused password lists the broken rules (strings, German); an empty
+      // or overlong field is refused by request validation ({msg} objects).
+      setError(errorMessage(err, t("changepw.unexpected")));
     } finally {
       setBusy(false);
     }
@@ -47,8 +48,8 @@ export default function ChangePassword() {
             {me?.must_change_password ? t("changepw.subtitle_forced") : t("changepw.subtitle")}
           </p>
           {error && (
-            <div key={attempt} className="alert error" role="alert">
-              {error}
+            <div key={attempt} className="alert error" role="alert" lang={error.lang}>
+              {error.text}
             </div>
           )}
           <form onSubmit={submit}>

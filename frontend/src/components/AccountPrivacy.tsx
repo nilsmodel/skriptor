@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, reauthLoginUrl, type Me } from "../api";
+import { api, ApiError, errorMessage, reauthLoginUrl, type Me, type Message } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { goTo, startDownload } from "../navigation";
@@ -18,7 +18,7 @@ function reauthFresh(me: Me | null): boolean {
 function useExport() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [started, setStarted] = useState(false);
 
   async function run() {
@@ -30,7 +30,7 @@ function useExport() {
       startDownload(url);
       setStarted(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     } finally {
       setBusy(false);
     }
@@ -49,8 +49,8 @@ export function DataExportCard() {
         {t("account.data_desc")}
       </p>
       {exp.error && (
-        <div className="alert error" role="alert">
-          {exp.error}
+        <div className="alert error" role="alert" lang={exp.error.lang}>
+          {exp.error.text}
         </div>
       )}
       {/* Mounted before the message appears, so screen readers announce it. */}
@@ -73,7 +73,7 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   // The server asked for a new SSO sign-in although the session looked fresh.
   const [reauthNeeded, setReauthNeeded] = useState(false);
   // Opening and closing the form replaces the button just pressed: move focus
@@ -120,7 +120,7 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
       if (err instanceof ApiError && err.reason === "reauth-required") {
         setReauthNeeded(true);
       } else {
-        setError(err instanceof ApiError ? err.message : t("account.err_generic"));
+        setError(errorMessage(err, t("account.err_generic")));
       }
       setBusy(false);
     }
@@ -144,12 +144,12 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
               {exp.busy ? t("account.export_busy") : t("account.export_button")}
             </button>
             <span role="status">{exp.started && <span className="small"> {t("account.export_started")}</span>}</span>
-            {exp.error && <span className="small" role="alert"> {exp.error}</span>}
+            {exp.error && <span className="small" role="alert" lang={exp.error.lang}> {exp.error.text}</span>}
           </div>
           {sso && <p className="small">{t("account.delete_sso_note", { provider })}</p>}
           {error && (
-            <div className="alert error" role="alert">
-              {error}
+            <div className="alert error" role="alert" lang={error.lang}>
+              {error.text}
             </div>
           )}
 

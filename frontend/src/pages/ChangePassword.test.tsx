@@ -152,22 +152,42 @@ describe("Change password", () => {
     expect(await screen.findByRole("button", { name: "Change password" })).toBeEnabled();
   });
 
-  it("shows the server's message and stays on the page", async () => {
-    respond = async () => json({ detail: "Current password is wrong" }, 400);
+  it("shows the server's message, in German, and stays on the page", async () => {
+    respond = async () => json({ detail: "Aktuelles Passwort ist falsch" }, 400);
     renderPage();
     fill("bad-pw", "new-password-1", "new-password-1");
     submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Current password is wrong");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Aktuelles Passwort ist falsch");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(screen.queryByText("Start page")).toBeNull();
     expect(auth.setMe).not.toHaveBeenCalled();
   });
 
-  it("joins the reasons of a refused password", async () => {
-    respond = async () => json({ detail: ["Too short.", "Found in a data breach."] }, 422);
+  it("joins the reasons of a refused password, the server's German", async () => {
+    const rules = ["Passwort muss mindestens 12 Zeichen lang sein.", "Dieses Passwort taucht in Datenlecks auf."];
+    respond = async () => json({ detail: rules }, 422);
     renderPage();
     fill("old-pw", "short", "short");
     submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Too short. Found in a data breach.");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Passwort muss mindestens 12 Zeichen lang sein. Dieses Passwort taucht in Datenlecks auf.",
+    );
+    expect(alert).toHaveAttribute("lang", "de");
+  });
+
+  // A field over the server's length limit: Pydantic's English, not German.
+  it("shows the messages of a request validation error without marking them German", async () => {
+    const msg = "String should have at most 1024 characters";
+    respond = async () => json({ detail: [{ type: "string_too_long", loc: ["body", "new_password"], msg }] }, 422);
+    renderPage();
+    fill("old-pw", "new-password-1", "new-password-1");
+    submit();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("String should have at most 1024 characters");
+    expect(alert).not.toHaveAttribute("lang");
   });
 
   it("falls back to a generic message when the request fails", async () => {
@@ -178,6 +198,7 @@ describe("Change password", () => {
     fill("old-pw", "new-password-1", "new-password-1");
     submit();
     expect(await screen.findByText("Unexpected error.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
     await waitFor(() => expect(screen.getByRole("button", { name: "Change password" })).toBeEnabled());
   });
 });

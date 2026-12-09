@@ -208,11 +208,15 @@ export class ApiError extends Error {
   status: number;
   reason: string | null;
   detail: unknown;
-  constructor(status: number, message: string, detail: unknown, reason: string | null) {
+  // detail is the API's own JSON {"detail": …}, not a whole body without one
+  // (such as the plain-text "Internal Server Error" of an unhandled exception).
+  serverDetail: boolean;
+  constructor(status: number, message: string, detail: unknown, reason: string | null, serverDetail = false) {
     super(message);
     this.status = status;
     this.detail = detail;
     this.reason = reason;
+    this.serverDetail = serverDetail;
   }
 }
 
@@ -259,14 +263,12 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   }
 
   if (!resp.ok) {
-    const detail =
-      data && typeof data === "object" && "detail" in (data as object)
-        ? (data as { detail: unknown }).detail
-        : data;
+    const own = !!data && typeof data === "object" && "detail" in (data as object);
+    const detail = own ? (data as { detail: unknown }).detail : data;
     // German like every text of the server (SERVER_LANG).
     const message =
       typeof detail === "string" ? detail : `Fehler ${resp.status}`;
-    throw new ApiError(resp.status, message, detail, resp.headers.get("X-Reason"));
+    throw new ApiError(resp.status, message, detail, resp.headers.get("X-Reason"), own);
   }
   return data as T;
 }
@@ -360,12 +362,19 @@ export function reauthLoginUrl(returnTo: string): string {
 }
 
 // A readable message for an API error: FastAPI validation errors (422) carry a
-// list of {msg}; the retention rules put their German text there.
+// list of {msg}; the retention rules put their German text there. The password
+// rules answer with a list of plain strings.
 export function errorText(e: unknown, fallback: string): string {
   if (!(e instanceof ApiError)) return fallback;
   if (Array.isArray(e.detail)) {
     const msgs = e.detail
-      .map((d) => (d && typeof d === "object" && "msg" in d ? String((d as { msg: unknown }).msg) : ""))
+      .map((d) =>
+        typeof d === "string"
+          ? d
+          : d && typeof d === "object" && "msg" in d
+            ? String((d as { msg: unknown }).msg)
+            : "",
+      )
       .filter(Boolean)
       .map((m) => m.replace(/^Value error, /, ""));
     if (msgs.length) return msgs.join(" ");
@@ -385,12 +394,20 @@ export interface Message {
   lang?: string;
 }
 
-// errorText() with the language of its text: the server's words are SERVER_LANG;
-// the fallback is in the interface's language. Render as
+// errorText() with the language of its text. SERVER_LANG only for the server's
+// own words: a string detail, or a list of strings (the password rules), of the
+// API's JSON {"detail": …}. The {msg} list of a request validation error (422)
+// is mostly Pydantic's English ("Field required") with a German rule of ours
+// here and there, and a body without a detail is not the server's text (the
+// plain-text "Internal Server Error" of an unhandled exception): like the
+// fallback, which is in the interface's language, they stay unmarked. Render as
 // <div className="alert error" role="alert" lang={m.lang}>{m.text}</div>.
 export function errorMessage(e: unknown, fallback: string): Message {
   const text = errorText(e, fallback);
-  return text === fallback ? { text } : { text, lang: SERVER_LANG };
+  const detail = e instanceof ApiError && e.serverDetail ? e.detail : null;
+  const own =
+    typeof detail === "string" || (Array.isArray(detail) && detail.every((d) => typeof d === "string"));
+  return own && text !== fallback ? { text, lang: SERVER_LANG } : { text };
 }
 
 // PUT the file to object storage. Presigned mode: raw PUT to MinIO (no creds).

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type AdminUser, type DeletionPending } from "../api";
+import { api, errorMessage, type AdminUser, type DeletionPending, type Message } from "../api";
 import { announcePending, isWaiting } from "../approval";
 import { useAuth } from "../auth";
 import PilotSettings from "../components/PilotSettings";
@@ -20,7 +20,7 @@ export default function Admin() {
   const { t } = useI18n();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<Filter>(initialFilter);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   // Approve, reject and delete remove the button that was used (or its row), so
   // focus goes to the heading as soon as one of them starts. The result follows
@@ -33,7 +33,7 @@ export default function Admin() {
       setUsers(list);
       announcePending(list.filter(isWaiting).length);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("admin.load_error"));
+      setError(errorMessage(e, t("admin.load_error")));
     }
   }
 
@@ -49,7 +49,7 @@ export default function Admin() {
       await fn();
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     }
   }
 
@@ -78,7 +78,7 @@ export default function Admin() {
       }
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     }
   }
 
@@ -110,7 +110,7 @@ export default function Admin() {
       startDownload(url);
       setInfo(t("admin.export_started", { email: u.email }));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     }
   }
 
@@ -150,8 +150,8 @@ export default function Admin() {
           )}
         </div>
         {error && (
-          <div className="alert error" role="alert">
-            {error}
+          <div className="alert error" role="alert" lang={error.lang}>
+            {error.text}
           </div>
         )}
         {/* Always present, so that a new message is announced reliably. */}

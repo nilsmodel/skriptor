@@ -138,10 +138,13 @@ describe("JobDetail: an active job", () => {
     expect(await screen.findByText("… · 0%")).toBeInTheDocument();
   });
 
-  it("shows the error of a failed job", async () => {
-    current = () => json(job({ status: "failed", stage: "failed", error: "The file has no audio track.", artifacts: [] }));
+  it("shows the error of a failed job, in the worker's German", async () => {
+    current = () => json(job({ status: "failed", stage: "failed", error: "Datei enthält keine Audiospur.", artifacts: [] }));
     renderJob();
-    expect(await screen.findByText("The file has no audio track.")).toHaveClass("alert", "error");
+    const alert = await screen.findByText("Datei enthält keine Audiospur.");
+    expect(alert).toHaveClass("alert", "error");
+    // German on the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(screen.queryByText("Download")).toBeNull();
   });
@@ -280,19 +283,33 @@ describe("JobDetail: transcript and downloads", () => {
     expect(document.querySelector(".alert.error")).toBeNull();
   });
 
-  it("shows the server's message when a download fails", async () => {
+  it("shows the server's message, in German, when a download fails", async () => {
     const open = vi.fn();
     vi.stubGlobal("open", open);
+    const unavailable = "Der Speicher ist gerade nicht erreichbar. Bitte später erneut versuchen.";
+    downloads = [() => json({ url: "https://storage.example.com/result?sig" }), () => json({ detail: unavailable }, 503)];
+    renderJob();
+    await screen.findByText("Hello world");
+    fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
+    expect(await screen.findByText(unavailable)).toHaveClass("alert", "error");
+    expect(screen.getByRole("alert")).toHaveTextContent(unavailable);
+    // German on the English page (WCAG 3.1.2).
+    expect(screen.getByRole("alert")).toHaveAttribute("lang", "de");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("shows a generic error in the page's language when a download cannot be requested", async () => {
     downloads = [
       () => json({ url: "https://storage.example.com/result?sig" }),
-      () => json({ detail: "Storage is unavailable." }, 503),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
     ];
     renderJob();
     await screen.findByText("Hello world");
     fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
-    expect(await screen.findByText("Storage is unavailable.")).toHaveClass("alert", "error");
-    expect(screen.getByRole("alert")).toHaveTextContent("Storage is unavailable.");
-    expect(open).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Action failed.");
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
   });
 });
 

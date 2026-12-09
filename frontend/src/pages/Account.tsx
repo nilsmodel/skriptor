@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, ApiError, type PrivacyPolicy } from "../api";
+import { api, errorMessage, type Message, type PrivacyPolicy } from "../api";
 import { useAuth } from "../auth";
 import { DataExportCard, DeleteAccountCard } from "../components/AccountPrivacy";
 import { RetentionCard } from "../components/RetentionCard";
@@ -11,7 +11,7 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
   const { me, setMe } = useAuth();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
 
   if (!policy?.notifications_enabled || !me) return null;
   const on = me.notify_on_completion ?? true;
@@ -24,7 +24,7 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
       const prefs = await api.updatePreferences({ notify_on_completion: next });
       setMe({ ...me, notify_on_completion: prefs.notify_on_completion });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     } finally {
       setBusy(false);
     }
@@ -34,8 +34,8 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
     <div className="card">
       <h2>{t("account.notify_title")}</h2>
       {error && (
-        <div className="alert error" role="alert">
-          {error}
+        <div className="alert error" role="alert" lang={error.lang}>
+          {error.text}
         </div>
       )}
       <label className="check">
@@ -68,7 +68,7 @@ export default function Account() {
   const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [policy, setPolicy] = useState<PrivacyPolicy | null>(null);
   const twofaHeading = useRef<HTMLHeadingElement>(null);
   const local = me?.auth_method === "local";
@@ -94,7 +94,7 @@ export default function Account() {
       const active = document.activeElement;
       if (active === trigger || active === document.body) twofaHeading.current?.focus();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("account.err_generic"));
+      setError(errorMessage(e, t("account.err_generic")));
     }
   }
 
@@ -155,8 +155,8 @@ export default function Account() {
         {/* Mounted before the message appears, so screen readers announce it. */}
         <div role="status">{msg && <div className="alert success">{msg}</div>}</div>
         {error && (
-          <div className="alert error" role="alert">
-            {error}
+          <div className="alert error" role="alert" lang={error.lang}>
+            {error.text}
           </div>
         )}
 

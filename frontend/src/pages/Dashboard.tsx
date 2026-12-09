@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, ApiError, uploadToStorage, type Capabilities, type Job } from "../api";
+import { api, ApiError, errorMessage, uploadToStorage, type Capabilities, type Job, type Message } from "../api";
 import { formatBytes, formatDate } from "../format";
 import { useI18n } from "../i18n";
 import { deletionDate } from "../retention";
@@ -37,7 +37,7 @@ export default function Dashboard() {
   const [formats, setFormats] = useState<string[]>(["txt"]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -90,8 +90,8 @@ export default function Dashboard() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) return setError(t("dashboard.err_no_file"));
-    if (formats.length === 0) return setError(t("dashboard.err_no_format"));
+    if (!file) return setError({ text: t("dashboard.err_no_file") });
+    if (formats.length === 0) return setError({ text: t("dashboard.err_no_format") });
     setBusy(true);
     setError(null);
     setProgress(0);
@@ -115,7 +115,7 @@ export default function Dashboard() {
       nav(`/jobs/${job.id}`);
     } catch (err) {
       setProgress(null);
-      setError(err instanceof ApiError ? err.message : t("dashboard.err_generic"));
+      setError(errorMessage(err, t("dashboard.err_generic")));
     } finally {
       setBusy(false);
     }
@@ -150,8 +150,8 @@ export default function Dashboard() {
       <div className="card">
         <h2>{t("dashboard.new_title")}</h2>
         {error && (
-          <div className="alert error" role="alert">
-            {error}
+          <div className="alert error" role="alert" lang={error.lang}>
+            {error.text}
           </div>
         )}
 

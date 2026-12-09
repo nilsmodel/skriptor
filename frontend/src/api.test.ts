@@ -128,6 +128,7 @@ describe("responses", () => {
       message: "Zu viele Versuche",
       detail: "Zu viele Versuche",
       reason: "rate_limited",
+      serverDetail: true,
     });
   });
 
@@ -139,16 +140,31 @@ describe("responses", () => {
       message: "Fehler 422",
       detail,
       reason: null,
+      serverDetail: true,
     });
   });
 
+  // Such a body is not one of the server's own (German) texts.
   it("use the whole body as detail when it has no detail field", async () => {
     reply = () => json({ error: "boom" }, 500);
-    await expect(api.adminUsers()).rejects.toMatchObject({ message: "Fehler 500", detail: { error: "boom" } });
+    await expect(api.adminUsers()).rejects.toMatchObject({
+      message: "Fehler 500",
+      detail: { error: "boom" },
+      serverDetail: false,
+    });
     reply = () => new Response("Bad Gateway", { status: 502 });
-    await expect(api.adminUsers()).rejects.toMatchObject({ message: "Bad Gateway", detail: "Bad Gateway" });
+    await expect(api.adminUsers()).rejects.toMatchObject({
+      message: "Bad Gateway",
+      detail: "Bad Gateway",
+      serverDetail: false,
+    });
     reply = () => new Response("", { status: 503 });
-    await expect(api.adminUsers()).rejects.toMatchObject({ status: 503, message: "Fehler 503", detail: null });
+    await expect(api.adminUsers()).rejects.toMatchObject({
+      status: 503,
+      message: "Fehler 503",
+      detail: null,
+      serverDetail: false,
+    });
   });
 });
 
@@ -231,8 +247,14 @@ describe("errorText", () => {
   });
 
   it("joins the messages of a validation error without pydantic's prefix", () => {
-    const detail = [{ msg: "Value error, too short" }, null, "text", { loc: ["x"] }, { msg: "not a number" }];
+    const detail = [{ msg: "Value error, too short" }, null, { loc: ["x"] }, { msg: "not a number" }];
     expect(errorText(apiError(detail), "fallback")).toBe("too short not a number");
+  });
+
+  it("joins a list of plain messages (the password rules)", () => {
+    expect(errorText(apiError(["Too short.", "", "Found in a data breach."]), "fallback")).toBe(
+      "Too short. Found in a data breach.",
+    );
   });
 
   it("falls back for a validation error without messages", () => {
@@ -249,7 +271,7 @@ describe("errorText", () => {
 // The server's messages are German in an English interface too: they carry
 // their language, so screen readers do not read them with an English voice.
 describe("errorMessage", () => {
-  const apiError = (detail: unknown) => new ApiError(400, "Fehler 400", detail, null);
+  const apiError = (detail: unknown) => new ApiError(400, "Fehler 400", detail, null, true);
 
   it("marks the server's own words as German", () => {
     expect(SERVER_LANG).toBe("de");
@@ -257,15 +279,36 @@ describe("errorMessage", () => {
       text: "Passwort ist falsch",
       lang: "de",
     });
-    expect(errorMessage(apiError([{ msg: "Value error, zu lang" }]), "Unexpected error")).toEqual({
-      text: "zu lang",
+    // The password rules.
+    expect(errorMessage(apiError(["Passwort zu kurz.", "Passwort geleakt."]), "Unexpected error")).toEqual({
+      text: "Passwort zu kurz. Passwort geleakt.",
       lang: "de",
     });
+  });
+
+  // Request validation mixes Pydantic's English messages with German rules.
+  it("leaves the messages of a validation error unmarked", () => {
+    const detail = [{ type: "string_too_short", msg: "String should have at least 6 characters" }];
+    expect(errorMessage(apiError(detail), "Unexpected error")).toEqual({
+      text: "String should have at least 6 characters",
+    });
+    expect(errorMessage(apiError(["Zu kurz.", { msg: "Field required" }]), "Unexpected error")).toEqual({
+      text: "Zu kurz. Field required",
+    });
+  });
+
+  // Starlette answers an unhandled exception in English plain text.
+  it("leaves a body without the API's detail unmarked", async () => {
+    reply = () => new Response("Internal Server Error", { status: 500 });
+    const err = await api.adminUsers().catch((e: unknown) => e);
+    expect(errorMessage(err, "Unexpected error")).toEqual({ text: "Internal Server Error" });
   });
 
   it("leaves the translated fallback in the page's language", () => {
     expect(errorMessage(new Error("network down"), "Unexpected error")).toEqual({ text: "Unexpected error" });
     expect(errorMessage(apiError({ code: 1 }), "Unexpected error")).toEqual({ text: "Unexpected error" });
+    expect(errorMessage(apiError(null), "Unexpected error")).toEqual({ text: "Unexpected error" });
+    expect(errorMessage(apiError([""]), "Unexpected error")).toEqual({ text: "Unexpected error" });
   });
 });
 

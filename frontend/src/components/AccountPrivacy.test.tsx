@@ -79,7 +79,10 @@ describe("Data export", () => {
     );
     renderCard(<DataExportCard />);
     fireEvent.click(screen.getByRole("button", { name: "Daten exportieren" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Stündliches Limit für Datenexporte erreicht.");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Stündliches Limit für Datenexporte erreicht.");
+    // Marked as the server's German, whatever the page's language (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(nav.startDownload).not.toHaveBeenCalled();
   });
 });
@@ -137,6 +140,7 @@ describe("Account deletion: local account", () => {
     fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: "Konto endgültig löschen" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Passwort ist falsch");
+    expect(screen.getByRole("alert")).toHaveAttribute("lang", "de");
     expect(nav.goTo).not.toHaveBeenCalled();
   });
 

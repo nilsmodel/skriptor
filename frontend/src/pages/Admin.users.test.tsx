@@ -107,16 +107,21 @@ describe("Admin: user list", () => {
     expect(within(other).getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
-  it("shows the server's message when the list cannot be loaded", async () => {
-    listAnswer = async () => json({ detail: "Admin role required" }, 403);
+  it("shows the server's message, in German, when the list cannot be loaded", async () => {
+    listAnswer = async () => json({ detail: "Adminrechte erforderlich" }, 403);
     renderAdmin();
-    expect(await screen.findByText("Admin role required")).toHaveClass("alert", "error");
+    const alert = await screen.findByText("Adminrechte erforderlich");
+    expect(alert).toHaveClass("alert", "error");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
   });
 
   it("shows a generic error when the list cannot be reached", async () => {
     listAnswer = failure;
     renderAdmin();
-    expect(await screen.findByText("Failed to load.")).toHaveClass("alert", "error");
+    const alert = await screen.findByText("Failed to load.");
+    expect(alert).toHaveClass("alert", "error");
+    expect(alert).not.toHaveAttribute("lang");
   });
 
   it("opens the waiting accounts from the admins' mail link, also when none is left", async () => {

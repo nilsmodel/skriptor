@@ -68,6 +68,8 @@ describe("Data export: errors", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export my data" }));
     expect(await screen.findByText("Action failed.")).toHaveClass("alert", "error");
     expect(screen.getByRole("alert")).toHaveTextContent("Action failed.");
+    // The translated fallback is in the page's language.
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
     expect(nav.startDownload).not.toHaveBeenCalled();
     expect(screen.queryByText("The download has started.")).toBeNull();
   });
@@ -128,6 +130,7 @@ describe("Account deletion: form", () => {
     expect(await screen.findByText("Action failed.")).toHaveClass("alert", "error");
     // Announced: focus stays on the button, which only changes back from "Deleting …".
     expect(screen.getByRole("alert")).toHaveTextContent("Action failed.");
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
     expect(screen.getByRole("button", { name: "Delete account permanently" })).toBeEnabled();
     expect(nav.goTo).not.toHaveBeenCalled();
   });
@@ -151,12 +154,15 @@ describe("Account deletion: export first", () => {
     expect(deletions()).toEqual([]);
   });
 
-  it("shows the export's error next to its button", async () => {
-    exportAnswer = async () => json({ detail: "Hourly export limit reached." }, 429);
+  it("shows the export's error next to its button, in the server's German", async () => {
+    exportAnswer = async () => json({ detail: "Stündliches Limit für Datenexporte erreicht." }, 429);
     renderCard(<DeleteAccountCard openInitially />);
     const form = screen.getByRole("form", { name: "Delete account" });
     fireEvent.click(within(form).getByRole("button", { name: "Export my data" }));
-    expect(await within(form).findByRole("alert")).toHaveTextContent("Hourly export limit reached.");
+    const alert = await within(form).findByRole("alert");
+    expect(alert).toHaveTextContent("Stündliches Limit für Datenexporte erreicht.");
+    // German on the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(nav.startDownload).not.toHaveBeenCalled();
   });
 });

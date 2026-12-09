@@ -4,9 +4,10 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   api,
-  errorText,
+  errorMessage,
   type AdminSettings,
   type LifecycleStatus,
+  type Message,
   type RetentionPolicy,
   type RetentionPreview,
   type RetentionRuns,
@@ -47,7 +48,7 @@ export default function RetentionSettings() {
   const [runs, setRuns] = useState<RetentionRuns | null>(null);
   const [lifecycle, setLifecycle] = useState<LifecycleStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const apply = useCallback((s: AdminSettings) => {
@@ -76,7 +77,7 @@ export default function RetentionSettings() {
       try {
         apply(await api.adminSettings());
       } catch (e) {
-        setError(errorText(e, t("retention.load_error")));
+        setError(errorMessage(e, t("retention.load_error")));
       }
     })();
     loadRuns();
@@ -105,7 +106,7 @@ export default function RetentionSettings() {
     try {
       await fn();
     } catch (e) {
-      setError(errorText(e, t("account.err_generic")));
+      setError(errorMessage(e, t("account.err_generic")));
     } finally {
       setBusy(false);
     }
@@ -189,7 +190,13 @@ export default function RetentionSettings() {
     return (
       <div className="card">
         <h2>{t("retention.title")}</h2>
-        {error ? <div className="alert error">{error}</div> : <span className="spinner" />}
+        {error ? (
+          <div className="alert error" lang={error.lang}>
+            {error.text}
+          </div>
+        ) : (
+          <span className="spinner" />
+        )}
       </div>
     );
   }
@@ -212,8 +219,8 @@ export default function RetentionSettings() {
       <h2>{t("retention.title")}</h2>
       <p className="hint lead">{t("retention.intro")}</p>
       {error && (
-        <div className="alert error" role="alert">
-          {error}
+        <div className="alert error" role="alert" lang={error.lang}>
+          {error.text}
         </div>
       )}
       {info && (

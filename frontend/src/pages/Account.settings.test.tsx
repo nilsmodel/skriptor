@@ -210,15 +210,17 @@ describe("Account: two-factor authentication", () => {
     expect(screen.getByRole("heading", { name: "Two-factor authentication (2FA)" })).toHaveFocus();
   });
 
-  it("shows the server's refusal and keeps 2FA on", async () => {
+  it("shows the server's refusal, in German, and keeps 2FA on", async () => {
     auth.me = { ...LOCAL, totp_enabled: true };
-    answer = async () => json({ detail: "Invalid code" }, 400);
+    answer = async () => json({ detail: "Code ungültig" }, 400);
     renderAccount();
     const twofa = card("Two-factor authentication (2FA)");
     const disable = within(twofa).getByRole("button", { name: "Disable" });
     press(disable);
-    expect(await within(twofa).findByText("Invalid code")).toHaveClass("alert", "error");
-    expect(within(twofa).getByRole("alert")).toHaveTextContent("Invalid code");
+    expect(await within(twofa).findByText("Code ungültig")).toHaveClass("alert", "error");
+    expect(within(twofa).getByRole("alert")).toHaveTextContent("Code ungültig");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(within(twofa).getByRole("alert")).toHaveAttribute("lang", "de");
     // The button is still there to try again: focus stays on it.
     expect(disable).toHaveFocus();
     expect(auth.setMe).not.toHaveBeenCalled();
@@ -233,6 +235,7 @@ describe("Account: two-factor authentication", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     const twofa = card("Two-factor authentication (2FA)");
     expect(await within(twofa).findByRole("alert")).toHaveTextContent("Action failed.");
+    expect(within(twofa).getByRole("alert")).not.toHaveAttribute("lang");
     expect(within(twofa).getByRole("button", { name: "Set up two-factor authentication" })).toBeInTheDocument();
   });
 });
@@ -266,13 +269,14 @@ describe("Account: notification preference", () => {
   });
 
   it("shows the server's message when the preference cannot be saved", async () => {
-    answer = async () => json({ detail: "Preferences are read-only" }, 409);
+    answer = async () => json({ detail: "Einstellungen sind schreibgeschützt" }, 409);
     renderAccount();
     fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
     const notify = card("Notifications");
-    expect(await within(notify).findByText("Preferences are read-only")).toHaveClass("alert", "error");
+    expect(await within(notify).findByText("Einstellungen sind schreibgeschützt")).toHaveClass("alert", "error");
     // Announced: the switch itself stays as it was.
-    expect(within(notify).getByRole("alert")).toHaveTextContent("Preferences are read-only");
+    expect(within(notify).getByRole("alert")).toHaveTextContent("Einstellungen sind schreibgeschützt");
+    expect(within(notify).getByRole("alert")).toHaveAttribute("lang", "de");
     expect(auth.setMe).not.toHaveBeenCalled();
   });
 
@@ -282,6 +286,8 @@ describe("Account: notification preference", () => {
     };
     renderAccount();
     fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
-    expect(await within(card("Notifications")).findByRole("alert")).toHaveTextContent("Action failed.");
+    const alert = await within(card("Notifications")).findByRole("alert");
+    expect(alert).toHaveTextContent("Action failed.");
+    expect(alert).not.toHaveAttribute("lang");
   });
 });

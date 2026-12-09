@@ -72,6 +72,18 @@ describe("Admin: saving pilot mode", () => {
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toBeEnabled();
     expect(screen.queryByRole("status")).toBeNull();
+    // Request validation: Pydantic's messages are English, so no German lang.
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
+  });
+
+  it("marks the server's own refusal as German", async () => {
+    saved = async () => json({ detail: "CSRF-Prüfung fehlgeschlagen" }, 403);
+    renderCard();
+    fireEvent.click(await box());
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("CSRF-Prüfung fehlgeschlagen");
+    // German on the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
   });
 
   it("shows a generic error when the server cannot be reached", async () => {
@@ -81,5 +93,6 @@ describe("Admin: saving pilot mode", () => {
     renderCard();
     fireEvent.click(await box());
     expect(await screen.findByText("Action failed.")).toHaveClass("alert", "error");
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
   });
 });

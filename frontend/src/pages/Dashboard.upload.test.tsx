@@ -235,13 +235,16 @@ describe("Dashboard: new transcription", () => {
   });
 
   it("shows the server's message when the job cannot be created, and keeps the file", async () => {
-    created = () => json({ detail: "The recording is longer than 60 minutes." }, 422);
+    created = () => json({ detail: "Datei überschreitet das Größenlimit" }, 413);
     renderDashboard();
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
     fireEvent.click(submitButton());
 
     // Announced at once: focus stays on the start button, away from the message.
-    expect(await screen.findByRole("alert")).toHaveTextContent("The recording is longer than 60 minutes.");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Datei überschreitet das Größenlimit");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(screen.queryByText(/Uploading/)).toBeNull();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.getByText("talk.wav")).toBeInTheDocument();
@@ -255,6 +258,7 @@ describe("Dashboard: new transcription", () => {
     fireEvent.click(submitButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The file could not be processed.");
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
     expect(screen.queryByText(/Uploading/)).toBeNull();
     expect(jobPosts()).toEqual([]);
   });

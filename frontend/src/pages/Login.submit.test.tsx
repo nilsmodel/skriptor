@@ -170,11 +170,14 @@ describe("Login: password sign-in", () => {
     ]);
   });
 
-  it("shows the server's refusal and stays on the page", async () => {
-    responses = [async () => json({ detail: "Invalid email or password" }, 401)];
+  it("shows the server's refusal, in German, and stays on the page", async () => {
+    responses = [async () => json({ detail: "E-Mail oder Passwort ungültig" }, 401)];
     renderLogin();
     signIn("person@example.com", "wrong");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("E-Mail oder Passwort ungültig");
+    // The server writes German also to the English page (WCAG 3.1.2).
+    expect(alert).toHaveAttribute("lang", "de");
     expect(screen.queryByLabelText("Verification code (authenticator app)")).toBeNull();
     expect(auth.setMe).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
@@ -198,6 +201,17 @@ describe("Login: password sign-in", () => {
     renderLogin();
     signIn();
     expect(await screen.findByText("Unexpected error.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).not.toHaveAttribute("lang");
+  });
+
+  // Starlette answers an unhandled exception in English plain text.
+  it("does not mark the plain text of a server crash as German", async () => {
+    responses = [async () => new Response("Internal Server Error", { status: 500 })];
+    renderLogin();
+    signIn();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/^Internal Server Error$/);
+    expect(alert).not.toHaveAttribute("lang");
   });
 
   it("shows that it is signing in and blocks a second submit", async () => {

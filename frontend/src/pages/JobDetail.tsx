@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, errorText, type Job } from "../api";
+import { api, ApiError, errorMessage, SERVER_LANG, type Job, type Message } from "../api";
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 
@@ -16,7 +16,7 @@ export default function JobDetail() {
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   // 410 Gone: the result file no longer exists (retention, a lifecycle rule).
   const [transcriptGone, setTranscriptGone] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Message | null>(null);
   // Cancel removes its own button: focus goes to the title, next to the status.
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -79,8 +79,8 @@ export default function JobDetail() {
     } catch (e) {
       setNotice(
         e instanceof ApiError && e.status === 410
-          ? t("retention.file_gone")
-          : errorText(e, t("account.err_generic")),
+          ? { text: t("retention.file_gone") }
+          : errorMessage(e, t("account.err_generic")),
       );
     }
   }
@@ -145,8 +145,9 @@ export default function JobDetail() {
           </div>
         )}
 
+        {/* Written by the worker, in German like every text of the server. */}
         {job.error && (
-          <div className="alert error" style={{ marginTop: "1rem" }}>
+          <div className="alert error" style={{ marginTop: "1rem" }} lang={SERVER_LANG}>
             {job.error}
           </div>
         )}
@@ -216,8 +217,8 @@ export default function JobDetail() {
         <div className="card">
           <h2>{t("job.download_title")}</h2>
           {notice && (
-            <div className="alert error" role="alert">
-              {notice}
+            <div className="alert error" role="alert" lang={notice.lang}>
+              {notice.text}
             </div>
           )}
           {job.artifacts.length === 0 ? (
