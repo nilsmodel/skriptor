@@ -60,6 +60,9 @@ describe("JobDetail: loading", () => {
     current = () => json({ detail: "Not Found" }, 404);
     renderJob();
     expect(await screen.findByText("Transcription not found.")).toHaveClass("alert", "error");
+    // It replaces the spinner: announced, like the page's other errors.
+    expect(screen.getByRole("alert")).toHaveTextContent("Transcription not found.");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("keeps waiting when the job cannot be loaded for another reason", async () => {

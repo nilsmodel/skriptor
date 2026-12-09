@@ -84,6 +84,8 @@ describe("Retention periods page", () => {
     response = json({ detail: "boom" }, 500);
     renderPage();
     expect(await screen.findByText("Die Fristen konnten nicht geladen werden.")).toBeInTheDocument();
+    // It replaces the spinner: announced, like the other pages' errors.
+    expect(screen.getByRole("alert")).toHaveTextContent("Die Fristen konnten nicht geladen werden.");
     expect(screen.queryByRole("status")).toBeNull();
   });
 

@@ -41,7 +41,11 @@ export default function RetentionInfo() {
           </div>
           <h1>{t("retention_page.title")}</h1>
           <p className="sub">{t("retention_page.intro", { app: branding.name })}</p>
-          {failed && <div className="alert error">{t("retention_page.load_error")}</div>}
+          {failed && (
+            <div className="alert error" role="alert">
+              {t("retention_page.load_error")}
+            </div>
+          )}
           {!policy && !failed && <Spinner />}
         </div>
         <RetentionCard me={me} policy={policy} title={t("retention_page.card_title")} />

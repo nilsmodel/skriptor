@@ -111,6 +111,8 @@ describe("RetentionSettings: loading", () => {
     renderCard();
     const box = await screen.findByText("Datenbank nicht erreichbar");
     expect(box).toHaveClass("alert", "error");
+    // It takes the spinner's place: announced like the card's other errors.
+    expect(screen.getByRole("alert")).toBe(box);
     // The server writes German also to the English page (WCAG 3.1.2).
     expect(box).toHaveAttribute("lang", "de");
     expect(screen.getByRole("heading", { name: "Retention & deletion" })).toBeInTheDocument();
@@ -121,6 +123,7 @@ describe("RetentionSettings: loading", () => {
     getSettings = failure;
     renderCard();
     expect(await screen.findByText("The retention settings could not be loaded.")).not.toHaveAttribute("lang");
+    expect(screen.getByRole("alert")).toHaveTextContent("The retention settings could not be loaded.");
     expect(document.querySelector(".spinner")).toBeNull();
   });
 

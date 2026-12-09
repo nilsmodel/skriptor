@@ -192,7 +192,7 @@ export default function RetentionSettings() {
       <div className="card">
         <h2>{t("retention.title")}</h2>
         {error ? (
-          <div className="alert error" lang={error.lang}>
+          <div className="alert error" role="alert" lang={error.lang}>
             {error.text}
           </div>
         ) : (

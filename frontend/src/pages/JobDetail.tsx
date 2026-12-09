@@ -98,7 +98,12 @@ export default function JobDetail() {
     nav("/");
   }
 
-  if (error) return <div className="alert error">{error}</div>;
+  if (error)
+    return (
+      <div className="alert error" role="alert">
+        {error}
+      </div>
+    );
   if (!job) return <Spinner />;
 
   const params = job.params as Record<string, unknown>;
