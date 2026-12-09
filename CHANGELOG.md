@@ -32,6 +32,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   references in `backend/tests/test_docs_languages.py` reads only the text
   of an HTML page, not its attributes.
 
+### Changed
+
+- CI: actions/setup-node 7.1.0 → 7.2.0 (pinned by commit SHA): fixes for
+  resolving Node versions and GitHub API rate limits.
+
 ### Fixed
 
 - A test of the retention preview looked for the host name `example.com` in
