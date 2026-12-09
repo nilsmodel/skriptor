@@ -187,7 +187,7 @@ async def test_preview_lists_inactive_accounts_for_the_admin_only(
     assert body["inactive_accounts"][0]["id"] == oldest.id_str
     assert body["inactive_accounts_truncated"] is True
     # The addresses go to the response only: no audit row, no run log.
-    assert not any("example.com" in str(a.detail) for a in _audit_rows())
+    assert not any("@example.com" in str(a.detail) for a in _audit_rows())
     assert _runs() == []
 
 

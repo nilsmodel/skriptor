@@ -7,6 +7,17 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A test of the retention preview looked for the host name `example.com` in
+  audit rows to show that no fixture address was logged there. GitHub's
+  CodeQL scan reported this as incomplete URL sanitization
+  (`py/incomplete-url-substring-sanitization`), a rule that flags any such
+  substring test of a host name, whatever it is for. The test now looks for
+  `@example.com`, which every fixture address contains, and a unit test
+  (`backend/tests/test_sast_suppressions.py`) keeps host names out of
+  substring tests in the Python code. No application code changed.
+
 ## [0.3.0] — 2026-12-09
 
 ### Upgrading from 0.2.0

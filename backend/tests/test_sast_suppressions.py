@@ -348,3 +348,76 @@ def test_one_literal_password_per_call_and_function_at_most():
         for line, names in _crowded(path.read_text())
     ]
     assert crowded == []
+
+
+# CodeQL's py/incomplete-url-substring-sanitization (IncompleteUrlSubstringSanitization.ql)
+# reports any string literal that looks like a host name or URL and is tested with `in`,
+# startswith or endswith, whatever the test is for: no data flow, also in tests.
+_TLDS = "com|org|edu|gov|uk|net|io"
+_HOST_LIKE = (
+    re.compile(rf"([a-z]*:?//)?\.?([a-z0-9-]+\.)+({_TLDS})(:[0-9]+)?/?", re.IGNORECASE),
+    re.compile(r"https?://([a-z0-9-]+\.)+([a-z]+)(:[0-9]+)?/?", re.IGNORECASE),
+)
+_SAFE_PREFIX = re.compile(r"https?://[.a-z0-9-]+/.*", re.IGNORECASE)  # up to the path
+_SAFE_SUFFIX = re.compile(r"\.([a-z0-9-]+)(\.[a-z0-9-]+)+", re.IGNORECASE)  # from a dot
+
+
+def _host_like(node: ast.AST) -> str | None:
+    # CodeQL's StringLiteral is a str or a bytes literal.
+    if isinstance(node, ast.Constant) and isinstance(node.value, str | bytes):
+        text = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
+        if any(p.fullmatch(text) for p in _HOST_LIKE):
+            return text
+    return None
+
+
+def _host_substring_tests(source: str) -> list[tuple[int, str]]:
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Compare):
+            lefts = [node.left, *node.comparators[:-1]]
+            for left, op in zip(lefts, node.ops, strict=True):
+                if isinstance(op, ast.In) and (host := _host_like(left)):
+                    found.append((node.lineno, host))
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args:
+            host, method = _host_like(node.args[0]), node.func.attr
+            if host and (
+                (method == "startswith" and not _SAFE_PREFIX.fullmatch(host))
+                or (method == "endswith" and not _SAFE_SUFFIX.fullmatch(host))
+            ):
+                found.append((node.lineno, host))
+    return found
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        ('"example.com" in text\n', [(1, "example.com")]),
+        ('b"example.com" in body\n', [(1, "example.com")]),
+        ('"https://example.dev" in url\n', [(1, "https://example.dev")]),
+        ('url.startswith("https://example.org")\n', [(1, "https://example.org")]),
+        ('host.endswith("example.org")\n', [(1, "example.org")]),
+        # Not reported: an address, a negated test, a prefix up to the path, a suffix from
+        # a dot, and a literal that is the tested text instead of the pattern.
+        ('"@example.com" in text\n', []),
+        ('"example.com" not in text\n', []),
+        ('url.startswith("https://example.org/")\n', []),
+        ('host.endswith(".example.org")\n', []),
+        ('"example.com".endswith(suffix)\n', []),
+    ],
+)
+def test_host_names_tested_as_substrings_are_found(source, found):
+    assert _host_substring_tests(source) == found
+
+
+def test_no_python_file_tests_for_a_host_name_as_a_substring():
+    # GitHub's CodeQL scan would report each one; a test that looks for fixture addresses
+    # in output matches "@example.com", not the host name.
+    files = [name for name in _tracked() if name.endswith(".py") and (REPO / name).is_file()]
+    assert len(files) > 100
+    found = [
+        f"{name}:{line} {host!r}"
+        for name in files
+        for line, host in _host_substring_tests((REPO / name).read_text(encoding="utf-8"))
+    ]
+    assert found == []
