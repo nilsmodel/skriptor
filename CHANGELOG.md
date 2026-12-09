@@ -1364,7 +1364,9 @@ installation.
   Prometheus images, and the upstream rebuilds that close them once they are
   past the 7-day cooldown. **CPU worker:** the Debian findings without a fix
   (ffmpeg, libxml2) and how decoding is bounded. **GitHub Actions:** the npm
-  packages bundled in the pinned actions. Also the Go modules of
+  packages bundled in the pinned actions. **SAST tools:** the advisories of
+  the dependencies Semgrep pins (mcp, wcmatch, OpenTelemetry), which the scan
+  does not reach. Also the Go modules of
   Alpine-packaged programs (MinIO, `mcli`, age), which Trivy does not report.
   A closing table lists every known advisory that stays open, why, and what
   closes it.

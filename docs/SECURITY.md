@@ -747,6 +747,19 @@ Code Scanning steht diesem privaten Repository nicht zur Verfügung.
   `no-new-privileges` und read-only Rootfs. Schließen: Sobald trixie-security einen Fix bringt,
   holt ihn ein Neubau mit neuem `OS_UPGRADE_CACHE_BUST` ([OPERATIONS.md](OPERATIONS.md),
   „Sicherheitsupdates beim Neubau“); die CI baut so bei jedem Lauf.
+- **Abhängigkeiten der SAST-Werkzeuge** (`ci/requirements-sast.txt`, nur im CI-Job `sast`):
+  Semgrep 1.187.0 pinnt `mcp==1.29.0`, `opentelemetry-api~=1.37.0` und `wcmatch~=8.3`, und für
+  alle drei gibt es Advisories. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
+  GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv): Lücken im OAuth-Client, in der
+  Bearer-Prüfung, den HTTP-Transporten und den Sitzungen des MCP-Servers; `semgrep scan` startet
+  weder einen MCP-Server noch einen MCP-Client. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf):
+  polynomielle Laufzeit beim Abgleich eines präparierten Dateinamens mit Mustern aus mehreren
+  `*`; schlimmstenfalls bremst ein solcher Dateiname in einem Pull Request den Job bis zu seinem
+  Zeitlimit von 15 Minuten. OpenTelemetry 1.37.0 (GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h):
+  Parsen von `traceparent`/`tracestate` aus fremden Anfragen, die das CLI nicht entgegennimmt;
+  Semgrep 1.188.0 bringt 1.45.2 und wird nach der Karenz (ab 2026-12-10) übernommen. mcp 1.30.0
+  und wcmatch 11.2 schließt erst ein Semgrep-Release, das die Pins lockert; die Alerts werden bis
+  dahin mit diesem Grund geschlossen.
 - **Abhängigkeiten in den GitHub Actions**: Die per SHA gepinnten Actions bringen npm-Pakete in
   ihren Bundles mit, die weder Dependabot-Alerts noch die Audits der CI sehen: actions/checkout
   v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 und
@@ -761,7 +774,7 @@ Code Scanning steht diesem privaten Repository nicht zur Verfügung.
 
 ### Übersicht: bekannte, derzeit nicht behebbare Advisories
 
-Stand 2026-12-08; Begründung und Erreichbarkeit stehen in den Punkten oben. Passende
+Stand 2026-12-09; Begründung und Erreichbarkeit stehen in den Punkten oben. Passende
 GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 
 | Komponente | Advisories | Warum offen | Schließt sich mit |
@@ -778,6 +791,7 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
 | whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
 | npm-Pakete in den GitHub Actions | u. a. GHSA-2m5v-pch6-74hx (undici in setup-node 7.1.0) und weitere undici-, fast-xml-parser-, minimatch-, tar-Advisories | keine neueren Action-Releases; setup-node 7.2.0 noch in der Karenz | setup-node 7.2.0 ab 2026-12-09, übrige Action-Releases |
+| Semgrep-Abhängigkeiten im CI-Job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf; OpenTelemetry: GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 pinnt mcp 1.29.0 und wcmatch 8.x; MCP-Code läuft im Scan nicht, wcmatch bremst schlimmstenfalls den Job | OpenTelemetry: Semgrep 1.188.0 ab 2026-12-10; mcp/wcmatch: Semgrep-Release mit gelockerten Pins |
 
 ## Adversariale Reviews & Restrisiken
 
