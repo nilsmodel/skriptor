@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, type PrivacyPolicy } from "../api";
 import { useAuth } from "../auth";
@@ -70,6 +70,7 @@ export default function Account() {
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [policy, setPolicy] = useState<PrivacyPolicy | null>(null);
+  const twofaHeading = useRef<HTMLHeadingElement>(null);
   const local = me?.auth_method === "local";
 
   useEffect(() => {
@@ -82,8 +83,16 @@ export default function Account() {
   async function run(fn: () => Promise<void>) {
     setError(null);
     setMsg(null);
+    // Usually the button that started the step.
+    const trigger = document.activeElement;
     try {
       await fn();
+      // Each step replaces the button just pressed: keep focus in the card,
+      // ahead of what comes next, instead of dropping it to the page. Focus is
+      // still on that button, or already on the page if it is gone; anywhere
+      // else, the user has moved on while the request ran and keeps it there.
+      const active = document.activeElement;
+      if (active === trigger || active === document.body) twofaHeading.current?.focus();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("account.err_generic"));
     }
@@ -137,7 +146,9 @@ export default function Account() {
       </div>
 
       <div className="card">
-        <h2>{t("account.twofa_title")}</h2>
+        <h2 ref={twofaHeading} tabIndex={-1}>
+          {t("account.twofa_title")}
+        </h2>
         <p className="hint" style={{ marginTop: "-0.6rem" }}>
           {t("account.twofa_desc")}
         </p>

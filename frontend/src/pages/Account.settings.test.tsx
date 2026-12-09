@@ -62,6 +62,11 @@ function renderAccount() {
 }
 
 const card = (heading: string) => screen.getByRole("heading", { name: heading }).closest(".card") as HTMLElement;
+// A keyboard or screen reader user activates the button it has focused.
+const press = (button: HTMLElement) => {
+  button.focus();
+  fireEvent.click(button);
+};
 const value = (label: string) => screen.getByText(label, { selector: ".k" }).nextElementSibling!.textContent;
 
 describe("Account: overview", () => {
@@ -161,14 +166,61 @@ describe("Account: two-factor authentication", () => {
     expect(code).not.toHaveAttribute("placeholder");
   });
 
+  it("moves focus to the heading when a step replaces the button just pressed", async () => {
+    renderAccount();
+    const heading = screen.getByRole("heading", { name: "Two-factor authentication (2FA)" });
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    const twofa = card("Two-factor authentication (2FA)");
+
+    press(within(twofa).getByRole("button", { name: "Set up two-factor authentication" }));
+    expect(await within(twofa).findByText("FAKE-KEY")).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+
+    fireEvent.change(within(twofa).getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.change(within(twofa).getByLabelText("6-digit code"), { target: { value: "123456" } });
+    press(within(twofa).getByRole("button", { name: "Activate" }));
+    expect(await within(twofa).findByRole("status")).toHaveTextContent("Two-factor authentication enabled.");
+    expect(heading).toHaveFocus();
+  });
+
+  it("leaves focus alone when the user moved on while a step was running", async () => {
+    let release!: () => void;
+    answer = () =>
+      new Promise<Response>(
+        (resolve) => (release = () => resolve(json({ secret: "FAKE-KEY", provisioning_uri: "otpauth://totp/example" }))),
+      );
+    renderAccount();
+    const twofa = card("Two-factor authentication (2FA)");
+    press(within(twofa).getByRole("button", { name: "Set up two-factor authentication" }));
+    await waitFor(() => expect(requests.map((r) => r.path)).toContain("/auth/totp/setup"));
+    const elsewhere = screen.getByRole("link", { name: "Change password" });
+    elsewhere.focus();
+
+    release();
+    expect(await within(twofa).findByText("FAKE-KEY")).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("moves focus to the heading once 2FA is disabled", async () => {
+    auth.me = { ...LOCAL, totp_enabled: true };
+    renderAccount();
+    const twofa = card("Two-factor authentication (2FA)");
+    press(within(twofa).getByRole("button", { name: "Disable" }));
+    await waitFor(() => expect(within(twofa).getByRole("status")).toHaveTextContent("disabled."));
+    expect(screen.getByRole("heading", { name: "Two-factor authentication (2FA)" })).toHaveFocus();
+  });
+
   it("shows the server's refusal and keeps 2FA on", async () => {
     auth.me = { ...LOCAL, totp_enabled: true };
     answer = async () => json({ detail: "Invalid code" }, 400);
     renderAccount();
     const twofa = card("Two-factor authentication (2FA)");
-    fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
+    const disable = within(twofa).getByRole("button", { name: "Disable" });
+    press(disable);
     expect(await within(twofa).findByText("Invalid code")).toHaveClass("alert", "error");
     expect(within(twofa).getByRole("alert")).toHaveTextContent("Invalid code");
+    // The button is still there to try again: focus stays on it.
+    expect(disable).toHaveFocus();
     expect(auth.setMe).not.toHaveBeenCalled();
     expect(within(twofa).queryByText(/disabled\./)).toBeNull();
   });
