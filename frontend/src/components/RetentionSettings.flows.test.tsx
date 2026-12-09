@@ -153,7 +153,10 @@ describe("RetentionSettings: loading", () => {
 describe("RetentionSettings: saving", () => {
   it("switches deleting source recordings on completion off", async () => {
     renderCard();
-    const box = await screen.findByRole("checkbox", { name: "Delete once the job has finished" });
+    // The checkbox's own name does not say what is deleted: its group does.
+    const group = await screen.findByRole("group", { name: "Source recordings" });
+    const box = within(group).getByRole("checkbox", { name: "Delete once the job has finished" });
+    expect(box).toHaveAccessibleDescription(/^As soon as the job ends \(completed, failed or cancelled\)/);
     expect(box).toBeChecked();
     fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -178,8 +181,10 @@ describe("RetentionSettings: saving", () => {
     const confirm = vi.fn(() => true);
     vi.stubGlobal("confirm", confirm);
     renderCard();
-    fireEvent.change(await screen.findByLabelText("Mode"), { target: { value: "on" } });
-    expect(screen.getByText(/Takes effect only after activation/)).toBeInTheDocument();
+    const mode = await screen.findByRole("combobox", { name: "Mode" });
+    expect(mode).toHaveAccessibleDescription("Each run only counts what it would delete by the periods; nothing is deleted.");
+    fireEvent.change(mode, { target: { value: "on" } });
+    expect(mode).toHaveAccessibleDescription(/^Takes effect only after activation/);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     expect(previews()).toHaveLength(1);
@@ -300,6 +305,8 @@ describe("RetentionSettings: preview", () => {
     const box = await screen.findByTestId("retention-preview");
     expect(within(box).getByText("Nothing is due under these periods right now.")).toBeInTheDocument();
     expect(within(box).queryByText(/Accounts affected/)).toBeNull();
+    // Focus stays on the button: the total is also a status message.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Nothing is due under these periods right now\.$/);
 
     preview = previewWith({ accounts: 51 }, 51, {
       inactive_accounts: [{ id: "u1", email: "idle@example.com", last_activity_at: "2026-01-01T00:00:00Z" }],
@@ -307,6 +314,7 @@ describe("RetentionSettings: preview", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Calculate preview" }));
     expect(await within(box).findByText("idle@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^In total, 51 entries would be deleted or changed\.$/);
     expect(within(box).getByText("More accounts are affected; the 50 inactive for longest are shown.")).toBeInTheDocument();
   });
 

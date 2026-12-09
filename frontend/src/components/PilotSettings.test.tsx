@@ -66,7 +66,7 @@ describe("Admin: pilot mode card", () => {
         <PilotSettings />
       </I18nProvider>,
     );
-    expect(await screen.findByText("kaputt")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("kaputt");
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

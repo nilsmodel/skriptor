@@ -43,7 +43,11 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
       <h2>{t("pilot.title")}</h2>
       <p className="hint">{t("pilot.intro")}</p>
       {ssoEnabled === false && <div className="alert info">{t("pilot.no_sso")}</div>}
-      {error && <div className="alert error">{error}</div>}
+      {error && (
+        <div className="alert error" role="alert">
+          {error}
+        </div>
+      )}
       {info && (
         <div className="alert success" role="status">
           {info}
@@ -56,11 +60,12 @@ export default function PilotSettings({ ssoEnabled }: { ssoEnabled?: boolean }) 
               type="checkbox"
               checked={settings.pilot_mode}
               disabled={busy}
+              aria-describedby="pilot-hint"
               onChange={(e) => toggle(e.target.checked)}
             />
             <span>{t("pilot.label")}</span>
           </label>
-          <p className="hint">
+          <p className="hint" id="pilot-hint">
             {t("pilot.mail_hint")} {t("pilot.off_note")}
           </p>
           <p className="small muted" style={{ marginBottom: 0 }}>

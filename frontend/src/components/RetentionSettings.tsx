@@ -172,7 +172,10 @@ export default function RetentionSettings() {
     act(async () => {
       const candidate = draft ? fromDraft(draft) : null;
       if (!candidate) return;
-      setPreview(await api.previewRetention(candidate));
+      const p = await api.previewRetention(candidate);
+      setPreview(p);
+      // The card appears below the button without moving focus: announce its total.
+      setInfo(p.deletions === 0 ? t("retention.preview_nothing") : t("retention.preview_total", { n: p.deletions }));
     });
 
   const runNow = () =>
@@ -260,6 +263,7 @@ export default function RetentionSettings() {
               <label htmlFor="ret-mode">{t("retention.mode")}</label>
               <select
                 id="ret-mode"
+                aria-describedby="ret-mode-hint"
                 value={draft.mode}
                 onChange={(e) => setDraft({ ...draft, mode: e.target.value as PolicyDraft["mode"] })}
               >
@@ -267,7 +271,7 @@ export default function RetentionSettings() {
                 <option value="dry_run">{t("retention.mode_dry_run")}</option>
                 <option value="on">{t("retention.mode_on")}</option>
               </select>
-              <div className="hint">
+              <div className="hint" id="ret-mode-hint">
                 {t(
                   draft.mode === "on" && r.effective_mode !== "on"
                     ? "retention.mode_hint_pending"
@@ -275,17 +279,22 @@ export default function RetentionSettings() {
                 )}
               </div>
             </div>
-            <div className="field">
-              <span className="label">{t("retention.media_title")}</span>
+            <div className="field" role="group" aria-labelledby="ret-media-title">
+              <span className="label" id="ret-media-title">
+                {t("retention.media_title")}
+              </span>
               <label className="check">
                 <input
                   type="checkbox"
+                  aria-describedby="ret-media-hint"
                   checked={draft.media_delete_on_completion}
                   onChange={(e) => setDraft({ ...draft, media_delete_on_completion: e.target.checked })}
                 />
                 {t("retention.media_delete_on_completion")}
               </label>
-              <div className="hint">{t("retention.media_delete_on_completion_hint")}</div>
+              <div className="hint" id="ret-media-hint">
+                {t("retention.media_delete_on_completion_hint")}
+              </div>
             </div>
             {DAY_FIELDS.map((f) => (
               <div className="field" key={f}>

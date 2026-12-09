@@ -42,6 +42,13 @@ describe("Admin: saving pilot mode", () => {
     expect(screen.queryByText(/Single sign-on is not set up/)).toBeNull();
   });
 
+  it("describes the switch with what it does to mail and waiting accounts", async () => {
+    renderCard();
+    expect(await box()).toHaveAccessibleDescription(
+      /^If e-mail \(SMTP\) is set up, the admins get an e-mail .* keeps waiting accounts waiting until they are approved or rejected\.$/,
+    );
+  });
+
   it("blocks the switch while saving", async () => {
     let release: (r: Response) => void = () => {};
     saved = () => new Promise<Response>((resolve) => (release = resolve));
@@ -60,6 +67,8 @@ describe("Admin: saving pilot mode", () => {
     const checkbox = await box();
     fireEvent.click(checkbox);
     expect(await screen.findByText("pilot mode is fixed here")).toHaveClass("alert", "error");
+    // Focus stays on the unchanged checkbox: the reason must be announced.
+    expect(screen.getByRole("alert")).toHaveTextContent("pilot mode is fixed here");
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toBeEnabled();
     expect(screen.queryByRole("status")).toBeNull();
