@@ -23,6 +23,7 @@ from app.config import settings
 from app.db import SyncSessionLocal
 from app.models import User
 from app.security import totp
+from tests.conftest import TOTP_SECRET
 
 ORIGIN = "http://testserver"
 SID_COOKIE = settings.effective_cookie_name
@@ -103,7 +104,7 @@ def test_migration_0002_reencrypts_totp_secrets_and_back(create_user, caplog):
     secret_old, secret_new = pyotp.random_base32(), pyotp.random_base32()
     stored_old = create_user(totp_enabled=True, totp_secret_enc=_legacy_blob(secret_old))
     stored_new = create_user(totp_enabled=True, totp_secret_enc=totp.encrypt_secret(secret_new))
-    foreign = Fernet(Fernet.generate_key()).encrypt(b"JBSWY3DPEHPK3PXP")
+    foreign = Fernet(Fernet.generate_key()).encrypt(TOTP_SECRET.encode())
     unreadable = create_user(totp_enabled=True, totp_secret_enc=foreign)
     without = create_user()
 

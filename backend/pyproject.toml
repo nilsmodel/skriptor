@@ -87,6 +87,9 @@ addopts = "-q"
 # are disposed in the client fixture teardown (see tests/conftest.py).
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+# TOTP secrets in tests have the 160 bits the app generates (TOTP_SECRET in
+# tests/conftest.py). pyotp warns about a secret below 128 bits; that fails the test.
+filterwarnings = ["error::pyotp.InsecureSecretWarning"]
 
 [tool.coverage.run]
 # `coverage run -m pytest` from backend/: line and branch coverage of the app package.

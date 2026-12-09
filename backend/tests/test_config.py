@@ -1,10 +1,12 @@
 """Config derivations — cookie scoping, CORS origin, URLs (deploy-mode critical)."""
 
 import pathlib
+import warnings
 
 import pytest
 import yaml
 from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 from app.config import Settings
 
@@ -188,6 +190,24 @@ def test_empty_env_var_does_not_shadow_secret_file(tmp_path, monkeypatch, var, f
     # A non-empty .env value keeps precedence over the file.
     monkeypatch.setenv(var, "from-env")
     assert getattr(Settings(_secrets_dir=tmp_path), field) == "from-env"
+
+
+def test_missing_secrets_directory_is_left_out_without_a_warning(tmp_path, monkeypatch):
+    # Outside a container (a local run, these tests) /run/secrets does not exist:
+    # no secret files then, and no warning about it on every Settings().
+    monkeypatch.setenv("BRAND_NAME", "From Env")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        s = Settings(_secrets_dir=tmp_path / "missing")
+        Settings()  # /run/secrets, missing on a developer's machine and in CI
+    assert s.brand_name == "From Env"  # the other sources still apply
+    assert Settings.model_config["secrets_dir"] == "/run/secrets"
+
+
+def test_secrets_path_that_is_no_directory_still_fails(tmp_path):
+    (tmp_path / "secrets").write_text("")
+    with pytest.raises(SettingsError, match="must reference a directory"):
+        Settings(_secrets_dir=tmp_path / "secrets")
 
 
 def test_empty_env_var_without_secret_file_keeps_default(tmp_path, monkeypatch):

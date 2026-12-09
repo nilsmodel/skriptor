@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from app.privacy.policy import ENV_NAMES, env_values, normalize_mode, rule_violations
 
@@ -63,6 +64,25 @@ class Settings(BaseSettings):
         # them as absent so the secret file in /run/secrets (or the default) applies.
         env_ignore_empty=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Outside a container (a local alembic or app.manage run, the tests) there is
+        # no /run/secrets, and pydantic-settings warns about the missing directory on
+        # every Settings(). Without the directory there is no secret file to read, so
+        # the source is left out instead. A path that exists but is no directory
+        # still fails there.
+        secrets_dir = getattr(file_secret_settings, "secrets_dir", None)
+        if secrets_dir is not None and not Path(secrets_dir).exists():
+            return init_settings, env_settings, dotenv_settings
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     # ---- General ---------------------------------------------------------
     environment: str = "dev"  # dev | prod

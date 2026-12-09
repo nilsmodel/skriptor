@@ -27,6 +27,7 @@ from app.models import AppRole, AuditEvent, JobStatus
 from app.privacy import export
 from app.redis_client import sync_session_redis
 from app.security import totp
+from tests.conftest import TOTP_SECRET
 
 TRANSCRIPTS = settings.minio_bucket_transcripts
 ORIGIN = "http://testserver"
@@ -96,7 +97,7 @@ async def test_export_contains_the_accounts_data_and_nothing_else(
     client, create_user, create_job, login, csrf_headers, fake_minio
 ):
     # A stored (not yet confirmed) TOTP secret must not leave the server either.
-    secret_enc = totp.encrypt_secret("JBSWY3DPEHPK3PXP")
+    secret_enc = totp.encrypt_secret(TOTP_SECRET)
     user = create_user(email="person@example.com", totp_secret_enc=secret_enc)
     other = create_user(email="bystander@example.com")
     job = _transcript_job(create_job, fake_minio, user)
@@ -153,7 +154,7 @@ async def test_export_contains_the_accounts_data_and_nothing_else(
         "Fremder Text",
         "203.0.113.99",
         "argon2",
-        "JBSWY3DPEHPK3PXP",
+        TOTP_SECRET,
         secret_enc.decode(),
     ):
         assert needle.encode() not in everything, needle

@@ -29,6 +29,7 @@ from app.redis_client import sync_ratelimit_redis, sync_session_redis
 from app.security import csrf, totp
 from app.security.ratelimit import lockout_key
 from app.security.sessions import SessionData
+from tests.conftest import TOTP_SECRET
 
 UPLOADS = settings.minio_bucket_uploads
 TRANSCRIPTS = settings.minio_bucket_transcripts
@@ -211,7 +212,7 @@ async def test_anonymous_request_is_refused(client):
 async def test_two_factor_account_needs_the_code_too(
     client, create_user, login, csrf_headers, monkeypatch
 ):
-    secret = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
+    secret = TOTP_SECRET
     now = 1_700_000_010
     clock = SimpleNamespace(now=now)
     monkeypatch.setattr(totp, "time", SimpleNamespace(time=lambda: clock.now))

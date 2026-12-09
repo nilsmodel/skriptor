@@ -140,6 +140,10 @@ _TABLES = (
 ORIGIN = "http://testserver"
 BASE_URL = "http://testserver"
 COMMON_PASSWORD = "Sup3rSecret-Passw0rd!"  # noqa: S105 — test credential  # nosec B105
+# A TOTP secret of 160 bits like the ones app.security.totp.generate_secret() makes:
+# the published example JBSWY3DPEHPK3PXP twice (once is 80 bits, and pyotp warns
+# about any secret below 128).
+TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # noqa: S105 — test secret  # nosec B105
 CSRF_COOKIE = settings.effective_csrf_cookie_name  # "__Host-csrftoken"
 SID_COOKIE = settings.effective_cookie_name  # "__Host-sid"
 

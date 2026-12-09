@@ -12,12 +12,13 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from app.config import settings
 from app.security import totp
+from tests.conftest import TOTP_SECRET
 
 pytestmark = pytest.mark.unit
 
 # Fixed secret + clock: the codes for the steps -3..+3 around _NOW are all distinct,
 # so no assertion below depends on luck.
-_SECRET = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
+_SECRET = TOTP_SECRET
 _NOW = 1_700_000_010
 _STEP = 30
 
@@ -50,7 +51,7 @@ def test_new_secrets_use_the_totp_subkey():
 
 def test_foreign_secret_raises_invalid_token():
     # e.g. app_secret_key changed or the database comes from another instance
-    foreign = Fernet(Fernet.generate_key()).encrypt(b"JBSWY3DPEHPK3PXP")
+    foreign = Fernet(Fernet.generate_key()).encrypt(TOTP_SECRET.encode())
     with pytest.raises(InvalidToken):
         totp.decrypt_secret(foreign)
 

@@ -10,11 +10,12 @@ import pyotp
 import pytest
 
 from app.security import totp
+from tests.conftest import TOTP_SECRET
 
 pytestmark = pytest.mark.asyncio
 
 # Fixed secret + clock: the codes for the steps -3..+3 around _NOW are all distinct.
-_SECRET = "JBSWY3DPEHPK3PXP"  # nosec B105  # published example TOTP secret
+_SECRET = TOTP_SECRET
 _NOW = 1_700_000_010
 _STEP = 30
 _GEN = pyotp.TOTP(_SECRET)
