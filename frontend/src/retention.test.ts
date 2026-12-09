@@ -35,6 +35,16 @@ describe("policy rules (mirror of the API's)", () => {
     }
     expect(fromDraft({ ...toDraft(POLICY), audit_days: "180" })).toEqual({ ...POLICY, audit_days: 180 });
   });
+
+  // The API accepts 0 <= days <= 3650 and an inactive-account period of 0 or >= 30.
+  it("accepts the limits the API accepts", () => {
+    expect(draftViolations({ ...toDraft(POLICY), audit_days: "3650" })).toEqual([]);
+    expect(draftViolations({ ...toDraft(POLICY), audit_days: "0" })).toEqual([]);
+    expect(policyViolations({ ...POLICY, inactive_account_days: 30 })).toEqual([]);
+    expect(policyViolations({ ...POLICY, inactive_account_days: 29 })).toEqual([
+      { code: "inactive_accounts_too_short", fields: ["inactive_account_days"] },
+    ]);
+  });
 });
 
 describe("confirmation rules", () => {
