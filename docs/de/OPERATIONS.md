@@ -667,6 +667,17 @@ die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `
   `git status` in Schritt 1. Vor Schritt 2 mit `git stash` beiseitelegen und nach Schritt 4 mit
   `git stash pop` zurückholen (Konflikte von Hand lösen). Sonst bricht `git checkout` in Schritt 4
   ab, wenn API und Worker bereits gestoppt sind und die Datenbank zurückgeführt ist.
+- **Ohne Git, ein Verzeichnis je Stand:** den neuen Stand neben dem alten auspacken und vor dem
+  ersten `make secrets` oder `up` die eigenen, von Git ignorierten Dateien hineinkopieren: `.env` (mit
+  dem neuen `IMAGE_TAG`), `docker-compose.override.yml`, `secrets/`, die Realm-Datei, auf die
+  `KEYCLOAK_REALM_FILE` zeigt (`keycloak/*.local.json`), die eigenen Logos `frontend/public/brand-*`
+  und `custom-*` (sonst wird das Frontend-Image ohne sie gebaut), das eigene `deploy-*/`-Bündel und,
+  falls sie dort liegen, `backups/`, `backups-pre-update/` und `backups-keycloak/`. Eigene
+  Änderungen an versionierten Dateien (z. B. `caddy/Caddyfile`, „TLS / Domains“) in den neuen
+  Dateien erneut vornehmen, denn auch diese können sich geändert haben; ein eigenes Caddyfile, falls
+  `CADDYFILE` eines nennt, gehört in das neue `caddy/`. `docker-compose.yml` setzt den Projektnamen
+  `skriptor`; das neue Verzeichnis betreibt also denselben Stack mit denselben Volumes, das alte
+  bleibt der Rückweg.
 - **Migrationen:** Ohne Schritt 2 bricht `migrate` mit dem alten Image ab (unbekannte Revision),
   und API und Worker starten nicht; Beispiel 0002 unter „Health / Betrieb“. Schlägt das Downgrade
   fehl, stattdessen den App-Dump von vor dem Update in eine leere Datenbank zurückspielen und mit

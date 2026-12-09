@@ -666,6 +666,16 @@ keep the files of the old version and copy them back; `.env`, `secrets/`, `backu
   `git status` in step 1. Put them aside with `git stash` before step 2 and bring them back with
   `git stash pop` after step 4 (resolve conflicts by hand). Otherwise `git checkout` aborts in step 4,
   at a point when the API and worker are already stopped and the database has been downgraded.
+- **Without Git, one directory per version:** unpack the new version next to the old one and,
+  before the first `make secrets` or `up`, copy your own git-ignored files into it: `.env` (with the
+  new `IMAGE_TAG`), `docker-compose.override.yml`, `secrets/`, the realm file `KEYCLOAK_REALM_FILE`
+  points to (`keycloak/*.local.json`), your logos `frontend/public/brand-*` and `custom-*`
+  (otherwise the frontend image is built without them), your `deploy-*/` bundle and, if you keep them
+  there, `backups/`, `backups-pre-update/` and `backups-keycloak/`. Make your changes to versioned
+  files (e.g. `caddy/Caddyfile`, "TLS / domains") again in the new files, which may have changed
+  as well; your own Caddyfile, if `CADDYFILE` names one, goes into the new `caddy/`.
+  `docker-compose.yml` sets the project name `skriptor`, so the new directory runs the same stack
+  with the same volumes; the old directory stays as the way back.
 - **Migrations:** Without step 2, `migrate` aborts with the old image (unknown revision),
   and the API and worker do not start; example 0002 under "Health / operations". If the downgrade
   fails, instead restore the app dump from before the update into an empty database and continue with

@@ -666,6 +666,17 @@ conservez les fichiers de l’ancienne version et recopiez-les ; `.env`, `secre
   `git status` à l’étape 1. Mettez-les de côté avec `git stash` avant l’étape 2 et récupérez-les avec
   `git stash pop` après l’étape 4 (résolvez les conflits à la main). Sinon, `git checkout` s’interrompt à l’étape 4,
   à un moment où l’API et le worker sont déjà arrêtés et où la base de données a été rétrogradée.
+- **Sans Git, un répertoire par version :** décompressez la nouvelle version à côté de l’ancienne
+  et, avant le premier `make secrets` ou `up`, copiez-y vos propres fichiers ignorés par Git : `.env`
+  (avec le nouvel `IMAGE_TAG`), `docker-compose.override.yml`, `secrets/`, le fichier de realm
+  désigné par `KEYCLOAK_REALM_FILE` (`keycloak/*.local.json`), vos logos `frontend/public/brand-*` et
+  `custom-*` (sinon l’image du frontend est construite sans eux), votre ensemble `deploy-*/` et, si
+  vous les y conservez, `backups/`, `backups-pre-update/` et `backups-keycloak/`. Reportez vos
+  modifications des fichiers versionnés (p. ex. `caddy/Caddyfile`, « TLS / domaines ») dans les
+  nouveaux fichiers, qui peuvent eux aussi avoir changé ; votre propre Caddyfile, si `CADDYFILE` en
+  désigne un, va dans le nouveau `caddy/`. `docker-compose.yml` fixe le nom de projet `skriptor` :
+  le nouveau répertoire exploite donc la même pile avec les mêmes volumes, et l’ancien reste le
+  chemin de retour.
 - **Migrations :** Sans l’étape 2, `migrate` s’interrompt avec l’ancienne image (révision inconnue),
   et l’API et le worker ne démarrent pas ; exemple 0002 sous « Santé / exploitation ». Si la rétrogradation
   échoue, restaurez plutôt le dump de l’application d’avant la mise à jour dans une base de données vide et poursuivez avec
