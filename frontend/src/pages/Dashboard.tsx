@@ -140,9 +140,18 @@ export default function Dashboard() {
         {error && <div className="alert error">{error}</div>}
 
         <form onSubmit={submit} className="stack">
+          {/* The file input is hidden, so the zone itself is the keyboard's way to it:
+              focusable, a button to screen readers, Enter or Space opens the chooser. */}
           <div
             className={`dropzone ${drag ? "drag" : ""}`}
+            role="button"
+            tabIndex={0}
             onClick={() => fileRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              fileRef.current?.click();
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               setDrag(true);

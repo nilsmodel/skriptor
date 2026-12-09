@@ -268,6 +268,28 @@ describe("Dashboard: new transcription", () => {
     expect(click).toHaveBeenCalled();
     expect(click.mock.contexts.every((el) => el === fileInput())).toBe(true);
   });
+
+  it("opens the file chooser from the keyboard", async () => {
+    renderDashboard();
+    await loaded();
+    // The zone is a focusable button named by its text; the file input itself is hidden.
+    const zone = screen.getByRole("button", { name: /^Drag an audio or video file here\s*or click to choose/ });
+    zone.focus();
+    expect(zone).toHaveFocus();
+    const click = vi.spyOn(fileInput(), "click");
+
+    // Tab moves on as usual; Enter and Space open the chooser and do not scroll the page.
+    expect(fireEvent.keyDown(zone, { key: "Tab" })).toBe(true);
+    expect(click).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(zone, { key: "Enter" })).toBe(false);
+    expect(click).toHaveBeenCalled();
+    click.mockClear();
+    expect(fireEvent.keyDown(zone, { key: " " })).toBe(false);
+    expect(click).toHaveBeenCalled();
+
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    expect(screen.getByRole("button", { name: /^talk\.wav\s*2\.0 KB · Click to change$/ })).toHaveFocus();
+  });
 });
 
 describe("Dashboard: loading", () => {
