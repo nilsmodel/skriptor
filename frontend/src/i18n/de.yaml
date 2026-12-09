@@ -431,7 +431,7 @@ retention:
   account_kept: wird nicht wegen Inaktivität gelöscht
   account_until: "wird ab {date} gelöscht, wenn du dich bis dahin nicht anmeldest"
   account_kept_admin: Admin-Konten werden nicht wegen Inaktivität gelöscht
-  account_after: "nach {days} ohne Anmeldung gelöscht"
+  account_after: "gelöscht, wenn {days} lang keine Anmeldung erfolgt"
 
 retention_page:
   title: Aufbewahrungsfristen

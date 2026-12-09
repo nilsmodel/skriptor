@@ -115,6 +115,13 @@ describe("Retention card", () => {
     expect(value("Account")).toBe("deleted after 365 days without a sign-in");
     expect(screen.getByText(/described in the operator's privacy notice/)).toBeInTheDocument();
   });
+
+  it("names the inactivity period in grammatical German", () => {
+    localStorage.setItem("skriptor.locale", "de");
+    renderCard(policy({ inactive_account_days: 365 }));
+    // "nach 365 Tage" would need the dative; the period reads as a duration instead.
+    expect(value("Konto")).toBe("gelöscht, wenn 365 Tage lang keine Anmeldung erfolgt");
+  });
 });
 
 describe("Retention card: dates", () => {
