@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { I18nProvider, LOCALE_NAMES, LOCALES, useI18n } from "./index";
+
+const KEY = "skriptor.locale";
+
+function browserLanguage(language: string | undefined) {
+  vi.spyOn(navigator, "language", "get").mockReturnValue(language as string);
+}
+
+function Probe({ k = "login.title", vars }: { k?: string; vars?: Record<string, string | number> }) {
+  const { lang, setLang, t, locales } = useI18n();
+  return (
+    <div>
+      <span data-testid="lang">{lang}</span>
+      <span data-testid="locales">{locales.join(",")}</span>
+      <span data-testid="text">{t(k, vars)}</span>
+      <button onClick={() => setLang("en")}>en</button>
+      <button onClick={() => setLang("fr")}>fr</button>
+    </div>
+  );
+}
+
+function renderProbe(props: { k?: string; vars?: Record<string, string | number> } = {}) {
+  return render(
+    <I18nProvider>
+      <Probe {...props} />
+    </I18nProvider>,
+  );
+}
+
+const text = (id: string) => screen.getByTestId(id).textContent;
+
+beforeEach(() => {
+  localStorage.clear();
+  document.documentElement.setAttribute("lang", "de");
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("language on start", () => {
+  it("is the stored choice when it is a known language", () => {
+    browserLanguage("de-DE");
+    localStorage.setItem(KEY, "en");
+    renderProbe();
+    expect(text("lang")).toBe("en");
+    expect(text("text")).toBe("Sign in");
+  });
+
+  it("follows the browser when nothing usable is stored", () => {
+    browserLanguage("en-GB");
+    localStorage.setItem(KEY, "fr");
+    renderProbe();
+    expect(text("lang")).toBe("en");
+  });
+
+  it("is German for a browser language without a translation", () => {
+    browserLanguage("fr-FR");
+    renderProbe();
+    expect(text("lang")).toBe("de");
+    expect(text("text")).toBe("Anmelden");
+  });
+
+  it("is German when the browser names no language", () => {
+    browserLanguage(undefined);
+    renderProbe();
+    expect(text("lang")).toBe("de");
+  });
+});
+
+describe("setLang", () => {
+  it("switches, stores the choice and sets the page language", () => {
+    browserLanguage("de-DE");
+    renderProbe();
+    fireEvent.click(screen.getByText("en"));
+    expect(text("lang")).toBe("en");
+    expect(text("text")).toBe("Sign in");
+    expect(localStorage.getItem(KEY)).toBe("en");
+    expect(document.documentElement.getAttribute("lang")).toBe("en");
+  });
+
+  it("ignores a language without a dictionary", () => {
+    browserLanguage("de-DE");
+    renderProbe();
+    fireEvent.click(screen.getByText("fr"));
+    expect(text("lang")).toBe("de");
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(document.documentElement.getAttribute("lang")).toBe("de");
+  });
+
+  it("offers the languages that have a dictionary, by their own names", () => {
+    renderProbe();
+    expect(text("locales")).toBe("de,en");
+    expect(Object.keys(LOCALES)).toEqual(["de", "en"]);
+    expect(LOCALE_NAMES).toEqual({ de: "Deutsch", en: "English" });
+  });
+});
+
+describe("t()", () => {
+  beforeEach(() => localStorage.setItem(KEY, "en"));
+
+  it("shows the key itself for an unknown key", () => {
+    renderProbe({ k: "nope.missing" });
+    expect(text("text")).toBe("nope.missing");
+  });
+
+  it("shows the key for a group and for a path through a text", () => {
+    const { unmount } = renderProbe({ k: "nav" });
+    expect(text("text")).toBe("nav");
+    unmount();
+    renderProbe({ k: "login.title.more" });
+    expect(text("text")).toBe("login.title.more");
+  });
+
+  it("keeps a placeholder without a value, and all of them without values", () => {
+    const { unmount } = renderProbe({ k: "dashboard.pager_range", vars: { from: 1, total: 42 } });
+    expect(text("text")).toBe("1–{to} of 42");
+    unmount();
+    renderProbe({ k: "dashboard.pager_range" });
+    expect(text("text")).toBe("{from}–{to} of {total}");
+  });
+});
+
+describe("language names", () => {
+  afterEach(() => {
+    vi.doUnmock("./de.yaml");
+    vi.resetModules();
+  });
+
+  it("take German's name from its dictionary", async () => {
+    vi.doMock("./de.yaml", () => ({ default: { language: { name: "Deutsch (Test)" } } }));
+    vi.resetModules();
+    const { LOCALE_NAMES: names } = await import("./index");
+    expect(names.de).toBe("Deutsch (Test)");
+  });
+
+  it("call German 'Deutsch' when its dictionary does not name it", async () => {
+    vi.doMock("./de.yaml", () => ({ default: { login: { title: "Anmelden" } } }));
+    vi.resetModules();
+    const { LOCALE_NAMES: names } = await import("./index");
+    expect(names.de).toBe("Deutsch");
+  });
+});
+
+describe("t() with an incomplete translation", () => {
+  afterEach(() => {
+    vi.doUnmock("./en.yaml");
+    vi.resetModules();
+  });
+
+  // de.yaml and en.yaml have the same keys today; a text added to German only
+  // must still show up in German, not as its key.
+  it("shows the German text for a key the English dictionary lacks", async () => {
+    vi.doMock("./en.yaml", () => ({ default: { login: { subtitle: "Only this one is translated" } } }));
+    vi.resetModules();
+    const i18n = await import("./index");
+    localStorage.setItem(KEY, "en");
+    function Texts() {
+      const { lang, t } = i18n.useI18n();
+      const shown = [lang, t("login.subtitle"), t("login.title"), t("nope.missing")];
+      return <span data-testid="text">{shown.join(" | ")}</span>;
+    }
+    render(
+      <i18n.I18nProvider>
+        <Texts />
+      </i18n.I18nProvider>,
+    );
+    expect(text("text")).toBe("en | Only this one is translated | Anmelden | nope.missing");
+  });
+});
+
+describe("useI18n", () => {
+  it("refuses to work outside the provider", () => {
+    const quiet = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener("error", quiet);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(() => render(<Probe />)).toThrow("useI18n must be used within I18nProvider");
+    } finally {
+      window.removeEventListener("error", quiet);
+      consoleError.mockRestore();
+    }
+  });
+});
