@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { Me, PrivacyPolicy } from "../api";
+import { I18nProvider } from "../i18n";
+import { json, POLICY } from "../test/retentionFixtures";
+import Account from "./Account";
+
+const auth = vi.hoisted(() => ({ me: null as Me | null, setMe: vi.fn() }));
+vi.mock("../auth", () => ({ useAuth: () => ({ me: auth.me, setMe: auth.setMe, config: null }) }));
+
+const LOCAL: Me = {
+  id: "u1",
+  email: "person@example.com",
+  display_name: null,
+  role: "user",
+  auth_method: "local",
+  must_change_password: false,
+  totp_enabled: false,
+};
+
+const requests: { method: string; path: string; body: unknown }[] = [];
+let privacy: () => Response;
+let answer: (path: string, body: { [k: string]: unknown } | null) => Promise<Response>;
+
+beforeEach(() => {
+  localStorage.setItem("skriptor.locale", "en");
+  requests.length = 0;
+  auth.me = { ...LOCAL };
+  auth.setMe.mockReset();
+  privacy = () =>
+    json({ retention: { ...POLICY, active: false, mode: "dry_run" }, notifications_enabled: true } as PrivacyPolicy);
+  answer = async (path, body) => {
+    if (path === "/auth/totp/setup") return json({ secret: "FAKE-KEY", provisioning_uri: "otpauth://totp/example" });
+    if (path === "/account/preferences") return json({ notify_on_completion: body?.notify_on_completion });
+    return json({ ...auth.me, totp_enabled: path === "/auth/totp/enable" });
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = url.replace(/^.*\/api/, "");
+      if (path === "/privacy/policy") return privacy();
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      requests.push({ method: (init.method || "GET").toUpperCase(), path, body });
+      return answer(path, body);
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function renderAccount() {
+  render(
+    <I18nProvider>
+      <MemoryRouter>
+        <Account />
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+}
+
+const card = (heading: string) => screen.getByRole("heading", { name: heading }).closest(".card") as HTMLElement;
+const value = (label: string) => screen.getByText(label, { selector: ".k" }).nextElementSibling!.textContent;
+
+describe("Account: overview", () => {
+  it("shows a local account with the link to change the password", async () => {
+    renderAccount();
+    await screen.findByRole("heading", { name: "Notifications" });
+    expect(value("Email")).toBe("person@example.com");
+    expect(value("Role")).toBe("User");
+    expect(value("Sign-in")).toBe("Local account");
+    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/change-password");
+  });
+
+  it("shows an SSO admin without password and 2FA settings", async () => {
+    auth.me = { ...LOCAL, role: "admin", auth_method: "keycloak" };
+    renderAccount();
+    await screen.findByRole("heading", { name: "Notifications" });
+    expect(value("Role")).toBe("Administrator");
+    expect(value("Sign-in")).toBe("Single sign-on");
+    expect(screen.queryByRole("link", { name: "Change password" })).toBeNull();
+    const twofa = card("Two-factor authentication (2FA)");
+    expect(within(twofa).getByText("For single sign-on accounts, 2FA is managed centrally.")).toBeInTheDocument();
+    expect(within(twofa).queryByRole("button")).toBeNull();
+  });
+
+  it("leaves out notifications and retention when the policy cannot be loaded", async () => {
+    privacy = () => json({ detail: "boom" }, 500);
+    renderAccount();
+    // The cards that need no policy are still there.
+    expect(await screen.findByRole("heading", { name: "My data" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Delete account" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Retention of your data" })).toBeNull());
+    expect(screen.queryByRole("heading", { name: "Notifications" })).toBeNull();
+  });
+});
+
+describe("Account: two-factor authentication", () => {
+  it("shows the key and the app link, and confirms the activation", async () => {
+    renderAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
+    const twofa = card("Two-factor authentication (2FA)");
+    expect(await within(twofa).findByText("FAKE-KEY")).toBeInTheDocument();
+    expect(within(twofa).getByRole("link", { name: "Open directly in the app on a mobile device" })).toHaveAttribute(
+      "href",
+      "otpauth://totp/example",
+    );
+    fireEvent.change(within(twofa).getByPlaceholderText("Password"), { target: { value: "pw" } });
+    fireEvent.change(within(twofa).getByPlaceholderText("6-digit code"), { target: { value: "123456" } });
+    fireEvent.click(within(twofa).getByRole("button", { name: "Activate" }));
+
+    expect(await within(twofa).findByText("Two-factor authentication enabled.")).toHaveClass("alert", "success");
+    expect(auth.setMe).toHaveBeenCalledWith(expect.objectContaining({ totp_enabled: true }));
+    // The key is no longer shown.
+    expect(within(twofa).queryByText("FAKE-KEY")).toBeNull();
+  });
+
+  it("disables 2FA with the password and a code", async () => {
+    auth.me = { ...LOCAL, totp_enabled: true };
+    renderAccount();
+    const twofa = card("Two-factor authentication (2FA)");
+    expect(within(twofa).getByText("Two-factor authentication is active.")).toBeInTheDocument();
+    fireEvent.change(within(twofa).getByPlaceholderText("Password"), { target: { value: "pw" } });
+    fireEvent.change(within(twofa).getByPlaceholderText("6-digit code"), { target: { value: "654321" } });
+    fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
+
+    expect(await within(twofa).findByText("Two-factor authentication disabled.")).toBeInTheDocument();
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: "/auth/totp/disable",
+      body: { password: "pw", code: "654321" },
+    });
+    expect(auth.setMe).toHaveBeenCalledWith(expect.objectContaining({ totp_enabled: false }));
+    expect(within(twofa).getByPlaceholderText("Password")).toHaveValue("");
+    expect(within(twofa).getByPlaceholderText("6-digit code")).toHaveValue("");
+  });
+
+  it("shows the server's refusal and keeps 2FA on", async () => {
+    auth.me = { ...LOCAL, totp_enabled: true };
+    answer = async () => json({ detail: "Invalid code" }, 400);
+    renderAccount();
+    const twofa = card("Two-factor authentication (2FA)");
+    fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
+    expect(await within(twofa).findByText("Invalid code")).toHaveClass("alert", "error");
+    expect(auth.setMe).not.toHaveBeenCalled();
+    expect(within(twofa).queryByText(/disabled\./)).toBeNull();
+  });
+
+  it("shows a generic error when the setup cannot be reached", async () => {
+    answer = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    renderAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
+    const twofa = card("Two-factor authentication (2FA)");
+    expect(await within(twofa).findByText("Action failed.")).toBeInTheDocument();
+    expect(within(twofa).getByRole("button", { name: "Set up two-factor authentication" })).toBeInTheDocument();
+  });
+});
+
+describe("Account: notification preference", () => {
+  it("counts a preference never set as on", async () => {
+    auth.me = { ...LOCAL, notify_on_completion: undefined };
+    renderAccount();
+    const box = await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" });
+    expect(box).toBeChecked();
+
+    fireEvent.click(box);
+    await waitFor(() => expect(auth.setMe).toHaveBeenCalled());
+    expect(requests).toContainEqual({
+      method: "PATCH",
+      path: "/account/preferences",
+      body: { notify_on_completion: false },
+    });
+    expect(auth.setMe.mock.calls[0][0]).toMatchObject({ notify_on_completion: false });
+  });
+
+  it("blocks the switch while saving", async () => {
+    let release: (r: Response) => void = () => {};
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    renderAccount();
+    const box = await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" });
+    fireEvent.click(box);
+    await waitFor(() => expect(box).toBeDisabled());
+    release(json({ notify_on_completion: false }));
+    await waitFor(() => expect(box).toBeEnabled());
+  });
+
+  it("shows the server's message when the preference cannot be saved", async () => {
+    answer = async () => json({ detail: "Preferences are read-only" }, 409);
+    renderAccount();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
+    const notify = card("Notifications");
+    expect(await within(notify).findByText("Preferences are read-only")).toHaveClass("alert", "error");
+    expect(auth.setMe).not.toHaveBeenCalled();
+  });
+
+  it("shows a generic error when the server cannot be reached", async () => {
+    answer = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    renderAccount();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "E-mail me when a transcription has finished" }));
+    expect(await within(card("Notifications")).findByText("Action failed.")).toBeInTheDocument();
+  });
+});
