@@ -850,7 +850,10 @@ Datei, Wiederholen nach einem Restore, Migration `0007`), die Rechte der eingesc
 Verschlüsselung jeder Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des
 Löschjournals, Abbruch ohne Klartext-Reste, Healthcheck). Ein weiterer Integrationstest startet
 das gepinnte Redis-Image mit Kommando und Härtung aus `docker-compose.yml`: Redis läuft als `redis`
-ohne Capabilities und übernimmt root-eigene Altdaten. CI (`.github/workflows/ci.yml`): ruff-Lint +
+ohne Capabilities und übernimmt root-eigene Altdaten. Die Tests decken das Backend (`app/`) und das
+Frontend (`src/`) Zeile für Zeile und Verzweigung für Verzweigung ab; die CI scheitert unter 98 %
+(Backend, Zeilen und Verzweigungen zusammen) bzw. unter 95 % der Zeilen oder der Verzweigungen
+(Frontend). CI (`.github/workflows/ci.yml`): ruff-Lint +
 Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
 Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
 `caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,

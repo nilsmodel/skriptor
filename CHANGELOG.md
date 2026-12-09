@@ -519,9 +519,16 @@ installation.
   7.18.0 (`coverage run -m pytest`, line and branch coverage of `app/`, new
   dev dependency in `backend/requirements-dev.lock`), the frontend job under
   Vitest's v8 provider (`npm run test:coverage`, `@vitest/coverage-v8`
-  5.1.2). Both print the uncovered lines of every file. CONTRIBUTING.md
-  ("Coverage") describes the rules: tests assert behaviour, and only code that
-  needs a GPU or a model may be excluded, with the reason at the line.
+  5.1.2). Both print the uncovered lines of every file and fail below 98 %
+  (backend, lines and branches together) or below 95 % of lines or of
+  branches (frontend). New tests for the worker, the admin, jobs, storage,
+  privacy, auth, security and CLI code and for every page and provider of the
+  SPA bring both to 100 % of lines (backend branches 100 %, frontend
+  branches 99 %); they assert behaviour, checked with mutation probes, and
+  fake only whisperx and torch, so no line needs a GPU to be tested.
+  CONTRIBUTING.md ("Coverage") describes the rules: tests assert behaviour,
+  and only code that needs a GPU or a model may be excluded, with the reason
+  at the line.
 - **Pilot mode** (T88; off by default, `PILOT_MODE` seeds the switch, admins
   change it at runtime in the new "Pilotbetrieb" card of the admin area or with
   `PUT /api/admin/settings`). While it is on, an SSO identity signing in for

@@ -97,6 +97,8 @@ branch = true
 concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
+# CI fails below this total of lines and branches (T92: at least 98 %).
+fail_under = 98
 show_missing = true
 skip_covered = true
 # Only for blocks the interpreter never runs. A `# pragma: no cover` needs a reason

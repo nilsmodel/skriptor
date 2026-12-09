@@ -41,6 +41,8 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/**/*.d.ts"],
       reporter: ["text", "json-summary"],
+      // CI fails below these (T92: at least 95 % of lines and of branches).
+      thresholds: { lines: 95, branches: 95 },
     },
   },
   build: {

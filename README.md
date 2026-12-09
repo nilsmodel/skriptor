@@ -372,11 +372,11 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
 - **locks** — the hashed locks (`backend/requirements.lock`, `backend/requirements-dev.lock`
   with the dev tools, the CI tool locks in `ci/`, the GPU lock's hashes) checked against
   their sources and PyPI, before the jobs that install from them start.
-- **backend** — `ruff check` + `ruff format --check` + `pytest` (with line and branch coverage) on exactly the locked versions: unit tests for the
+- **backend** — `ruff check` + `ruff format --check` + `pytest` (line and branch coverage, at least 98 %) on exactly the locked versions: unit tests for the
   security-critical pure logic plus integration tests against real PostgreSQL 17 +
   Redis 7 via testcontainers (locally this needs Docker) — login/lockout, CSRF,
   RBAC, tenant isolation, admin guards and the jobs API.
-- **frontend** — `npm run typecheck` (tsc) + `npm run test:coverage` (Vitest with line and branch coverage, e.g. the de/en
+- **frontend** — `npm run typecheck` (tsc) + `npm run test:coverage` (Vitest, at least 95 % of lines and of branches, e.g. the de/en
   i18n parity spec) + `npm run build` (Vite production build).
 - **compose** — `docker compose config` across all profiles, a check that every
   third-party image is digest-pinned, `caddy validate` for both Caddyfiles, and

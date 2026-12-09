@@ -175,7 +175,9 @@ npm run build                  # production build (vite build)
 **Coverage.** CI measures line and branch coverage: the backend over `app/`
 (`[tool.coverage.*]` in `backend/pyproject.toml`), the frontend over `src/`
 without the specs (`coverage` in `frontend/vite.config.ts`). The reports list the
-uncovered lines of each file. A test covers behaviour: it asserts what the code
+uncovered lines of each file. The jobs fail below 98 % for the backend (the total
+of lines and branches, `fail_under`) and below 95 % of lines or of branches for the
+frontend (`thresholds`); new code comes with its tests, so both stay near 100 %. A test covers behaviour: it asserts what the code
 does, not only that a line ran. Code no test can reach (in practice only code
 that needs a GPU or a downloaded model) is excluded at the line with
 `# pragma: no cover` and a reason after it on the same line, e.g.
