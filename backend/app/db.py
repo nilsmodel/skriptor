@@ -6,7 +6,7 @@ engine. Both share the psycopg3 driver.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import (
@@ -60,12 +60,3 @@ sync_engine = create_engine(
     hide_parameters=HIDE_PARAMETERS,
 )
 SyncSessionLocal = sessionmaker(sync_engine, expire_on_commit=False, class_=Session)
-
-
-def get_sync_db() -> Iterator[Session]:
-    with SyncSessionLocal() as session:
-        try:
-            yield session
-        except Exception:
-            session.rollback()
-            raise

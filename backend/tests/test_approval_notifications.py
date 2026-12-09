@@ -2,7 +2,7 @@
 mail while nobody can receive it or nobody waits, only verified admins able to sign
 in receive it, at most one mail per interval, and only a mail that went out starts
 that interval; a broken Redis or database is logged and never raised into the
-sign-in, and which accounts count as waiting."""
+sign-in."""
 
 from __future__ import annotations
 
@@ -290,24 +290,3 @@ async def test_unreachable_redis_is_logged_not_raised(client, create_user, mails
     assert log.events == [
         ("warning", "approval_notification_skipped", {"error": "ConnectionError"})
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    ("status", "erasing", "waiting"),
-    [
-        (ApprovalStatus.pending, False, True),
-        (ApprovalStatus.pending, True, False),
-        (ApprovalStatus.approved, False, False),
-        (ApprovalStatus.rejected, False, False),
-    ],
-)
-def test_only_pending_accounts_not_being_erased_are_waiting(status, erasing, waiting):
-    user = User(
-        email="someone@example.com",
-        identity_provider=IdentityProvider.keycloak,
-        app_role=AppRole.user,
-        approval_status=status,
-        deletion_requested_at=datetime.now(UTC) if erasing else None,
-    )
-    assert approval.is_waiting(user) is waiting

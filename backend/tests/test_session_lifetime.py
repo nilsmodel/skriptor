@@ -1,7 +1,7 @@
 """Server-side sessions (app/security/sessions.py): an idle session expires after the
 idle timeout, which each request starts again; the absolute lifetime ends a session
 however active it is; ending a session by its id finds the owner's index entry
-itself, and ending one by the browser's cookie clears that cookie."""
+itself."""
 
 from __future__ import annotations
 
@@ -10,11 +10,9 @@ import time
 
 import pytest
 import redis
-from fastapi import Response
-from starlette.requests import Request
 
 from app.config import settings
-from app.security.sessions import destroy_session, destroy_session_by_sid
+from app.security.sessions import destroy_session_by_sid
 
 pytestmark = pytest.mark.asyncio
 
@@ -23,11 +21,6 @@ SID_COOKIE = settings.effective_cookie_name
 
 def _sessions() -> redis.Redis:
     return redis.from_url(settings.redis_url(settings.redis_db_sessions), decode_responses=True)
-
-
-def _request(sid: str | None = None) -> Request:
-    headers = [(b"cookie", f"{SID_COOKIE}={sid}".encode())] if sid else []
-    return Request({"type": "http", "method": "POST", "path": "/", "headers": headers})
 
 
 async def _signed_in(client, create_user, login):
@@ -83,28 +76,3 @@ async def test_ending_a_sid_finds_its_owner_and_ignores_unknown_ones(client, cre
     assert r.exists(f"sess:{sid}") == 0
     assert r.smembers(f"usess:{user.id}") == set()
     assert (await client.get("/api/auth/me")).status_code == 401
-
-
-async def test_destroy_session_ends_the_presented_session_and_clears_its_cookie(
-    client, create_user, login
-):
-    user, sid = await _signed_in(client, create_user, login)
-    response = Response()
-    await destroy_session(_request(sid), response)
-
-    r = _sessions()
-    assert r.exists(f"sess:{sid}") == 0
-    assert r.smembers(f"usess:{user.id}") == set()
-    cleared = response.headers["set-cookie"]
-    assert cleared.startswith(f"{SID_COOKIE}=") and "Max-Age=0" in cleared
-    assert (await client.get("/api/auth/me")).status_code == 401
-
-
-async def test_destroy_session_without_a_cookie_only_clears_the_cookie(client, create_user, login):
-    user, sid = await _signed_in(client, create_user, login)  # another browser's session
-    response = Response()
-    await destroy_session(_request(), response)
-
-    assert "Max-Age=0" in response.headers["set-cookie"]
-    assert _sessions().smembers(f"usess:{user.id}") == {sid}
-    assert (await client.get("/api/auth/me")).status_code == 200

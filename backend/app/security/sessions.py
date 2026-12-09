@@ -137,18 +137,11 @@ async def destroy_session_by_sid(sid: str, user_id: str | None = None) -> None:
 async def revoke_presented_session(request: Request) -> None:
     """Drop the session whose sid this browser sent, if any. Called on login right
     before a new sid is issued (the new cookie then replaces the old one), so an
-    older or leaked copy of that sid stops working. Unlike ``destroy_session`` it
-    sets no deletion cookie, which would clash with the new cookie of the same name."""
+    older or leaked copy of that sid stops working. It sets no deletion cookie,
+    which would clash with the new cookie of the same name."""
     sid = request.cookies.get(settings.effective_cookie_name)
     if sid:
         await destroy_session_by_sid(sid)
-
-
-async def destroy_session(request: Request, response: Response) -> None:
-    sid = request.cookies.get(settings.effective_cookie_name)
-    if sid:
-        await destroy_session_by_sid(sid)
-    clear_session_cookie(response)
 
 
 async def destroy_all_user_sessions(user_id: str) -> None:

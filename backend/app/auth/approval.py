@@ -83,11 +83,6 @@ def initial_status(*, pilot_mode: bool, role: AppRole) -> ApprovalStatus:
     return ApprovalStatus.approved
 
 
-def is_waiting(user: User) -> bool:
-    """Counted as an open request: pending and not being erased."""
-    return user.approval_status == ApprovalStatus.pending and user.deletion_requested_at is None
-
-
 def approve(user: User) -> bool:
     """Let the account in; True if anything changed. The caller commits and audits."""
     if user.deletion_requested_at is not None:
@@ -114,6 +109,7 @@ def reject(user: User) -> bool:
     return True
 
 
+# An open request: pending and not being erased.
 _WAITING = (User.approval_status == ApprovalStatus.pending, User.deletion_requested_at.is_(None))
 
 

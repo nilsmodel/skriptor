@@ -68,10 +68,6 @@ async def request_cancel(job_id: str) -> None:
     await pubsub_redis().set(f"{CANCEL_PREFIX}{job_id}", "1", ex=_CANCEL_TTL)
 
 
-async def clear_cancel(job_id: str) -> None:
-    await pubsub_redis().delete(f"{CANCEL_PREFIX}{job_id}")
-
-
 def request_cancel_sync(job_id: str) -> None:
     sync_control_redis().set(f"{CANCEL_PREFIX}{job_id}", "1", ex=_CANCEL_TTL)
 
