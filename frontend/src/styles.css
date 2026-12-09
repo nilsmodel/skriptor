@@ -122,6 +122,11 @@ a:hover { text-decoration: underline; }
 .seg button:hover:not(:disabled) { background: var(--primary-hover); color: var(--on-primary); }
 .lang-select { background: transparent; border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.84rem; padding: 0.3rem 0.5rem; width: auto; cursor: pointer; border-radius: 8px; }
 .login-controls { display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
+/* Wraps on the sign-in, waiting and retention pages: in German the language
+   select and the theme switch need about 300px in one row, more than a 320px
+   wide screen leaves (WCAG 1.4.10). The bar keeps them in one row; its
+   small-screen menu wraps them on its own. */
+.login-controls .controls { flex-wrap: wrap; justify-content: flex-end; }
 .nav a {
   color: var(--muted); font-weight: 500; padding: 0.4rem 0.7rem;
   border-radius: 8px; transition: background 0.15s, color 0.15s;

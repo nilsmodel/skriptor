@@ -177,3 +177,16 @@ describe("keyboard focus", () => {
     expect(declared(rules, ".nav", "position")).toBe("sticky");
   });
 });
+
+// At 320 CSS px (400 % zoom), the sign-in, waiting and retention pages leave
+// 272px for the language select and the theme switch; in German the row is
+// about 285 to 308px, so the page scrolled sideways (WCAG 1.4.10 Reflow).
+describe("reflow", () => {
+  it("lets the language and theme controls wrap, aligned to the right on the public pages", () => {
+    expect(declared(rules, ".login-controls .controls", "flex-wrap")).toBe("wrap");
+    expect(declared(rules, ".login-controls .controls", "justify-content")).toBe("flex-end");
+    // Not in the desktop bar: a full bar (an admin's long e-mail address, just
+    // above 1180px) broke them into two rows and grew taller.
+    expect(declared(rules, ".controls", "flex-wrap")).toBeUndefined();
+  });
+});
