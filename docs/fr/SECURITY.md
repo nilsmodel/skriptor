@@ -865,14 +865,14 @@ dans le code Python. Trois ont été écartés :
 - **Dépendances dans les GitHub Actions** : les actions épinglées par SHA embarquent des paquets npm
   que ne voient ni les alertes Dependabot ni les audits de la CI : actions/checkout
   v7.0.1 undici 6.27.0 ; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 et
-  minimatch 10.2.5 ; actions/setup-node v7.1.0 undici 6.29.0 (dont GHSA-2m5v-pch6-74hx, élevée :
-  contournement de la vérification des certificats TLS) ; astral-sh/setup-uv v10.4.0 undici 6.24.1 et 8.11.0,
+  minimatch 10.2.5 ; astral-sh/setup-uv v10.4.0 undici 6.24.1 et 8.11.0,
   fast-xml-parser 5.5.5, brace-expansion, minimatch et smol-toml ; docker/setup-buildx-action et
-  docker/build-push-action, entre autres, tar 6.2.1 et 7.5.15 respectivement, et undici 6.28.0. Elles ne s’exécutent que sur des
-  runners GitHub, à destination de GitHub et des registres de paquets, avec `contents: read`. Pour l’instant, une version plus récente
-  n’existe que pour setup-node (7.2.0 avec undici 6.29.1 ; elle sera adoptée après le délai de carence, à partir du
-  2026-12-09, et Dependabot la propose avec les mises à jour des actions) ; les autres suivront avec
-  les nouvelles versions des actions.
+  docker/build-push-action, entre autres, tar 6.2.1 et 7.5.15 respectivement, et undici 6.28.0. Toutes
+  ces versions d’undici sont concernées par GHSA-2m5v-pch6-74hx (élevée : contournement de la
+  vérification des certificats TLS). Les actions ne s’exécutent que sur des runners GitHub, à
+  destination de GitHub et des registres de paquets, avec `contents: read`. actions/setup-node est
+  déjà en version 7.2.0 (undici 6.29.1, aucun avis connu) ; les autres suivront avec les nouvelles
+  versions des actions.
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 
@@ -892,7 +892,7 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
-| Paquets npm dans les GitHub Actions | dont GHSA-2m5v-pch6-74hx (undici dans setup-node 7.1.0) et d’autres avis concernant undici, fast-xml-parser, minimatch et tar | pas de versions plus récentes des actions ; setup-node 7.2.0 encore dans le délai de carence | setup-node 7.2.0 à partir du 2026-12-09, autres versions des actions |
+| Paquets npm dans les GitHub Actions | dont GHSA-2m5v-pch6-74hx (undici dans checkout, setup-python, setup-uv et les actions Docker) et d’autres avis concernant undici, fast-xml-parser, minimatch et tar | pas de versions plus récentes des actions avec correctif | nouvelles versions des actions |
 | Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf ; OpenTelemetry : GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | OpenTelemetry : Semgrep 1.188.0 à partir du 2026-12-10 ; mcp/wcmatch : version de Semgrep avec des épinglages assouplis |
 
 ## Revues adverses et risques résiduels

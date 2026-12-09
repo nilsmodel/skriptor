@@ -32,11 +32,6 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   references in `backend/tests/test_docs_languages.py` reads only the text
   of an HTML page, not its attributes.
 
-### Changed
-
-- CI: actions/setup-node 7.1.0 → 7.2.0 (pinned by commit SHA): fixes for
-  resolving Node versions and GitHub API rate limits.
-
 ### Fixed
 
 - A test of the retention preview looked for the host name `example.com` in
@@ -62,6 +57,13 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   the manual E2E test writing a changed bootstrap admin password into its
   Docker secret, `create-admin` printing the password it generated, and the
   SHA-1 that the Pwned Passwords range API requires.
+
+### Security
+
+- CI: actions/setup-node 7.1.0 → 7.2.0 (pinned by commit SHA). Its bundled
+  undici 6.29.1 closes GHSA-2m5v-pch6-74hx (TLS certificate verification
+  bypassed); the release also fixes resolving Node versions and GitHub API
+  rate limits.
 
 ## [0.3.0] — 2026-12-09
 

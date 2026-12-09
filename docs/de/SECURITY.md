@@ -792,14 +792,13 @@ heraus. Drei wurden verworfen:
 - **Abhängigkeiten in den GitHub Actions**: Die per SHA gepinnten Actions bringen npm-Pakete in
   ihren Bundles mit, die weder Dependabot-Alerts noch die Audits der CI sehen: actions/checkout
   v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 und
-  minimatch 10.2.5; actions/setup-node v7.1.0 undici 6.29.0 (u. a. GHSA-2m5v-pch6-74hx, hoch:
-  TLS-Zertifikatsprüfung umgangen); astral-sh/setup-uv v10.4.0 undici 6.24.1 und 8.11.0,
+  minimatch 10.2.5; astral-sh/setup-uv v10.4.0 undici 6.24.1 und 8.11.0,
   fast-xml-parser 5.5.5, brace-expansion, minimatch und smol-toml; docker/setup-buildx-action und
-  docker/build-push-action u. a. tar 6.2.1 bzw. 7.5.15 und undici 6.28.0. Sie laufen nur auf
-  GitHub-Runnern gegen GitHub und die Paket-Registries, mit `contents: read`. Ein neueres Release
-  gibt es bisher nur für setup-node (7.2.0 mit undici 6.29.1; es wird nach der Karenz ab
-  2026-12-09 übernommen, Dependabot schlägt es mit den Action-Updates vor); die übrigen folgen mit
-  neuen Releases der Actions.
+  docker/build-push-action u. a. tar 6.2.1 bzw. 7.5.15 und undici 6.28.0. Alle diese
+  undici-Versionen betrifft GHSA-2m5v-pch6-74hx (hoch: TLS-Zertifikatsprüfung umgangen). Die
+  Actions laufen nur auf GitHub-Runnern gegen GitHub und die Paket-Registries, mit
+  `contents: read`. actions/setup-node ist bereits auf 7.2.0 (undici 6.29.1, kein bekanntes
+  Advisory); die übrigen folgen mit neuen Releases der Actions.
 
 ### Übersicht: bekannte, derzeit nicht behebbare Advisories
 
@@ -819,7 +818,7 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |
 | Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
 | whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
-| npm-Pakete in den GitHub Actions | u. a. GHSA-2m5v-pch6-74hx (undici in setup-node 7.1.0) und weitere undici-, fast-xml-parser-, minimatch-, tar-Advisories | keine neueren Action-Releases; setup-node 7.2.0 noch in der Karenz | setup-node 7.2.0 ab 2026-12-09, übrige Action-Releases |
+| npm-Pakete in den GitHub Actions | u. a. GHSA-2m5v-pch6-74hx (undici in checkout, setup-python, setup-uv und den Docker-Actions) und weitere undici-, fast-xml-parser-, minimatch-, tar-Advisories | keine neueren Action-Releases mit Fix | neue Action-Releases |
 | Semgrep-Abhängigkeiten im CI-Job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf; OpenTelemetry: GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 pinnt mcp 1.29.0 und wcmatch 8.x; MCP-Code läuft im Scan nicht, wcmatch bremst schlimmstenfalls den Job | OpenTelemetry: Semgrep 1.188.0 ab 2026-12-10; mcp/wcmatch: Semgrep-Release mit gelockerten Pins |
 
 ## Adversariale Reviews & Restrisiken
