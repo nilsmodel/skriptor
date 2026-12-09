@@ -66,9 +66,10 @@ describe("JobDetail: deletion dates", () => {
       expires_at: "2027-01-15T10:05:00Z",
     });
     renderJob();
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      `am ${day("2026-12-01T11:00:00Z")} gemäß Aufbewahrungsfrist gelöscht`,
-    );
+    // The job's status badge is a status message too.
+    const notice = await screen.findByText(/gemäß Aufbewahrungsfrist gelöscht/);
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice).toHaveTextContent(`am ${day("2026-12-01T11:00:00Z")} gemäß Aufbewahrungsfrist gelöscht`);
     expect(screen.queryByText("Herunterladen")).toBeNull();
     expect(screen.queryByText("Ergebnisse verfügbar bis")).toBeNull();
   });
@@ -83,6 +84,8 @@ describe("JobDetail: deletion dates", () => {
     download = json({ detail: "Die Datei ist nicht mehr vorhanden" }, 410);
     fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
     await waitFor(() => expect(screen.getAllByText("Die Datei ist nicht mehr vorhanden.")).toHaveLength(2));
+    // Focus stays on the format button: the failure must be announced.
+    expect(screen.getByRole("alert")).toHaveTextContent("Die Datei ist nicht mehr vorhanden.");
     expect(open).not.toHaveBeenCalled();
   });
 

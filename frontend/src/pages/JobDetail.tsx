@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, errorText, type Job } from "../api";
 import { formatDate } from "../format";
@@ -17,6 +17,8 @@ export default function JobDetail() {
   // 410 Gone: the result file no longer exists (retention, a lifecycle rule).
   const [transcriptGone, setTranscriptGone] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Cancel removes its own button: focus goes to the title, next to the status.
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -86,6 +88,7 @@ export default function JobDetail() {
   async function cancel() {
     if (!id) return;
     setJob(await api.cancelJob(id));
+    titleRef.current?.focus();
   }
 
   async function remove() {
@@ -122,8 +125,13 @@ export default function JobDetail() {
 
       <div className="card">
         <div className="between">
-          <h2 style={{ margin: 0 }}>{job.original_filename ?? t("job.title_from", { date: formatDate(job.created_at) })}</h2>
-          <span className={`badge ${job.status}`}>{t(`status.${job.status}`)}</span>
+          <h2 ref={titleRef} tabIndex={-1} style={{ margin: 0 }}>
+            {job.original_filename ?? t("job.title_from", { date: formatDate(job.created_at) })}
+          </h2>
+          {/* The page polls: a change from queued to running to done or failed is announced. */}
+          <span className={`badge ${job.status}`} role="status">
+            {t(`status.${job.status}`)}
+          </span>
         </div>
 
         {active && (
@@ -182,11 +190,22 @@ export default function JobDetail() {
 
       {job.status === "succeeded" && !purged && (
         <div className="card">
-          <h2>{t("job.transcript_title")}</h2>
+          <h2 id="transcript-title">{t("job.transcript_title")}</h2>
           {transcriptLoading ? (
             <span className="spinner" />
           ) : transcript ? (
-            <pre className="transcript">{transcript}</pre>
+            // A scroll area of its own: focusable, so that keys scroll it also where the
+            // browser does not focus scroll areas (Safari), and read in the language
+            // detected in the recording.
+            <pre
+              className="transcript"
+              tabIndex={0}
+              role="region"
+              aria-labelledby="transcript-title"
+              lang={job.detected_language ?? undefined}
+            >
+              {transcript}
+            </pre>
           ) : (
             <p className="muted">{transcriptGone ? t("retention.file_gone") : t("job.transcript_empty")}</p>
           )}
@@ -196,7 +215,11 @@ export default function JobDetail() {
       {job.status === "succeeded" && !purged && (
         <div className="card">
           <h2>{t("job.download_title")}</h2>
-          {notice && <div className="alert error">{notice}</div>}
+          {notice && (
+            <div className="alert error" role="alert">
+              {notice}
+            </div>
+          )}
           {job.artifacts.length === 0 ? (
             <p className="muted">{t("job.download_empty")}</p>
           ) : (

@@ -84,10 +84,15 @@ describe("JobDetail: loading", () => {
     current = () => json(job({ status: "running", progress: 30, stage: "align" }));
     renderJob();
     expect(await screen.findByText("Aligning timestamps · 30%")).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/^Running$/);
 
     current = () => json(job());
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    // The same live region, with new text: a screen reader announces the change.
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(/^Done$/);
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
 
     const loads = requests.filter((r) => r.path === "/jobs/job-1").length;
@@ -110,6 +115,21 @@ describe("JobDetail: an active job", () => {
     expect(requests).toContainEqual({ method: "POST", path: "/jobs/job-1/cancel" });
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(screen.queryByText(/Aligning timestamps/)).toBeNull();
+  });
+
+  // The Cancel button goes away once the job is cancelled: focus must not fall
+  // back to the page, and the new status is announced.
+  it("moves focus to the title after cancelling and announces the status", async () => {
+    current = () => json(job({ status: "running", progress: 30, stage: "align" }));
+    renderJob();
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    expect(screen.getByRole("status")).toHaveTextContent(/^Running$/);
+    cancel.focus();
+    fireEvent.click(cancel);
+    const title = screen.getByRole("heading", { level: 2, name: "meeting.wav" });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Cancelled$/);
   });
 
   it("shows an ellipsis while the job has no stage yet", async () => {
@@ -147,6 +167,26 @@ describe("JobDetail: details", () => {
 });
 
 describe("JobDetail: transcript and downloads", () => {
+  // A scroll container without focusable content cannot be scrolled with keys in
+  // every browser; it is read in the language detected in the recording.
+  it("makes the transcript a focusable region in the detected language", async () => {
+    current = () => json(job({ detected_language: "en" }));
+    renderJob();
+    const transcript = await screen.findByRole("region", { name: "Transcript" });
+    expect(transcript).toHaveTextContent("Hello world");
+    expect(transcript).toHaveAttribute("tabindex", "0");
+    expect(transcript).toHaveAttribute("lang", "en");
+    transcript.focus();
+    expect(transcript).toHaveFocus();
+  });
+
+  it("leaves the transcript in the page's language when none was detected", async () => {
+    current = () => json(job({ detected_language: null }));
+    renderJob();
+    const transcript = await screen.findByRole("region", { name: "Transcript" });
+    expect(transcript).not.toHaveAttribute("lang");
+  });
+
   it("previews the WebVTT file when there is no text file", async () => {
     current = () => json(job({ artifacts: [{ kind: "srt", bytes: 5 }, { kind: "vtt", bytes: 5 }] }));
     renderJob();
@@ -251,6 +291,7 @@ describe("JobDetail: transcript and downloads", () => {
     await screen.findByText("Hello world");
     fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
     expect(await screen.findByText("Storage is unavailable.")).toHaveClass("alert", "error");
+    expect(screen.getByRole("alert")).toHaveTextContent("Storage is unavailable.");
     expect(open).not.toHaveBeenCalled();
   });
 });
