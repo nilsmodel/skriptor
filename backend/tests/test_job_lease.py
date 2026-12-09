@@ -77,7 +77,11 @@ def test_heartbeat_retakes_a_lapsed_lease(fast_lease):
     try:
         token = r.get(lease_key("job-lapsed"))
         r.delete(lease_key("job-lapsed"))  # lapsed, e.g. during a Redis outage
-        time.sleep(0.6)  # two heartbeat ticks
+        # One tick notices the loss, the next retakes the lease (0.25 s apart); a busy
+        # machine may delay them, so wait for the outcome instead of a fixed time.
+        deadline = time.monotonic() + 5
+        while r.get(lease_key("job-lapsed")) != token and time.monotonic() < deadline:
+            time.sleep(0.05)
         assert r.get(lease_key("job-lapsed")) == token  # running jobs must not look stuck
     finally:
         held.release()

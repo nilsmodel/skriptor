@@ -966,7 +966,10 @@ def test_stale_running_job_of_an_account_being_erased(create_user, create_job, f
 def test_a_running_job_within_its_time_limit_is_left_alone(create_user, create_job):
     user = create_user()
     job = create_job(user, status=JobStatus.running, created_at=NOW - 3 * DAY)
-    _set_job(job.id, started_at=NOW - retention.running_stale_after() + timedelta(minutes=30))
+    # The current time, not the module's NOW: the run compares with the database clock, and
+    # a long or suspended test session would otherwise push the job past the limit.
+    now = datetime.now(UTC)
+    _set_job(job.id, started_at=now - retention.running_stale_after() + timedelta(minutes=30))
     _run()
     assert _job(job.id).status == JobStatus.running
 
