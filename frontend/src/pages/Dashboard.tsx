@@ -122,6 +122,14 @@ export default function Dashboard() {
   }
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // What screen readers hear of the upload: the visible text changes with every
+  // percent, this only in 25 % steps, then that the job is being started.
+  const uploadStatus =
+    progress !== null
+      ? t("dashboard.uploading", { pct: Math.floor(progress / 25) * 25 })
+      : busy
+        ? t("dashboard.submitting")
+        : "";
   const filterOptions = [
     { value: "", label: t("filter.all") },
     { value: "running", label: t("status.running") },
@@ -133,11 +141,19 @@ export default function Dashboard() {
 
   return (
     <>
-      {loadError && <div className="alert error">{loadError}</div>}
+      {loadError && (
+        <div className="alert error" role="alert">
+          {loadError}
+        </div>
+      )}
 
       <div className="card">
         <h2>{t("dashboard.new_title")}</h2>
-        {error && <div className="alert error">{error}</div>}
+        {error && (
+          <div className="alert error" role="alert">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={submit} className="stack">
           {/* The file input is hidden, so the zone itself is the keyboard's way to it:
@@ -267,12 +283,25 @@ export default function Dashboard() {
 
           {progress !== null && (
             <div>
-              <div className="small muted">{t("dashboard.uploading", { pct: progress })}</div>
-              <div className="progress">
+              <div className="small muted" id="up-progress-text">
+                {t("dashboard.uploading", { pct: progress })}
+              </div>
+              <div
+                className="progress"
+                role="progressbar"
+                aria-labelledby="up-progress-text"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
                 <div style={{ width: `${progress}%` }} />
               </div>
             </div>
           )}
+          {/* Always present, so screen readers watch it from the start. */}
+          <div className="sr-only" role="status">
+            {uploadStatus}
+          </div>
 
           <div>
             <button disabled={busy || !file}>{busy ? t("dashboard.submitting") : t("dashboard.submit")}</button>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type * as ApiModule from "../api";
 import type { Capabilities, Job } from "../api";
@@ -28,7 +28,7 @@ const CAPS: Capabilities = {
 const requests: { method: string; path: string; body: unknown }[] = [];
 let caps: () => Response;
 let list: (query: URLSearchParams) => Response;
-let created: () => Response;
+let created: () => Response | Promise<Response>;
 
 beforeEach(() => {
   localStorage.setItem("skriptor.locale", "en");
@@ -180,24 +180,46 @@ describe("Dashboard: new transcription", () => {
   });
 
   it("shows the upload progress while the file is sent", async () => {
+    let report: (pct: number) => void = () => {};
     let finish: () => void = () => {};
     storage.upload.mockImplementation(
       (_url: string, _file: File, onProgress: (pct: number) => void) =>
         new Promise<void>((resolve) => {
+          report = onProgress;
           onProgress(42);
           finish = resolve;
         }),
     );
+    let respond: (res: Response) => void = () => {};
+    created = () => new Promise<Response>((resolve) => (respond = resolve));
     renderDashboard();
+    // The status region is there before the upload starts, so screen readers pick up its changes.
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
     fireEvent.click(submitButton());
 
-    const label = await screen.findByText("Uploading … 42%");
-    expect(label.parentElement!.querySelector(".progress > div")).toHaveStyle({ width: "42%" });
+    const bar = await screen.findByRole("progressbar", { name: "Uploading … 42%" });
+    expect(bar).toHaveAttribute("aria-valuemin", "0");
+    expect(bar).toHaveAttribute("aria-valuemax", "100");
+    expect(bar).toHaveAttribute("aria-valuenow", "42");
+    expect(bar.firstElementChild).toHaveStyle({ width: "42%" });
     expect(screen.getByRole("button", { name: "Starting …" })).toBeDisabled();
     expect(jobPosts()).toEqual([]);
 
+    // Screen readers hear the progress in 25 % steps, not every percent.
+    expect(status).toHaveTextContent("Uploading … 25%");
+    act(() => report(49));
+    expect(bar).toHaveAttribute("aria-valuenow", "49");
+    expect(status).toHaveTextContent("Uploading … 25%");
+    act(() => report(50));
+    expect(status).toHaveTextContent("Uploading … 50%");
+
+    // The file is up; the job is being created.
     finish();
+    await waitFor(() => expect(status).toHaveTextContent("Starting …"));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    respond(json(job({ id: "job-9", status: "queued" }), 201));
     expect(await screen.findByText("Job page")).toBeInTheDocument();
   });
 
@@ -207,8 +229,10 @@ describe("Dashboard: new transcription", () => {
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
     fireEvent.click(submitButton());
 
-    expect(await screen.findByText("The recording is longer than 60 minutes.")).toBeInTheDocument();
+    // Announced at once: focus stays on the start button, away from the message.
+    expect(await screen.findByRole("alert")).toHaveTextContent("The recording is longer than 60 minutes.");
     expect(screen.queryByText(/Uploading/)).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.getByText("talk.wav")).toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
   });
@@ -219,7 +243,7 @@ describe("Dashboard: new transcription", () => {
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
     fireEvent.click(submitButton());
 
-    expect(await screen.findByText("The file could not be processed.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The file could not be processed.");
     expect(screen.queryByText(/Uploading/)).toBeNull();
     expect(jobPosts()).toEqual([]);
   });
@@ -227,7 +251,7 @@ describe("Dashboard: new transcription", () => {
   it("asks for a file before anything is sent", async () => {
     renderDashboard();
     fireEvent.submit(submitButton().closest("form")!);
-    expect(await screen.findByText("Please choose a file first.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please choose a file first.");
     expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 
@@ -236,11 +260,11 @@ describe("Dashboard: new transcription", () => {
     fireEvent.change(fileInput(), { target: { files: [audio()] } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Text (.txt)" }));
     fireEvent.click(submitButton());
-    expect(await screen.findByText("Please choose at least one format.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please choose at least one format.");
     expect(requests.some((r) => r.method === "POST")).toBe(false);
 
     fireEvent.change(fileInput(), { target: { files: [audio("other.wav")] } });
-    expect(screen.queryByText("Please choose at least one format.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("other.wav")).toBeInTheDocument();
   });
 
@@ -325,9 +349,9 @@ describe("Dashboard: loading", () => {
   it("reports when the capabilities cannot be loaded and keeps safe defaults", async () => {
     caps = () => json({ detail: "boom" }, 500);
     renderDashboard();
-    expect(
-      await screen.findByText("The application could not be loaded. Please reload the page."),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The application could not be loaded. Please reload the page.",
+    );
     expect(fileInput()).toHaveAttribute("accept", "audio/*,video/*");
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Quality" }).options).toHaveLength(0);
     expect(screen.getByRole("checkbox", { name: /Speaker recognition/ })).toBeDisabled();
