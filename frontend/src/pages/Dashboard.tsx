@@ -187,24 +187,35 @@ export default function Dashboard() {
 
           <div className="row">
             <div>
-              <label>{t("dashboard.quality")}</label>
-              <select value={model} onChange={(e) => setModel(e.target.value)}>
+              <label htmlFor="up-model">{t("dashboard.quality")}</label>
+              <select
+                id="up-model"
+                aria-describedby="up-model-hint"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              >
                 {caps?.models.map((m) => (
                   <option key={m} value={m}>
                     {t(`model.${m}`)}
                   </option>
                 ))}
               </select>
-              <div className="hint">{t("dashboard.quality_hint")}</div>
+              <div className="hint" id="up-model-hint">
+                {t("dashboard.quality_hint")}
+              </div>
             </div>
             <div>
-              <label>{t("dashboard.language")}</label>
+              <label htmlFor="up-language">{t("dashboard.language")}</label>
               <input
+                id="up-language"
+                aria-describedby="up-language-hint"
                 placeholder={t("dashboard.language_placeholder")}
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
               />
-              <div className="hint">{t("dashboard.language_hint")}</div>
+              <div className="hint" id="up-language-hint">
+                {t("dashboard.language_hint")}
+              </div>
             </div>
           </div>
 
@@ -228,19 +239,19 @@ export default function Dashboard() {
             {diarize && caps?.diarization_available && (
               <div className="row" style={{ marginTop: "0.85rem" }}>
                 <div>
-                  <label>{t("dashboard.speakers_min")}</label>
-                  <input type="number" min={1} max={50} placeholder={t("common.optional")} value={minSpk} onChange={(e) => setMinSpk(e.target.value)} />
+                  <label htmlFor="up-min-speakers">{t("dashboard.speakers_min")}</label>
+                  <input id="up-min-speakers" type="number" min={1} max={50} placeholder={t("common.optional")} value={minSpk} onChange={(e) => setMinSpk(e.target.value)} />
                 </div>
                 <div>
-                  <label>{t("dashboard.speakers_max")}</label>
-                  <input type="number" min={1} max={50} placeholder={t("common.optional")} value={maxSpk} onChange={(e) => setMaxSpk(e.target.value)} />
+                  <label htmlFor="up-max-speakers">{t("dashboard.speakers_max")}</label>
+                  <input id="up-max-speakers" type="number" min={1} max={50} placeholder={t("common.optional")} value={maxSpk} onChange={(e) => setMaxSpk(e.target.value)} />
                 </div>
               </div>
             )}
           </div>
 
-          <div>
-            <label>{t("dashboard.formats")}</label>
+          <fieldset className="plain" aria-describedby="up-formats-hint">
+            <legend className="label">{t("dashboard.formats")}</legend>
             <div className="tag-list">
               {ALL_FORMATS.map((f) => (
                 <label key={f} className="check">
@@ -249,8 +260,10 @@ export default function Dashboard() {
                 </label>
               ))}
             </div>
-            <div className="hint">{t("dashboard.formats_hint")}</div>
-          </div>
+            <div className="hint" id="up-formats-hint">
+              {t("dashboard.formats_hint")}
+            </div>
+          </fieldset>
 
           {progress !== null && (
             <div>

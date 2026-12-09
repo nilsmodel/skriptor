@@ -73,11 +73,6 @@ function renderDashboard() {
   );
 }
 
-// The form's labels are not tied to their controls: find the control next to the label.
-function control<T extends HTMLElement>(label: string, selector: string): T {
-  return screen.getByText(label, { selector: "label" }).parentElement!.querySelector<T>(selector)!;
-}
-
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
 // The capabilities have arrived (they set the accepted types).
 const loaded = () => waitFor(() => expect(fileInput()).toHaveAttribute("accept", ".wav,.mp3,audio/*,video/*"));
@@ -92,7 +87,7 @@ describe("Dashboard: new transcription", () => {
     const diarize = screen.getByRole("checkbox", { name: /Speaker recognition/ });
     expect(diarize).toBeChecked();
     expect(diarize).toBeEnabled();
-    expect(control<HTMLSelectElement>("Quality", "select").value).toBe("large-v3");
+    expect(screen.getByLabelText("Quality")).toHaveValue("large-v3");
     expect(submitButton()).toBeDisabled();
 
     const file = audio();
@@ -100,10 +95,10 @@ describe("Dashboard: new transcription", () => {
     expect(screen.getByText("talk.wav")).toBeInTheDocument();
     expect(screen.getByText("2.0 KB · Click to change")).toBeInTheDocument();
 
-    fireEvent.change(control("Quality", "select"), { target: { value: "base" } });
-    fireEvent.change(screen.getByPlaceholderText("Detect automatically"), { target: { value: " de " } });
-    fireEvent.change(control("Minimum speakers", "input"), { target: { value: "2" } });
-    fireEvent.change(control("Maximum speakers", "input"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "base" } });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: " de " } });
+    fireEvent.change(screen.getByLabelText("Minimum speakers"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Maximum speakers"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Subtitles (.srt)" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Text (.txt)" }));
     fireEvent.click(submitButton());
@@ -128,6 +123,28 @@ describe("Dashboard: new transcription", () => {
         },
       },
     ]);
+  });
+
+  it("names every field by its label and reads out its hint", async () => {
+    renderDashboard();
+    await loaded();
+    expect(screen.getByRole("combobox", { name: "Quality" })).toHaveAccessibleDescription(
+      "Higher quality takes longer.",
+    );
+    // The placeholder stays, but the label names the field.
+    const language = screen.getByRole("textbox", { name: "Language" });
+    expect(language).toHaveAttribute("placeholder", "Detect automatically");
+    expect(language).toHaveAccessibleDescription("Leave empty for automatic detection (e.g. “de” or “en”).");
+    expect(screen.getByRole("spinbutton", { name: "Minimum speakers" })).toHaveAttribute("placeholder", "optional");
+    expect(screen.getByRole("spinbutton", { name: "Maximum speakers" })).toHaveAttribute("placeholder", "optional");
+
+    // The format checkboxes form one group named by its heading, with the hint as description.
+    const formats = screen.getByRole("group", { name: "Output format" });
+    expect(formats).toHaveAccessibleDescription(
+      "“Text” is enough in most cases. Subtitle formats include timestamps.",
+    );
+    expect(within(formats).getAllByRole("checkbox")).toHaveLength(5);
+    expect(within(formats).getByRole("checkbox", { name: "Text (.txt)" })).toBeChecked();
   });
 
   it("sends no language and no speaker counts when left empty", async () => {
@@ -312,7 +329,7 @@ describe("Dashboard: loading", () => {
       await screen.findByText("The application could not be loaded. Please reload the page."),
     ).toBeInTheDocument();
     expect(fileInput()).toHaveAttribute("accept", "audio/*,video/*");
-    expect(control<HTMLSelectElement>("Quality", "select").options).toHaveLength(0);
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Quality" }).options).toHaveLength(0);
     expect(screen.getByRole("checkbox", { name: /Speaker recognition/ })).toBeDisabled();
     expect(screen.queryByText("Login page")).toBeNull();
   });
