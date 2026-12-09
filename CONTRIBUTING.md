@@ -169,7 +169,7 @@ npm run build                  # production build (vite build)
 ```
 
 > Specs live next to the code as `*.test.ts(x)` — e.g. `src/i18n/i18n.test.tsx`
-> checks German/English key parity, interpolation and the language switch.
+> checks German/English/French key parity, interpolation and the language switch.
 > `npm test` picks them up; new UI logic is a great place to add more.
 
 **Coverage.** CI measures line and branch coverage: the backend over `app/`
@@ -297,9 +297,9 @@ python3 scripts/e2e_smoke.py   # reads ./.env + ./secrets/
 - Do not disable a lint rule inline without a short comment explaining why.
 
 **TypeScript / React** — `strict` TypeScript; keep components small and typed.
-User-facing copy lives in `frontend/src/i18n/{de,en}.yaml` and is read via
-`useI18n().t("key")`; add every new string to **both** files (the i18n test
-enforces key parity) and keep technical jargon out of the UI.
+User-facing copy lives in `frontend/src/i18n/{de,en,fr}.yaml` and is read via
+`useI18n().t("key")`; add every new string to **all three** files (the i18n
+test enforces key parity) and keep technical jargon out of the UI.
 
 ## Branches, commits, and pull requests
 

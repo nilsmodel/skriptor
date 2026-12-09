@@ -62,7 +62,11 @@ describe("Language select", () => {
     renderControls();
     const select = screen.getByRole("combobox", { name: "Language" }) as HTMLSelectElement;
     expect(select.value).toBe("en");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Deutsch", "English"]);
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Deutsch",
+      "English",
+      "Français",
+    ]);
 
     fireEvent.change(select, { target: { value: "de" } });
     expect(select.value).toBe("de");
@@ -70,6 +74,20 @@ describe("Language select", () => {
     expect(screen.getByRole("button", { name: "Hell" })).toBeInTheDocument();
     expect(localStorage.getItem("skriptor.locale")).toBe("de");
     expect(document.documentElement).toHaveAttribute("lang", "de");
+  });
+
+  it("offers French and switches the interface to it", () => {
+    renderControls();
+    const select = screen.getByRole("combobox", { name: "Language" }) as HTMLSelectElement;
+    expect(within(select).getByRole("option", { name: "Français" })).toHaveAttribute("lang", "fr");
+
+    fireEvent.change(select, { target: { value: "fr" } });
+    expect(select.value).toBe("fr");
+    expect(document.documentElement).toHaveAttribute("lang", "fr");
+    expect(screen.getByRole("combobox", { name: "Langue" })).toBe(select);
+    expect(screen.getByRole("group", { name: "Apparence" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clair" })).toBeInTheDocument();
+    expect(localStorage.getItem("skriptor.locale")).toBe("fr");
   });
 
   // A German page read "Language" with a German voice; each language's own

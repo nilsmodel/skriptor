@@ -1,13 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import de from "./de.yaml";
 import en from "./en.yaml";
+import fr from "./fr.yaml";
 
 type Dict = Record<string, unknown>;
-export const LOCALES: Record<string, Dict> = { de: de as Dict, en: en as Dict };
-export const LOCALE_NAMES: Record<string, string> = {
-  de: (de as Dict).language ? ((de as Dict).language as Dict).name as string : "Deutsch",
-  en: "English",
-};
+export const LOCALES: Record<string, Dict> = { de, en, fr };
+
+// Each language by its own name, language.name in its file. A file without
+// one has no entry here; the language select then shows its code.
+export const LOCALE_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(LOCALES).flatMap(([code, dict]) => {
+    const name = lookup(dict, "language.name");
+    return name ? [[code, name]] : [];
+  }),
+);
 
 const STORAGE_KEY = "skriptor.locale";
 

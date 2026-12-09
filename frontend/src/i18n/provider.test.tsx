@@ -16,7 +16,7 @@ function Probe({ k = "login.title", vars }: { k?: string; vars?: Record<string, 
       <span data-testid="locales">{locales.join(",")}</span>
       <span data-testid="text">{t(k, vars)}</span>
       <button onClick={() => setLang("en")}>en</button>
-      <button onClick={() => setLang("fr")}>fr</button>
+      <button onClick={() => setLang("ja")}>ja</button>
     </div>
   );
 }
@@ -51,15 +51,23 @@ describe("language on start", () => {
 
   it("follows the browser when nothing usable is stored", () => {
     browserLanguage("en-GB");
-    localStorage.setItem(KEY, "fr");
+    localStorage.setItem(KEY, "ja");
     renderProbe();
     expect(text("lang")).toBe("en");
     expect(document.documentElement).toHaveAttribute("lang", "en");
   });
 
+  it("follows a French browser", () => {
+    browserLanguage("fr-CA");
+    renderProbe();
+    expect(text("lang")).toBe("fr");
+    expect(text("text")).toBe("Connexion");
+    expect(document.documentElement).toHaveAttribute("lang", "fr");
+  });
+
   it("is German for a browser language without a translation", () => {
     document.documentElement.setAttribute("lang", "en");
-    browserLanguage("fr-FR");
+    browserLanguage("ja-JP");
     renderProbe();
     expect(text("lang")).toBe("de");
     expect(text("text")).toBe("Anmelden");
@@ -174,7 +182,7 @@ describe("setLang", () => {
   it("ignores a language without a dictionary", () => {
     browserLanguage("de-DE");
     renderProbe();
-    fireEvent.click(screen.getByText("fr"));
+    fireEvent.click(screen.getByText("ja"));
     expect(text("lang")).toBe("de");
     expect(localStorage.getItem(KEY)).toBeNull();
     expect(document.documentElement.getAttribute("lang")).toBe("de");
@@ -182,9 +190,9 @@ describe("setLang", () => {
 
   it("offers the languages that have a dictionary, by their own names", () => {
     renderProbe();
-    expect(text("locales")).toBe("de,en");
-    expect(Object.keys(LOCALES)).toEqual(["de", "en"]);
-    expect(LOCALE_NAMES).toEqual({ de: "Deutsch", en: "English" });
+    expect(text("locales")).toBe("de,en,fr");
+    expect(Object.keys(LOCALES)).toEqual(["de", "en", "fr"]);
+    expect(LOCALE_NAMES).toEqual({ de: "Deutsch", en: "English", fr: "Français" });
   });
 });
 
@@ -219,18 +227,19 @@ describe("language names", () => {
     vi.resetModules();
   });
 
-  it("take German's name from its dictionary", async () => {
+  it("come from each language's dictionary", async () => {
     vi.doMock("./de.yaml", () => ({ default: { language: { name: "Deutsch (Test)" } } }));
     vi.resetModules();
     const { LOCALE_NAMES: names } = await import("./index");
-    expect(names.de).toBe("Deutsch (Test)");
+    expect(names).toEqual({ de: "Deutsch (Test)", en: "English", fr: "Français" });
   });
 
-  it("call German 'Deutsch' when its dictionary does not name it", async () => {
+  // The language select then shows the code (Controls.test.tsx).
+  it("leave out a language whose dictionary does not name it", async () => {
     vi.doMock("./de.yaml", () => ({ default: { login: { title: "Anmelden" } } }));
     vi.resetModules();
     const { LOCALE_NAMES: names } = await import("./index");
-    expect(names.de).toBe("Deutsch");
+    expect(names).toEqual({ en: "English", fr: "Français" });
   });
 });
 

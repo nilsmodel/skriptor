@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     brand_primary: str = "#2563eb"  # accent (light theme)
     brand_primary_dark: str = "#5b7cfa"  # accent (dark theme)
     brand_support_email: str = ""
-    default_locale: str = "de"  # de | en
+    default_locale: str = "de"  # de | en | fr
     # The operator's privacy notice and imprint (decision D15): linked on the login
     # page and in the footer when set. The app writes no legal text itself. An
     # absolute http(s) URL or a path on this host ("/datenschutz.html").

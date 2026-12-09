@@ -1,0 +1,441 @@
+language:
+  name: Français
+  label: Langue
+
+common:
+  loading: Chargement…
+  refresh: Actualiser
+  back: Retour
+  cancel: Annuler
+  delete: Supprimer
+  optional: facultatif
+  previous: Précédent
+  next: Suivant
+
+theme:
+  label: Apparence
+  light: Clair
+  dark: Sombre
+  auto: Automatique
+
+nav:
+  transcriptions: Transcriptions
+  account: Compte
+  admin: Administration
+  logout: Se déconnecter
+  admin_badge: Admin
+  open_menu: Ouvrir le menu
+  close_menu: Fermer le menu
+
+footer:
+  tagline: De la parole au texte, avec reconnaissance des locuteurs
+
+legal:
+  label: Protection des données et mentions légales
+  privacy: Protection des données
+  imprint: Mentions légales
+  retention: Durées de conservation
+
+login:
+  title: Connexion
+  subtitle: Convertir automatiquement des enregistrements vocaux en texte
+  email: E-mail
+  password: Mot de passe
+  totp_label: Code de vérification (application d’authentification)
+  totp_placeholder: "123456"
+  submit: Se connecter
+  submitting: Connexion…
+  or: ou
+  sso_button: "Se connecter avec {provider}"
+  errors:
+    oidc: L’authentification unique a été annulée ou a échoué.
+    state: Session expirée. Veuillez vous reconnecter.
+    token: La connexion n’a pas pu être vérifiée.
+    email_conflict: Cette adresse e-mail est déjà utilisée par un compte local. Pour des raisons de sécurité, l’identité SSO n’a pas été associée à ce compte.
+    disabled: Ce compte est désactivé. Veuillez contacter votre administrateur.
+    rate: Trop de tentatives de connexion. Veuillez réessayer dans une minute.
+    role: Le fournisseur d’identité n’attribue pas à votre compte le rôle requis pour cette application. Veuillez contacter votre administrateur.
+    generic: "Échec de la connexion."
+    totp_required: Veuillez saisir le code de votre application d’authentification.
+    unexpected: Erreur inattendue.
+  notices:
+    account_deleted: Votre compte et vos données ont été supprimés.
+    account_deletion_pending: Votre compte est verrouillé et sera supprimé avec toutes ses données. Le service de maintenance mène automatiquement à terme ce qui reste à faire (p. ex. une tâche en cours).
+
+dashboard:
+  new_title: Nouvelle transcription
+  dropzone_title: Glissez un fichier audio ou vidéo ici
+  dropzone_hint: "ou cliquez pour en choisir un — p. ex. MP3, WAV, M4A, MP4, MOV"
+  dropzone_change: Cliquez pour changer de fichier
+  quality: Qualité
+  quality_hint: Une meilleure qualité demande plus de temps.
+  language: Langue
+  language_placeholder: Détection automatique
+  language_hint: "Laissez vide pour une détection automatique (p. ex. « fr » ou « en »)."
+  diarize: Reconnaissance des locuteurs
+  diarize_desc: détecte automatiquement qui parle à quel moment
+  diarize_unavailable: Actuellement indisponible. Si nécessaire, veuillez contacter votre administrateur.
+  speakers_min: Nombre minimal de locuteurs
+  speakers_max: Nombre maximal de locuteurs
+  formats: Format de sortie
+  formats_hint: "« Texte » suffit dans la plupart des cas. Les formats de sous-titres contiennent des horodatages."
+  uploading: "Téléversement… {pct} %"
+  submit: Lancer la transcription
+  submitting: Lancement…
+  err_no_file: Veuillez d’abord choisir un fichier.
+  err_no_format: Veuillez choisir au moins un format.
+  err_generic: Le fichier n’a pas pu être traité.
+  err_load: L’application n’a pas pu être chargée. Veuillez recharger la page.
+  list_title: Mes transcriptions
+  list_empty: Aucune transcription pour l’instant — téléversez un fichier ci-dessus.
+  list_empty_filtered: Aucune transcription avec ce statut.
+  col_file: Fichier
+  col_status: Statut
+  col_progress: Progression
+  col_language: Langue
+  col_created: Date de création
+  pager_range: "{from}–{to} sur {total}"
+
+filter:
+  all: Tous les statuts
+
+status:
+  pending: En attente
+  queued: En file d’attente
+  running: En cours
+  succeeded: Terminé
+  failed: "Échec"
+  canceled: Annulé
+
+stage:
+  download: Chargement
+  validate: Vérification
+  transcribe: Reconnaissance du texte
+  align: Alignement des horodatages
+  diarize: Détection des locuteurs
+  done: Terminé
+  queued: En file d’attente
+  canceled: Annulé
+  failed: Erreur
+
+model:
+  tiny: Très rapide · qualité de base
+  base: Rapide · bonne qualité
+  small: "Équilibré"
+  medium: Très précis
+  large-v3: Meilleure qualité (recommandé)
+
+format:
+  txt: Texte (.txt)
+  srt: Sous-titres (.srt)
+  vtt: Sous-titres (.vtt)
+  tsv: Tableau (.tsv)
+  json: Données brutes (.json)
+
+job:
+  page_title: Transcription
+  back: Retour aux transcriptions
+  cancel: Annuler
+  delete: Supprimer
+  delete_confirm: Supprimer cette transcription et tous les fichiers associés ?
+  title_from: "Transcription du {date}"
+  not_found: Transcription introuvable.
+  kv_quality: Qualité
+  kv_language: Langue
+  kv_language_auto: automatique
+  kv_diarization: Reconnaissance des locuteurs
+  diarization_on: activée
+  diarization_off: désactivée
+  transcript_title: Transcription
+  transcript_empty: Aucun aperçu du texte disponible — les formats choisis peuvent être téléchargés ci-dessous.
+  download_title: Téléchargement
+  download_empty: Aucun fichier disponible.
+
+account:
+  title: Mon compte
+  email: E-mail
+  role: Rôle
+  role_admin: Administrateur
+  role_user: Utilisateur
+  auth: Mode de connexion
+  auth_sso: Authentification unique
+  auth_local: Compte local
+  change_password: Changer le mot de passe
+  twofa_title: Authentification à deux facteurs (2FA)
+  twofa_desc: "Protection supplémentaire : un code de votre application d’authentification est demandé à chaque connexion."
+  twofa_sso: Pour les comptes à authentification unique, la 2FA est gérée de manière centralisée.
+  twofa_active: L’authentification à deux facteurs est active.
+  twofa_password: Mot de passe
+  twofa_code: Code à 6 chiffres
+  twofa_disable: Désactiver
+  twofa_setup_intro: "Ajoutez cette clé à une application d’authentification (p. ex. Google Authenticator, Microsoft Authenticator), puis confirmez avec votre mot de passe et le code à 6 chiffres affiché :"
+  twofa_open_app: Ouvrir directement dans l’application sur un appareil mobile
+  twofa_activate: Activer
+  twofa_setup_button: Configurer l’authentification à deux facteurs
+  twofa_enabled_msg: Authentification à deux facteurs activée.
+  twofa_disabled_msg: Authentification à deux facteurs désactivée.
+  err_generic: L’action a échoué.
+  notify_title: Notifications
+  notify_label: M’envoyer un e-mail lorsqu’une transcription est terminée
+  notify_hint: L’e-mail contient uniquement le statut et un lien, sans nom de fichier ni texte.
+  notify_hint_filename: L’e-mail contient le statut, le nom du fichier de l’enregistrement et un lien, sans texte.
+  retention_title: Conservation de vos données
+  retention_inactive: Pour le moment, aucune donnée n’est supprimée automatiquement selon une durée de conservation. Vous pouvez supprimer vous-même vos transcriptions à tout moment.
+  retention_media: Enregistrements sources
+  retention_transcripts: Fichiers de transcription
+  retention_jobs: Entrées des tâches terminées
+  retention_failed_jobs: Tâches en échec ou annulées
+  retention_audit: Journal de sécurité
+  retention_audit_network: "Adresses IP : {days}"
+  retention_account: Compte
+  retention_hint: La suppression a lieu lors de la première exécution suivant l’expiration de la durée de conservation. Vous pouvez supprimer vous-même vos transcriptions plus tôt, à tout moment.
+  data_title: Mes données
+  data_desc: "Téléchargez une copie de vos données sous forme d’archive ZIP : informations du compte, tâches, fichiers de transcription encore stockés, entrées du journal de sécurité générées par votre compte et actions des administrateurs sur votre compte (fichiers JSON et texte). Les enregistrements sources ne sont pas inclus."
+  export_button: Exporter mes données
+  export_busy: Préparation de l’export…
+  export_started: Le téléchargement a commencé.
+  delete_title: Supprimer le compte
+  delete_desc: Supprime définitivement votre compte, avec l’ensemble de ses tâches, fichiers téléversés et fichiers de transcription. Le compte est verrouillé immédiatement ; les tâches en cours sont annulées, puis supprimées elles aussi. Cette action est irréversible.
+  delete_open: Supprimer le compte…
+  delete_export_hint: Vous souhaitez conserver vos données ? Exportez-les d’abord ; ensuite, il ne sera plus possible de les récupérer.
+  delete_sso_note: "Votre compte auprès de {provider} est conservé. Si vous vous reconnectez avec ce compte, un nouveau compte vide sera créé ici."
+  delete_email_label: "Saisissez votre adresse e-mail pour confirmer ({email})"
+  delete_password: Mot de passe
+  delete_code: Code 2FA
+  delete_confirm: Supprimer définitivement le compte
+  delete_busy: Suppression…
+  delete_reauth_needed: "Pour confirmer, reconnectez-vous avec {provider}. Vous disposerez ensuite de 15 minutes pour terminer la suppression."
+  delete_reauth_button: "Se reconnecter avec {provider}"
+  delete_reauth_failed: La nouvelle connexion n’a pas été confirmée. Veuillez vous connecter une nouvelle fois.
+
+changepw:
+  title: Changer le mot de passe
+  subtitle_forced: Veuillez définir un nouveau mot de passe avant de continuer.
+  subtitle: Choisissez un nouveau mot de passe.
+  current: Mot de passe actuel
+  new: Nouveau mot de passe
+  new_hint: Au moins 12 caractères.
+  confirm: Confirmer le nouveau mot de passe
+  mismatch: Les nouveaux mots de passe ne correspondent pas.
+  submit: Changer le mot de passe
+  submitting: Enregistrement…
+  unexpected: Erreur inattendue.
+
+admin:
+  title: Gestion des utilisateurs
+  col_email: E-mail
+  col_source: Source
+  col_role: Rôle
+  col_2fa: 2FA
+  col_status: Statut
+  col_actions: Actions
+  you: (vous)
+  source_sso: SSO
+  source_local: Local
+  role_admin: Administrateur
+  role_user: Utilisateur
+  active: actif
+  disabled: désactivé
+  to_user: Passer en utilisateur
+  to_admin: Passer en administrateur
+  role_via_sso: Rôle via Keycloak
+  activate: Activer
+  deactivate: Désactiver
+  delete: Supprimer
+  delete_retry: Réessayer la suppression
+  export: Exporter les données
+  export_hint: Télécharger toutes les données de ce compte sous forme d’archive ZIP, p. ex. pour une demande d’accès
+  export_started: "L’export de {email} est en cours de téléchargement."
+  delete_confirm: "Voulez-vous vraiment supprimer le compte {email} ? Il sera supprimé définitivement, avec l’ensemble de ses tâches, fichiers téléversés et fichiers de transcription ; les tâches en cours seront annulées. Cette action est irréversible."
+  delete_confirm_sso: "Remarque : le compte auprès du fournisseur d’identité est conservé. Si la personne se reconnecte via SSO, un nouveau compte vide sera créé. Pour bloquer l’accès, verrouillez le compte auprès du fournisseur d’identité ou choisissez ici « Désactiver » plutôt que « Supprimer »."
+  delete_pending_jobs: "Le compte {email} est verrouillé ; l’annulation des tâches en cours a été lancée. La suppression sera terminée dès qu’elles auront pris fin."
+  delete_pending_retry: "Le compte {email} est verrouillé, mais la suppression n’est pas encore terminée (p. ex. stockage indisponible). Veuillez choisir « Réessayer la suppression » plus tard."
+  deletion_pending: En cours de suppression
+  deletion_pending_hint: Le compte est verrouillé et sera supprimé dès qu’aucune tâche ne sera plus en cours.
+  load_error: "Échec du chargement."
+  inactive_deletion: "Suppression à partir du {date}, sauf connexion d’ici là"
+  inactive_deletion_hint: Sans connexion d’ici là, le compte sera supprimé (durée applicable aux comptes inactifs).
+  pending_count_one: 1 en attente d’approbation
+  pending_count_other: "{n} en attente d’approbation"
+  filter_label: Afficher les comptes
+  filter_all: "Tous ({n})"
+  filter_pending: "En attente d’approbation ({n})"
+  pending_none: Aucun compte n’est en attente d’approbation.
+  approval_pending: En attente d’approbation
+  approval_pending_hint: Connecté via SSO en mode pilote, ce compte ne voit qu’une page d’attente jusqu’à son approbation.
+  rejected: refusé
+  rejected_hint: Refusé et désactivé. « Approuver » permet tout de même d’admettre le compte.
+  approve: Approuver
+  reject: Refuser
+  reject_confirm: "Refuser la demande de {email} ? Le compte sera désactivé et déconnecté ; si la personne se reconnecte via SSO, l’accès lui sera refusé. « Approuver » permettra encore de l’admettre plus tard."
+  approved_msg: "Le compte {email} a été approuvé."
+  rejected_msg: "Le compte {email} a été refusé et désactivé."
+
+pending:
+  title: En attente d’approbation
+  text: "Votre compte ({email}) a été créé et attend l’approbation des administrateurs. Une fois qu’il sera approuvé, vous pourrez utiliser {app}."
+  support: Des questions ? Écrivez à
+  no_support: Pour toute question, veuillez contacter votre administrateur.
+  check: Vérifier le statut
+  checking: Vérification…
+  still_pending: Votre compte n’a pas encore été approuvé. Veuillez réessayer plus tard.
+
+pilot:
+  title: Mode pilote
+  intro: "En mode pilote, les nouveaux comptes qui se connectent par authentification unique attendent une approbation dans la gestion des utilisateurs ; d’ici là, ils ne voient qu’une page d’attente. Les comptes existants, les comptes locaux et les comptes ayant un rôle d’administrateur auprès du fournisseur d’identité ne sont pas concernés."
+  label: N’admettre les nouveaux comptes SSO qu’après approbation
+  mail_hint: Si l’envoi d’e-mails (SMTP) est configuré, les administrateurs sont avertis des nouvelles demandes par un e-mail qui ne contient aucun nom, au plus un toutes les 10 minutes.
+  off_note: Après la désactivation, les comptes en attente le restent jusqu’à leur approbation ou leur refus.
+  env: "Valeur initiale du .env (PILOT_MODE) : {value}"
+  state_on: activé
+  state_off: désactivé
+  saved_on: Mode pilote activé.
+  saved_off: Mode pilote désactivé.
+  load_error: Le paramètre n’a pas pu être chargé.
+  no_sso: "L’authentification unique n’est pas configurée (OIDC_ENABLED=false) : le mode pilote ne concerne que les comptes SSO et reste donc sans effet."
+
+retention:
+  title: Conservation et suppression
+  intro: "Durée de conservation des enregistrements sources, des fichiers de transcription, des entrées de tâches et du journal d’audit. Le service de maintenance ne supprime selon ces durées qu’en mode « Actif » ; il mène à terme les suppressions explicites (compte, tâche) dans tous les modes."
+  load_error: Les paramètres de conservation n’ont pas pu être chargés.
+  upgrade_banner: "Après la mise à jour, la conservation fonctionne uniquement en mode aperçu : rien n’est supprimé selon les durées tant que vous ne l’avez pas activée. Le stockage objet ne supprime plus rien de lui-même non plus (les anciennes règles de 3 et 30 jours ont été retirées) : les enregistrements sources et les fichiers de transcription sont conservés sans limite jusqu’à l’activation. Utilisez « Calculer l’aperçu » pour voir ce que la prochaine exécution supprimerait, et activez la conservation sans tarder."
+  activate: Activer la conservation
+  locked_no_activate: "Les valeurs sont fixées dans le .env et RETENTION_MODE ne vaut pas « on ». Pour activer la conservation, définissez RETENTION_MODE=on dans le .env, redémarrez les services, puis activez-la ici."
+  locked: "Valeurs fixées dans le .env (RETENTION_LOCKED=true) : elles sont uniquement consultables ici. L’aperçu et « Exécuter maintenant » fonctionnent toujours."
+  effective_mode: Mode effectif
+  last_changed: Dernière modification
+  mode: Mode
+  mode_off: Désactivé
+  mode_dry_run: Aperçu
+  mode_on: Actif
+  mode_hint_off: Les durées ne sont ni appliquées ni comptées.
+  mode_hint_dry_run: Chaque exécution compte seulement ce qu’elle supprimerait selon les durées ; rien n’est supprimé.
+  mode_hint_on: Chaque exécution du service de maintenance supprime ce dont la durée est écoulée.
+  mode_hint_pending: "Ne s’applique qu’après l’activation : « Enregistrer » avec « Actif » montre d’abord ce que la prochaine exécution supprimerait, puis demande confirmation."
+  media_title: Enregistrements sources
+  media_delete_on_completion: Supprimer une fois la tâche terminée
+  media_delete_on_completion_hint: Dès que la tâche prend fin (terminée, en échec ou annulée) ; la prochaine exécution rattrape ce qui échoue à ce moment-là.
+  field:
+    media_max_days: Enregistrements sources, au maximum (jours)
+    transcript_days: Fichiers de transcription (jours)
+    job_days: Entrées des tâches terminées (jours)
+    failed_job_days: Tâches en échec ou annulées (jours)
+    audit_days: Journal d’audit (jours)
+    audit_network_days: Adresse IP et agent utilisateur dans le journal d’audit (jours)
+    inactive_account_days: Supprimer les comptes inactifs après (jours)
+  hint:
+    media_max_days: "À partir de la création de la tâche ; si elle dure plus longtemps, à partir de sa fin. 0 = sans limite."
+    transcript_days: "À partir de la fin de la tâche ; le nom du fichier est supprimé avec les fichiers de transcription. 0 = sans limite."
+    job_days: "À partir de la fin de la tâche, avec tous les fichiers ; au moins aussi longtemps que les fichiers de transcription. 0 = sans limite."
+    failed_job_days: "À partir de la fin de la tâche. 0 = sans limite."
+    audit_days: "À partir de l’événement. 0 = sans limite."
+    audit_network_days: Ensuite, l’entrée est conservée sans adresse IP, agent utilisateur ni identifiant de requête ; au plus aussi longtemps que le journal d’audit. 0 = sans limite.
+    inactive_account_days: Sans connexion depuis ce nombre de jours ; jamais les administrateurs ni les comptes désactivés. 0 = jamais, sinon au moins 30.
+  rule:
+    days_out_of_range: Toutes les durées sont des nombres entiers compris entre 0 (sans limite) et 3650 jours.
+    jobs_outlive_unlimited_transcripts: "Tant que les fichiers de transcription sont conservés sans limite, les tâches terminées doivent l’être aussi : supprimer une tâche supprime ses fichiers de transcription."
+    jobs_shorter_than_transcripts: "Les tâches terminées doivent être conservées au moins aussi longtemps que leurs fichiers de transcription : supprimer une tâche supprime ses fichiers de transcription."
+    network_longer_than_audit: Les adresses IP et les agents utilisateurs ne peuvent pas être conservés plus longtemps que le journal d’audit lui-même.
+    inactive_accounts_too_short: Les comptes inactifs sont supprimés au plus tôt après 30 jours (0 = jamais).
+  save: Enregistrer
+  reset: Rétablir les valeurs du .env
+  saved: Enregistré.
+  activated: Conservation activée. La prochaine exécution supprimera selon les durées.
+  reset_done: Les valeurs du .env ont été appliquées.
+  confirm_deletions: "Les durées s’appliquent aussi aux données existantes. La prochaine exécution supprimera :\n{summary}\n\nCette action est irréversible. Continuer ?"
+  confirm_reset: Remplacer les durées enregistrées par les valeurs du .env ? La suppression n’est pas activée pour autant.
+  preview_title: Aperçu
+  preview: Calculer l’aperçu
+  preview_intro: Compte ce qu’une exécution supprimerait maintenant avec les valeurs du formulaire, même si elles ne sont pas encore enregistrées. Rien n’est modifié.
+  preview_nothing: Selon ces durées, rien n’arrive à échéance pour le moment.
+  preview_total: "Nombre total d’entrées qui seraient supprimées ou modifiées : {n}."
+  preview_accounts: "Comptes concernés par l’inactivité :"
+  last_activity: "(dernière activité le {date})"
+  preview_accounts_more: D’autres comptes sont concernés ; les 50 inactifs depuis le plus longtemps sont affichés.
+  always_title: "Quel que soit le mode, à chaque exécution :"
+  preview_hint: "État au {time}. Seule une exécution détecte les objets orphelins dans le stockage."
+  count:
+    stale_jobs: Tâches bloquées
+    erasures_pending: Suppressions de compte en attente
+    erasures_finished: Suppressions de compte
+    accounts: Comptes inactifs
+    audit_deleted: Entrées d’audit
+    audit_network_stripped: IP/agent utilisateur dans les entrées d’audit
+    totp_cleared: Configurations 2FA non confirmées
+    media: Enregistrements sources
+    transcripts: Fichiers de transcription
+    job_records: Tâches terminées
+    failed_job_records: Tâches en échec ou annulées
+    orphan_uploads: Téléversements orphelins
+    orphan_transcripts: Fichiers de transcription orphelins
+    orphans_last_run: Objets orphelins (dernière exécution)
+  runs_title: Exécutions
+  run_now: Exécuter maintenant
+  run_now_hint_on: Le service de maintenance lance en général l’exécution dans les 30 secondes (après celle en cours, le cas échéant) et supprime ce dont la durée est écoulée.
+  run_now_hint_preview: Le service de maintenance lance en général l’exécution dans les 30 secondes (après celle en cours, le cas échéant). Tant que la conservation n’est pas active, il ne supprime rien selon les durées ; il traite les tâches bloquées, les suppressions de compte en attente et les objets orphelins dans tous les modes.
+  run_requested_on: Exécution demandée.
+  run_requested_preview: Exécution demandée. Rien n’est supprimé selon les durées.
+  run_waiting: "Exécution demandée le {time} ; elle va démarrer sous peu."
+  run_waiting_stale: "Exécution demandée le {time}, mais pas encore démarrée. Le service « maintenance » fonctionne-t-il ? (docker compose logs maintenance)"
+  erasures_pending: "Suppressions de compte en attente : {n} (elles attendent la fin des tâches en cours ou la disponibilité du stockage)."
+  runs_empty: Aucune exécution pour l’instant.
+  col_started: Début
+  col_trigger: Déclencheur
+  col_mode: Mode
+  col_result: Résultat
+  col_errors: Erreurs
+  trigger_schedule: Planification
+  trigger_manual: Manuel
+  trigger_cli: CLI
+  run_nothing: rien à faire
+  run_changed: "Supprimé/modifié : {list}"
+  run_would: "Comptage seul : {list}"
+  run_incomplete: Budget de temps atteint ; la prochaine exécution reprendra.
+  error_detail: "Détail technique :"
+  orphans_held: "Objets orphelins non supprimés : la base de données ne contient aucun compte ou aucune tâche, ou un nombre anormalement élevé d’objets n’est rattaché à aucune tâche (p. ex. après une restauration). Uniquement après avoir vérifié que la base de données est correcte : make retention-run FORCE_ORPHANS=1."
+  lifecycle_title: Règles de cycle de vie dans le stockage objet
+  area_uploads: Téléversements
+  area_transcripts: Fichiers de transcription
+  lifecycle_rule: "Règle : {days} jours"
+  lifecycle_none: aucune règle
+  lifecycle_ok: conforme
+  lifecycle_missing: absente
+  lifecycle_drift: différente
+  lifecycle_error: illisible
+  lifecycle_hint_on: "Filet de sécurité en cas de panne du service de maintenance : les objets disparaissent quelques jours après l’expiration de la durée, même sans lui. Après une modification des durées, le service ajuste les règles dans les 30 secondes, sinon lors de la prochaine exécution ; il remplace les règles ajoutées manuellement dans ces buckets."
+  lifecycle_hint_off: "Tant que la conservation n’est pas active, les buckets n’ont aucune règle de cycle de vie : rien ne disparaît de soi-même."
+  lifecycle_unknown: "État inconnu."
+  backup_title: Sauvegardes
+  backup_hint: "Le profil « backup » conserve les {keep} dernières sauvegardes de la base de données et des fichiers de transcription, soit en général jusqu’à {window} jours. Les comptes, tâches, fichiers de transcription et entrées d’audit supprimés restent aussi longtemps dans les sauvegardes. Le journal des effacements garde la trace de chaque suppression pendant {journal} jours, afin qu’elle puisse être rejouée après une restauration (make erasure-replay, docs/OPERATIONS.md « Backups »). Sans ce profil, il n’y a pas de sauvegardes."
+  backup_warning: "Les sauvegardes remontent jusqu’à {window} jours (BACKUP_KEEP = {keep}), plus longtemps que la durée de conservation du journal d’audit ({audit} jours). Les entrées supprimées restent aussi longtemps dans les sauvegardes. Réduisez BACKUP_KEEP ou indiquez cette durée plus longue dans les informations sur la protection des données."
+  results_deleted: Résultats supprimés
+  deleted_from: "suppression à partir du {date}"
+  file_gone: Le fichier n’existe plus.
+  kv_results_until: Résultats disponibles jusqu’au
+  kv_entry_until: L’entrée sera supprimée
+  from_date: "à partir du {date}"
+  kv_media: Enregistrement source
+  media_deleted_on: "supprimé le {date}"
+  dates_hint: La suppression a lieu lors de la première exécution du service de maintenance après la date indiquée. Si les administrateurs modifient les durées, ces dates changent aussi.
+  results_purged: "Les résultats de cette tâche ont été supprimés le {date} conformément à la durée de conservation, de même que le nom du fichier."
+  days_one: "{n} jour"
+  days_other: "{n} jours"
+  after_end: "{days} après la fin de la tâche"
+  unlimited: sans limite
+  media_on_completion: peu après la fin de la tâche
+  media_on_completion_max: "peu après la fin de la tâche, au plus tard {days} après sa création ; si elle dure plus longtemps, à sa fin"
+  media_after_upload: "{days} après la création de la tâche ; si elle dure plus longtemps, à sa fin"
+  account_kept: pas de suppression pour inactivité
+  account_until: "suppression à partir du {date} si vous ne vous connectez pas d’ici là"
+  account_kept_admin: Les comptes d’administrateur ne sont pas supprimés pour inactivité
+  account_after: "suppression après {days} sans connexion"
+
+retention_page:
+  title: Durées de conservation
+  intro: "Durée pendant laquelle {app} conserve les enregistrements, les fichiers de transcription, les entrées de tâches et le journal de sécurité. L’exploitant fixe les durées ; elles s’appliquent à tous les comptes."
+  card_title: Paramètres actuels
+  inactive: Pour le moment, aucune donnée n’est supprimée automatiquement selon une durée de conservation. Vous pouvez supprimer vos propres transcriptions à tout moment.
+  hint: La suppression a lieu lors de la première exécution suivant l’expiration de la durée de conservation. Vous pouvez supprimer vous-même vos transcriptions plus tôt, à tout moment. Les données traitées et leurs finalités sont décrites dans les informations sur la protection des données de l’exploitant.
+  load_error: Les durées n’ont pas pu être chargées.
+  back_login: Retour à la connexion
+  back_app: Retour à l’application

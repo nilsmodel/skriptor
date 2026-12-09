@@ -68,8 +68,9 @@ Key characteristics:
   see only a waiting page until then; admins approve or reject them in the user
   management (approval also with `make approve`). `OIDC_REQUIRED_ROLES`
   optionally admits only SSO accounts with a given role.
-- 🌗 **Light / dark / auto theme** toggle (persisted) and **bilingual UI** (German/English)
-  with a language switcher; all UI strings live in YAML language files.
+- 🌗 **Light / dark / auto theme** toggle (persisted) and **trilingual UI**
+  (German/English/French) with a language switcher; all UI strings live in YAML
+  language files.
 - 🎨 **White-label branding** via `BRAND_*` env (name, org, logos, accent colours),
   served to the SPA at `/api/branding` — rebrand without recompiling.
 - ✉️ **Optional e-mail notifications** — the worker mails the job owner when a
@@ -104,8 +105,9 @@ Architecture, auth design and security controls are documented in
 |---|---|
 | ![Skriptor login, light theme](docs/img/login.png) | ![Skriptor login, dark theme](docs/img/login-dark.png) |
 
-The UI is bilingual (German/English) with a theme switcher (light/dark/auto) and
-white-label branding — the neutral placeholder logo above is replaced via `BRAND_*`.
+The UI is trilingual (German/English/French) with a theme switcher
+(light/dark/auto) and white-label branding — the neutral placeholder logo above is
+replaced via `BRAND_*`.
 
 The SPA lives in `frontend/` (pages: Login, Dashboard, JobDetail, Account,
 Admin, ChangePassword) and ships with neutral branding out of the box.
@@ -224,7 +226,7 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Logo assets in `frontend/public/` | `logo.svg` / `logo-dark.svg` |
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
-| `DEFAULT_LOCALE` | UI language for visitors without a language of their own (`de` \| `en`) | `de` |
+| `DEFAULT_LOCALE` | UI language for visitors without a language of their own (`de` \| `en` \| `fr`) | `de` |
 | `PRIVACY_URL` / `IMPRINT_URL` | The operator's privacy notice and imprint, linked on the login page and in the footer (absolute http(s) URL or a path on this host) | _(empty)_ |
 
 The accent colours fill the main buttons, whose text is white (`#fff`) in the
@@ -236,12 +238,13 @@ margin: the defaults reach 5.17:1 and 5.21:1.
 
 To rebrand: set the `BRAND_*` variables, drop your own logo files (light + dark)
 into `frontend/public/`, and rebuild the frontend (`docker compose build frontend`).
-The bundled SPA ships with neutral branding. The UI is fully **bilingual (German/English)**
-with an in-app language switcher. A visitor sees the language they picked in the
-switcher (saved in the browser), else their browser's language if the UI offers it,
-else `DEFAULT_LOCALE` (`de`/`en`); the default is not saved, so a new value reaches
-every visitor without a choice of their own. UI strings live in
-`frontend/src/i18n/{de,en}.yaml` — add a file to support another language.
+The bundled SPA ships with neutral branding. The UI is fully **trilingual
+(German/English/French)** with an in-app language switcher. A visitor sees the
+language they picked in the switcher (saved in the browser), else their browser's
+language if the UI offers it, else `DEFAULT_LOCALE` (`de`/`en`/`fr`); the default is
+not saved, so a new value reaches every visitor without a choice of their own. UI
+strings live in `frontend/src/i18n/{de,en,fr}.yaml` — another language needs its own
+file, registered in `LOCALES` in `frontend/src/i18n/index.tsx`.
 
 > **Hinweis (DE):** Marke, Logos, Akzentfarben und Standardsprache lassen sich ohne
 > Neubau des Backends über `BRAND_*` / `DEFAULT_LOCALE` anpassen; Nutzer können Sprache
