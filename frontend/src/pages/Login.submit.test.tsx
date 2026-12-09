@@ -156,7 +156,9 @@ describe("Login: password sign-in", () => {
     signIn();
 
     const code = await screen.findByLabelText("Verification code (authenticator app)");
-    expect(screen.getByText("Please enter the code from your authenticator app.")).toBeInTheDocument();
+    // Announced, and the new field takes the focus from the submit button.
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter the code from your authenticator app.");
+    expect(code).toHaveFocus();
     expect(code).toHaveAttribute("autocomplete", "one-time-code");
     fireEvent.change(code, { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -172,7 +174,7 @@ describe("Login: password sign-in", () => {
     responses = [async () => json({ detail: "Invalid email or password" }, 401)];
     renderLogin();
     signIn("person@example.com", "wrong");
-    expect(await screen.findByText("Invalid email or password")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
     expect(screen.queryByLabelText("Verification code (authenticator app)")).toBeNull();
     expect(auth.setMe).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
@@ -237,7 +239,7 @@ describe("Login: already signed in", () => {
 describe("Login: errors from the SSO sign-in", () => {
   it("explains a known error code", () => {
     renderLogin("/login?error=rate");
-    expect(screen.getByText("Too many sign-in attempts. Please try again in a minute.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many sign-in attempts. Please try again in a minute.");
   });
 
   it("shows the generic error for an unknown code instead of the URL's text", () => {

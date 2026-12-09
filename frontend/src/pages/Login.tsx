@@ -98,7 +98,7 @@ export default function Login() {
           <p className="sub">{t("login.subtitle")}</p>
 
           {noticeText && !error && <div className="alert success">{noticeText}</div>}
-          {error && <div className="alert error">{error}</div>}
+          {error && <div className="alert error" role="alert">{error}</div>}
 
           {localLogin && (
             <form onSubmit={submit}>
@@ -127,8 +127,10 @@ export default function Login() {
               {needTotp && (
                 <div className="field">
                   <label htmlFor="totp">{t("login.totp_label")}</label>
+                  {/* Appears after the first submit: focus goes straight to it. */}
                   <input
                     id="totp"
+                    autoFocus
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     value={totp}
