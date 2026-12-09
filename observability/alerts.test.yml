@@ -23,8 +23,8 @@ tests:
               job: whisperx-api
               instance: "api:8000"
             exp_annotations:
-              summary: Skriptor-API liefert seit 5 Minuten keine Metriken
-              description: API-Container und GET /api/readyz prüfen (docs/OPERATIONS.md, Observability).
+              summary: Skriptor API has delivered no metrics for 5 minutes
+              description: Check the API container and GET /api/readyz (docs/OPERATIONS.md, Observability).
 
   - name: Many server errors
     interval: 30s
@@ -40,8 +40,8 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Viele Serverfehler (5xx) in der API
-              description: API-Logs prüfen (docs/OPERATIONS.md, Observability).
+              summary: Many server errors (5xx) in the API
+              description: Check the API logs (docs/OPERATIONS.md, Observability).
 
   - name: Few server errors relative to the traffic
     interval: 30s
@@ -86,8 +86,8 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Jobs warten seit 15 Minuten, aber keiner läuft
-              description: Worker prüfen (docs/OPERATIONS.md, Observability).
+              summary: Jobs have been waiting for 15 minutes, but none is running
+              description: Check the worker (docs/OPERATIONS.md, Observability).
 
   - name: Jobs wait behind a running job
     interval: 30s
@@ -127,8 +127,8 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Wartende Jobs ohne Broker-Nachricht
-              description: Diese Jobs startet kein Worker mehr (docs/OPERATIONS.md, Observability).
+              summary: Waiting jobs without a broker message
+              description: No worker will start these jobs any more (docs/OPERATIONS.md, Observability).
 
   # Each waiting job has a message: in the queue, or fetched by a worker that has
   # not marked it running yet (unacked > running).
@@ -188,8 +188,8 @@ tests:
               job: whisperx-api
               instance: "api:8000"
             exp_annotations:
-              summary: Laufende Jobs ohne Worker
-              description: app.manage stuck-jobs listet sie (docs/OPERATIONS.md, Observability).
+              summary: Running jobs without a worker
+              description: app.manage stuck-jobs lists them (docs/OPERATIONS.md, Observability).
 
   # After a child crash the gauge rises briefly until the redelivery holds the lease.
   - name: Short gap while a redelivery takes over
@@ -224,5 +224,5 @@ tests:
               job: whisperx-api
               instance: "api:8000"
             exp_annotations:
-              summary: Ein Job läuft länger als das harte Zeitlimit
-              description: Der Job wird nicht mehr fertig (docs/OPERATIONS.md, Observability).
+              summary: A job is running longer than the hard time limit
+              description: The job will not finish any more (docs/OPERATIONS.md, Observability).

@@ -12,8 +12,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: Skriptor-API liefert seit 5 Minuten keine Metriken
-          description: API-Container und GET /api/readyz prüfen (docs/OPERATIONS.md, Observability).
+          summary: Skriptor API has delivered no metrics for 5 minutes
+          description: Check the API container and GET /api/readyz (docs/OPERATIONS.md, Observability).
 
       - alert: SkriptorApiErrors
         # At least 5 server errors and more than 5 % of all requests in 10 minutes.
@@ -26,8 +26,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Viele Serverfehler (5xx) in der API
-          description: API-Logs prüfen (docs/OPERATIONS.md, Observability).
+          summary: Many server errors (5xx) in the API
+          description: Check the API logs (docs/OPERATIONS.md, Observability).
 
       - alert: SkriptorQueueStuck
         # Jobs wait but none runs: worker down or hanging, or lost broker messages.
@@ -39,8 +39,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Jobs warten seit 15 Minuten, aber keiner läuft
-          description: Worker prüfen (docs/OPERATIONS.md, Observability).
+          summary: Jobs have been waiting for 15 minutes, but none is running
+          description: Check the worker (docs/OPERATIONS.md, Observability).
 
       - alert: SkriptorBrokerMessageLost
         # More waiting jobs in the database than broker messages that can start them:
@@ -58,8 +58,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Wartende Jobs ohne Broker-Nachricht
-          description: Diese Jobs startet kein Worker mehr (docs/OPERATIONS.md, Observability).
+          summary: Waiting jobs without a broker message
+          description: No worker will start these jobs any more (docs/OPERATIONS.md, Observability).
 
       - alert: SkriptorJobStuck
         # Running jobs whose worker no longer holds the run lease (worker hard-killed,
@@ -70,8 +70,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Laufende Jobs ohne Worker
-          description: app.manage stuck-jobs listet sie (docs/OPERATIONS.md, Observability).
+          summary: Running jobs without a worker
+          description: app.manage stuck-jobs lists them (docs/OPERATIONS.md, Observability).
 
       - alert: SkriptorJobNotCompleting
         # Running past Celery's hard time limit (+10 min): the worker process was killed
@@ -83,5 +83,5 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Ein Job läuft länger als das harte Zeitlimit
-          description: Der Job wird nicht mehr fertig (docs/OPERATIONS.md, Observability).
+          summary: A job is running longer than the hard time limit
+          description: The job will not finish any more (docs/OPERATIONS.md, Observability).
