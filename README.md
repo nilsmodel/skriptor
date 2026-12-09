@@ -224,7 +224,7 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Logo assets in `frontend/public/` | `logo.svg` / `logo-dark.svg` |
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
-| `DEFAULT_LOCALE` | UI locale (`de` \| `en`) | `de` |
+| `DEFAULT_LOCALE` | UI language for visitors without a language of their own (`de` \| `en`) | `de` |
 | `PRIVACY_URL` / `IMPRINT_URL` | The operator's privacy notice and imprint, linked on the login page and in the footer (absolute http(s) URL or a path on this host) | _(empty)_ |
 
 The accent colours fill the main buttons, whose text is white (`#fff`) in the
@@ -237,9 +237,11 @@ margin: the defaults reach 5.17:1 and 5.21:1.
 To rebrand: set the `BRAND_*` variables, drop your own logo files (light + dark)
 into `frontend/public/`, and rebuild the frontend (`docker compose build frontend`).
 The bundled SPA ships with neutral branding. The UI is fully **bilingual (German/English)**
-with an in-app language switcher; `DEFAULT_LOCALE` (`de`/`en`) sets the initial
-language (overridden by the visitor's saved choice / browser language). UI strings
-live in `frontend/src/i18n/{de,en}.yaml` — add a file to support another language.
+with an in-app language switcher. A visitor sees the language they picked in the
+switcher (saved in the browser), else their browser's language if the UI offers it,
+else `DEFAULT_LOCALE` (`de`/`en`); the default is not saved, so a new value reaches
+every visitor without a choice of their own. UI strings live in
+`frontend/src/i18n/{de,en}.yaml` — add a file to support another language.
 
 > **Hinweis (DE):** Marke, Logos, Akzentfarben und Standardsprache lassen sich ohne
 > Neubau des Backends über `BRAND_*` / `DEFAULT_LOCALE` anpassen; Nutzer können Sprache

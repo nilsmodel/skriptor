@@ -20,7 +20,10 @@ vi.mock("react-dom/client", async (importOriginal) => {
 const calls: string[] = [];
 
 beforeEach(() => {
-  localStorage.setItem("skriptor.locale", "en");
+  // A visitor without a language of their own: nothing stored, and a browser
+  // language the interface does not offer.
+  localStorage.clear();
+  vi.spyOn(navigator, "language", "get").mockReturnValue("ja-JP");
   document.body.innerHTML = '<div id="root"></div>';
   window.history.replaceState(null, "", "/account");
   calls.length = 0;
@@ -53,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => roots.mounted.forEach((r) => r.unmount()));
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
 
@@ -65,13 +69,15 @@ describe("entry point", () => {
     expect(roots.targets).toEqual([container]);
 
     // Signed out: the router sends the visitor from /account to the login page,
-    // which is rendered inside #root with the server's branding and English texts.
+    // which is rendered inside #root with the server's branding, in the
+    // operator's default language (default_locale "en"), which is not stored.
     await waitFor(() => expect(window.location.pathname).toBe("/login"));
     const title = await screen.findByRole("heading", { name: "Sign in" });
     expect(container).toContainElement(title);
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Sign in – Acme Transcribe"));
     expect(document.documentElement).toHaveAttribute("lang", "en");
+    expect(localStorage.getItem("skriptor.locale")).toBeNull();
     expect(document.documentElement.style.getPropertyValue("--brand")).toBe("#ff0000");
     expect(calls).toEqual(expect.arrayContaining(["GET /branding", "GET /auth/config", "GET /auth/me"]));
   });

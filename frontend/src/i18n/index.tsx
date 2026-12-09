@@ -11,11 +11,23 @@ export const LOCALE_NAMES: Record<string, string> = {
 
 const STORAGE_KEY = "skriptor.locale";
 
-function detectDefault(): string {
+// Own keys only: a stored "constructor" or "toString" names no language.
+function offered(l: string | null | undefined): l is string {
+  return !!l && Object.prototype.hasOwnProperty.call(LOCALES, l);
+}
+
+// The visitor's own language: the one they picked here (stored), else their
+// browser's if the interface offers it; null when neither applies.
+function visitorChoice(): string | null {
   const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored && LOCALES[stored]) return stored;
+  if (offered(stored)) return stored;
   const nav = navigator.language?.slice(0, 2);
-  return nav && LOCALES[nav] ? nav : "de";
+  return offered(nav) ? nav : null;
+}
+
+// For everyone else: the operator's DEFAULT_LOCALE if offered, else German.
+function operatorDefault(defaultLocale: string | undefined): string {
+  return offered(defaultLocale) ? defaultLocale : "de";
 }
 
 function lookup(dict: Dict, path: string): string | undefined {
@@ -40,18 +52,28 @@ interface I18n {
 
 const Ctx = createContext<I18n | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<string>(detectDefault);
+// defaultLocale: the operator's DEFAULT_LOCALE (branding.default_locale). It
+// arrives with /api/branding, after the first render.
+export function I18nProvider({ children, defaultLocale }: { children: ReactNode; defaultLocale?: string }) {
+  const [lang, setLangState] = useState<string>(() => visitorChoice() ?? operatorDefault(defaultLocale));
 
-  // The page is marked with the interface's language from the start (a stored
-  // or the browser's choice), not only after a switch: screen readers pick
-  // their voice by it (WCAG 3.1.1). index.html's lang="de" covers the time before.
+  // A default that arrives (or changes) later applies only to visitors without
+  // a language of their own. It is not stored: a stored language is the
+  // visitor's choice, and a new DEFAULT_LOCALE still reaches the others.
+  useEffect(() => {
+    if (visitorChoice() === null) setLangState(operatorDefault(defaultLocale));
+  }, [defaultLocale]);
+
+  // The page is marked with the interface's language from the start (the
+  // visitor's or the operator's choice), not only after a switch: screen
+  // readers pick their voice by it (WCAG 3.1.1). index.html's lang="de" covers
+  // the time before.
   useEffect(() => {
     document.documentElement.setAttribute("lang", lang);
   }, [lang]);
 
   const setLang = useCallback((l: string) => {
-    if (!LOCALES[l]) return;
+    if (!offered(l)) return;
     localStorage.setItem(STORAGE_KEY, l);
     setLangState(l);
   }, []);

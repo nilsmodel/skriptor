@@ -71,6 +71,93 @@ describe("language on start", () => {
     renderProbe();
     expect(text("lang")).toBe("de");
   });
+
+  it("ignores a stored name of an object property", () => {
+    browserLanguage("en-GB");
+    localStorage.setItem(KEY, "constructor");
+    renderProbe();
+    expect(text("lang")).toBe("en");
+  });
+});
+
+// DEFAULT_LOCALE reaches the provider as branding.default_locale, after the
+// first render (main.tsx). It is the language of visitors who chose none and
+// whose browser asks for one the interface does not offer.
+describe("the operator's default language", () => {
+  function renderWithDefault(defaultLocale?: string) {
+    const ui = (locale?: string) => (
+      <I18nProvider defaultLocale={locale}>
+        <Probe />
+      </I18nProvider>
+    );
+    const { rerender } = render(ui(defaultLocale));
+    return { brandingArrives: (locale: string) => rerender(ui(locale)) };
+  }
+
+  it("is switched to when the branding arrives, without storing it", () => {
+    browserLanguage("ja-JP");
+    const { brandingArrives } = renderWithDefault();
+    expect(text("lang")).toBe("de");
+
+    brandingArrives("en");
+    expect(text("lang")).toBe("en");
+    expect(text("text")).toBe("Sign in");
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("applies from the start when it is known at the first render", () => {
+    browserLanguage("ja-JP");
+    // Every language rendered: a German first render that the effect corrects
+    // afterwards would flash German texts.
+    const rendered: string[] = [];
+    function Spy() {
+      rendered.push(useI18n().lang);
+      return null;
+    }
+    render(
+      <I18nProvider defaultLocale="en">
+        <Spy />
+      </I18nProvider>,
+    );
+    expect([...new Set(rendered)]).toEqual(["en"]);
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+  });
+
+  it("does not override a stored choice", () => {
+    browserLanguage("ja-JP");
+    localStorage.setItem(KEY, "de");
+    const { brandingArrives } = renderWithDefault();
+    brandingArrives("en");
+    expect(text("lang")).toBe("de");
+    expect(document.documentElement).toHaveAttribute("lang", "de");
+  });
+
+  it("does not override the browser's language when the interface offers it", () => {
+    browserLanguage("de-AT");
+    const { brandingArrives } = renderWithDefault();
+    brandingArrives("en");
+    expect(text("lang")).toBe("de");
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("is ignored when the interface does not offer it", () => {
+    browserLanguage("ja-JP");
+    const { brandingArrives } = renderWithDefault("constructor");
+    expect(text("lang")).toBe("de");
+    brandingArrives("it");
+    expect(text("lang")).toBe("de");
+    expect(document.documentElement).toHaveAttribute("lang", "de");
+  });
+
+  it("keeps a language the visitor picked before the branding arrived", () => {
+    browserLanguage("ja-JP");
+    const { brandingArrives } = renderWithDefault();
+    fireEvent.click(screen.getByText("en"));
+    brandingArrives("de");
+    expect(text("lang")).toBe("en");
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+  });
 });
 
 describe("setLang", () => {
