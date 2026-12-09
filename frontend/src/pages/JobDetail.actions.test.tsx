@@ -1,0 +1,280 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
+import type { Job } from "../api";
+import { I18nProvider } from "../i18n";
+import { job, json } from "../test/retentionFixtures";
+import JobDetail from "./JobDetail";
+
+const requests: { method: string; path: string }[] = [];
+let current: () => Response;
+let canceled: Job;
+let downloads: (() => Response)[];
+let fileFetch: () => Promise<Response>;
+
+beforeEach(() => {
+  localStorage.setItem("skriptor.locale", "en");
+  requests.length = 0;
+  current = () => json(job());
+  canceled = job({ status: "canceled", stage: "canceled", artifacts: [] });
+  downloads = [() => json({ url: "https://storage.example.com/result?sig" })];
+  fileFetch = async () => new Response("Hello world", { status: 200 });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (!url.includes("/api")) return fileFetch();
+      const path = url.replace(/^.*\/api/, "");
+      const method = (init.method || "GET").toUpperCase();
+      requests.push({ method, path });
+      if (path.startsWith("/jobs/job-1/download/")) return (downloads.length > 1 ? downloads.shift()! : downloads[0])();
+      if (path === "/jobs/job-1/cancel") return json(canceled);
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      return current();
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function renderJob(path = "/jobs/job-1") {
+  return render(
+    <I18nProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/jobs/:id" element={<JobDetail />} />
+          <Route path="/jobs" element={<JobDetail />} />
+          <Route path="/" element={<p>List page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+}
+
+const downloadPaths = () => requests.filter((r) => r.path.includes("/download/")).map((r) => r.path);
+
+describe("JobDetail: loading", () => {
+  it("says so when the job does not exist", async () => {
+    current = () => json({ detail: "Not Found" }, 404);
+    renderJob();
+    expect(await screen.findByText("Transcription not found.")).toHaveClass("alert", "error");
+  });
+
+  it("keeps waiting when the job cannot be loaded for another reason", async () => {
+    current = () => json({ detail: "boom" }, 500);
+    renderJob();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(document.querySelector(".spinner")).not.toBeNull();
+    expect(screen.queryByText("Transcription not found.")).toBeNull();
+  });
+
+  // Coverage of a defensive branch: App routes only /jobs/:id here, so the page
+  // never runs without an id today. The test route "/jobs" stands in for a future
+  // route that forgets the parameter; the page must then not request /jobs/undefined.
+  it("asks for nothing without a job id", () => {
+    renderJob("/jobs");
+    expect(document.querySelector(".spinner")).not.toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it("refreshes an active job until it has ended", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    current = () => json(job({ status: "running", progress: 30, stage: "align" }));
+    renderJob();
+    expect(await screen.findByText("Aligning timestamps · 30%")).toBeInTheDocument();
+
+    current = () => json(job());
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+
+    const loads = requests.filter((r) => r.path === "/jobs/job-1").length;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(requests.filter((r) => r.path === "/jobs/job-1")).toHaveLength(loads);
+  });
+});
+
+describe("JobDetail: an active job", () => {
+  it("shows stage and progress and can be cancelled", async () => {
+    current = () => json(job({ status: "running", progress: 30, stage: "align" }));
+    renderJob();
+    const line = await screen.findByText("Aligning timestamps · 30%");
+    expect(line.parentElement!.querySelector(".progress > div")).toHaveStyle({ width: "30%" });
+    expect(screen.queryByText("Transcript")).toBeNull();
+    expect(downloadPaths()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Cancelled")).toHaveClass("badge", "canceled");
+    expect(requests).toContainEqual({ method: "POST", path: "/jobs/job-1/cancel" });
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByText(/Aligning timestamps/)).toBeNull();
+  });
+
+  it("shows an ellipsis while the job has no stage yet", async () => {
+    current = () => json(job({ status: "queued", progress: 0, stage: null }));
+    renderJob();
+    expect(await screen.findByText("… · 0%")).toBeInTheDocument();
+  });
+
+  it("shows the error of a failed job", async () => {
+    current = () => json(job({ status: "failed", stage: "failed", error: "The file has no audio track.", artifacts: [] }));
+    renderJob();
+    expect(await screen.findByText("The file has no audio track.")).toHaveClass("alert", "error");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByText("Download")).toBeNull();
+  });
+});
+
+describe("JobDetail: details", () => {
+  it("names the model, the requested language and speaker recognition", async () => {
+    current = () =>
+      json(job({ detected_language: null, params: { model: "large-v3", language: "fr", diarize: true } }));
+    renderJob();
+    expect(await screen.findByText("Best quality (recommended)")).toBeInTheDocument();
+    expect(screen.getByText("fr")).toBeInTheDocument();
+    expect(screen.getByText("enabled")).toBeInTheDocument();
+  });
+
+  it("shows placeholders when the parameters say nothing", async () => {
+    current = () => json(job({ detected_language: null, params: {} }));
+    renderJob();
+    expect(await screen.findByText("—")).toBeInTheDocument();
+    expect(screen.getByText("automatic")).toBeInTheDocument();
+    expect(screen.getByText("off")).toBeInTheDocument();
+  });
+});
+
+describe("JobDetail: transcript and downloads", () => {
+  it("previews the WebVTT file when there is no text file", async () => {
+    current = () => json(job({ artifacts: [{ kind: "srt", bytes: 5 }, { kind: "vtt", bytes: 5 }] }));
+    renderJob();
+    expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    expect(downloadPaths()).toEqual(["/jobs/job-1/download/vtt"]);
+  });
+
+  it("previews the first file when there is neither text nor WebVTT", async () => {
+    current = () => json(job({ artifacts: [{ kind: "json", bytes: 5 }, { kind: "srt", bytes: 5 }] }));
+    renderJob();
+    expect(await screen.findByText("Hello world")).toBeInTheDocument();
+    expect(downloadPaths()).toEqual(["/jobs/job-1/download/json"]);
+  });
+
+  it("offers no preview and no downloads without files", async () => {
+    current = () => json(job({ artifacts: [] }));
+    renderJob();
+    expect(await screen.findByText("No files available.")).toBeInTheDocument();
+    expect(screen.getByText(/No text preview available/)).toBeInTheDocument();
+    expect(downloadPaths()).toEqual([]);
+  });
+
+  it("falls back to the download hint when the preview cannot be fetched", async () => {
+    fileFetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    renderJob();
+    expect(await screen.findByText(/No text preview available/)).toBeInTheDocument();
+    expect(screen.queryByText("The file no longer exists.")).toBeNull();
+  });
+
+  it("treats a storage error other than a missing file as no preview", async () => {
+    fileFetch = async () => new Response("<Error><Code>InternalError</Code></Error>", { status: 500 });
+    renderJob();
+    expect(await screen.findByText(/No text preview available/)).toBeInTheDocument();
+    expect(screen.queryByText(/InternalError/)).toBeNull();
+    expect(screen.queryByText("The file no longer exists.")).toBeNull();
+  });
+
+  type Pending = { resolve: (r: Response) => void; reject: (e: unknown) => void };
+  it.each([
+    ["text", (p: Pending) => p.resolve(new Response("Text of job one", { status: 200 }))],
+    ["failure", (p: Pending) => p.reject(new TypeError("Failed to fetch"))],
+  ])("ignores a late preview %s of the job shown before", async (_name, settle) => {
+    let pending: Pending | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "https://storage.example.com/one") {
+          return new Promise<Response>((resolve, reject) => (pending = { resolve, reject }));
+        }
+        if (url === "https://storage.example.com/two") return new Response("Text of job two", { status: 200 });
+        const path = url.replace(/^.*\/api/, "");
+        const id = path.split("/")[2];
+        if (path.includes("/download/")) {
+          return json({ url: `https://storage.example.com/${id === "job-1" ? "one" : "two"}` });
+        }
+        return json(job({ id }));
+      }),
+    );
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/jobs/job-1"]}>
+          <Link to="/jobs/job-2">Next job</Link>
+          <Routes>
+            <Route path="/jobs/:id" element={<JobDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(pending).toBeDefined());
+    fireEvent.click(screen.getByText("Next job"));
+    expect(await screen.findByText("Text of job two")).toBeInTheDocument();
+
+    await act(async () => {
+      settle(pending!);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText("Text of job two")).toBeInTheDocument();
+    expect(screen.queryByText("Text of job one")).toBeNull();
+    expect(screen.queryByText(/No text preview available/)).toBeNull();
+  });
+
+  it("opens a download in a new tab", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    renderJob();
+    await screen.findByText("Hello world");
+    fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("https://storage.example.com/result?sig", "_blank"));
+    expect(document.querySelector(".alert.error")).toBeNull();
+  });
+
+  it("shows the server's message when a download fails", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    downloads = [
+      () => json({ url: "https://storage.example.com/result?sig" }),
+      () => json({ detail: "Storage is unavailable." }, 503),
+    ];
+    renderJob();
+    await screen.findByText("Hello world");
+    fireEvent.click(screen.getByRole("button", { name: /Text \(\.txt\)/ }));
+    expect(await screen.findByText("Storage is unavailable.")).toHaveClass("alert", "error");
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("JobDetail: navigation and deletion", () => {
+  it("goes back to the list", async () => {
+    renderJob();
+    fireEvent.click(await screen.findByRole("button", { name: "← Back to overview" }));
+    expect(await screen.findByText("List page")).toBeInTheDocument();
+  });
+
+  it("deletes the job only after confirmation, then returns to the list", async () => {
+    const confirm = vi.fn((_message?: string) => false);
+    vi.stubGlobal("confirm", confirm);
+    renderJob();
+    const remove = await screen.findByRole("button", { name: "Delete" });
+
+    fireEvent.click(remove);
+    expect(confirm).toHaveBeenCalledWith("Delete this transcription and all associated files?");
+    expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(remove);
+    expect(await screen.findByText("List page")).toBeInTheDocument();
+    expect(requests).toContainEqual({ method: "DELETE", path: "/jobs/job-1" });
+  });
+});
