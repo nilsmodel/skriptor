@@ -129,6 +129,11 @@ describe("protected routes", () => {
     auth.loading = true;
     renderAt("/account");
     expect(document.querySelector(".center-page .spinner")).not.toBeNull();
+    // A screen reader found an empty page: the spinner says what it shows.
+    const status = within(document.querySelector(".center-page") as HTMLElement).getByRole("status");
+    expect(status).toHaveClass("spinner");
+    expect(status).toHaveTextContent("Loading …");
+    expect(within(status).getByText("Loading …")).toHaveClass("sr-only");
     expect(screen.queryByRole("heading")).toBeNull();
     expect(nav()).toBeNull();
     expect(where()).toBe("/account");

@@ -142,10 +142,13 @@ function Protected({ children, title, adminOnly }: { children: ReactNode; title:
   const loc = useLocation();
   // The page's title, or the waiting page's while the account awaits approval.
   usePageTitle(t(me?.approval_status === "pending" ? "pending.title" : title));
+  // The spinner alone left screen readers an empty page (WCAG 1.1.1, 4.1.3).
   if (loading)
     return (
       <div className="center-page">
-        <span className="spinner" />
+        <span className="spinner" role="status">
+          <span className="sr-only">{t("common.loading")}</span>
+        </span>
       </div>
     );
   // The login page returns there afterwards (e.g. the admins' mail link /admin?approval=pending).
