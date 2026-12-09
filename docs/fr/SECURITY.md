@@ -850,16 +850,14 @@ dans le code Python. Trois ont été écartés :
   une reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` l’intègre ([OPERATIONS.md](OPERATIONS.md),
   « Mises à jour de sécurité lors de la reconstruction ») ; la CI construit de cette manière à chaque exécution.
 - **Dépendances des outils SAST** (`ci/requirements-sast.txt`, uniquement dans le job CI `sast`) :
-  Semgrep 1.187.0 épingle `mcp==1.29.0`, `opentelemetry-api~=1.37.0` et `wcmatch~=8.3`, et des
-  avis de sécurité existent pour les trois. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
+  Semgrep 1.188.0 épingle `mcp==1.29.0` et `wcmatch~=8.3`, et des
+  avis de sécurité existent pour les deux. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
   GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv) : vulnérabilités dans le client OAuth, dans la
   vérification des jetons bearer, dans les transports HTTP et dans les sessions du serveur MCP ; `semgrep scan` ne lance
   ni serveur MCP ni client MCP. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf) :
   temps d’exécution polynomial lors de la comparaison d’un nom de fichier forgé avec des motifs contenant plusieurs
   `*` ; au pire, un tel nom de fichier dans une pull request ralentit le job jusqu’à ce qu’il atteigne sa
-  limite de temps de 15 minutes. OpenTelemetry 1.37.0 (GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h) :
-  analyse de `traceparent`/`tracestate` provenant de requêtes externes, que la CLI n’accepte pas ;
-  Semgrep 1.188.0 apporte la version 1.45.2 et sera adopté après le délai de carence (à partir du 2026-12-10). mcp 1.30.0
+  limite de temps de 15 minutes. mcp 1.30.0
   et wcmatch 11.2 n’arriveront qu’avec une version de Semgrep qui assouplit les épinglages ; d’ici
   là, les alertes sont fermées avec ce motif.
 - **Dépendances dans les GitHub Actions** : les actions épinglées par SHA embarquent des paquets npm
@@ -876,7 +874,7 @@ dans le code Python. Trois ont été écartés :
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 
-À la date du 2026-12-09 ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
+À la date du 2026-12-10 ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
 alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tableau.
 
 | Composant | Avis de sécurité | Pourquoi encore ouvert | Résolu par |
@@ -893,7 +891,7 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
 | Paquets npm dans les GitHub Actions | dont GHSA-2m5v-pch6-74hx (undici dans checkout, setup-python, setup-uv et les actions Docker) et d’autres avis concernant undici, fast-xml-parser, minimatch et tar | pas de versions plus récentes des actions avec correctif | nouvelles versions des actions |
-| Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf ; OpenTelemetry : GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | OpenTelemetry : Semgrep 1.188.0 à partir du 2026-12-10 ; mcp/wcmatch : version de Semgrep avec des épinglages assouplis |
+| Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.188.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |
 
 ## Revues adverses et risques résiduels
 
