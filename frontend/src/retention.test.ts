@@ -61,6 +61,10 @@ describe("dates and run summaries", () => {
     expect(deletionDate(dated)).toBe("2026-12-01T10:05:00Z");
     // Results gone already: the entry's date remains.
     expect(deletionDate({ ...dated, artifacts_purged_at: "2026-12-01T11:00:00Z" })).toBe("2027-01-01T10:05:00Z");
+    // The entry can go before its results (e.g. a failed job): the earlier date wins.
+    const entryFirst = job({ artifacts_expire_at: "2027-02-01T10:05:00Z", expires_at: "2026-12-15T10:05:00Z" });
+    expect(deletionDate(entryFirst)).toBe("2026-12-15T10:05:00Z");
+    expect(deletionDate(job({ expires_at: "2027-01-01T10:05:00Z" }))).toBe("2027-01-01T10:05:00Z");
   });
 
   it("splits a run's counts into changed and only counted", () => {
@@ -80,6 +84,27 @@ describe("dates and run summaries", () => {
         ["orphan_uploads", 2],
       ],
       previewed: [["transcripts", 3]],
+    });
+  });
+
+  it("counts everything as changed when a run lists no preview keys", () => {
+    const run: RetentionRun = {
+      id: "r2",
+      started_at: "2026-12-01T10:00:00Z",
+      finished_at: "2026-12-01T10:01:00Z",
+      trigger: "manual",
+      mode: "on",
+      counts: { media: 4, erasures_finished: 1, accounts: "2", audit_deleted: -1, unknown_key: 9 },
+      errors: 0,
+      error_summary: null,
+    };
+    // Only known keys with a positive number count; the order is the run's.
+    expect(runCounts(run)).toEqual({
+      applied: [
+        ["erasures_finished", 1],
+        ["media", 4],
+      ],
+      previewed: [],
     });
   });
 });
