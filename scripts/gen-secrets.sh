@@ -13,6 +13,7 @@ mkdir -p secrets
 # — that makes the app fail with "error getting value ... from SecretsSettingsSource".
 chmod 700 secrets
 
+created=" "  # the files this run created, space-separated
 gen() {  # gen <name> <generator-cmd>
   local name="$1"; shift
   local path="secrets/${name}"
@@ -21,6 +22,7 @@ gen() {  # gen <name> <generator-cmd>
   else
     printf '%s' "$("$@")" > "${path}"
     chmod 644 "${path}"
+    created+="${name} "
     echo "  created ${path}"
   fi
 }
@@ -78,10 +80,23 @@ opt() {  # opt <name> <hint>
 opt hf_token      "diarization: HF_TOKEN in .env, or the token here + DIARIZATION_ENABLED=true"
 opt smtp_password "only for an SMTP relay with login (SMTP_USER)"
 
+# A password is shown only by the run that created it. Updates run this script on
+# live installations, and what it prints stays in terminal scrollback and CI logs:
+# existing passwords are named by their file, never printed.
+cred() {  # cred <label> <name> [<text before the value>]
+  if [[ "${created}" == *" $2 "* ]]; then
+    echo "  $1: ${3-}$(cat "secrets/$2")"
+  else
+    echo "  $1: kept in secrets/$2 (not shown)"
+  fi
+}
+
 echo
-echo "Done. Initial credentials (also stored in ./secrets/):"
-echo "  Keycloak admin password : $(cat secrets/keycloak_admin_password)"
-echo "  Bootstrap admin password: $(cat secrets/bootstrap_admin_password)"
-echo "  Keycloak demo users     : sso-admin / sso-user, password $(cat secrets/keycloak_demo_password)"
-echo
-echo "The bootstrap admin must change this password on first login."
+echo "Done. Initial credentials (a password is shown only in the run that creates it):"
+cred "Keycloak admin password " keycloak_admin_password
+cred "Bootstrap admin password" bootstrap_admin_password
+cred "Keycloak demo users     " keycloak_demo_password "sso-admin / sso-user, password "
+if [[ "${created}" == *" bootstrap_admin_password "* ]]; then
+  echo
+  echo "The bootstrap admin must change this password on first login."
+fi

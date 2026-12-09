@@ -322,8 +322,9 @@ For production, in `caddy/Caddyfile`:
   After changing a file, recreate the services that use it
   (`docker compose up -d --force-recreate api worker`, GPU: `api worker-gpu`).
   **When updating** to this version, `secrets/smtp_password` must exist; otherwise the API and
-  worker do not start: `make secrets` adds missing files and overwrites none (it then prints the
-  initial passwords), or `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
+  worker do not start: `make secrets` adds missing files and overwrites none (it prints only
+  passwords it has just created; existing ones it names by their file), or
+  `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
 - **MinIO:** `minio_access_key`/`minio_secret_key` are the **root** credentials; only `minio` and
   `minio-init` mount them. api, migrate, maintenance and the worker use the service user from
   `minio_app_access_key`/`minio_app_secret_key` (inside the container under the names

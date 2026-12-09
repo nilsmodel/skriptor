@@ -322,8 +322,9 @@ Für Produktion in `caddy/Caddyfile`:
   nicht). Nach dem Ändern einer Datei die Dienste neu erzeugen, die sie nutzen
   (`docker compose up -d --force-recreate api worker`, GPU: `api worker-gpu`).
   **Beim Update** auf diese Version muss `secrets/smtp_password` existieren, sonst starten API und
-  Worker nicht: `make secrets` ergänzt fehlende Dateien und überschreibt keine (es gibt danach die
-  Initial-Passwörter aus), oder `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
+  Worker nicht: `make secrets` ergänzt fehlende Dateien und überschreibt keine (es gibt nur
+  gerade neu erzeugte Passwörter aus, bestehende nennt es nur mit ihrer Datei), oder
+  `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
 - **MinIO:** `minio_access_key`/`minio_secret_key` sind die **Root**-Zugangsdaten; nur `minio` und
   `minio-init` mounten sie. api, migrate, maintenance und Worker nutzen den Service-User aus
   `minio_app_access_key`/`minio_app_secret_key` (im Container unter den Namen

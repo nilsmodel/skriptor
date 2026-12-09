@@ -89,9 +89,10 @@ Jeder Dienst liest seine Secrets nur beim Start, und Compose bemerkt geänderte 
 
 1. Startet die Rotation den Worker neu: zuerst [Worker drainen](#worker-drainen).
 2. Alte Datei beiseitelegen und eine neue erzeugen. `make secrets` legt nur fehlende Dateien an,
-   im selben Format und mit denselben Rechten wie beim Erststart. Am Ende gibt es die
-   Start-Passwörter von Keycloak-Admin, Bootstrap-Admin und Demo-Nutzern im Terminal aus (nicht
-   bei geteiltem Bildschirm ausführen).
+   im selben Format und mit denselben Rechten wie beim Erststart. Von den Passwörtern von
+   Keycloak-Admin, Bootstrap-Admin und Demo-Nutzern gibt es nur gerade neu erzeugte im Terminal
+   aus, also höchstens das rotierte (nicht bei geteiltem Bildschirm ausführen); die übrigen nennt
+   es nur mit ihrer Datei.
 
    ```bash
    S=redis_password    # Name der Secret-Datei

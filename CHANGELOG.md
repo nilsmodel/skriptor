@@ -69,6 +69,15 @@ installation.
 
 ### Security
 
+- `make secrets` (`scripts/gen-secrets.sh`) prints a password only in the
+  run that creates its file. Before, every run ended with the passwords of
+  the Keycloak admin, the bootstrap admin and the demo users, also when the
+  files already existed, so the update step "run `make secrets` first" put
+  live credentials into the terminal, its scrollback and CI logs. Existing
+  passwords are now named by their file only; files, formats and permissions
+  stay as they were. If such output was seen or logged elsewhere (shared
+  screen, CI), change those passwords: the Keycloak admin in the admin
+  console, the demo users in Keycloak, the bootstrap admin in the app.
 - The login page shows only its own error texts. `/login?error=<code>` is
   meant to pick one of them, but for an unknown code the page showed
   `login.errors.<code>`, i.e. text taken from the link, so anyone could put

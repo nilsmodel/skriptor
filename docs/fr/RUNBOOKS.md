@@ -93,10 +93,11 @@ fichiers modifiés sous `secrets/`. Procédure de base :
 
 1. Si la rotation redémarre le worker : commencez par [drainer le worker](#drainer-le-worker).
 2. Mettez l’ancien fichier de côté et générez-en un nouveau. `make secrets` ne crée que les
-   fichiers manquants, dans le même format et avec les mêmes droits qu’au premier démarrage. À la
-   fin, il affiche dans le terminal les mots de passe initiaux de l’administrateur Keycloak, de
-   l’administrateur initial et des utilisateurs de démonstration (ne l’exécutez pas pendant un
-   partage d’écran).
+   fichiers manquants, dans le même format et avec les mêmes droits qu’au premier démarrage.
+   Parmi les mots de passe de l’administrateur Keycloak, de l’administrateur initial et des
+   utilisateurs de démonstration, il n’affiche dans le terminal que ceux qu’il vient de créer,
+   donc tout au plus celui que vous renouvelez (ne l’exécutez pas pendant un partage d’écran) ;
+   pour les autres, il indique seulement leur fichier.
 
    ```bash
    S=redis_password    # nom du fichier secret

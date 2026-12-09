@@ -90,9 +90,10 @@ Every service reads its secrets only at startup, and Compose does not notice cha
 
 1. If the rotation restarts the worker: first [drain the worker](#draining-the-worker).
 2. Move the old file aside and generate a new one. `make secrets` creates only missing files,
-   in the same format and with the same permissions as at the first start. At the end it prints
-   the initial passwords of the Keycloak admin, the bootstrap admin and the demo users in the
-   terminal (do not run it while sharing your screen).
+   in the same format and with the same permissions as at the first start. Of the passwords of
+   the Keycloak admin, the bootstrap admin and the demo users, it prints only those it has just
+   created, so at most the one being rotated (do not run it while sharing your screen); the
+   others it names by their file only.
 
    ```bash
    S=redis_password    # name of the secret file
