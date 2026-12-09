@@ -363,7 +363,7 @@ export default function Dashboard() {
                         <span className={`badge ${j.status}`}>{t(`status.${j.status}`)}</span>
                       </td>
                       <td data-label={t("dashboard.col_progress")} className="small muted">
-                        {ACTIVE.includes(j.status) ? `${j.progress}% · ${j.stage ? t(`stage.${j.stage}`) : ""}` : "—"}
+                        {ACTIVE.includes(j.status) ? `${j.progress}%${j.stage ? ` · ${t(`stage.${j.stage}`)}` : ""}` : "—"}
                       </td>
                       <td data-label={t("dashboard.col_language")}>{j.detected_language ?? "—"}</td>
                       <td data-label={t("dashboard.col_created")} className="small muted">

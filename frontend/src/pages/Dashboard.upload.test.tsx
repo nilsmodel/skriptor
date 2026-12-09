@@ -476,7 +476,8 @@ describe("Dashboard: job list", () => {
     expect(within(active).getByText("Running")).toHaveClass("badge", "running");
 
     const queued = screen.getByText("queued.wav").closest("tr")!;
-    expect(within(queued).getByText("0% ·")).toBeInTheDocument();
+    // No stage yet: the percentage alone, without a separator left hanging.
+    expect(within(queued).getByText("0%", { selector: '[data-label="Progress"]' })).toBeInTheDocument();
     expect(within(queued).getByText("—", { selector: '[data-label="Language"]' })).toBeInTheDocument();
 
     const done = screen.getByText("done.wav").closest("tr")!;
