@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { BrandingProvider, useBranding, type Branding } from "./branding";
+import { json } from "./test/retentionFixtures";
+
+const ACME: Branding = {
+  name: "Acme Transcribe",
+  org: "Acme Inc.",
+  org_short: "Acme",
+  org_url: "https://acme.example.com",
+  logo_light: "/brand/light.svg",
+  logo_dark: "//brand/dark.svg",
+  primary: "#ff0000",
+  primary_dark: "#880000",
+  support_email: "help@acme.example.com",
+  default_locale: "en",
+};
+
+let branding: () => Promise<Response>;
+const requested: string[] = [];
+
+beforeEach(() => {
+  requested.length = 0;
+  branding = async () => json(ACME);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      requested.push(url);
+      return branding();
+    }),
+  );
+  document.head.querySelectorAll("link[rel='icon']").forEach((l) => l.remove());
+  document.title = "";
+  document.documentElement.style.removeProperty("--brand");
+  document.documentElement.style.removeProperty("--brand-dark");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function Probe() {
+  const { branding: b, logoSrc } = useBranding();
+  return (
+    <div>
+      <span data-testid="name">{b.name}</span>
+      <span data-testid="light">{logoSrc("light")}</span>
+      <span data-testid="dark">{logoSrc("dark")}</span>
+    </div>
+  );
+}
+
+function renderProbe() {
+  return render(
+    <BrandingProvider>
+      <Probe />
+    </BrandingProvider>,
+  );
+}
+
+const text = (id: string) => screen.getByTestId(id).textContent;
+const cssVar = (name: string) => document.documentElement.style.getPropertyValue(name);
+const icons = () => Array.from(document.head.querySelectorAll<HTMLLinkElement>("link[rel='icon']"));
+
+describe("BrandingProvider", () => {
+  it("shows the default branding until the server's arrives", () => {
+    branding = () => new Promise(() => {});
+    renderProbe();
+    expect(requested).toEqual(["/api/branding"]);
+    expect(text("name")).toBe("Skriptor");
+    expect(text("light")).toBe("/logo.svg");
+    expect(text("dark")).toBe("/logo-dark.svg");
+    expect(document.title).toBe("Skriptor");
+    expect(cssVar("--brand")).toBe("#2563eb");
+    expect(cssVar("--brand-dark")).toBe("#5b7cfa");
+    // No icon link in the page yet: one is added for the logo.
+    expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/logo.svg"]);
+  });
+
+  it("applies the server's branding to the page, the colours and the tab icon", async () => {
+    renderProbe();
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
+    expect(document.title).toBe("Acme Transcribe");
+    expect(cssVar("--brand")).toBe("#ff0000");
+    expect(cssVar("--brand-dark")).toBe("#880000");
+    // Leading slashes of the configured file names are dropped (BASE_URL ends in "/").
+    expect(text("light")).toBe("/brand/light.svg");
+    expect(text("dark")).toBe("/brand/dark.svg");
+    expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/brand/light.svg"]);
+  });
+
+  it("points the page's existing icon link at the logo instead of adding one", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<link rel="icon" href="/static.svg" type="image/svg+xml" />');
+    renderProbe();
+    await waitFor(() => expect(document.title).toBe("Acme Transcribe"));
+    expect(icons()).toHaveLength(1);
+    expect(icons()[0].getAttribute("href")).toBe("/brand/light.svg");
+    expect(icons()[0].type).toBe("image/svg+xml");
+  });
+
+  it("keeps the defaults when the branding cannot be loaded", async () => {
+    branding = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    renderProbe();
+    await waitFor(() => expect(requested).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(text("name")).toBe("Skriptor");
+    expect(document.title).toBe("Skriptor");
+    expect(cssVar("--brand")).toBe("#2563eb");
+  });
+
+  it("prefixes the logos with the deploy base path, without a double slash", async () => {
+    vi.stubEnv("BASE_URL", "/whisperx/");
+    renderProbe();
+    expect(text("light")).toBe("/whisperx/logo.svg");
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
+    expect(text("light")).toBe("/whisperx/brand/light.svg");
+    expect(text("dark")).toBe("/whisperx/brand/dark.svg");
+    expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/whisperx/brand/light.svg"]);
+  });
+});
+
+describe("useBranding", () => {
+  it("refuses to work outside the provider", () => {
+    const quiet = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener("error", quiet);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(() => render(<Probe />)).toThrow("useBranding must be used within BrandingProvider");
+    } finally {
+      window.removeEventListener("error", quiet);
+      consoleError.mockRestore();
+    }
+  });
+});
