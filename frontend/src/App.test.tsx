@@ -373,6 +373,45 @@ describe("menu on small screens", () => {
     expect(nav()).not.toHaveClass("open");
   });
 
+  // The closed menu is hidden (display: none): focus left in it dropped to the
+  // page's start, and keyboard and screen reader users lost their place.
+  it("returns focus from the menu to the toggle when Escape closes it", () => {
+    renderAt("/");
+    fireEvent.click(toggle());
+    const account = screen.getByRole("link", { name: "Account" });
+    act(() => account.focus());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(nav()).not.toHaveClass("open");
+    expect(toggle()).toHaveFocus();
+  });
+
+  it("leaves focus outside the menu where it is when Escape closes it", () => {
+    renderAt("/");
+    fireEvent.click(toggle());
+    const outside = screen.getByRole("button", { name: "go to account" });
+    act(() => outside.focus());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(nav()).not.toHaveClass("open");
+    expect(outside).toHaveFocus();
+  });
+
+  // The open panel stayed open when Tab left it and covered the focused
+  // control below the bar.
+  it("closes when focus leaves the navigation, not when it moves within it", () => {
+    renderAt("/");
+    fireEvent.click(toggle());
+    act(() => screen.getByRole("link", { name: "Account" }).focus());
+    act(() => toggle().focus());
+    expect(nav()).toHaveClass("open");
+    // Focus lost to nothing (a click on the page's background, another window).
+    act(() => toggle().blur());
+    expect(nav()).toHaveClass("open");
+
+    act(() => screen.getByRole("link", { name: "Account" }).focus());
+    act(() => screen.getByRole("button", { name: "go to account" }).focus());
+    expect(nav()).not.toHaveClass("open");
+  });
+
   it("closes when a link is followed, not on a click elsewhere in the menu", () => {
     renderAt("/");
     fireEvent.click(toggle());

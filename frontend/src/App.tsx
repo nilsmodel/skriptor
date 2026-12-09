@@ -1,5 +1,5 @@
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { PENDING_EVENT } from "./approval";
 import { useAuth } from "./auth";
@@ -52,20 +52,37 @@ function Nav() {
   const pendingText = t(pending === 1 ? "admin.pending_count_one" : "admin.pending_count_other", { n: pending });
   // Small screens: the menu collapses behind a toggle (CSS decides when).
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // The closed menu is hidden: focus in it would drop to the page's start,
+      // so it goes back to the toggle (WCAG 2.4.3).
+      if (menuRef.current!.contains(document.activeElement)) toggleRef.current!.focus();
+      setOpen(false);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
   return (
-    <nav className={open ? "nav open" : "nav"}>
+    <nav
+      className={open ? "nav open" : "nav"}
+      // Focus leaving the bar closes the menu: the open panel would cover the
+      // focused control below it (WCAG 2.4.11).
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (to && !e.currentTarget.contains(to)) setOpen(false);
+      }}
+    >
       <div className="brand">
         <img className="brand-logo" src={logoSrc(resolved)} alt={branding.org_short} />
         {branding.name}
       </div>
       <button
+        ref={toggleRef}
         type="button"
         className="nav-toggle ghost"
         aria-expanded={open}
@@ -76,6 +93,7 @@ function Nav() {
         <span aria-hidden="true" className="nav-toggle-icon" />
       </button>
       <div
+        ref={menuRef}
         id="nav-menu"
         className="nav-menu"
         onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}
