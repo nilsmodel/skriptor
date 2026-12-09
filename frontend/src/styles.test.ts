@@ -178,6 +178,18 @@ describe("keyboard focus", () => {
   });
 });
 
+// A group of controls is named by a <legend> (WCAG 1.3.1); it looks like the
+// fields' labels, in the retention form's grid and anywhere else.
+describe("group labels", () => {
+  it("look like a field's label, also on a legend", () => {
+    for (const prop of ["display", "font-weight", "margin-bottom", "font-size"]) {
+      expect(declared(rules, ".label", prop), prop).toBe(declared(rules, "label", prop));
+    }
+    expect(declared(rules, ".label", "padding")).toBe("0");
+    expect(rules.flatMap((r) => r.selectors).filter((s) => s.endsWith(" .label"))).toEqual([]);
+  });
+});
+
 // At 320 CSS px (400 % zoom), the sign-in, waiting and retention pages leave
 // 272px for the language select and the theme switch; in German the row is
 // about 285 to 308px, so the page scrolled sideways (WCAG 1.4.10 Reflow).

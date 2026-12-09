@@ -180,6 +180,9 @@ a:hover { text-decoration: underline; }
 
 /* ---- Forms ------------------------------------------------------------ */
 label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; }
+/* The label's look for what names a group of controls: a <legend> (without its
+   default padding) or a <span>. */
+.label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; padding: 0; }
 .hint { color: var(--muted); font-size: 0.83rem; margin-top: 0.3rem; }
 input, select {
   width: 100%; padding: 0.62rem 0.75rem; border: 1px solid var(--input-border);
@@ -293,7 +296,6 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .retention-form { margin-top: 1.1rem; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.2rem 1.1rem; margin-bottom: 0.4rem; }
-.form-grid .label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; }
 /* Label, control, hint: one row each, shared across the fields of a grid row,
    so labels of different lengths do not push the inputs out of line. */
 .form-grid .field { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; align-content: start; }
