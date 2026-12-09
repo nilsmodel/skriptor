@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { PENDING_EVENT } from "./approval";
 import { useAuth } from "./auth";
-import { useBranding } from "./branding";
+import { useBranding, usePageTitle } from "./branding";
 import { useTheme } from "./theme";
 import { useI18n } from "./i18n";
 import { Controls } from "./components/Controls";
@@ -111,9 +111,19 @@ function Nav() {
   );
 }
 
-function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
+// Every page names itself in the tab title (the i18n key `title`, WCAG 2.4.2).
+function Titled({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useI18n();
+  usePageTitle(t(title));
+  return <>{children}</>;
+}
+
+function Protected({ children, title, adminOnly }: { children: ReactNode; title: string; adminOnly?: boolean }) {
   const { me, loading } = useAuth();
+  const { t } = useI18n();
   const loc = useLocation();
+  // The page's title, or the waiting page's while the account awaits approval.
+  usePageTitle(t(me?.approval_status === "pending" ? "pending.title" : title));
   if (loading)
     return (
       <div className="center-page">
@@ -139,14 +149,14 @@ function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: b
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<Titled title="login.title"><Login /></Titled>} />
       {/* Public: the retention periods, also before the sign-in (decision D15). */}
-      <Route path="/retention" element={<RetentionInfo />} />
-      <Route path="/change-password" element={<Protected><ChangePassword /></Protected>} />
-      <Route path="/" element={<Protected><Dashboard /></Protected>} />
-      <Route path="/jobs/:id" element={<Protected><JobDetail /></Protected>} />
-      <Route path="/account" element={<Protected><Account /></Protected>} />
-      <Route path="/admin" element={<Protected adminOnly><Admin /></Protected>} />
+      <Route path="/retention" element={<Titled title="retention_page.title"><RetentionInfo /></Titled>} />
+      <Route path="/change-password" element={<Protected title="changepw.title"><ChangePassword /></Protected>} />
+      <Route path="/" element={<Protected title="nav.transcriptions"><Dashboard /></Protected>} />
+      <Route path="/jobs/:id" element={<Protected title="job.page_title"><JobDetail /></Protected>} />
+      <Route path="/account" element={<Protected title="nav.account"><Account /></Protected>} />
+      <Route path="/admin" element={<Protected title="nav.admin" adminOnly><Admin /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

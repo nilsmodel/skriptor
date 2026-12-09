@@ -70,7 +70,8 @@ describe("entry point", () => {
     const title = await screen.findByRole("heading", { name: "Sign in" });
     expect(container).toContainElement(title);
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe("Acme Transcribe"));
+    await waitFor(() => expect(document.title).toBe("Sign in – Acme Transcribe"));
+    expect(document.documentElement).toHaveAttribute("lang", "en");
     expect(document.documentElement.style.getPropertyValue("--brand")).toBe("#ff0000");
     expect(calls).toEqual(expect.arrayContaining(["GET /branding", "GET /auth/config", "GET /auth/me"]));
   });

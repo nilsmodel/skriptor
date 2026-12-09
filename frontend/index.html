@@ -8,7 +8,8 @@
          so they keep working under a subpath. Operators overriding BRAND_LOGO_*
          can drop their own logo.svg into frontend/public/. -->
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-    <!-- Placeholder title; branding.tsx replaces it with BRAND_NAME once loaded. -->
+    <!-- Placeholder title; each page replaces it with "<page> – BRAND_NAME"
+         (usePageTitle in branding.tsx). -->
     <title>Skriptor</title>
   </head>
   <body>

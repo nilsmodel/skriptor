@@ -1,5 +1,6 @@
 language:
   name: Deutsch
+  label: Sprache
 
 common:
   loading: Wird geladen …
@@ -132,6 +133,7 @@ format:
   json: Rohdaten (.json)
 
 job:
+  page_title: Transkription
   back: Zurück zur Übersicht
   cancel: Abbrechen
   delete: Löschen

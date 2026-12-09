@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, API_BASE, ApiError, errorText, reauthLoginUrl, uploadToStorage } from "./api";
+import { api, API_BASE, ApiError, errorMessage, errorText, reauthLoginUrl, SERVER_LANG, uploadToStorage } from "./api";
 import { json, POLICY } from "./test/retentionFixtures";
 
 interface Sent {
@@ -243,6 +243,29 @@ describe("errorText", () => {
     expect(errorText(apiError("Konto gesperrt"), "fallback")).toBe("Konto gesperrt");
     expect(errorText(apiError({ code: 1 }), "fallback")).toBe("fallback");
     expect(errorText(apiError(null), "fallback")).toBe("fallback");
+  });
+});
+
+// The server's messages are German in an English interface too: they carry
+// their language, so screen readers do not read them with an English voice.
+describe("errorMessage", () => {
+  const apiError = (detail: unknown) => new ApiError(400, "Fehler 400", detail, null);
+
+  it("marks the server's own words as German", () => {
+    expect(SERVER_LANG).toBe("de");
+    expect(errorMessage(apiError("Passwort ist falsch"), "Unexpected error")).toEqual({
+      text: "Passwort ist falsch",
+      lang: "de",
+    });
+    expect(errorMessage(apiError([{ msg: "Value error, zu lang" }]), "Unexpected error")).toEqual({
+      text: "zu lang",
+      lang: "de",
+    });
+  });
+
+  it("leaves the translated fallback in the page's language", () => {
+    expect(errorMessage(new Error("network down"), "Unexpected error")).toEqual({ text: "Unexpected error" });
+    expect(errorMessage(apiError({ code: 1 }), "Unexpected error")).toEqual({ text: "Unexpected error" });
   });
 });
 

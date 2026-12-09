@@ -263,6 +263,7 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
       data && typeof data === "object" && "detail" in (data as object)
         ? (data as { detail: unknown }).detail
         : data;
+    // German like every text of the server (SERVER_LANG).
     const message =
       typeof detail === "string" ? detail : `Fehler ${resp.status}`;
     throw new ApiError(resp.status, message, detail, resp.headers.get("X-Reason"));
@@ -370,6 +371,26 @@ export function errorText(e: unknown, fallback: string): string {
     if (msgs.length) return msgs.join(" ");
   }
   return typeof e.detail === "string" ? e.detail : fallback;
+}
+
+// The server writes its messages in German, whatever the interface language
+// (ApiError.message included). Where one is shown as is, the element carries
+// lang={SERVER_LANG}, so screen readers read it with a German voice and not
+// with the English page's (WCAG 3.1.2 Language of Parts).
+export const SERVER_LANG = "de";
+
+export interface Message {
+  text: string;
+  // The text's language when it differs from the page's (undefined: the page's).
+  lang?: string;
+}
+
+// errorText() with the language of its text: the server's words are SERVER_LANG;
+// the fallback is in the interface's language. Render as
+// <div className="alert error" role="alert" lang={m.lang}>{m.text}</div>.
+export function errorMessage(e: unknown, fallback: string): Message {
+  const text = errorText(e, fallback);
+  return text === fallback ? { text } : { text, lang: SERVER_LANG };
 }
 
 // PUT the file to object storage. Presigned mode: raw PUT to MinIO (no creds).

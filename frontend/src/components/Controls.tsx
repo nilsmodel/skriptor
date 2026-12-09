@@ -27,16 +27,18 @@ export function ThemeToggle() {
 }
 
 export function LanguageSelect() {
-  const { lang, setLang, locales } = useI18n();
+  const { lang, setLang, locales, t } = useI18n();
+  // Named in the page's language; each option names its language in that
+  // language and says so, for the matching voice (WCAG 3.1.2).
   return (
     <select
       className="lang-select"
       value={lang}
       onChange={(e) => setLang(e.target.value)}
-      aria-label="Language"
+      aria-label={t("language.label")}
     >
       {locales.map((l) => (
-        <option key={l} value={l}>
+        <option key={l} value={l} lang={l}>
           {LOCALE_NAMES[l] ?? l}
         </option>
       ))}

@@ -72,6 +72,17 @@ describe("Language select", () => {
     expect(document.documentElement).toHaveAttribute("lang", "de");
   });
 
+  // A German page read "Language" with a German voice; each language's own
+  // name is read with that language's voice.
+  it("is named in the page's language, and each option in its own", () => {
+    localStorage.setItem("skriptor.locale", "de");
+    renderControls();
+    const select = screen.getByRole("combobox", { name: "Sprache" });
+    expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
+    expect(within(select).getByRole("option", { name: "Deutsch" })).toHaveAttribute("lang", "de");
+    expect(within(select).getByRole("option", { name: "English" })).toHaveAttribute("lang", "en");
+  });
+
   // Coverage of a defensive branch: every dictionary has a name today. Removing
   // English's name for the test stands in for a dictionary added without one.
   it("names a language without a display name by its code", () => {

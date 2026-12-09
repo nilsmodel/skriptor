@@ -33,6 +33,8 @@ vi.mock("../branding", () => ({
     branding: { name: "Skriptor", org: "", org_short: "Skriptor", support_email: brand.support_email },
     logoSrc: () => "",
   }),
+  // App names each page in the tab title (App.test.tsx covers it).
+  usePageTitle: () => {},
 }));
 vi.mock("../theme", () => ({ useTheme: () => ({ resolved: "light" }) }));
 vi.mock("../components/Controls", () => ({ Controls: () => null }));

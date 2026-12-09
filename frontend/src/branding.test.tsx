@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { BrandingProvider, useBranding, type Branding } from "./branding";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { BrandingProvider, useBranding, usePageTitle, type Branding } from "./branding";
 import { json } from "./test/retentionFixtures";
 
 const ACME: Branding = {
@@ -71,7 +71,8 @@ describe("BrandingProvider", () => {
     expect(text("name")).toBe("Skriptor");
     expect(text("light")).toBe("/logo.svg");
     expect(text("dark")).toBe("/logo-dark.svg");
-    expect(document.title).toBe("Skriptor");
+    // The tab title belongs to the pages (usePageTitle).
+    expect(document.title).toBe("");
     expect(cssVar("--brand")).toBe("#2563eb");
     expect(cssVar("--brand-dark")).toBe("#5b7cfa");
     // No icon link in the page yet: one is added for the logo.
@@ -81,7 +82,7 @@ describe("BrandingProvider", () => {
   it("applies the server's branding to the page, the colours and the tab icon", async () => {
     renderProbe();
     await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
-    expect(document.title).toBe("Acme Transcribe");
+    expect(document.title).toBe("");
     expect(cssVar("--brand")).toBe("#ff0000");
     expect(cssVar("--brand-dark")).toBe("#880000");
     // Leading slashes of the configured file names are dropped (BASE_URL ends in "/").
@@ -93,7 +94,7 @@ describe("BrandingProvider", () => {
   it("points the page's existing icon link at the logo instead of adding one", async () => {
     document.head.insertAdjacentHTML("beforeend", '<link rel="icon" href="/static.svg" type="image/svg+xml" />');
     renderProbe();
-    await waitFor(() => expect(document.title).toBe("Acme Transcribe"));
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
     expect(icons()).toHaveLength(1);
     expect(icons()[0].getAttribute("href")).toBe("/brand/light.svg");
     expect(icons()[0].type).toBe("image/svg+xml");
@@ -110,7 +111,7 @@ describe("BrandingProvider", () => {
     branding = async () => json({ ...ACME, logo_light: "logo.svg" });
 
     renderProbe();
-    await waitFor(() => expect(document.title).toBe("Acme Transcribe"));
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
     records.push(...observer.takeRecords());
     observer.disconnect();
 
@@ -126,7 +127,6 @@ describe("BrandingProvider", () => {
     await waitFor(() => expect(requested).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 0));
     expect(text("name")).toBe("Skriptor");
-    expect(document.title).toBe("Skriptor");
     expect(cssVar("--brand")).toBe("#2563eb");
   });
 
@@ -138,6 +138,46 @@ describe("BrandingProvider", () => {
     expect(text("light")).toBe("/whisperx/brand/light.svg");
     expect(text("dark")).toBe("/whisperx/brand/dark.svg");
     expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/whisperx/brand/light.svg"]);
+  });
+});
+
+describe("usePageTitle", () => {
+  function Page({ title }: { title: string }) {
+    usePageTitle(title);
+    return null;
+  }
+
+  const renderPage = (title: string) =>
+    render(
+      <BrandingProvider>
+        <Page title={title} />
+      </BrandingProvider>,
+    );
+
+  it("names the page and the brand in the tab title, also once the server's brand arrives", async () => {
+    let arrive!: (r: Response) => void;
+    branding = () => new Promise((r) => (arrive = r));
+    const { rerender } = renderPage("Sign in");
+    expect(document.title).toBe("Sign in – Skriptor");
+
+    await act(async () => arrive(json(ACME)));
+    expect(document.title).toBe("Sign in – Acme Transcribe");
+
+    rerender(
+      <BrandingProvider>
+        <Page title="Account" />
+      </BrandingProvider>,
+    );
+    expect(document.title).toBe("Account – Acme Transcribe");
+  });
+
+  it("keeps the page's title when the server's branding keeps the default name", async () => {
+    // The provider used to set the brand name alone once the branding arrived,
+    // overwriting the page's title when the name had not changed.
+    branding = async () => json({ ...ACME, name: "Skriptor" });
+    renderPage("Sign in");
+    await waitFor(() => expect(cssVar("--brand")).toBe("#ff0000"));
+    expect(document.title).toBe("Sign in – Skriptor");
   });
 });
 

@@ -38,12 +38,15 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("language on start", () => {
-  it("is the stored choice when it is a known language", () => {
+  // index.html says lang="de"; the page must name the language it is shown in
+  // from the start, not only after a switch, so screen readers use its voice.
+  it("is the stored choice when it is a known language, and marks the page with it", () => {
     browserLanguage("de-DE");
     localStorage.setItem(KEY, "en");
     renderProbe();
     expect(text("lang")).toBe("en");
     expect(text("text")).toBe("Sign in");
+    expect(document.documentElement).toHaveAttribute("lang", "en");
   });
 
   it("follows the browser when nothing usable is stored", () => {
@@ -51,13 +54,16 @@ describe("language on start", () => {
     localStorage.setItem(KEY, "fr");
     renderProbe();
     expect(text("lang")).toBe("en");
+    expect(document.documentElement).toHaveAttribute("lang", "en");
   });
 
   it("is German for a browser language without a translation", () => {
+    document.documentElement.setAttribute("lang", "en");
     browserLanguage("fr-FR");
     renderProbe();
     expect(text("lang")).toBe("de");
     expect(text("text")).toBe("Anmelden");
+    expect(document.documentElement).toHaveAttribute("lang", "de");
   });
 
   it("is German when the browser names no language", () => {

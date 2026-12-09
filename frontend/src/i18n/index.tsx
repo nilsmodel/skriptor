@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import de from "./de.yaml";
 import en from "./en.yaml";
 
@@ -43,10 +43,16 @@ const Ctx = createContext<I18n | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<string>(detectDefault);
 
+  // The page is marked with the interface's language from the start (a stored
+  // or the browser's choice), not only after a switch: screen readers pick
+  // their voice by it (WCAG 3.1.1). index.html's lang="de" covers the time before.
+  useEffect(() => {
+    document.documentElement.setAttribute("lang", lang);
+  }, [lang]);
+
   const setLang = useCallback((l: string) => {
     if (!LOCALES[l]) return;
     localStorage.setItem(STORAGE_KEY, l);
-    document.documentElement.setAttribute("lang", l);
     setLangState(l);
   }, []);
 

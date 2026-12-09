@@ -1,5 +1,6 @@
 language:
   name: English
+  label: Language
 
 common:
   loading: Loading …
@@ -132,6 +133,7 @@ format:
   json: Raw data (.json)
 
 job:
+  page_title: Transcription
   back: Back to overview
   cancel: Cancel
   delete: Delete

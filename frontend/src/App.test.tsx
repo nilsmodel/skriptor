@@ -21,6 +21,10 @@ vi.mock("./branding", () => ({
     branding: { name: "Skriptor", org: "Acme Inc.", org_short: "Acme", privacy_url: "", imprint_url: "" },
     logoSrc: (resolved: string) => `/logo-${resolved}.svg`,
   }),
+  // The real hook appends the brand name (branding.test.tsx); here: the page's part.
+  usePageTitle: (title: string) => {
+    document.title = title;
+  },
 }));
 vi.mock("./theme", () => ({ useTheme: () => ({ resolved: "dark" }) }));
 vi.mock("./components/Controls", () => ({ Controls: () => <div data-testid="controls" /> }));
@@ -187,6 +191,46 @@ describe("protected routes", () => {
     renderAt("/no/such/page");
     expect(where()).toBe("/");
     expect(heading()).toBe("Dashboard page");
+  });
+});
+
+// Every page had the brand name alone as its title: tabs, the history and
+// screen readers could not tell the pages apart.
+describe("page titles", () => {
+  beforeEach(() => {
+    document.title = "";
+  });
+
+  it("name each page", () => {
+    const pages: [string, Me | null, string][] = [
+      ["/login", null, "Sign in"],
+      ["/retention", null, "Retention periods"],
+      ["/", USER, "Transcriptions"],
+      ["/jobs/job-1", USER, "Transcription"],
+      ["/account", USER, "Account"],
+      ["/admin", ADMIN, "Administration"],
+      ["/change-password", USER, "Change password"],
+    ];
+    for (const [path, me, title] of pages) {
+      auth.me = me;
+      const { unmount } = renderAt(path);
+      expect(document.title, path).toBe(title);
+      unmount();
+    }
+  });
+
+  it("name the waiting page while the account awaits approval", () => {
+    auth.me = { ...USER, approval_status: "pending" };
+    renderAt("/account");
+    expect(heading()).toBe("Waiting page");
+    expect(document.title).toBe("Approval pending");
+  });
+
+  it("name the page a redirect leads to, and follow the interface language", () => {
+    localStorage.setItem("skriptor.locale", "de");
+    renderAt("/admin");
+    expect(where()).toBe("/");
+    expect(document.title).toBe("Transkriptionen");
   });
 });
 

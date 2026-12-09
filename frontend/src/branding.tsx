@@ -32,8 +32,8 @@ const DEFAULT: Branding = {
   imprint_url: "",
 };
 
+// The tab title is per page, see usePageTitle.
 function apply(b: Branding) {
-  document.title = b.name;
   const root = document.documentElement;
   root.style.setProperty("--brand", b.primary);
   root.style.setProperty("--brand-dark", b.primary_dark);
@@ -92,4 +92,13 @@ export function useBranding(): BrandingState {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useBranding must be used within BrandingProvider");
   return ctx;
+}
+
+// The browser tab's title for a page, "<page> – <brand name>": every page has its
+// own, so tabs, the history and screen readers tell the pages apart (WCAG 2.4.2).
+export function usePageTitle(title: string): void {
+  const { branding } = useBranding();
+  useEffect(() => {
+    document.title = `${title} – ${branding.name}`;
+  }, [title, branding.name]);
 }
