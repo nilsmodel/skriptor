@@ -45,6 +45,9 @@ function NotificationCard({ policy }: { policy: PrivacyPolicy | null }) {
   );
 }
 
+// Lines the button up with the inputs below their labels.
+const buttonBesideFields = { alignSelf: "flex-end" } as const;
+
 export default function Account() {
   const { me, setMe } = useAuth();
   const { t } = useI18n();
@@ -75,6 +78,34 @@ export default function Account() {
       setError(e instanceof ApiError ? e.message : t("account.err_generic"));
     }
   }
+
+  // Password and code to enable or disable 2FA, with visible labels (only one
+  // of the two blocks renders at a time, so the ids stay unique). Plain divs as
+  // in the upload form's .row: .field would add 1rem below the card's last row.
+  const credentials = (
+    <>
+      <div>
+        <label htmlFor="totp-pw">{t("account.twofa_password")}</label>
+        <input
+          id="totp-pw"
+          type="password"
+          autoComplete="current-password"
+          value={pw}
+          onChange={(e) => setPw(e.target.value)}
+        />
+      </div>
+      <div>
+        <label htmlFor="totp-code">{t("account.twofa_code")}</label>
+        <input
+          id="totp-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -111,10 +142,10 @@ export default function Account() {
               {t("account.twofa_active")}
             </div>
             <div className="row">
-              <input type="password" placeholder={t("account.twofa_password")} value={pw} onChange={(e) => setPw(e.target.value)} />
-              <input placeholder={t("account.twofa_code")} value={code} onChange={(e) => setCode(e.target.value)} />
+              {credentials}
               <button
                 className="danger"
+                style={buttonBesideFields}
                 onClick={() =>
                   run(async () => {
                     const u = await api.totpDisable(pw, code);
@@ -137,9 +168,9 @@ export default function Account() {
               <a href={setup.provisioning_uri}>{t("account.twofa_open_app")}</a>
             </p>
             <div className="row">
-              <input type="password" placeholder={t("account.twofa_password")} value={pw} onChange={(e) => setPw(e.target.value)} />
-              <input placeholder={t("account.twofa_code")} value={code} onChange={(e) => setCode(e.target.value)} />
+              {credentials}
               <button
+                style={buttonBesideFields}
                 onClick={() =>
                   run(async () => {
                     const u = await api.totpEnable(pw, code);

@@ -62,10 +62,10 @@ describe("Account: enabling 2FA", () => {
       </I18nProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Zwei-Faktor-Anmeldung einrichten" }));
-    const password = await screen.findByPlaceholderText("Passwort");
+    const password = await screen.findByLabelText("Passwort");
     expect(password).toHaveAttribute("type", "password");
     fireEvent.change(password, { target: { value: "my-account-password" } });
-    fireEvent.change(screen.getByPlaceholderText("6-stelliger Code"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByLabelText("6-stelliger Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Aktivieren" }));
 
     await waitFor(() => expect(setMe).toHaveBeenCalled());

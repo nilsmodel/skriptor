@@ -107,8 +107,8 @@ describe("Account: two-factor authentication", () => {
       "href",
       "otpauth://totp/example",
     );
-    fireEvent.change(within(twofa).getByPlaceholderText("Password"), { target: { value: "pw" } });
-    fireEvent.change(within(twofa).getByPlaceholderText("6-digit code"), { target: { value: "123456" } });
+    fireEvent.change(within(twofa).getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.change(within(twofa).getByLabelText("6-digit code"), { target: { value: "123456" } });
     fireEvent.click(within(twofa).getByRole("button", { name: "Activate" }));
 
     expect(await within(twofa).findByText("Two-factor authentication enabled.")).toHaveClass("alert", "success");
@@ -122,8 +122,8 @@ describe("Account: two-factor authentication", () => {
     renderAccount();
     const twofa = card("Two-factor authentication (2FA)");
     expect(within(twofa).getByText("Two-factor authentication is active.")).toBeInTheDocument();
-    fireEvent.change(within(twofa).getByPlaceholderText("Password"), { target: { value: "pw" } });
-    fireEvent.change(within(twofa).getByPlaceholderText("6-digit code"), { target: { value: "654321" } });
+    fireEvent.change(within(twofa).getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.change(within(twofa).getByLabelText("6-digit code"), { target: { value: "654321" } });
     fireEvent.click(within(twofa).getByRole("button", { name: "Disable" }));
 
     expect(await within(twofa).findByText("Two-factor authentication disabled.")).toBeInTheDocument();
@@ -133,8 +133,27 @@ describe("Account: two-factor authentication", () => {
       body: { password: "pw", code: "654321" },
     });
     expect(auth.setMe).toHaveBeenCalledWith(expect.objectContaining({ totp_enabled: false }));
-    expect(within(twofa).getByPlaceholderText("Password")).toHaveValue("");
-    expect(within(twofa).getByPlaceholderText("6-digit code")).toHaveValue("");
+    expect(within(twofa).getByLabelText("Password")).toHaveValue("");
+    expect(within(twofa).getByLabelText("6-digit code")).toHaveValue("");
+  });
+
+  it.each([
+    ["enabling", false],
+    ["disabling", true],
+  ])("labels the password and code fields when %s, with their input purpose", async (_, enabled) => {
+    auth.me = { ...LOCAL, totp_enabled: enabled };
+    renderAccount();
+    if (!enabled) fireEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
+    const twofa = card("Two-factor authentication (2FA)");
+    // Visible labels tied to the inputs, not placeholders that vanish while typing.
+    const password = await within(twofa).findByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    expect(password).toHaveAttribute("autocomplete", "current-password");
+    expect(password).not.toHaveAttribute("placeholder");
+    const code = within(twofa).getByLabelText("6-digit code");
+    expect(code).toHaveAttribute("autocomplete", "one-time-code");
+    expect(code).toHaveAttribute("inputmode", "numeric");
+    expect(code).not.toHaveAttribute("placeholder");
   });
 
   it("shows the server's refusal and keeps 2FA on", async () => {
