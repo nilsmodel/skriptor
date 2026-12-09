@@ -83,11 +83,14 @@ describe("Login page", () => {
     expect(link.getAttribute("href")).toMatch(/return_to=%2Fadmin%3Fapproval%3Dpending$/);
   });
 
-  it("never returns to another host", () => {
-    renderLogin({ ...SSO, local_login_enabled: false }, false, "/login", "//evil.example.com/x");
-    const link = screen.getByRole("button", { name: "Sign in with Example SSO" }).closest("a")!;
-    expect(link.getAttribute("href")).toMatch(/return_to=%2F$/);
-  });
+  it.each(["//evil.example.com/x", "https://evil.example.com/x", "evil"])(
+    "never returns to another host or a path that is not absolute (%s)",
+    (from) => {
+      renderLogin({ ...SSO, local_login_enabled: false }, false, "/login", from);
+      const link = screen.getByRole("button", { name: "Sign in with Example SSO" }).closest("a")!;
+      expect(link.getAttribute("href")).toMatch(/return_to=%2F$/);
+    },
+  );
 
   it("shows no text for an unknown notice", () => {
     renderLogin(null, false, "/login?notice=<b>hi</b>");
