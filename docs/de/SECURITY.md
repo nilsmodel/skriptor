@@ -413,7 +413,11 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
   `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
   einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle
-  nie). Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen,
+  nie). Auch der Pages-Workflow (`.github/workflows/pages.yml`), der die Projekt-Website
+  veröffentlicht, gibt dem Token standardmäßig keine Rechte: Sein Build-Job liest das
+  Repository und die Pages-Einstellungen (`contents: read`, `pages: read`), nur sein
+  Deploy-Job bekommt `pages: write` und `id-token: write`. Dependabot schlägt wöchentlich
+  Updates vor (frühestens 7 Tage nach Erscheinen,
   Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit. In einem öffentlichen
   Repository schaltet GitHub den wöchentlichen Lauf nach 60 Tagen ohne Aktivität stillschweigend
   ab (Workflow-Status `disabled_inactivity`, kein fehlschlagender Lauf). Ohne ihn prüft niemand

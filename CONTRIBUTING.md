@@ -33,9 +33,11 @@ caddy/      Reverse proxy / TLS / security headers
 keycloak/   Dev-realm import (client, roles, test users)
 redis/      Redis hardening config
 observability/  Prometheus
-scripts/    Secret generation (gen-secrets.sh), browser E2E smoke test (e2e_smoke.py)
+scripts/    Secret generation (gen-secrets.sh), browser E2E smoke test (e2e_smoke.py),
+            website build (build-site.sh)
 docs/       English guides: architecture, security, privacy, operations, runbooks, GPU notes
             (German and French translations in docs/de/ and docs/fr/)
+site/       Project website for GitHub Pages: English, German (de/) and French (fr/) pages
 docker-compose.yml
 ```
 
@@ -129,6 +131,23 @@ cd frontend
 npm install
 npm run dev                    # Vite dev server
 ```
+
+### Project website
+
+The pages in `site/` share one stylesheet and load nothing from elsewhere;
+`backend/tests/test_site.py` checks them. `scripts/build-site.sh` assembles them
+with the screenshots from `docs/img/` and the logos from `frontend/public/` in
+`_site/` (git-ignored):
+
+```bash
+bash scripts/build-site.sh
+python3 -m http.server -d _site 8000   # http://localhost:8000/
+```
+
+`.github/workflows/pages.yml` publishes the site on every push to `main` that
+changes it. Before its first run, a maintainer sets **Settings → Pages → Build
+and deployment → Source** to **GitHub Actions** and checks that the
+`github-pages` environment allows deployments from `main` only.
 
 ## Running tests, lint, and type-checks
 

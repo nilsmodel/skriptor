@@ -478,7 +478,11 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
   résultats non résolus sont listés sous « Limitations connues ». La CI s’exécute avec
   `contents: read` et des actions épinglées par SHA, chaque job avec une limite de temps ; un
   nouveau push sur une pull request annule son exécution précédente (jamais pour les exécutions sur
-  `main`, hebdomadaires ou manuelles). Dependabot propose des mises à jour chaque semaine (au plus
+  `main`, hebdomadaires ou manuelles). Le workflow Pages (`.github/workflows/pages.yml`),
+  qui publie le site du projet, n’accorde lui non plus aucune permission par défaut au
+  jeton : son job de build lit le dépôt et les paramètres Pages (`contents: read`,
+  `pages: read`), seul son job de déploiement reçoit `pages: write` et `id-token: write`.
+  Dependabot propose des mises à jour chaque semaine (au plus
   tôt 7 jours après la publication, mineures/correctifs regroupés par écosystème) ; les versions
   majeures restent un travail manuel. Dans un dépôt public, GitHub désactive silencieusement
   l’exécution hebdomadaire après 60 jours sans activité (statut du workflow `disabled_inactivity`,

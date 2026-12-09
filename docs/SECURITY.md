@@ -412,7 +412,10 @@ implementation; limits are listed under "Known limitations".
   Caddy, Prometheus, Keycloak) are not scanned by CI; their open findings are listed under "Known
   limitations". CI runs with `contents: read` and actions pinned by SHA, every job with a time
   limit; a new push to a pull request cancels its older run (never runs on `main`, weekly runs or
-  manual runs). Dependabot proposes updates weekly (no earlier than 7 days after release,
+  manual runs). The Pages workflow (`.github/workflows/pages.yml`), which publishes the project
+  website, gives the token no permissions by default either: its build job reads the repository and
+  the Pages settings (`contents: read`, `pages: read`), only its deploy job gets `pages: write` and
+  `id-token: write`. Dependabot proposes updates weekly (no earlier than 7 days after release,
   minor/patch bundled per ecosystem); majors remain manual work. In a public repository, GitHub
   silently disables the weekly run after 60 days without activity (workflow status
   `disabled_inactivity`, no failing run). Without it, nobody checks the images, the GPU lock and the

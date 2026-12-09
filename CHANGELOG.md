@@ -13,18 +13,24 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   German and French with what Skriptor does, its features, screenshots,
   privacy by design (only what the README's "Privacy" section says), the
   quick start and links to the guides in the page's language. One stylesheet
-  with the app's neutral colours, light or dark as the system prefers,
-  no JavaScript, web fonts, analytics or cookies, and nothing loaded from
+  with the app's neutral colours, light or dark as the system prefers, no
+  JavaScript, web fonts, analytics or cookies, and nothing loaded from
   elsewhere. `scripts/build-site.sh` assembles it in `_site/` (git-ignored)
   with the screenshots from `docs/img/` and the logos from
   `frontend/public/`, so no image is kept twice.
-  `backend/tests/test_site.py` checks the assembled site: the same sections
-  in all three pages, the language attributes and switcher, alt texts and
-  image sizes, every relative link, the quick-start commands against the
-  README, and that every link to the documentation names a file in the
-  page's language. The check of section references in
-  `backend/tests/test_docs_languages.py` reads only the text of an HTML
-  page, not its attributes.
+  `.github/workflows/pages.yml` publishes it at
+  https://nilsmodel.github.io/skriptor/ on every push to `main` that changes
+  it, and on demand: the token has no permissions by default, the build job
+  only reads the repository and its Pages settings, the deploy job gets only
+  the Pages and ID-token permissions a deployment needs, and the four GitHub
+  actions are pinned by commit. `backend/tests/test_site.py` checks the
+  assembled site: the same sections in all three pages, the language
+  attributes and switcher, alt texts and image sizes, every relative link,
+  the quick-start commands against the README, and that every link to the
+  documentation names a file in the page's language; it also checks the
+  workflow's triggers, permissions and pins. The check of section
+  references in `backend/tests/test_docs_languages.py` reads only the text
+  of an HTML page, not its attributes.
 
 ### Fixed
 

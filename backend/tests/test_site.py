@@ -21,6 +21,7 @@ import subprocess  # nosec B404  # runs scripts/build-site.sh only, see built
 from urllib.parse import unquote, urlsplit
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -474,3 +475,68 @@ def test_documentation_links_name_existing_files_in_the_page_language(pages, lan
     docs = {_repository_file(a.attrs["href"]) for a in _section(pages[lang], "docs").iter("a")}
     assert docs == {_expected_doc(name, lang) for name in (*GUIDES, "README")}
     assert set(linked) >= {"LICENSE", "CHANGELOG.md", "SECURITY.md"}
+
+
+# ---- The Pages workflow -------------------------------------------------------------------
+
+WORKFLOW = REPO / ".github" / "workflows" / "pages.yml"
+
+
+def _workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text())
+
+
+def test_pages_workflow_runs_on_site_changes_to_main_and_by_hand():
+    workflow = _workflow()
+    on = workflow.get("on", workflow.get(True))  # YAML 1.1 reads the key `on` as True
+    assert set(on) == {"push", "workflow_dispatch"}
+    assert on["push"]["branches"] == ["main"]
+    assert on["push"]["paths"] == [
+        "site/**",
+        "docs/img/**",
+        "frontend/public/logo*.svg",
+        "scripts/build-site.sh",
+        ".github/workflows/pages.yml",
+    ]
+
+
+def test_pages_workflow_has_least_privilege():
+    workflow = _workflow()
+    jobs = workflow["jobs"]
+    assert workflow["permissions"] == {}
+    # configure-pages reads the Pages settings (GET /repos/{owner}/{repo}/pages).
+    assert jobs["build"]["permissions"] == {"contents": "read", "pages": "read"}
+    assert jobs["deploy"]["permissions"] == {"pages": "write", "id-token": "write"}
+    assert jobs["deploy"]["needs"] == "build"
+    assert jobs["deploy"]["environment"] == {
+        "name": "github-pages",
+        "url": "${{ steps.deployment.outputs.page_url }}",
+    }
+    # One deployment at a time, and a running one is never cancelled half-way.
+    assert workflow["concurrency"] == {"group": "pages", "cancel-in-progress": False}
+
+
+def test_pages_workflow_steps_are_pinned_and_bounded():
+    jobs = _workflow()["jobs"]
+    uses = []
+    for name, job in jobs.items():
+        assert 0 < job.get("timeout-minutes", 0) <= 15, name
+        for step in job["steps"]:
+            if "uses" in step:
+                assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step
+                uses.append(step["uses"].split("@")[0])
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+    # deploy-pages cancels a deployment that takes longer than its timeout (10 minutes by
+    # default); the runner must not stop the job first.
+    assert jobs["deploy"]["timeout-minutes"] > 10
+    assert uses == [
+        "actions/checkout",
+        "actions/configure-pages",
+        "actions/upload-pages-artifact",
+        "actions/deploy-pages",
+    ]
+    runs = [step["run"] for step in jobs["build"]["steps"] if "run" in step]
+    assert runs == ["bash scripts/build-site.sh"]
+    (upload,) = [s for s in jobs["build"]["steps"] if "upload-pages-artifact" in s.get("uses", "")]
+    assert upload["with"]["path"] == "_site"

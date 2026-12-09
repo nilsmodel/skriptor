@@ -1,0 +1,61 @@
+name: Pages
+
+# The project website (site/), published on GitHub Pages: scripts/build-site.sh
+# assembles it with the screenshots and logos, the deploy job publishes the result.
+# Repository settings: Pages, "Build and deployment", source "GitHub Actions".
+# backend/tests/test_site.py checks the pages and this workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/img/**"
+      - "frontend/public/logo*.svg"
+      - "scripts/build-site.sh"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+# No token permissions by default; each job asks only for what it needs.
+# Actions are pinned to full commit SHAs (release tag in the trailing comment);
+# Dependabot (.github/dependabot.yml) bumps SHA and comment together.
+permissions: {}
+
+# One deployment at a time; a running one finishes, a newer run waits for it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out the repository
+      pages: read # configure-pages reads the Pages settings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Fails early with a clear message if Pages is not set up for this repository.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Assemble the site
+        run: bash scripts/build-site.sh
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # deploy-pages gives up after 10 minutes and cancels the deployment itself;
+    # the job's limit leaves it that time.
+    timeout-minutes: 15
+    permissions:
+      pages: write # publish the uploaded artifact
+      id-token: write # prove to Pages that the artifact comes from this workflow run
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
