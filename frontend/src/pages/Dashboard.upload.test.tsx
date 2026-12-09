@@ -1,0 +1,400 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import type * as ApiModule from "../api";
+import type { Capabilities, Job } from "../api";
+import { I18nProvider } from "../i18n";
+import { job, json } from "../test/retentionFixtures";
+import Dashboard from "./Dashboard";
+
+// The browser's PUT to object storage (XMLHttpRequest) is replaced; the API calls go
+// through the real client to a stubbed fetch.
+const storage = vi.hoisted(() => ({ upload: vi.fn() }));
+vi.mock("../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiModule>()),
+  uploadToStorage: storage.upload,
+}));
+
+const CAPS: Capabilities = {
+  models: ["base", "large-v3"],
+  default_model: "large-v3",
+  formats: ["txt", "srt"],
+  diarization_available: true,
+  max_upload_bytes: 1024 ** 3,
+  max_audio_seconds: 3600,
+  accepted_media: [".wav", ".mp3"],
+};
+
+const requests: { method: string; path: string; body: unknown }[] = [];
+let caps: () => Response;
+let list: (query: URLSearchParams) => Response;
+let created: () => Response;
+
+beforeEach(() => {
+  localStorage.setItem("skriptor.locale", "en");
+  requests.length = 0;
+  storage.upload.mockReset();
+  storage.upload.mockResolvedValue(undefined);
+  caps = () => json(CAPS);
+  list = () => json({ jobs: [], total: 0 });
+  created = () => json(job({ id: "job-9", status: "queued" }), 201);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const [path, query] = url.replace(/^.*\/api/, "").split("?");
+      const method = (init.method || "GET").toUpperCase();
+      requests.push({ method, path: url.replace(/^.*\/api/, ""), body: init.body ? JSON.parse(String(init.body)) : null });
+      if (path === "/jobs/capabilities") return caps();
+      if (path === "/uploads") {
+        return json({ upload_url: "https://storage.example.com/up?sig", object_key: "u1/abc", expires_in: 900, proxy: true });
+      }
+      if (path === "/jobs" && method === "POST") return created();
+      return list(new URLSearchParams(query));
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function renderDashboard() {
+  return render(
+    <I18nProvider>
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/login" element={<p>Login page</p>} />
+          <Route path="/jobs/:id" element={<p>Job page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+}
+
+// The form's labels are not tied to their controls: find the control next to the label.
+function control<T extends HTMLElement>(label: string, selector: string): T {
+  return screen.getByText(label, { selector: "label" }).parentElement!.querySelector<T>(selector)!;
+}
+
+const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+// The capabilities have arrived (they set the accepted types).
+const loaded = () => waitFor(() => expect(fileInput()).toHaveAttribute("accept", ".wav,.mp3,audio/*,video/*"));
+const audio = (name = "talk.wav", size = 2048) => new File([new Uint8Array(size)], name, { type: "audio/wav" });
+const submitButton = () => screen.getByRole("button", { name: "Start transcription" });
+const jobPosts = () => requests.filter((r) => r.method === "POST" && r.path === "/jobs");
+
+describe("Dashboard: new transcription", () => {
+  it("uploads the file and starts the job with the chosen options, then opens it", async () => {
+    renderDashboard();
+    await loaded();
+    const diarize = screen.getByRole("checkbox", { name: /Speaker recognition/ });
+    expect(diarize).toBeChecked();
+    expect(diarize).toBeEnabled();
+    expect(control<HTMLSelectElement>("Quality", "select").value).toBe("large-v3");
+    expect(submitButton()).toBeDisabled();
+
+    const file = audio();
+    fireEvent.change(fileInput(), { target: { files: [file] } });
+    expect(screen.getByText("talk.wav")).toBeInTheDocument();
+    expect(screen.getByText("2.0 KB · Click to change")).toBeInTheDocument();
+
+    fireEvent.change(control("Quality", "select"), { target: { value: "base" } });
+    fireEvent.change(screen.getByPlaceholderText("Detect automatically"), { target: { value: " de " } });
+    fireEvent.change(control("Minimum speakers", "input"), { target: { value: "2" } });
+    fireEvent.change(control("Maximum speakers", "input"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Subtitles (.srt)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Text (.txt)" }));
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+    expect(requests).toContainEqual({ method: "POST", path: "/uploads", body: { filename: "talk.wav" } });
+    expect(storage.upload).toHaveBeenCalledWith("https://storage.example.com/up?sig", file, expect.any(Function), true);
+    expect(jobPosts()).toEqual([
+      {
+        method: "POST",
+        path: "/jobs",
+        body: {
+          object_key: "u1/abc",
+          original_filename: "talk.wav",
+          model: "base",
+          language: "de",
+          diarize: true,
+          min_speakers: 2,
+          max_speakers: 3,
+          align: true,
+          output_formats: ["srt"],
+        },
+      },
+    ]);
+  });
+
+  it("sends no language and no speaker counts when left empty", async () => {
+    renderDashboard();
+    const diarize = await screen.findByRole("checkbox", { name: /Speaker recognition/ });
+    await waitFor(() => expect(diarize).toBeChecked());
+    fireEvent.click(diarize);
+    expect(screen.queryByText("Minimum speakers")).toBeNull();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    fireEvent.click(submitButton());
+
+    await screen.findByText("Job page");
+    expect(jobPosts()[0].body).toMatchObject({
+      model: "large-v3",
+      language: null,
+      diarize: false,
+      min_speakers: null,
+      max_speakers: null,
+      output_formats: ["txt"],
+    });
+  });
+
+  it("offers no speaker recognition where the server has none", async () => {
+    caps = () => json({ ...CAPS, diarization_available: false });
+    renderDashboard();
+    expect(
+      await screen.findByText("Currently unavailable. Please contact your administrator if needed."),
+    ).toBeInTheDocument();
+    const diarize = screen.getByRole("checkbox", { name: /Speaker recognition/ });
+    expect(diarize).toBeDisabled();
+    expect(diarize).not.toBeChecked();
+    expect(screen.queryByText("Minimum speakers")).toBeNull();
+  });
+
+  it("shows the upload progress while the file is sent", async () => {
+    let finish: () => void = () => {};
+    storage.upload.mockImplementation(
+      (_url: string, _file: File, onProgress: (pct: number) => void) =>
+        new Promise<void>((resolve) => {
+          onProgress(42);
+          finish = resolve;
+        }),
+    );
+    renderDashboard();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    fireEvent.click(submitButton());
+
+    const label = await screen.findByText("Uploading … 42%");
+    expect(label.parentElement!.querySelector(".progress > div")).toHaveStyle({ width: "42%" });
+    expect(screen.getByRole("button", { name: "Starting …" })).toBeDisabled();
+    expect(jobPosts()).toEqual([]);
+
+    finish();
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+  });
+
+  it("shows the server's message when the job cannot be created, and keeps the file", async () => {
+    created = () => json({ detail: "The recording is longer than 60 minutes." }, 422);
+    renderDashboard();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText("The recording is longer than 60 minutes.")).toBeInTheDocument();
+    expect(screen.queryByText(/Uploading/)).toBeNull();
+    expect(screen.getByText("talk.wav")).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it("shows a generic error when the upload fails", async () => {
+    storage.upload.mockRejectedValue(new Error("Upload fehlgeschlagen (503)"));
+    renderDashboard();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText("The file could not be processed.")).toBeInTheDocument();
+    expect(screen.queryByText(/Uploading/)).toBeNull();
+    expect(jobPosts()).toEqual([]);
+  });
+
+  it("asks for a file before anything is sent", async () => {
+    renderDashboard();
+    fireEvent.submit(submitButton().closest("form")!);
+    expect(await screen.findByText("Please choose a file first.")).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
+
+  it("asks for at least one format, and a new file clears the error", async () => {
+    renderDashboard();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Text (.txt)" }));
+    fireEvent.click(submitButton());
+    expect(await screen.findByText("Please choose at least one format.")).toBeInTheDocument();
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+
+    fireEvent.change(fileInput(), { target: { files: [audio("other.wav")] } });
+    expect(screen.queryByText("Please choose at least one format.")).toBeNull();
+    expect(screen.getByText("other.wav")).toBeInTheDocument();
+  });
+
+  it("forgets the file when the file chooser is cancelled", async () => {
+    renderDashboard();
+    await loaded();
+    fireEvent.change(fileInput(), { target: { files: [audio()] } });
+    expect(submitButton()).toBeEnabled();
+    fireEvent.change(fileInput(), { target: { files: [] } });
+    expect(screen.queryByText("talk.wav")).toBeNull();
+    expect(screen.getByText("Drag an audio or video file here")).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it("takes a dropped file and highlights the drop zone while dragging", async () => {
+    renderDashboard();
+    await loaded();
+    const zone = screen.getByText("Drag an audio or video file here").closest(".dropzone")!;
+    fireEvent.dragOver(zone);
+    expect(zone).toHaveClass("drag");
+    fireEvent.dragLeave(zone);
+    expect(zone).not.toHaveClass("drag");
+
+    fireEvent.dragOver(zone);
+    fireEvent.drop(zone, { dataTransfer: { files: [audio("dropped.mp3", 3 * 1024 ** 2)] } });
+    expect(zone).not.toHaveClass("drag");
+    expect(within(zone as HTMLElement).getByText("dropped.mp3")).toBeInTheDocument();
+    expect(within(zone as HTMLElement).getByText("3.0 MB · Click to change")).toBeInTheDocument();
+
+    // A drop without a file (e.g. text) leaves no file chosen.
+    fireEvent.drop(zone, { dataTransfer: { files: [] } });
+    expect(within(zone as HTMLElement).getByText("Drag an audio or video file here")).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it("opens the file chooser when the drop zone is clicked", async () => {
+    renderDashboard();
+    await loaded();
+    const click = vi.spyOn(fileInput(), "click");
+    fireEvent.click(screen.getByText("Drag an audio or video file here"));
+    // The input's own click bubbles back to the zone; browsers ignore that nested click().
+    expect(click).toHaveBeenCalled();
+    expect(click.mock.contexts.every((el) => el === fileInput())).toBe(true);
+  });
+});
+
+describe("Dashboard: loading", () => {
+  it("sends an expired session to the sign-in when the capabilities are refused", async () => {
+    caps = () => json({ detail: "Not authenticated" }, 401);
+    renderDashboard();
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+  });
+
+  it("sends an expired session to the sign-in when the list is refused", async () => {
+    list = () => json({ detail: "Not authenticated" }, 401);
+    renderDashboard();
+    expect(await screen.findByText("Login page")).toBeInTheDocument();
+  });
+
+  it("reports when the capabilities cannot be loaded and keeps safe defaults", async () => {
+    caps = () => json({ detail: "boom" }, 500);
+    renderDashboard();
+    expect(
+      await screen.findByText("The application could not be loaded. Please reload the page."),
+    ).toBeInTheDocument();
+    expect(fileInput()).toHaveAttribute("accept", "audio/*,video/*");
+    expect(control<HTMLSelectElement>("Quality", "select").options).toHaveLength(0);
+    expect(screen.getByRole("checkbox", { name: /Speaker recognition/ })).toBeDisabled();
+    expect(screen.queryByText("Login page")).toBeNull();
+  });
+
+  it("stays on the page when the list cannot be loaded", async () => {
+    list = () => json({ detail: "boom" }, 500);
+    renderDashboard();
+    await waitFor(() => expect(requests.some((r) => r.path.startsWith("/jobs?"))).toBe(true));
+    expect(screen.getByText("No transcriptions yet — upload a file above.")).toBeInTheDocument();
+    expect(screen.queryByText("Login page")).toBeNull();
+  });
+});
+
+function jobs(n: number, from = 0): Job[] {
+  return Array.from({ length: n }, (_, i) => job({ id: `j${from + i}`, original_filename: `file-${from + i}.wav` }));
+}
+
+describe("Dashboard: job list", () => {
+  const listQueries = () => requests.filter((r) => r.path.startsWith("/jobs?")).map((r) => r.path);
+
+  it("filters by status and starts again at the first page", async () => {
+    list = (q) => json(q.get("status") ? { jobs: [], total: 0 } : { jobs: jobs(20), total: 45 });
+    renderDashboard();
+    await screen.findByText("file-0.wav");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(listQueries().at(-1)).toBe("/jobs?scope=own&limit=20&offset=20"));
+
+    fireEvent.change(screen.getByDisplayValue("All statuses"), { target: { value: "failed" } });
+    expect(await screen.findByText("No transcriptions with this status.")).toBeInTheDocument();
+    expect(listQueries().at(-1)).toBe("/jobs?scope=own&status=failed&limit=20&offset=0");
+  });
+
+  it("pages through more than 20 jobs", async () => {
+    list = (q) => {
+      const offset = Number(q.get("offset"));
+      return json({ jobs: jobs(Math.min(20, 45 - offset), offset), total: 45 });
+    };
+    renderDashboard();
+    expect(await screen.findByText("1–20 of 45")).toBeInTheDocument();
+    const previous = screen.getByRole("button", { name: "Previous" });
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(previous).toBeDisabled();
+
+    fireEvent.click(next);
+    expect(await screen.findByText("21–40 of 45")).toBeInTheDocument();
+    expect(await screen.findByText("file-20.wav")).toBeInTheDocument();
+    expect(previous).toBeEnabled();
+
+    fireEvent.click(next);
+    expect(await screen.findByText("41–45 of 45")).toBeInTheDocument();
+    expect(next).toBeDisabled();
+
+    fireEvent.click(previous);
+    expect(await screen.findByText("21–40 of 45")).toBeInTheDocument();
+    expect(listQueries()).toContain("/jobs?scope=own&limit=20&offset=40");
+  });
+
+  it("shows no pager for a single page", async () => {
+    list = () => json({ jobs: jobs(2), total: 2 });
+    renderDashboard();
+    await screen.findByText("file-1.wav");
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("opens a job from the list", async () => {
+    list = () => json({ jobs: jobs(1), total: 1 });
+    renderDashboard();
+    fireEvent.click(await screen.findByText("file-0.wav"));
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+  });
+
+  it("shows progress and stage of active jobs and placeholders for missing values", async () => {
+    list = () =>
+      json({
+        jobs: [
+          job({ id: "a", original_filename: "active.wav", status: "running", progress: 40, stage: "transcribe" }),
+          job({ id: "q", original_filename: "queued.wav", status: "queued", progress: 0, stage: null, detected_language: null }),
+          job({ id: "d", original_filename: "done.wav" }),
+        ],
+        total: 3,
+      });
+    renderDashboard();
+    const active = (await screen.findByText("active.wav")).closest("tr")!;
+    expect(within(active).getByText("40% · Recognizing text")).toBeInTheDocument();
+    expect(within(active).getByText("Running")).toHaveClass("badge", "running");
+
+    const queued = screen.getByText("queued.wav").closest("tr")!;
+    expect(within(queued).getByText("0% ·")).toBeInTheDocument();
+    expect(within(queued).getByText("—", { selector: '[data-label="Language"]' })).toBeInTheDocument();
+
+    const done = screen.getByText("done.wav").closest("tr")!;
+    expect(within(done).getByText("—", { selector: '[data-label="Progress"]' })).toBeInTheDocument();
+    expect(within(done).getByText("de")).toBeInTheDocument();
+  });
+
+  it("reloads the list on request", async () => {
+    renderDashboard();
+    await waitFor(() => expect(listQueries().length).toBeGreaterThan(0));
+    list = () => json({ jobs: jobs(1), total: 1 });
+    // The page also polls every 3 s, so count only what the click itself sends:
+    // the request leaves synchronously, before any timer can run.
+    const before = listQueries().length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(listQueries()).toHaveLength(before + 1);
+    expect(await screen.findByText("file-0.wav")).toBeInTheDocument();
+  });
+});
