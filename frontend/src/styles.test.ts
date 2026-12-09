@@ -80,6 +80,15 @@ describe("text contrast", () => {
     }
   });
 
+  // The file name in the job list is a link, and the row under the mouse turns
+  // surface-2: the plain accent was 4.33:1 there in the dark theme.
+  it.each(THEMES)("of a link in a table cell, also on a hovered row (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    for (const [where, bg] of Object.entries(surfaces)) {
+      expect(contrast(c(decl("td a", "color")), bg), where).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it.each(THEMES)("of the dropzone while a file is dragged over it (%s)", (name) => {
     const { c, decl, surfaces } = theme(name);
     const tint = c(decl(".dropzone.drag", "background"));

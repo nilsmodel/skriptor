@@ -58,9 +58,12 @@ describe("Dashboard: deletion date line", () => {
     const line = within(kept).getByText(`gelöscht ab ${date}`);
     expect(line.closest("td")).toHaveAttribute("data-label", "Erstellt");
 
-    // The filename went with the results: the same fallback title as the job page.
+    // The filename went with the results: the same fallback title as the job page,
+    // which also names the link to the job.
     const created = new Date("2026-11-01T10:00:00Z").toLocaleDateString();
-    const purged = screen.getByText(`Transkription vom ${created}`).closest("tr")!;
+    const title = screen.getByRole("link", { name: `Transkription vom ${created}` });
+    expect(title).toHaveAttribute("href", "/jobs/b");
+    const purged = title.closest("tr")!;
     expect(within(purged).getByText("Ergebnisse gelöscht")).toBeInTheDocument();
 
     const running = screen.getByText("running.wav").closest("tr")!;

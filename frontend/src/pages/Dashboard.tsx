@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, uploadToStorage, type Capabilities, type Job } from "../api";
 import { formatBytes, formatDate } from "../format";
 import { useI18n } from "../i18n";
@@ -350,7 +350,14 @@ export default function Dashboard() {
                 <tbody>
                   {jobs.map((j) => (
                     <tr key={j.id} style={{ cursor: "pointer" }} onClick={() => nav(`/jobs/${j.id}`)}>
-                      <td data-label={t("dashboard.col_file")}>{j.original_filename ?? t("job.title_from", { date: formatDate(j.created_at) })}</td>
+                      {/* The row opens the job for the mouse, the link for keyboard and screen
+                          readers. Its click must not reach the row as well: two navigations
+                          would leave the job twice in the history, and Back would stay on it. */}
+                      <td data-label={t("dashboard.col_file")}>
+                        <Link to={`/jobs/${j.id}`} onClick={(e) => e.stopPropagation()}>
+                          {j.original_filename ?? t("job.title_from", { date: formatDate(j.created_at) })}
+                        </Link>
+                      </td>
                       <td data-label={t("dashboard.col_status")}>
                         <span className={`badge ${j.status}`}>{t(`status.${j.status}`)}</span>
                       </td>

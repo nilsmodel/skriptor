@@ -239,6 +239,9 @@ th, td { text-align: left; padding: 0.7rem 0.6rem; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
 tbody tr { transition: background 0.12s; }
 tbody tr:hover { background: var(--surface-2); }
+/* The job list's file name is a link: on a hovered row the plain accent is
+   4.33:1 in the dark theme. */
+td a { color: var(--primary-text); }
 .table-wrap { overflow-x: auto; border-radius: var(--radius-sm); }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1rem; color: var(--muted); font-size: 0.86rem; }
 

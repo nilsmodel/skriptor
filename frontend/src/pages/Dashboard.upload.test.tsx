@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import type * as ApiModule from "../api";
 import type { Capabilities, Job } from "../api";
 import { I18nProvider } from "../i18n";
@@ -59,6 +59,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The job page as far as these tests need it: Back goes one step back in the history.
+function JobPage() {
+  const nav = useNavigate();
+  return (
+    <>
+      <p>Job page</p>
+      <button onClick={() => nav(-1)}>Back</button>
+    </>
+  );
+}
+
 function renderDashboard() {
   return render(
     <I18nProvider>
@@ -66,7 +77,7 @@ function renderDashboard() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/login" element={<p>Login page</p>} />
-          <Route path="/jobs/:id" element={<p>Job page</p>} />
+          <Route path="/jobs/:id" element={<JobPage />} />
         </Routes>
       </MemoryRouter>
     </I18nProvider>,
@@ -418,11 +429,28 @@ describe("Dashboard: job list", () => {
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
-  it("opens a job from the list", async () => {
+  it("opens a job by the link on its file name, which the keyboard reaches", async () => {
     list = () => json({ jobs: jobs(1), total: 1 });
     renderDashboard();
-    fireEvent.click(await screen.findByText("file-0.wav"));
+    const link = await screen.findByRole("link", { name: "file-0.wav" });
+    expect(link).toHaveAttribute("href", "/jobs/j0");
+    fireEvent.click(link);
     expect(await screen.findByText("Job page")).toBeInTheDocument();
+
+    // One history entry: the row did not open the job a second time, so Back returns to the list.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("link", { name: "file-0.wav" })).toBeInTheDocument();
+  });
+
+  it("opens a job by a click anywhere on its row", async () => {
+    list = () => json({ jobs: jobs(1), total: 1 });
+    renderDashboard();
+    const row = (await screen.findByRole("link", { name: "file-0.wav" })).closest("tr")!;
+    fireEvent.click(within(row).getByText("Done"));
+    expect(await screen.findByText("Job page")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("link", { name: "file-0.wav" })).toBeInTheDocument();
   });
 
   it("shows progress and stage of active jobs and placeholders for missing values", async () => {
