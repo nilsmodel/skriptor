@@ -1,0 +1,476 @@
+"""The project website (site/, published to GitHub Pages by .github/workflows/pages.yml).
+
+Three pages, English (the default) at site/index.html and the German and French ones in
+site/de/ and site/fr/, share one stylesheet and no script. scripts/build-site.sh assembles them
+with the screenshots (docs/img/*.png) and the logos (frontend/public/logo*.svg), so these tests
+check the assembled site: the pages have the same sections in the same order, language
+attributes and the language switcher are right, every image has an alt text and its size, every
+relative link resolves, nothing is loaded from outside the site, the quick start shows the
+README's commands, and every link to the documentation names a file in the page's language.
+"""
+
+from __future__ import annotations
+
+import html.parser
+import pathlib
+import posixpath
+import re
+import shutil
+import struct
+import subprocess  # nosec B404  # runs scripts/build-site.sh only, see built
+from urllib.parse import unquote, urlsplit
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SITE = REPO / "site"
+LANGS = ("en", "de", "fr")
+PAGES = {"en": "index.html", "de": "de/index.html", "fr": "fr/index.html"}
+SECTIONS = ["hero", "what", "features", "screenshots", "privacy", "quickstart", "docs"]
+SCREENSHOTS = ["dashboard.png", "job-detail.png", "dashboard-dark.png", "admin.png"]
+GUIDES = ("ARCHITECTURE", "GPU", "OPERATIONS", "PRIVACY", "RUNBOOKS", "SECURITY")
+# Links to files of the repository, rendered by GitHub.
+BLOB = "/nilsmodel/skriptor/blob/main/"
+# Files that exist in English only; every page may link them.
+ENGLISH_ONLY = {"LICENSE", "CHANGELOG.md", "CREDITS.md", "SECURITY.md", "CONTRIBUTING.md"}
+URL_ATTRS = {"href", "src", "srcset", "poster", "data", "action", "formaction", "cite"}
+# ping= sends a request to each URL when the link is followed; the others load a resource.
+URL_ATTRS |= {"ping", "imagesrcset", "manifest", "background"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source"}
+VOID |= {"track", "wbr"}
+
+
+# ---- A small DOM built with the standard library's HTML parser ------------------------------
+
+
+class Node:
+    def __init__(self, tag: str, attrs: list[tuple[str, str | None]], parent: Node | None):
+        self.tag = tag
+        self.attrs = {name: value or "" for name, value in attrs}
+        self.parent = parent
+        self.children: list[Node | str] = []
+
+    def iter(self, *tags: str):
+        if not tags or self.tag in tags:
+            yield self
+        for child in self.children:
+            if isinstance(child, Node):
+                yield from child.iter(*tags)
+
+    def text(self) -> str:
+        return "".join(c if isinstance(c, str) else c.text() for c in self.children)
+
+    def ancestors(self):
+        node = self.parent
+        while node is not None:
+            yield node
+            node = node.parent
+
+
+class _Builder(html.parser.HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = Node("#document", [], None)
+        self.current = self.root
+        self.errors: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, attrs, self.current)
+        self.current.children.append(node)
+        if tag not in VOID:
+            self.current = node
+
+    def handle_startendtag(self, tag, attrs):
+        self.current.children.append(Node(tag, attrs, self.current))
+
+    def handle_endtag(self, tag):
+        # Every element is closed explicitly and in order: no end tag left to the browser.
+        if tag in VOID:
+            return
+        if self.current.tag != tag:
+            self.errors.append(f"line {self.getpos()[0]}: </{tag}> closes <{self.current.tag}>")
+            return
+        self.current = self.current.parent or self.root
+
+    def handle_data(self, data):
+        self.current.children.append(data)
+
+
+def _parse(text: str) -> _Builder:
+    builder = _Builder()
+    builder.feed(text)
+    builder.close()
+    if builder.current is not builder.root:
+        builder.errors.append(f"<{builder.current.tag}> is never closed")
+    return builder
+
+
+# ---- The assembled site -------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory) -> pathlib.Path:
+    """The site as scripts/build-site.sh assembles it for GitHub Pages."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not available")
+    out = tmp_path_factory.mktemp("pages") / "_site"
+    script = str(REPO / "scripts" / "build-site.sh")
+    subprocess.run([bash, script, str(out)], check=True, capture_output=True)  # nosec B603  # fixed argv, no shell
+    return out
+
+
+@pytest.fixture(scope="module")
+def pages(built) -> dict[str, Node]:
+    return {lang: _parse((built / PAGES[lang]).read_text(encoding="utf-8")).root for lang in LANGS}
+
+
+def _one(root: Node, tag: str) -> Node:
+    (node,) = list(root.iter(tag))
+    return node
+
+
+def _section(root: Node, section_id: str) -> Node:
+    (node,) = [s for s in root.iter("section") if s.attrs.get("id") == section_id]
+    return node
+
+
+def _ids(root: Node) -> set[str]:
+    return {node.attrs["id"] for node in root.iter() if "id" in node.attrs}
+
+
+def _urls(node: Node, attr: str) -> list[str]:
+    value = node.attrs[attr].strip()
+    if attr in ("srcset", "imagesrcset"):
+        return [candidate.split()[0] for candidate in value.split(",") if candidate.strip()]
+    if attr == "ping":
+        return value.split()
+    return [value]
+
+
+def _is_absolute(url: str) -> bool:
+    parts = urlsplit(url)
+    return bool(parts.scheme or parts.netloc)
+
+
+def _resolve(built: pathlib.Path, page: str, url: str) -> tuple[pathlib.Path | None, str]:
+    """The file a relative URL on `page` names in the built site (None outside it)."""
+    parts = urlsplit(url)
+    if not parts.path:
+        return built / page, parts.fragment
+    target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(parts.path)))
+    if target == ".." or target.startswith("../"):
+        return None, parts.fragment
+    path = built / target
+    if parts.path.endswith("/") or path.is_dir():
+        path = path / "index.html"
+    return path, parts.fragment
+
+
+def _page_lang(built: pathlib.Path, path: pathlib.Path) -> str:
+    root = _parse(path.read_text(encoding="utf-8")).root
+    return _one(root, "html").attrs["lang"]
+
+
+# ---- Files ---------------------------------------------------------------------------------
+
+
+def test_three_pages_one_stylesheet_and_no_copied_images():
+    files = [p.relative_to(SITE).as_posix() for p in SITE.rglob("*") if p.is_file()]
+    assert sorted(f for f in files if f.endswith(".html")) == sorted(PAGES.values())
+    assert [f for f in files if f.endswith(".css")] == ["assets/site.css"]
+    # Images come from docs/img and frontend/public at build time; no scripts, no fonts.
+    banned = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".js", ".mjs")
+    banned += (".woff", ".woff2", ".ttf", ".otf")
+    assert [f for f in files if f.lower().endswith(banned)] == []
+
+
+def test_the_build_output_is_not_committed():
+    assert "/_site/" in (REPO / ".gitignore").read_text().splitlines()
+
+
+def test_the_build_adds_the_screenshots_and_logos(built):
+    images = sorted(p.name for p in (REPO / "docs" / "img").glob("*.png"))
+    assert sorted(p.name for p in (built / "assets" / "img").iterdir()) == images
+    for logo in ("logo.svg", "logo-dark.svg"):
+        assert (built / "assets" / logo).read_bytes() == (
+            REPO / "frontend" / "public" / logo
+        ).read_bytes()
+
+
+def _run_build(script: pathlib.Path, *args: str, cwd: pathlib.Path):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not available")
+    return subprocess.run(  # nosec B603  # fixed argv, no shell
+        [bash, str(script), *args], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def test_the_build_refuses_an_empty_out(tmp_path):
+    # An unset variable passed as OUT must not put the site into /.
+    result = _run_build(REPO / "scripts" / "build-site.sh", "", cwd=tmp_path)
+    assert result.returncode == 2 and "OUT must not be empty" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_build_refuses_symbolic_links(tmp_path):
+    # cp and the Pages upload follow links: a committed link would publish its target.
+    repo = tmp_path / "repo"
+    for name in ("site/index.html", "docs/img/a.png", "frontend/public/logo.svg"):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text("x")
+    (repo / "frontend/public/logo-dark.svg").write_text("x")
+    (repo / "scripts").mkdir()
+    script = repo / "scripts" / "build-site.sh"
+    shutil.copy(REPO / "scripts" / "build-site.sh", script)
+    assert _run_build(script, str(tmp_path / "ok"), cwd=tmp_path).returncode == 0
+    (repo / "secret.txt").write_text("not for the website")
+    (repo / "site" / "leak.txt").symlink_to("../secret.txt")
+    result = _run_build(script, str(tmp_path / "out"), cwd=tmp_path)
+    assert result.returncode == 1 and "leak.txt" in result.stderr
+    assert not (tmp_path / "out").exists()
+
+
+# ---- Structure -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_page_is_well_formed(built, lang):
+    assert _parse((built / PAGES[lang]).read_text(encoding="utf-8")).errors == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_sections_have_the_same_ids_in_the_same_order(pages, lang):
+    sections = list(_one(pages[lang], "main").iter("section"))
+    assert [s.attrs.get("id") for s in sections] == SECTIONS
+    # Each section is named by its own heading.
+    for section in sections:
+        (heading,) = [h for h in section.iter("h1", "h2") if h.attrs.get("id")]
+        assert section.attrs["aria-labelledby"] == heading.attrs["id"]
+
+
+def _levels(root: Node) -> list[int]:
+    return [int(h.tag[1]) for h in root.iter() if re.fullmatch(r"h[1-6]", h.tag)]
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_one_h1_and_headings_in_order(pages, lang):
+    levels = _levels(pages[lang])
+    assert levels.count(1) == 1 and levels[0] == 1
+    assert all(b <= a + 1 for a, b in zip(levels, levels[1:], strict=False)), levels
+    # The translations keep the English outline.
+    assert levels == _levels(pages["en"])
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_landmarks_skip_link_and_fragments(pages, lang):
+    root = pages[lang]
+    body = _one(root, "body")
+    landmarks = [n.tag for n in body.children if isinstance(n, Node)]
+    assert landmarks == ["a", "header", "main", "footer"]
+    skip = next(body.iter("a"))
+    assert skip.attrs["href"] == "#main" and _one(root, "main").attrs["id"] == "main"
+    assert len(list(root.iter("nav"))) == 1
+    ids = _ids(root)
+    fragments = [a.attrs["href"][1:] for a in root.iter("a") if a.attrs["href"].startswith("#")]
+    assert "quickstart" in fragments
+    assert [f for f in fragments if f not in ids] == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_title_and_description(pages, lang):
+    assert _one(pages[lang], "title").text().strip()
+    (meta,) = [m for m in pages[lang].iter("meta") if m.attrs.get("name") == "description"]
+    assert meta.attrs["content"].strip()
+
+
+# ---- Languages ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_html_lang_and_hreflang_alternates(built, pages, lang):
+    root = pages[lang]
+    assert _one(root, "html").attrs["lang"] == lang
+    alternates = {
+        link.attrs["hreflang"]: link.attrs["href"]
+        for link in root.iter("link")
+        if link.attrs.get("rel") == "alternate"
+    }
+    assert sorted(alternates) == sorted([*LANGS, "x-default"])
+    for hreflang, href in alternates.items():
+        assert not _is_absolute(href), href
+        path, _ = _resolve(built, PAGES[lang], href)
+        assert path is not None and path.is_file(), href
+        assert _page_lang(built, path) == ("en" if hreflang == "x-default" else hreflang)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_language_switcher(built, pages, lang):
+    header = _one(pages[lang], "header")
+    links = [a for a in header.iter("a") if "hreflang" in a.attrs]
+    assert [a.attrs["hreflang"] for a in links] == list(LANGS)
+    for a in links:
+        target = a.attrs["hreflang"]
+        # The visible code first, then the language's own name, in that language.
+        assert a.attrs["lang"] == target
+        assert a.text().strip().startswith(target.upper())
+        current = a.attrs.get("aria-current")
+        assert current == ("page" if target == lang else None), (target, current)
+        path, _ = _resolve(built, PAGES[lang], a.attrs["href"])
+        assert path is not None and path.is_file() and _page_lang(built, path) == target
+
+
+# ---- Images ---------------------------------------------------------------------------------
+
+
+def _png_size(path: pathlib.Path) -> tuple[int, int]:
+    head = path.read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR", path
+    return struct.unpack(">II", head[16:24])
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_images_have_alt_text_size_and_lazy_loading(built, pages, lang):
+    images = list(pages[lang].iter("img"))
+    assert len(images) == 1 + len(SCREENSHOTS)
+    for i, img in enumerate(images):
+        assert img.attrs.get("alt", "").strip(), img.attrs["src"]
+        width, height = int(img.attrs["width"]), int(img.attrs["height"])
+        path, _ = _resolve(built, PAGES[lang], img.attrs["src"])
+        assert path is not None and path.is_file(), img.attrs["src"]
+        if path.suffix == ".png":
+            assert (width, height) == _png_size(path), path.name
+        else:
+            box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', path.read_text())
+            assert box and float(box[1]) * height == float(box[2]) * width, path.name
+        # The first image (the logo) loads at once, every later one when it comes near.
+        assert img.attrs.get("loading") == (None if i == 0 else "lazy"), path.name
+    gallery = list(_section(pages[lang], "screenshots").iter("img"))
+    assert [posixpath.basename(i.attrs["src"]) for i in gallery] == SCREENSHOTS
+    alts = [i.attrs["alt"] for i in gallery]
+    assert len(set(alts)) == len(alts)
+
+
+# ---- Links and resources ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_relative_links_resolve(built, pages, lang):
+    broken = []
+    for node in pages[lang].iter():
+        for attr in URL_ATTRS & node.attrs.keys():
+            for url in _urls(node, attr):
+                if _is_absolute(url):
+                    continue
+                path, fragment = _resolve(built, PAGES[lang], url)
+                if path is None or not path.is_file():
+                    broken.append(url)
+                elif fragment and fragment not in _ids(_parse(path.read_text()).root):
+                    broken.append(url)
+    assert broken == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_nothing_is_loaded_from_outside_the_site(pages, lang):
+    root = pages[lang]
+    banned = {"script", "noscript", "style", "iframe", "frame", "object", "embed", "video"}
+    banned |= {"audio", "track", "base", "form", "svg", "math"}
+    assert [n.tag for n in root.iter(*banned)] == []
+    rels = [link.attrs.get("rel") for link in root.iter("link")]
+    assert set(rels) == {"stylesheet", "icon", "alternate"} and rels.count("stylesheet") == 1
+    for meta in root.iter("meta"):
+        assert "http-equiv" not in meta.attrs
+    external = []
+    for node in root.iter():
+        for name, value in node.attrs.items():
+            assert name != "style" and not name.startswith("on"), (node.tag, name)
+            if node.tag == "a" and name == "href":
+                if _is_absolute(value) and urlsplit(value).scheme != "https":
+                    external.append(value)  # only https links, no mailto: or javascript:
+                continue
+            urls = _urls(node, name) if name in URL_ATTRS else []
+            if "://" in value or any(_is_absolute(url) for url in urls):
+                external.append(f"<{node.tag} {name}={value!r}>")
+    assert external == []
+
+
+def test_the_stylesheet_loads_nothing():
+    (css,) = SITE.rglob("*.css")
+    text = re.sub(r"/\*.*?\*/", "", css.read_text(), flags=re.S).lower()
+    for banned in ("url(", "@import", "@font-face", "image-set("):
+        assert banned not in text, banned
+    # A CSS escape could spell any of them (\75 rl( is url(); the stylesheet needs none.
+    assert "\\" not in text
+
+
+# ---- Content --------------------------------------------------------------------------------
+
+
+def _without_comment(line: str) -> str:
+    """A shell line without its comment: everything from a `#` after a blank, outside quotes."""
+    quote = ""
+    for i, ch in enumerate(line):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i].rstrip()
+    return line.rstrip()
+
+
+def _commands(code: str) -> list[str]:
+    return [cmd for cmd in (_without_comment(line) for line in code.splitlines()) if cmd]
+
+
+def _readme_quickstart() -> list[str]:
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    section = readme.split("\n## Quick start", 1)[1]
+    block = re.search(r"^```bash\n(.*?)^```", section, re.M | re.S)
+    assert block, "README.md has no bash block under 'Quick start'"
+    return _commands(block[1])
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_quickstart_commands_equal_the_readme(pages, lang):
+    (code,) = list(_section(pages[lang], "quickstart").iter("pre"))
+    commands = _commands(code.text())
+    assert commands == _readme_quickstart() and commands
+
+
+def _repository_file(href: str) -> str | None:
+    """The repository path a link to a file rendered by GitHub names, else None."""
+    parts = urlsplit(href)
+    if (parts.scheme, parts.netloc) != ("https", "github.com"):
+        return None
+    if not parts.path.startswith(BLOB):
+        return None
+    return unquote(parts.path[len(BLOB) :])
+
+
+def _expected_doc(name: str, lang: str) -> str:
+    if name == "README":
+        return "README.md" if lang == "en" else f"docs/{lang}/README.md"
+    return f"docs/{name}.md" if lang == "en" else f"docs/{lang}/{name}.md"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_documentation_links_name_existing_files_in_the_page_language(pages, lang):
+    allowed = {_expected_doc(name, lang) for name in (*GUIDES, "README")} | ENGLISH_ONLY
+    linked = []
+    for a in pages[lang].iter("a"):
+        path = _repository_file(a.attrs["href"])
+        if path is None:
+            continue
+        # No section names: nothing would notice when a heading is renamed.
+        assert not urlsplit(a.attrs["href"]).fragment, a.attrs["href"]
+        linked.append(path)
+        assert (REPO / path).is_file(), path
+        assert path in allowed, f"{path} is not the {lang} version"
+    # The documentation section lists the README and every guide.
+    docs = {_repository_file(a.attrs["href"]) for a in _section(pages[lang], "docs").iter("a")}
+    assert docs == {_expected_doc(name, lang) for name in (*GUIDES, "README")}
+    assert set(linked) >= {"LICENSE", "CHANGELOG.md", "SECURITY.md"}

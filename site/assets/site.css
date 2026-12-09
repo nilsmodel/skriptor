@@ -1,0 +1,649 @@
+/*
+  Skriptor project website: the one stylesheet of all three pages.
+  No web fonts, no images and no url() in here; backend/tests/test_site.py
+  checks that nothing outside the site is loaded.
+
+  Colours are the app's neutral tokens (frontend/src/styles.css). Contrast
+  (WCAG 2.2 AA), light / dark:
+  - text on page and cards: 16.6 / 15.9 and higher
+  - muted text: 4.8 / 5.6 at least (on --hero-tint / --surface-2)
+  - links: 4.7 / 5.7 at least; underlined, so not told apart by colour alone
+  - button text on --primary: 5.2 / 5.2; hover 7.2 / 6.9
+  - focus ring and control borders against every background they sit on,
+    --hero-tint included: 3.2 / 3.3 at least
+*/
+
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f2f3f6;
+  --border: #e7e9ee;
+  /* A shade darker than the app's input border (#878c96): 3:1 also on --hero-tint. */
+  --control-border: #80858f;
+  --text: #17191e;
+  --muted: #646971;
+  --primary: #2563eb;
+  --primary-hover: #1e4fc0;
+  --on-primary: #ffffff;
+  --link: #2563eb;
+  --focus: #2563eb;
+  --hero-tint: #e9effd;
+  --shadow: 0 1px 2px rgb(16 18 22 / 0.04), 0 4px 16px rgb(16 18 22 / 0.05);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --wrap: 72rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0f13;
+    --surface: #171a20;
+    --surface-2: #1e222a;
+    --border: #262b34;
+    --control-border: #6b7280;
+    --text: #e8eaef;
+    --muted: #949aa6;
+    --primary: #5b7cfa;
+    --primary-hover: #7b95fb;
+    --on-primary: #0d0f13;
+    /* Lighter than --primary: 4.5:1 also on --surface-2. */
+    --link: #7b95fb;
+    --focus: #7b95fb;
+    --hero-tint: #141a2c;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.28);
+  }
+}
+
+/* ---- Base ------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5em;
+  /* A long word ("Sprechererkennung") breaks instead of widening the page
+     when text is enlarged or spaced (WCAG 1.4.4, 1.4.10, 1.4.12). */
+  overflow-wrap: break-word;
+}
+
+h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+}
+
+h3 {
+  font-size: 1.075rem;
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 1em;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.05em 0.35em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  /* Long lines wrap: no sideways scrolling down to 320 px (WCAG 1.4.10). */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.wrap {
+  width: 100%;
+  max-width: var(--wrap);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* ---- Skip link -------------------------------------------------------- */
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100vh;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--focus);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* ---- Buttons ---------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.btn:hover {
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-secondary,
+.btn-quiet {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--control-border);
+}
+
+.btn-secondary:hover,
+.btn-quiet:hover {
+  background: var(--surface-2);
+}
+
+.btn-quiet {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.9rem;
+}
+
+/* ---- Header ----------------------------------------------------------- */
+
+.site-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-block: 0.75rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.1rem;
+  text-decoration: none;
+}
+
+.brand img {
+  width: 2rem;
+  height: 2rem;
+}
+
+.header-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.lang-switch {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lang-switch a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lang-switch a:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* The current language: a frame and a bar, not colour alone (WCAG 1.4.1). */
+.lang-switch a[aria-current="page"] {
+  color: var(--text);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--control-border), inset 0 -3px 0 var(--primary);
+}
+
+/* Forced colours drop shadows and backgrounds: a border marks it instead. */
+@media (forced-colors: active) {
+  .lang-switch a[aria-current="page"] {
+    border: 2px solid CanvasText;
+  }
+}
+
+/* ---- Hero ------------------------------------------------------------- */
+
+.hero {
+  background: linear-gradient(180deg, var(--hero-tint), var(--bg));
+  padding-block: clamp(3rem, 8vw, 6rem);
+}
+
+/* minmax(0, ...): a long word never makes a column wider than the page. */
+.hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: center;
+}
+
+@media (min-width: 60rem) {
+  .hero-inner {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 3.5rem;
+  }
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 0.75rem;
+}
+
+.hero h1 {
+  font-size: clamp(2rem, 1.3rem + 3vw, 3.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.6em;
+}
+
+.lead {
+  font-size: clamp(1.05rem, 1rem + 0.35vw, 1.25rem);
+  color: var(--muted);
+  max-width: 38em;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1.75rem 0 0;
+}
+
+.sample {
+  margin: 0;
+  padding: 1.25rem 1.25rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.sample-code {
+  padding: 1rem;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.sample figcaption {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* ---- Sections --------------------------------------------------------- */
+
+.section {
+  padding-block: clamp(3rem, 7vw, 5rem);
+}
+
+.section-alt {
+  background: var(--surface);
+  border-block: 1px solid var(--border);
+}
+
+.intro {
+  max-width: 44em;
+  font-size: 1.075rem;
+}
+
+/* What it does: three numbered steps. */
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  counter-increment: step;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.steps h3::before {
+  content: counter(step) ". ";
+  color: var(--muted);
+}
+
+.steps p {
+  margin: 0;
+}
+
+/* Feature, privacy and documentation cards. */
+.cards {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.card {
+  padding: 1.25rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.section:not(.section-alt) .card {
+  background: var(--surface);
+}
+
+.card h3 {
+  margin-bottom: 0.4em;
+}
+
+.card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Documentation: the whole card is the link's target. */
+.docs .card {
+  position: relative;
+}
+
+.docs .card:hover {
+  border-color: var(--control-border);
+}
+
+.docs h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.note {
+  max-width: 48em;
+  margin: 2rem 0 0;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--primary);
+  background: var(--bg);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* ---- Screenshots ------------------------------------------------------ */
+
+.gallery {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery figure {
+  margin: 0;
+}
+
+.gallery a {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+
+/* Same-sized tiles: the top left of each screenshot, where the app's logo
+   and navigation are; the full image on click. */
+.gallery img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: left top;
+}
+
+.gallery figcaption {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.925rem;
+}
+
+/* ---- Quick start ------------------------------------------------------ */
+
+/* Requirements above the steps: the commands get the full width. */
+.quickstart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 2rem;
+}
+
+.requirements {
+  max-width: 48em;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.requirements ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.requirements li + li {
+  margin-top: 0.5rem;
+}
+
+.howto {
+  counter-reset: howto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howto > li {
+  counter-increment: howto;
+  position: relative;
+  padding-left: 2.75rem;
+}
+
+.howto > li + li {
+  margin-top: 1.5rem;
+}
+
+.howto > li::before {
+  content: counter(howto);
+  position: absolute;
+  left: 0;
+  top: -0.1rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.howto p {
+  margin: 0;
+}
+
+.code {
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* Narrow screens: the number stays next to the heading, the commands below
+   get the full width. */
+@media (max-width: 30rem) {
+  .howto > li {
+    padding-left: 0;
+  }
+
+  .howto h3 {
+    padding-left: 2.75rem;
+  }
+
+  .code {
+    padding: 0.75rem;
+  }
+}
+
+/* ---- Footer ----------------------------------------------------------- */
+
+.site-footer {
+  padding-block: 2.5rem;
+  color: var(--muted);
+  font-size: 0.925rem;
+}
+
+.footer-inner p {
+  margin: 0 0 0.5rem;
+  max-width: 60em;
+}
+
+/* ---- Motion ----------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

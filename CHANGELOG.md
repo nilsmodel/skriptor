@@ -7,6 +7,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Project website** (`site/`): a single page in English (the default),
+  German and French with what Skriptor does, its features, screenshots,
+  privacy by design (only what the README's "Privacy" section says), the
+  quick start and links to the guides in the page's language. One stylesheet
+  with the app's neutral colours, light or dark as the system prefers,
+  no JavaScript, web fonts, analytics or cookies, and nothing loaded from
+  elsewhere. `scripts/build-site.sh` assembles it in `_site/` (git-ignored)
+  with the screenshots from `docs/img/` and the logos from
+  `frontend/public/`, so no image is kept twice.
+  `backend/tests/test_site.py` checks the assembled site: the same sections
+  in all three pages, the language attributes and switcher, alt texts and
+  image sizes, every relative link, the quick-start commands against the
+  README, and that every link to the documentation names a file in the
+  page's language. The check of section references in
+  `backend/tests/test_docs_languages.py` reads only the text of an HTML
+  page, not its attributes.
+
 ### Fixed
 
 - A test of the retention preview looked for the host name `example.com` in

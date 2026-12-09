@@ -7,6 +7,7 @@ that exists in that language's guide."""
 
 from __future__ import annotations
 
+import html
 import os
 import pathlib
 import re
@@ -205,6 +206,10 @@ def test_section_references_from_outside_docs_resolve():
             continue
         if path.name == "CHANGELOG.md":
             text = _changelog_unreleased(text)  # released entries keep the names of their time
+        if path.suffix == ".html":
+            # Only the text of a page is prose: in a tag, the quote after ".md" ends an
+            # attribute. The site's links to the guides are checked in test_site.py.
+            text = html.unescape(re.sub(r"<(?!!--)[^>]*>", " ", text))
         for m in _REF.finditer(_flatten(text)):
             lang, name, anchor = m.group(1) or "en", m.group(2), m.group(3)
             if name == "README" and not anchor and _path(name, lang).is_file():

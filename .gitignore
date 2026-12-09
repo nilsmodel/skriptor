@@ -63,6 +63,9 @@ caddy/root.crt
 # E2E smoke-test screenshots/artifacts
 e2e-artifacts/
 
+# Project website assembled by scripts/build-site.sh (site/ plus screenshots and logos)
+/_site/
+
 # Report of the local Semgrep run (CONTRIBUTING.md, "Static analysis (SAST)")
 # Coverage output (`coverage run -m pytest`, `npm run test:coverage`)
 /backend/.coverage
