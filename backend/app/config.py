@@ -32,6 +32,10 @@ _DEV_OIDC_CLIENT_SECRET = "dev-whisperx-oidc-secret-please-change"  # nosec B105
 _MIN_SECRET_KEY_LEN = 32
 # The erasure journal outlives the last backup that predates an entry by this much.
 _JOURNAL_MARGIN_DAYS = 7
+# Languages the web interface offers (frontend/src/i18n/<code>.yaml, LOCALES in
+# frontend/src/i18n/index.tsx), and the one it falls back to.
+UI_LOCALES = ("de", "en", "fr")
+UI_FALLBACK_LOCALE = "de"
 
 
 def is_safe_link(value: str) -> bool:
@@ -99,7 +103,9 @@ class Settings(BaseSettings):
     brand_primary: str = "#2563eb"  # accent (light theme)
     brand_primary_dark: str = "#5b7cfa"  # accent (dark theme)
     brand_support_email: str = ""
-    default_locale: str = "de"  # de | en | fr
+    # The interface language of visitors without one of their own (UI_LOCALES; any
+    # other value: German, and the API warns at startup).
+    default_locale: str = "de"
     # The operator's privacy notice and imprint (decision D15): linked on the login
     # page and in the footer when set. The app writes no legal text itself. An
     # absolute http(s) URL or a path on this host ("/datenschutz.html").
@@ -293,6 +299,12 @@ class Settings(BaseSettings):
     def _normalize_retention_mode(cls, value: object) -> str | None:
         return normalize_mode(value)
 
+    @field_validator("default_locale")
+    @classmethod
+    def _locale_language(cls, value: str) -> str:
+        # The interface offers languages, not regions: "EN", "en-US" and "en_GB" are "en".
+        return value.strip().replace("_", "-").split("-", 1)[0].lower()
+
     @field_validator("privacy_url", "imprint_url")
     @classmethod
     def _link_target(cls, value: str) -> str:
@@ -352,6 +364,11 @@ class Settings(BaseSettings):
     @property
     def is_prod(self) -> bool:
         return self.environment.lower() == "prod"
+
+    @property
+    def ui_default_locale(self) -> str:
+        """DEFAULT_LOCALE if the web interface offers it, else German (/api/branding)."""
+        return self.default_locale if self.default_locale in UI_LOCALES else UI_FALLBACK_LOCALE
 
     @property
     def cookie_path(self) -> str:

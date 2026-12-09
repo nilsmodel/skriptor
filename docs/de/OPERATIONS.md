@@ -725,7 +725,9 @@ und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau n�
 liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die Oberfläche gibt
 es auf Deutsch, Englisch und Französisch. `DEFAULT_LOCALE` (`de`|`en`|`fr`) bestimmt die Sprache für
 Besucher, die selbst keine gewählt haben und deren Browsersprache die Oberfläche nicht anbietet;
-ohne die Variable ist das Deutsch.
+ohne die Variable ist das Deutsch. Groß-/Kleinschreibung und Region zählen nicht (`EN`, `en-US` und
+`en_GB` bedeuten `en`). Jede andere Sprache bedeutet ebenfalls Deutsch: Die API schreibt dann beim
+Start die Warnung `default_locale_unsupported` ins Log und startet wie gewohnt.
 
 **Akzentfarben und Kontrast:** `BRAND_PRIMARY` (helles Theme) und `BRAND_PRIMARY_DARK` (dunkles
 Theme) füllen die Hauptschaltflächen, deren Schrift im hellen Theme weiß (`#fff`) und im dunklen

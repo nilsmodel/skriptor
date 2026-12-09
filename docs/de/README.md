@@ -222,7 +222,7 @@ Skriptor ist White-Label. Das Branding ist env-getrieben und wird der SPA unter
 | `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Logo-Dateien in `frontend/public/` | `logo.svg` / `logo-dark.svg` |
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Akzentfarben (helle / dunkle Darstellung) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support-Kontakt | _(leer)_ |
-| `DEFAULT_LOCALE` | Sprache der Oberfläche für Besucher, die keine eigene Sprache mitbringen (`de` \| `en` \| `fr`) | `de` |
+| `DEFAULT_LOCALE` | Sprache der Oberfläche für Besucher, die keine eigene Sprache mitbringen (`de` \| `en` \| `fr`; Groß-/Kleinschreibung und Region zählen nicht, jeder andere Wert bedeutet `de`) | `de` |
 | `PRIVACY_URL` / `IMPRINT_URL` | Datenschutzhinweise und Impressum des Betreibers, verlinkt auf der Anmeldeseite und in der Fußzeile (absolute http(s)-URL oder ein Pfad auf diesem Host) | _(leer)_ |
 
 Die Akzentfarben füllen die Hauptschaltflächen, deren Text in der hellen Darstellung weiß (`#fff`)
@@ -240,7 +240,8 @@ Sprache, die er im Umschalter gewählt hat (im Browser gespeichert), sonst die S
 Browsers, sofern die Oberfläche sie anbietet, sonst `DEFAULT_LOCALE` (`de`/`en`/`fr`); der
 Standardwert wird nicht gespeichert, sodass ein neuer Wert jeden Besucher ohne eigene Wahl
 erreicht. Die UI-Texte liegen in `frontend/src/i18n/{de,en,fr}.yaml` — eine weitere Sprache
-braucht eine eigene Datei, registriert in `LOCALES` in `frontend/src/i18n/index.tsx`.
+braucht eine eigene Datei, registriert in `LOCALES` in `frontend/src/i18n/index.tsx`, und
+ihren Code in `UI_LOCALES` in `backend/app/config.py`.
 
 ### Wichtige `.env`-Einstellungen
 

@@ -88,6 +88,34 @@ async def test_sso_only_without_sso_keeps_the_password_login_and_says_so(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("locale", "warned"), [("en", False), ("fr", False), ("es", True)])
+async def test_a_default_locale_the_interface_lacks_is_named_at_startup(
+    quiet_start, monkeypatch, locale, warned
+):
+    monkeypatch.setattr(settings, "default_locale", locale)
+    monkeypatch.setattr(bootstrap, "bootstrap_admin", _bootstrap_ok)
+    with capture_logs() as logs:
+        async with main.lifespan(main.app):
+            pass  # the API starts all the same
+    events = [e["event"] for e in logs]
+    assert events[0] == "startup" and events[-1] == "shutdown"
+    unsupported = [e for e in logs if e["event"] == "default_locale_unsupported"]
+    assert unsupported == (
+        [
+            {
+                "event": "default_locale_unsupported",
+                "value": "es",
+                "using": "de",
+                "offered": ["de", "en", "fr"],
+                "log_level": "warning",
+            }
+        ]
+        if warned
+        else []
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "error",
     [

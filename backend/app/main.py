@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.config import settings
+from app.config import UI_LOCALES, settings
 from app.db import async_engine
 from app.logging_config import configure_logging, get_logger
 from app.redis_client import session_redis
@@ -54,6 +54,14 @@ async def lifespan(app: FastAPI):
     if not settings.local_login_enabled and not settings.oidc_enabled:
         # LOCAL_LOGIN_ENABLED=false needs SSO; without it nobody could sign in.
         log.warning("local_login_kept_on", reason="oidc_disabled")
+    if settings.default_locale != settings.ui_default_locale:
+        # A language the interface lacks: /api/branding serves the fallback instead.
+        log.warning(
+            "default_locale_unsupported",
+            value=settings.default_locale,
+            using=settings.ui_default_locale,
+            offered=list(UI_LOCALES),
+        )
     # Proxy uploads a killed predecessor left behind (copies of recordings).
     from app.tempfiles import UPLOAD_TMP_MAX_AGE, UPLOAD_TMPDIR, sweep_stale
 

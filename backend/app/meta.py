@@ -42,7 +42,7 @@ async def branding() -> Branding:
         primary=settings.brand_primary,
         primary_dark=settings.brand_primary_dark,
         support_email=settings.brand_support_email,
-        default_locale=settings.default_locale,
+        default_locale=settings.ui_default_locale,
         privacy_url=settings.privacy_url,
         imprint_url=settings.imprint_url,
     )

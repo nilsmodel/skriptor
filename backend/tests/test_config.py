@@ -8,7 +8,7 @@ import yaml
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
-from app.config import Settings
+from app.config import UI_LOCALES, Settings
 
 pytestmark = pytest.mark.unit
 
@@ -176,6 +176,42 @@ def test_links_are_empty_by_default():
 def test_links_refuse_backslashes_anywhere():
     with pytest.raises(ValidationError):
         Settings(privacy_url="https://example.com\\@evil.example/")
+
+
+# ---- DEFAULT_LOCALE ------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("raw", "language"),
+    [
+        ("de", "de"),
+        ("EN", "en"),
+        ("en-US", "en"),
+        ("en_GB", "en"),
+        (" fr-CH ", "fr"),
+        ("De-AT", "de"),
+    ],
+)
+def test_default_locale_is_a_language_whatever_its_case_and_region(raw, language):
+    s = Settings(default_locale=raw)
+    assert s.default_locale == s.ui_default_locale == language
+
+
+@pytest.mark.parametrize("raw", ["es", "pt_BR", "Deutsch", " "])
+def test_default_locale_the_interface_lacks_falls_back_to_german(raw):
+    s = Settings(default_locale=raw)  # no error: the start must not fail over a language
+    assert s.default_locale != "de"  # kept for the startup warning (app/main.py)
+    assert s.ui_default_locale == "de"
+
+
+def test_default_locale_from_the_environment_is_normalised(monkeypatch):
+    monkeypatch.setenv("DEFAULT_LOCALE", "en_GB")
+    assert Settings().ui_default_locale == "en"
+
+
+def test_ui_locales_are_the_languages_of_the_web_interface():
+    # A new frontend/src/i18n/<code>.yaml needs its code in UI_LOCALES too, or the
+    # API would serve German in its place (and warn) when it is DEFAULT_LOCALE.
+    i18n = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n"
+    assert sorted(p.stem for p in i18n.glob("*.yaml")) == sorted(UI_LOCALES)
 
 
 # ---- Empty env vars vs. secret files ---------------------------------------

@@ -725,7 +725,9 @@ reconstruction du backend n’est nécessaire. Les fichiers de logo se trouvent 
 (après une modification : `docker compose build frontend`). L’interface web existe en allemand, en
 anglais et en français. `DEFAULT_LOCALE` (`de`|`en`|`fr`) définit la langue des visiteurs qui n’en
 ont choisi aucune et dont la langue du navigateur n’est pas proposée par l’interface ; sans cette
-variable, c’est l’allemand.
+variable, c’est l’allemand. La casse et la région sont ignorées (`EN`, `en-US` et `en_GB`
+équivalent à `en`). Pour toute autre langue, c’est également l’allemand : l’API consigne alors
+l’avertissement `default_locale_unsupported` au démarrage et démarre normalement.
 
 **Couleurs d’accent et contraste :** `BRAND_PRIMARY` (thème clair) et `BRAND_PRIMARY_DARK` (thème
 sombre) servent de couleur de fond aux boutons principaux, dont le texte est blanc (`#fff`) dans le

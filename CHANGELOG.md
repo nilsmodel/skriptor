@@ -1316,7 +1316,10 @@ installation.
   to German. A visitor now sees the language they picked, else their
   browser's language if the interface offers it, else `DEFAULT_LOCALE`
   (`de`, `en` or `fr`), else German; the default is not saved in the
-  browser.
+  browser. The API reads `DEFAULT_LOCALE` without regard to case and region
+  (`EN`, `en-US` and `en_GB` mean `en`). A language the interface does not
+  offer also means German; the API then logs `default_locale_unsupported` at
+  startup and starts as usual.
 - Dates and times are written in the interface language, with the
   visitor's region where the browser names one (e.g. en-GB, fr-CH), instead
   of the browser's default locale: an English interface on a German system

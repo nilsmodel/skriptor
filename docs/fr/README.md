@@ -236,7 +236,7 @@ variables d’environnement et exposée à la SPA sous **`/api/branding`** :
 | `BRAND_LOGO_LIGHT` / `BRAND_LOGO_DARK` | Fichiers de logo dans `frontend/public/` | `logo.svg` / `logo-dark.svg` |
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Couleurs d’accent (thème clair / sombre) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Contact du support | _(vide)_ |
-| `DEFAULT_LOCALE` | Langue de l’interface pour les visiteurs sans langue qui leur soit propre (`de` \| `en` \| `fr`) | `de` |
+| `DEFAULT_LOCALE` | Langue de l’interface pour les visiteurs sans langue qui leur soit propre (`de` \| `en` \| `fr` ; la casse et la région sont ignorées, toute autre valeur équivaut à `de`) | `de` |
 | `PRIVACY_URL` / `IMPRINT_URL` | Informations sur la protection des données et mentions légales de l’exploitant, accessibles par un lien sur la page de connexion et dans le pied de page (URL http(s) absolue ou chemin sur cet hôte) | _(vide)_ |
 
 Les couleurs d’accent remplissent les boutons principaux, dont le texte est blanc (`#fff`) dans
@@ -255,7 +255,8 @@ défaut la langue de son navigateur si l’interface la propose, sinon `DEFAULT_
 (`de`/`en`/`fr`) ; la valeur par défaut n’est pas enregistrée, de sorte qu’une nouvelle valeur
 s’applique à tous les visiteurs qui n’ont pas fait leur propre choix. Les textes de l’interface se
 trouvent dans `frontend/src/i18n/{de,en,fr}.yaml` — une autre langue nécessite son propre fichier,
-déclaré dans `LOCALES` dans `frontend/src/i18n/index.tsx`.
+déclaré dans `LOCALES` dans `frontend/src/i18n/index.tsx`, et son code dans `UI_LOCALES`
+dans `backend/app/config.py`.
 
 ### Principaux paramètres de `.env`
 

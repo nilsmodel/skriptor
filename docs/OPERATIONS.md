@@ -723,7 +723,9 @@ Brand, organisation, logos and accent colours are configurable through `BRAND_*`
 and are delivered to the SPA at `/api/branding` — no backend rebuild needed. Logo assets live in
 `frontend/public/` (after a change: `docker compose build frontend`). The web interface is in German, English and French. `DEFAULT_LOCALE` (`de`|`en`|`fr`) sets the
 language for visitors who have not picked one and whose browser language the interface does not
-offer; without it, that is German.
+offer; without it, that is German. Case and region do not matter (`EN`, `en-US` and `en_GB` mean
+`en`). Any other language also means German: the API then logs the warning
+`default_locale_unsupported` at startup and starts as usual.
 
 **Accent colours and contrast:** `BRAND_PRIMARY` (light theme) and `BRAND_PRIMARY_DARK` (dark
 theme) fill the main buttons, whose text is white (`#fff`) in the light theme and almost black

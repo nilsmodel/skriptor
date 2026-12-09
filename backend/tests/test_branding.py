@@ -25,10 +25,20 @@ async def test_branding_returns_configured_fields(client):
     assert body["logo_dark"] == settings.brand_logo_dark
     assert body["primary"] == settings.brand_primary
     assert body["primary_dark"] == settings.brand_primary_dark
-    assert body["default_locale"] == settings.default_locale
+    assert body["default_locale"] == settings.ui_default_locale == "de"
     # Transparency links (decision D15): empty = not configured.
     assert body["privacy_url"] == settings.privacy_url == ""
     assert body["imprint_url"] == settings.imprint_url == ""
+
+
+@pytest.mark.parametrize(("configured", "served"), [("en", "en"), ("fr", "fr"), ("es", "de")])
+async def test_branding_serves_a_default_locale_the_interface_offers(
+    client, monkeypatch, configured, served
+):
+    # DEFAULT_LOCALE as Settings normalised it ("en-US" -> "en"); a language the web
+    # interface lacks is served as German, the interface's own fallback.
+    monkeypatch.setattr(settings, "default_locale", configured)
+    assert (await client.get("/api/branding")).json()["default_locale"] == served
 
 
 async def test_branding_needs_no_authentication(client):
