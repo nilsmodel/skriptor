@@ -52,6 +52,11 @@ function renderCard(node: React.ReactNode) {
 }
 
 const deletions = () => requests.filter((r) => r.method === "DELETE");
+// A keyboard or screen reader user activates the button it has focused.
+const press = (button: HTMLElement) => {
+  button.focus();
+  fireEvent.click(button);
+};
 const failure = async () => {
   throw new TypeError("Failed to fetch");
 };
@@ -77,11 +82,20 @@ describe("Account deletion: form", () => {
 
   it("closes the form again with Cancel", () => {
     renderCard(<DeleteAccountCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete account …" }));
-    expect(screen.getByRole("form", { name: "Delete account" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    press(screen.getByRole("button", { name: "Delete account …" }));
+    // The button is gone: focus moves to the form that replaced it.
+    expect(screen.getByRole("form", { name: "Delete account" })).toHaveFocus();
+    press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("form")).toBeNull();
-    expect(screen.getByRole("button", { name: "Delete account …" })).toBeInTheDocument();
+    // And back to the button that opens it again.
+    expect(screen.getByRole("button", { name: "Delete account …" })).toHaveFocus();
+  });
+
+  it("leaves focus where it is when the page opens with the form", () => {
+    // Back from the SSO sign-in: nothing was pressed, so nothing moves.
+    renderCard(<DeleteAccountCard openInitially />);
+    expect(screen.getByRole("form", { name: "Delete account" })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
   });
 
   it("sends nothing when the form is submitted before it is complete", () => {
@@ -151,12 +165,14 @@ describe("Account deletion: SSO re-authentication", () => {
   it("names a generic provider without an SSO display name, and can be cancelled", () => {
     state.me = { ...LOCAL, auth_method: "keycloak", reauth_until: null };
     renderCard(<DeleteAccountCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete account …" }));
+    press(screen.getByRole("button", { name: "Delete account …" }));
+    expect(screen.getByRole("form", { name: "Delete account" })).toHaveFocus();
     expect(screen.getByText(/Your account at Single Sign-On remains/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in at Single Sign-On again" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete account …" })).toHaveFocus();
     expect(nav.goTo).not.toHaveBeenCalled();
   });
 

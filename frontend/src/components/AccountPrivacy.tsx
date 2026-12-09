@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, reauthLoginUrl, type Me } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
@@ -76,6 +76,18 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
   const [error, setError] = useState<string | null>(null);
   // The server asked for a new SSO sign-in although the session looked fresh.
   const [reauthNeeded, setReauthNeeded] = useState(false);
+  // Opening and closing the form replaces the button just pressed: move focus
+  // to what took its place instead of dropping it to the page.
+  const openRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (toggled.current) (open ? formRef : openRef).current?.focus();
+  }, [open]);
+  function show(next: boolean) {
+    toggled.current = true;
+    setOpen(next);
+  }
 
   if (!me) return null;
   const sso = me.auth_method === "keycloak";
@@ -121,11 +133,11 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
         {t("account.delete_desc")}
       </p>
       {!open ? (
-        <button className="danger" onClick={() => setOpen(true)}>
+        <button ref={openRef} className="danger" onClick={() => show(true)}>
           {t("account.delete_open")}
         </button>
       ) : (
-        <form onSubmit={submit} aria-label={t("account.delete_title")}>
+        <form ref={formRef} tabIndex={-1} onSubmit={submit} aria-label={t("account.delete_title")}>
           <div className="alert info">
             <p style={{ margin: "0 0 0.6rem" }}>{t("account.delete_export_hint")}</p>
             <button type="button" className="secondary small" disabled={exp.busy} onClick={exp.run}>
@@ -151,7 +163,7 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
                 <button type="button" onClick={() => goTo(reauthLoginUrl(DELETE_RETURN_PATH))}>
                   {t("account.delete_reauth_button", { provider })}
                 </button>
-                <button type="button" className="secondary" onClick={() => setOpen(false)}>
+                <button type="button" className="secondary" onClick={() => show(false)}>
                   {t("common.cancel")}
                 </button>
               </div>
@@ -198,7 +210,7 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
                 <button type="submit" className="danger" disabled={!ready || busy}>
                   {busy ? t("account.delete_busy") : t("account.delete_confirm")}
                 </button>
-                <button type="button" className="secondary" onClick={() => setOpen(false)}>
+                <button type="button" className="secondary" onClick={() => show(false)}>
                   {t("common.cancel")}
                 </button>
               </div>
