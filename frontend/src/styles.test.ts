@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { color, contrast, declared, parseCss, position, readStyles, tokens, type Theme } from "./test/css";
+import { color, contrast, declared, paint, parseCss, position, readStyles, tokens, type Theme } from "./test/css";
 
 // The rules of styles.css that accessibility depends on, checked in both themes
 // with the default brand colours (BRAND_PRIMARY, BRAND_PRIMARY_DARK).
@@ -16,6 +16,127 @@ function theme(name: Theme) {
   };
   return { c, decl, surfaces: { bg: c("var(--bg)"), surface: c("var(--surface)"), surface2: c("var(--surface-2)") } };
 }
+
+// The colour of a box-shadow's first shadow, e.g. "inset 0 0 0 1px var(--muted)".
+const shadowColor = (shadow: string) => /^inset (?:-?\d+(?:px)? ){3,4}(var\(--[\w-]+\))/.exec(shadow)![1];
+
+describe("the dark palette", () => {
+  it("is the same for the manual choice and for the system's", () => {
+    const manual = rules.find((r) => r.media === null && r.selectors.includes(':root[data-theme="dark"]'))!;
+    const system = rules.find(
+      (r) => r.media === "@media (prefers-color-scheme: dark)" && r.selectors.includes(":root:not([data-theme])"),
+    )!;
+    expect(system.decls).toEqual(manual.decls);
+  });
+});
+
+// Text below 18.66px bold or 24px needs 4.5:1 (WCAG 1.4.3); all of it here is
+// 12 to 15px.
+describe("text contrast", () => {
+  // Dark theme: white on the light accent was 3.68:1, hovered 2.96:1, on the
+  // red of the danger buttons 2.94:1.
+  it.each(THEMES)("of the filled buttons, also hovered (%s)", (name) => {
+    const { c, decl } = theme(name);
+    const text = decl("button", "color");
+    const buttons: [string, string][] = [
+      ["button", text],
+      ["button:hover:not(:disabled)", text],
+      ["button.danger", text],
+      ["button.danger:hover:not(:disabled)", text],
+      [".seg button:hover:not(:disabled)", decl(".seg button:hover:not(:disabled)", "color")],
+    ];
+    for (const [selector, fg] of buttons) {
+      expect(contrast(c(fg), c(decl(selector, "background"))), selector).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  // The chips were the status colour on its own tint: 2.38:1 for "canceled"
+  // and 2.81:1 for "done" in the light theme.
+  it.each(THEMES)("of the status badges on the card, a hovered row, the page and the bar (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    const bar = paint(surfaces.bg, c(decl(".nav", "background")));
+    const backdrops = { ...surfaces, bar };
+    for (const badge of ["pending", "queued", "running", "succeeded", "failed", "canceled", "role-admin"]) {
+      const selector = `.badge.${badge}`;
+      const tint = c(decl(selector, "background"));
+      for (const [where, backdrop] of Object.entries(backdrops)) {
+        expect(contrast(c(decl(selector, "color")), paint(backdrop, tint)), `${badge} on ${where}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    }
+  });
+
+  // Light: errors 3.92:1 and successes 2.78:1 on the page; dark: the info
+  // alert with the 2FA secret 4.26:1 on the card.
+  it.each(THEMES)("of the alerts on the card, the page and a subcard (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    for (const kind of ["error", "info", "success"]) {
+      const selector = `.alert.${kind}`;
+      const tint = c(decl(selector, "background"));
+      for (const [where, backdrop] of Object.entries(surfaces)) {
+        expect(contrast(c(decl(selector, "color")), paint(backdrop, tint)), `${kind} on ${where}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it.each(THEMES)("of the dropzone while a file is dragged over it (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    const tint = c(decl(".dropzone.drag", "background"));
+    expect(contrast(c(decl(".dropzone.drag", "color")), paint(surfaces.surface, tint))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Light: 4.49:1 on surface-2 (the dropzone's instructions, hints in a
+  // subcard, the unselected theme options, hovered table rows).
+  it.each(THEMES)("of muted text on every surface (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    for (const selector of [".muted", ".hint", ".seg button", ".dropzone"]) {
+      for (const [where, bg] of Object.entries(surfaces)) {
+        expect(contrast(c(decl(selector, "color")), bg), `${selector} on ${where}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
+// Boundaries and states of controls need 3:1 against what is next to them
+// (WCAG 1.4.11), and a state must not be told by colour alone (1.4.1).
+describe("non-text contrast", () => {
+  // The fields have the card's fill; their border was 1.40:1 (dark 1.52:1).
+  it.each(THEMES)("of the fields' border on the card, the page and a subcard (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    expect(decl("select", "border")).toBe(decl("input", "border"));
+    const border = decl("input", "border").replace(/^1px solid /, "");
+    for (const [where, bg] of Object.entries(surfaces)) {
+      expect(contrast(c(border), bg), where).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  // Against the darker grey border, red is little more than another hue.
+  it("marks an invalid field with a border of twice the width", () => {
+    expect(declared(rules, 'input[aria-invalid="true"]', "border-color")).toBe("var(--danger)");
+    expect(declared(rules, 'input[aria-invalid="true"]', "box-shadow")).toBe("inset 0 0 0 1px var(--danger)");
+  });
+
+  // Dark: the chosen pill was 1.09:1 against the track, its text 2.35:1
+  // against the others'.
+  it.each(THEMES)("of the ring around a segmented control's chosen option (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    const ring = c(shadowColor(decl(".seg button.on", "box-shadow")));
+    expect(contrast(ring, c(decl(".seg button.on", "background"))), "pill").toBeGreaterThanOrEqual(3);
+    expect(contrast(ring, c(decl(".seg", "background"))), "track").toBeGreaterThanOrEqual(3);
+    expect(contrast(ring, surfaces.surface2)).toBeGreaterThanOrEqual(3);
+  });
+
+  // Dark: the current page's pill was 1.11:1 against the bar, its text 2.35:1
+  // against the other links'.
+  it.each(THEMES)("of the bar under the current page's link (%s)", (name) => {
+    const { c, decl, surfaces } = theme(name);
+    const bar = c(shadowColor(decl(".nav a.active", "box-shadow")));
+    expect(decl(".nav a.active", "box-shadow")).toMatch(/^inset 0 -2px 0 /);
+    expect(contrast(bar, c(decl(".nav a.active", "background"))), "link").toBeGreaterThanOrEqual(3);
+    expect(contrast(bar, paint(surfaces.bg, c(decl(".nav", "background")))), "navigation").toBeGreaterThanOrEqual(3);
+  });
+});
 
 describe("keyboard focus", () => {
   // `outline: none` on every field took the browser's ring away; checkboxes

@@ -9,13 +9,25 @@
   --border: #e7e9ee;
   --border-strong: #d7dae1;
   --text: #17191e;
-  --muted: #6b7078;
+  --muted: #646971;
+  /* Fields: their fill is the card's, so the border alone shows them (3:1). */
+  --input-border: #878c96;
   --primary: var(--brand);
   --primary-hover: color-mix(in srgb, var(--brand) 82%, #000);
   --primary-soft: color-mix(in srgb, var(--primary) 10%, transparent);
+  /* Text on --primary, --primary-hover and --danger (buttons). */
+  --on-primary: #fff;
   --danger: #d92d20;
   --success: #12a150;
   --warning: #d98a00;
+  /* A colour as text on its own tint (badges, alerts) needs 4.5:1: mixed with
+     the text colour, each as little as that takes in both themes. Declared
+     here only, they follow the dark theme's colours. */
+  --muted-text: color-mix(in srgb, var(--muted) 80%, var(--text));
+  --primary-text: color-mix(in srgb, var(--primary) 75%, var(--text));
+  --success-text: color-mix(in srgb, var(--success) 60%, var(--text));
+  --danger-text: color-mix(in srgb, var(--danger) 80%, var(--text));
+  --warning-text: color-mix(in srgb, var(--warning) 55%, var(--text));
   --radius: 14px;
   --radius-sm: 10px;
   --shadow: 0 1px 2px rgba(16, 18, 22, 0.04), 0 4px 16px rgba(16, 18, 22, 0.04);
@@ -33,8 +45,10 @@
   --border-strong: #333a45;
   --text: #e8eaef;
   --muted: #949aa6;
+  --input-border: #6b7280;
   --primary: var(--brand-dark);
   --primary-hover: color-mix(in srgb, var(--brand-dark) 85%, #fff);
+  --on-primary: #0d0f13;
   --danger: #ff6257;
   --success: #35c980;
   --warning: #f0a53a;
@@ -49,8 +63,10 @@
     --border-strong: #333a45;
     --text: #e8eaef;
     --muted: #949aa6;
+    --input-border: #6b7280;
     --primary: var(--brand-dark);
     --primary-hover: color-mix(in srgb, var(--brand-dark) 85%, #fff);
+    --on-primary: #0d0f13;
     --danger: #ff6257;
     --success: #35c980;
     --warning: #f0a53a;
@@ -98,10 +114,12 @@ a:hover { text-decoration: underline; }
 .controls { display: inline-flex; align-items: center; gap: 0.5rem; }
 .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
 .seg button { background: transparent; color: var(--muted); border: none; border-radius: 999px; padding: 0.28rem 0.62rem; font-size: 0.8rem; font-weight: 600; }
-.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+/* The ring marks the chosen option without relying on colour: the pill alone
+   is about 1.1:1 against the track (WCAG 1.4.11, 1.4.1). */
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--muted), var(--shadow); }
 /* Any hovered segment (incl. the active one) uses the accent background — keep the
-   label readable with white text (overrides the generic red button:hover + .on). */
-.seg button:hover:not(:disabled) { background: var(--primary-hover); color: #fff; }
+   label readable with the button text colour (overrides the generic button:hover + .on). */
+.seg button:hover:not(:disabled) { background: var(--primary-hover); color: var(--on-primary); }
 .lang-select { background: transparent; border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.84rem; padding: 0.3rem 0.5rem; width: auto; cursor: pointer; border-radius: 8px; }
 .login-controls { display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; }
 .nav a {
@@ -109,7 +127,8 @@ a:hover { text-decoration: underline; }
   border-radius: 8px; transition: background 0.15s, color 0.15s;
 }
 .nav a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-.nav a.active { color: var(--text); background: var(--surface-2); }
+/* The bar marks the current page without relying on colour (WCAG 1.4.1). */
+.nav a.active { color: var(--text); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--primary); }
 .nav .spacer { flex: 1; }
 .nav .user { color: var(--muted); font-size: 0.88rem; display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .nav .user-email { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -158,7 +177,7 @@ a:hover { text-decoration: underline; }
 label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; }
 .hint { color: var(--muted); font-size: 0.83rem; margin-top: 0.3rem; }
 input, select {
-  width: 100%; padding: 0.62rem 0.75rem; border: 1px solid var(--border-strong);
+  width: 100%; padding: 0.62rem 0.75rem; border: 1px solid var(--input-border);
   border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
   font-size: 0.95rem; font-family: inherit; transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -179,7 +198,7 @@ input:focus-visible, select:focus-visible { outline-color: var(--primary); }
 button {
   cursor: pointer; border: 1px solid transparent; border-radius: var(--radius-sm);
   font-weight: 600; font-size: 0.94rem; font-family: inherit;
-  padding: 0.62rem 1.1rem; background: var(--primary); color: #fff;
+  padding: 0.62rem 1.1rem; background: var(--primary); color: var(--on-primary);
   transition: background 0.15s, border-color 0.15s, transform 0.05s;
 }
 button:hover:not(:disabled) { background: var(--primary-hover); }
@@ -199,9 +218,9 @@ button.small { padding: 0.4rem 0.75rem; font-size: 0.86rem; }
 
 /* ---- Alerts ----------------------------------------------------------- */
 .alert { padding: 0.75rem 0.95rem; border-radius: var(--radius-sm); font-size: 0.9rem; margin-bottom: 1rem; border: 1px solid transparent; }
-.alert.error { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
-.alert.info { background: color-mix(in srgb, var(--primary) 9%, transparent); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 22%, transparent); }
-.alert.success { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 26%, transparent); }
+.alert.error { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
+.alert.info { background: color-mix(in srgb, var(--primary) 9%, transparent); color: var(--primary-text); border-color: color-mix(in srgb, var(--primary) 22%, transparent); }
+.alert.success { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success-text); border-color: color-mix(in srgb, var(--success) 26%, transparent); }
 .card.danger-zone { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
 
 /* ---- Tables & toolbar ------------------------------------------------- */
@@ -217,12 +236,12 @@ tbody tr:hover { background: var(--surface-2); }
 
 /* ---- Badges & progress ------------------------------------------------ */
 .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; }
-.badge.pending, .badge.queued { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
-.badge.running { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
-.badge.succeeded { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
-.badge.failed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
-.badge.canceled { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
-.badge.role-admin { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+.badge.pending, .badge.queued { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted-text); }
+.badge.running { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary-text); }
+.badge.succeeded { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success-text); }
+.badge.failed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
+.badge.canceled { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning-text); }
+.badge.role-admin { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary-text); }
 
 .progress { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.4s ease; }
@@ -242,7 +261,7 @@ tbody tr:hover { background: var(--surface-2); }
 }
 .dropzone:hover { border-color: var(--muted); }
 .dropzone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.dropzone.drag { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.dropzone.drag { border-color: var(--primary); color: var(--primary-text); background: var(--primary-soft); }
 
 .transcript {
   white-space: pre-wrap; word-break: break-word; margin: 0; max-height: 62vh; overflow-y: auto;
@@ -274,7 +293,9 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
    so labels of different lengths do not push the inputs out of line. */
 .form-grid .field { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; align-content: start; }
 .form-grid .field > :first-child { align-self: end; }
-input[aria-invalid="true"] { border-color: var(--danger); }
+/* Red against the grey border is little more than a change of hue: the border
+   also doubles in width (WCAG 1.4.1). */
+input[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .kv.counts { grid-template-columns: minmax(0, 1fr) auto; max-width: 560px; }
 .kv.counts > span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
 .preview-total { margin: 0.8rem 0 0.4rem; font-weight: 600; }
