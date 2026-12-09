@@ -515,6 +515,10 @@ installation.
 
 ### Added
 
+- **French interface**: the web interface speaks French as a third language
+  (`frontend/src/i18n/fr.yaml`), chosen in the language select or from a
+  French browser; a test keeps the keys and placeholders of all three
+  language files in step.
 - **Test coverage in CI**: the backend job runs the suite under coverage.py
   7.18.0 (`coverage run -m pytest`, line and branch coverage of `app/`, new
   dev dependency in `backend/requirements-dev.lock`), the frontend job under
@@ -940,6 +944,17 @@ installation.
 
 ### Changed
 
+- **Documentation in English first**: `docs/*.md` are now the English
+  guides, translated from the German originals, with German versions in
+  `docs/de/` and French versions in `docs/fr/`; every page starts with a
+  language switcher, and the README exists in German and French
+  (`docs/de/README.md`, `docs/fr/README.md`). The privacy guide, formerly
+  `DATENSCHUTZ.md`, is now `docs/PRIVACY.md` (German: `docs/de/PRIVACY.md`). Comments in the
+  configuration templates and tests refer to the English section names.
+- The Prometheus alert summaries and descriptions
+  (`observability/alerts.yml`) and the last German comments in
+  `.env.example` are in English now. Alertmanager routes or templates that
+  match on the old German texts need the new ones.
 - The web interface looks slightly different after the accessibility work
   (see Fixed). In the dark theme the main buttons carry near-black instead of
   white text. Status badges and alerts use darker shades of their colour, and
@@ -1295,6 +1310,15 @@ installation.
 
 ### Fixed
 
+- `DEFAULT_LOCALE` takes effect: the web interface ignored it and fell back
+  to German. A visitor now sees the language they picked, else their
+  browser's language if the interface offers it, else `DEFAULT_LOCALE`
+  (`de`, `en` or `fr`), else German; the default is not saved in the
+  browser.
+- Dates and times are written in the interface language, with the
+  visitor's region where the browser names one (e.g. en-GB, fr-CH), instead
+  of the browser's default locale: an English interface on a German system
+  showed German dates, a French interface in an English browser US ones.
 - Accessibility of the web interface (WCAG 2.2 AA, the level EN 301 549 and
   BITV 2.0 ask of public bodies), after an audit of every page:
   - Keyboard users can choose a file for upload (the drop zone is a button
@@ -1396,6 +1420,16 @@ installation.
 
 ### Documentation
 
+- A unit test (`backend/tests/test_docs_languages.py`) keeps the three
+  languages of the documentation in step: every guide and the README exist
+  in English, German and French with the language switcher, the same
+  headings and the same code blocks (only comments are translated), every
+  relative link and anchor resolves, and every reference to a section by
+  name from outside `docs/` names a heading of that language's guide. The
+  runbook checks of `test_runbooks.py` run on the English and the German
+  runbook.
+- New README screenshots show the current look in the light and dark theme
+  and the sign-in page in German and French.
 - New `docs/RUNBOOKS.md`: draining the worker before it stops
   (`celery control cancel_consumer`/`add_consumer`, so a running job neither
   holds up an update nor is killed at the end of the stop grace period),
