@@ -48,8 +48,13 @@ export function DataExportCard() {
       <p className="hint" style={{ marginTop: "-0.6rem" }}>
         {t("account.data_desc")}
       </p>
-      {exp.error && <div className="alert error">{exp.error}</div>}
-      {exp.started && <div className="alert success">{t("account.export_started")}</div>}
+      {exp.error && (
+        <div className="alert error" role="alert">
+          {exp.error}
+        </div>
+      )}
+      {/* Mounted before the message appears, so screen readers announce it. */}
+      <div role="status">{exp.started && <div className="alert success">{t("account.export_started")}</div>}</div>
       <button className="secondary" disabled={exp.busy} onClick={exp.run}>
         {exp.busy ? t("account.export_busy") : t("account.export_button")}
       </button>
@@ -126,11 +131,15 @@ export function DeleteAccountCard({ openInitially = false }: { openInitially?: b
             <button type="button" className="secondary small" disabled={exp.busy} onClick={exp.run}>
               {exp.busy ? t("account.export_busy") : t("account.export_button")}
             </button>
-            {exp.started && <span className="small"> {t("account.export_started")}</span>}
-            {exp.error && <span className="small"> {exp.error}</span>}
+            <span role="status">{exp.started && <span className="small"> {t("account.export_started")}</span>}</span>
+            {exp.error && <span className="small" role="alert"> {exp.error}</span>}
           </div>
           {sso && <p className="small">{t("account.delete_sso_note", { provider })}</p>}
-          {error && <div className="alert error">{error}</div>}
+          {error && (
+            <div className="alert error" role="alert">
+              {error}
+            </div>
+          )}
 
           {needsReauth ? (
             <>

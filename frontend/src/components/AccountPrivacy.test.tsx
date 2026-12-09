@@ -62,10 +62,14 @@ function openDeletion() {
 describe("Data export", () => {
   it("asks for a single-use link (POST) and downloads from it", async () => {
     renderCard(<DataExportCard />);
+    // The live region is there before the message, so it is announced.
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole("button", { name: "Daten exportieren" }));
     await waitFor(() => expect(nav.startDownload).toHaveBeenCalledWith("/api/account/export/tok123"));
     expect(requests).toContainEqual({ method: "POST", path: "/account/export", body: null });
     expect(screen.getByText("Der Download wurde gestartet.")).toBeInTheDocument();
+    expect(status).toHaveTextContent("Der Download wurde gestartet.");
   });
 
   it("shows the server's message when the hourly limit is reached", async () => {
@@ -75,7 +79,7 @@ describe("Data export", () => {
     );
     renderCard(<DataExportCard />);
     fireEvent.click(screen.getByRole("button", { name: "Daten exportieren" }));
-    expect(await screen.findByText("Stündliches Limit für Datenexporte erreicht.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stündliches Limit für Datenexporte erreicht.");
     expect(nav.startDownload).not.toHaveBeenCalled();
   });
 });
@@ -132,7 +136,7 @@ describe("Account deletion: local account", () => {
     fireEvent.change(screen.getByLabelText(/E-Mail-Adresse ein/), { target: { value: "person@example.com" } });
     fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: "Konto endgültig löschen" }));
-    expect(await screen.findByText("Passwort ist falsch")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passwort ist falsch");
     expect(nav.goTo).not.toHaveBeenCalled();
   });
 

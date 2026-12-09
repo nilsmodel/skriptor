@@ -62,6 +62,7 @@ describe("Data export: errors", () => {
     renderCard(<DataExportCard />);
     fireEvent.click(screen.getByRole("button", { name: "Export my data" }));
     expect(await screen.findByText("Action failed.")).toHaveClass("alert", "error");
+    expect(screen.getByRole("alert")).toHaveTextContent("Action failed.");
     expect(nav.startDownload).not.toHaveBeenCalled();
     expect(screen.queryByText("The download has started.")).toBeNull();
   });
@@ -111,6 +112,8 @@ describe("Account deletion: form", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
     fireEvent.click(screen.getByRole("button", { name: "Delete account permanently" }));
     expect(await screen.findByText("Action failed.")).toHaveClass("alert", "error");
+    // Announced: focus stays on the button, which only changes back from "Deleting …".
+    expect(screen.getByRole("alert")).toHaveTextContent("Action failed.");
     expect(screen.getByRole("button", { name: "Delete account permanently" })).toBeEnabled();
     expect(nav.goTo).not.toHaveBeenCalled();
   });
@@ -122,11 +125,14 @@ describe("Account deletion: export first", () => {
     exportAnswer = () => new Promise<Response>((resolve) => (release = resolve));
     renderCard(<DeleteAccountCard openInitially />);
     const form = screen.getByRole("form", { name: "Delete account" });
+    const status = within(form).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     fireEvent.click(within(form).getByRole("button", { name: "Export my data" }));
     expect(await within(form).findByRole("button", { name: "Preparing export …" })).toBeDisabled();
 
     release(json({ url: "/api/account/export/tok", expires_in: 60 }));
     expect(await within(form).findByText("The download has started.")).toBeInTheDocument();
+    expect(status).toHaveTextContent("The download has started.");
     expect(nav.startDownload).toHaveBeenCalledWith("/api/account/export/tok");
     expect(deletions()).toEqual([]);
   });
@@ -136,7 +142,7 @@ describe("Account deletion: export first", () => {
     renderCard(<DeleteAccountCard openInitially />);
     const form = screen.getByRole("form", { name: "Delete account" });
     fireEvent.click(within(form).getByRole("button", { name: "Export my data" }));
-    expect(await within(form).findByText("Hourly export limit reached.")).toBeInTheDocument();
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Hourly export limit reached.");
     expect(nav.startDownload).not.toHaveBeenCalled();
   });
 });
