@@ -113,7 +113,10 @@ describe("Account deletion: local account", () => {
     fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "my-password" } });
     const submit = screen.getByRole("button", { name: "Konto endgültig löschen" });
     expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("2FA-Code"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByLabelText("2FA-Code"), { target: { value: "   " } });
+    expect(submit).toBeDisabled(); // blanks are no code
+    // A pasted code may carry blanks; the server gets the digits only.
+    fireEvent.change(screen.getByLabelText("2FA-Code"), { target: { value: " 123456 " } });
     fireEvent.click(submit);
     await waitFor(() => expect(nav.goTo).toHaveBeenCalled());
     expect(requests.at(-1)?.body).toEqual({
