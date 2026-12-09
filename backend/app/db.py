@@ -26,7 +26,7 @@ class Base(DeclarativeBase):
 # SQL errors render their bound parameters ("[parameters: ...]") into the
 # exception text, and every logged traceback carries that text to stdout: e-mail
 # addresses, filenames, the addresses of a person being erased. Both engines
-# leave them out (docs/DATENSCHUTZ.md, logging policy in app/logging_config.py).
+# leave them out (docs/PRIVACY.md, logging policy in app/logging_config.py).
 HIDE_PARAMETERS = True
 
 # ---- Async (API) --------------------------------------------------------

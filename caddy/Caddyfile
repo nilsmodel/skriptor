@@ -138,7 +138,7 @@ https://{$S3_HOSTNAME:s3.localhost} {
 	@minio_api path /minio /minio/*
 	respond @minio_api 403
 	# The pinned MinIO has flaws without a fixed release (docs/SECURITY.md, "MinIO
-	# ohne Upstream"). Browsers only GET and PUT presigned URLs, so refuse the
+	# without upstream"). Browsers only GET and PUT presigned URLs, so refuse the
 	# request forms that reach them and that Skriptor never sends:
 	# - unsigned-trailer uploads: anyone who knows an access key ID (every
 	#   presigned URL carries one) could write any object (GHSA-9c4q-hq6p-c237,

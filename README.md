@@ -1,3 +1,5 @@
+**English** · [Deutsch](docs/de/README.md) · [Français](docs/fr/README.md)
+
 # Skriptor
 
 **Self-hosted, multi-user WhisperX transcription and speaker diarization — a secure web app with local accounts and Keycloak SSO.**
@@ -86,10 +88,11 @@ Architecture, auth design and security controls are documented in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/SECURITY.md](docs/SECURITY.md).
 
-> **Language note:** the in-depth guides under [`docs/`](docs/) (architecture,
-> security, operations, runbooks, GPU) are currently written in **German**.
-> This README, [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md)
-> are in English.
+> **Languages:** this README and the in-depth guides under [`docs/`](docs/)
+> (architecture, security, operations, runbooks, privacy, GPU) are in English, with
+> German versions in [`docs/de/`](docs/de/) and French versions in
+> [`docs/fr/`](docs/fr/) (switcher at the top of each page).
+> [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md) are in English only.
 
 ## Screenshots
 
@@ -246,12 +249,6 @@ not saved, so a new value reaches every visitor without a choice of their own. U
 strings live in `frontend/src/i18n/{de,en,fr}.yaml` — another language needs its own
 file, registered in `LOCALES` in `frontend/src/i18n/index.tsx`.
 
-> **Hinweis (DE):** Marke, Logos, Akzentfarben und Standardsprache lassen sich ohne
-> Neubau des Backends über `BRAND_*` / `DEFAULT_LOCALE` anpassen; Nutzer können Sprache
-> und Theme (hell/dunkel/auto) jederzeit selbst umschalten. Die Akzentfarben brauchen
-> mindestens 4,5:1 Kontrast zur Schrift der Schaltflächen: `BRAND_PRIMARY` zu Weiß,
-> `BRAND_PRIMARY_DARK` zu `#0d0f13`.
-
 ### Key `.env` settings
 
 | Setting | Meaning |
@@ -260,7 +257,7 @@ file, registered in `LOCALES` in `frontend/src/i18n/index.tsx`.
 | `ENVIRONMENT` | `dev` \| `prod` (prod hides API docs, JSON logs, and refuses to start with placeholder/weak secrets, the dev OIDC client secret or `COOKIE_SECURE=false`). |
 | `CADDYFILE` | `Caddyfile` (default, multihost: three `*.localhost` hosts, presigned direct-to-MinIO) or `Caddyfile.subpath` (single origin behind an external proxy; also set `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE=true`, see `.env.subpath.example`). |
 | `CADDY_BIND_ADDRESS` | Host IP for Caddy's published ports; unset = all interfaces. Use `127.0.0.1` behind an outer proxy (Docker-published ports bypass ufw). |
-| `HSTS_VALUE` | `Strict-Transport-Security` value sent by Caddy; default `max-age=31536000` (this host only). `includeSubDomains` / `preload` are opt-in (docs/OPERATIONS.md, "TLS / Domains"). |
+| `HSTS_VALUE` | `Strict-Transport-Security` value sent by Caddy; default `max-age=31536000` (this host only). `includeSubDomains` / `preload` are opt-in (docs/OPERATIONS.md, "TLS / domains"). |
 | `IMAGE_TAG` | Tag of the self-built `skriptor/*` images; unset = the release version. A new tag per update keeps the previous images for a rollback without rebuild. |
 | `WHISPERX_DEFAULT_MODEL` / `WHISPERX_ALLOWED_MODELS` | Whisper model selection (`tiny`…`large-v3`). |
 | `WHISPERX_COMPUTE_TYPE` | `int8` (CPU) / `float16` (GPU). |
@@ -375,7 +372,7 @@ Not claimed: compliance or certification, encryption at rest (only TOTP secrets
 and backups are encrypted), anonymisation (deleted accounts' audit entries are
 pseudonymised), or deletion beyond Skriptor itself (backups until they rotate,
 the identity provider, mailboxes, container logs). The operator guide
-[docs/DATENSCHUTZ.md](docs/DATENSCHUTZ.md) (German) has the data map, the
+[docs/PRIVACY.md](docs/PRIVACY.md) has the data map, the
 residual copies, the technical and organisational measures and a checklist of
 operator duties; it is not legal advice.
 

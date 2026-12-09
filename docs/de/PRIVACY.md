@@ -1,3 +1,5 @@
+[English](../PRIVACY.md) · **Deutsch** · [Français](../fr/PRIVACY.md)
+
 # Datenschutz: Leitfaden für Betreiber
 
 Dieser Leitfaden beschreibt, welche personenbezogenen Daten Skriptor verarbeitet, wo sie liegen,

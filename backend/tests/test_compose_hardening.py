@@ -1,4 +1,4 @@
-"""Container hardening in docker-compose.yml (docs/OPERATIONS.md "Container-Härtung").
+"""Container hardening in docker-compose.yml (docs/OPERATIONS.md "Container hardening").
 
 Every service drops all capabilities and gets back only what its root entrypoint needs,
 runs read-only where the image allows, and long-running services carry a PID limit.

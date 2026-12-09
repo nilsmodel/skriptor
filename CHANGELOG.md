@@ -19,7 +19,7 @@ installation.
    reference and clears the display names of SSO accounts during the automatic
    `migrate`; that cannot be undone. The dump is also the cleanest way back.
    With the bundled Keycloak (profile `keycloak`) dump its database too
-   (docs/OPERATIONS.md, "Image-Pinning"): Keycloak 26.8.2 migrates the realm
+   (docs/OPERATIONS.md, "Image pinning"): Keycloak 26.8.2 migrates the realm
    data on its first start, and 26.8.0 cannot take that back (see Changed).
 2. **Rebuild and start:** `make up` (`docker compose up -d --build`; with the
    GPU worker `make up-gpu`). It also creates the new secret files
@@ -136,7 +136,7 @@ installation.
   install of `Dockerfile.gpu` resolves opentelemetry-api freely (fastapi needs
   1.44 or newer, NGC ships none) and may put in a newer release, which the
   lock moves back to 1.45.3. NGC packages the worker never imports keep their
-  versions (docs/SECURITY.md, "Bekannte Einschränkungen").
+  versions (docs/SECURITY.md, "Known limitations").
 - CPU worker: torch 2.8.0 → 2.15.0 (see Changed), which whisperx's own
   `torch~=2.8.0` pin had held back. Fixes GHSA-63cw-57p8-fm3p
   (CVE-2026-24747: code execution when loading a crafted checkpoint),
@@ -179,7 +179,7 @@ installation.
   could never be reused). Compose passes `OS_UPGRADE_CACHE_BUST` from `.env` (default `0`: the
   build cache as before); to get fresh updates on a server, set a new value
   there, e.g. the date, keep it and rebuild (docs/OPERATIONS.md,
-  "Sicherheitsupdates beim Neubau"). `docker compose build --no-cache` works
+  "Security updates on rebuild"). `docker compose build --no-cache` works
   too.
 - Argon2id hashing and verification in requests (login, password change,
   disabling 2FA) runs in a worker thread, at most two at a time. A burst of
@@ -266,7 +266,7 @@ installation.
   in its certificate (an IP address, an internal alias), is now refused: the
   worker logs `notification_failed` (the API `approval_notification_failed`)
   and the job or sign-in is unaffected (see docs/OPERATIONS.md,
-  "E-Mail-Benachrichtigungen").
+  "E-mail notifications").
 - **Fewer personal data in the audit log and in Redis.** Failed and locked
   logins, re-authentication failures and SSO provisioning record the e-mail
   address only as its pseudonymous reference `email_ref` (HMAC-SHA256 under
@@ -376,7 +376,7 @@ installation.
   `minio-client` (`mcli`, linked as `mc`), for `minio` and `minio-init`
   alike. This fixes GHSA-jjjj-jwhf-8rgr (CVE-2025-62506, high: privilege
   escalation through session policies). The advisories without a fixed
-  release stay open (docs/SECURITY.md, "MinIO ohne Upstream"; the S3 site
+  release stay open (docs/SECURITY.md, "MinIO without upstream"; the S3 site
   refuses the requests that trigger them, see above). The data volume is
   taken over as it is (checked in both directions with the old image); the
   healthcheck now uses busybox `wget`. CI scans the image with Trivy as a
@@ -401,7 +401,7 @@ installation.
   and `redis/redis.conf` world-readable (otherwise Redis stops with "can't
   open config file"; `chmod 644 redis/redis.conf`); before updating a GPU
   host, test the read-only worker as described in docs/OPERATIONS.md
-  "Container-Härtung".
+  "Container hardening".
 - The SSO callback now really deletes the login's state cookie in multi-host
   mode: browsers ignore a `__Host-` cookie without `Secure`, and the deletion
   lacked it, so `__Host-oidc_state` stayed for up to 10 minutes (harmless, the
@@ -414,8 +414,8 @@ installation.
   these two realm roles instead of every role of the user (`offline_access`,
   `default-roles-skriptor`, the `account` client roles). Role assignment in
   Skriptor is unchanged. `--import-realm` never updates an existing realm:
-  switch it once with the `kcadm.sh` block in docs/OPERATIONS.md ("Gebündelte
-  Keycloak härten"). If `OIDC_ADMIN_ROLES` or `OIDC_REQUIRED_ROLES` name
+  switch it once with the `kcadm.sh` block in docs/OPERATIONS.md ("Hardening
+  the bundled Keycloak"). If `OIDC_ADMIN_ROLES` or `OIDC_REQUIRED_ROLES` name
   other realm roles, add them to that block first: SSO admins would lose the
   admin role at their next login, and sign-ins that need a required role
   would be refused.
@@ -430,7 +430,7 @@ installation.
   them as `--build` (and `make up`) always did, usually from the build cache.
   `--no-build` starts the existing images without building, as the rollback
   in docs/OPERATIONS.md does; `--pull always` without `--build` overrides the
-  policy, so do not use it (docs/OPERATIONS.md, "Image-Pinning"). The bundled
+  policy, so do not use it (docs/OPERATIONS.md, "Image pinning"). The bundled
   Keycloak has no image name and is never pulled either.
 - The BuildKit frontend that parses `backend/Dockerfile` is pinned by digest
   and moves from the `1.9` tag to 1.29.0
@@ -484,7 +484,7 @@ installation.
   job is pinned by digest (`moby/buildkit:v0.35.1@sha256:…`, the version the
   floating `buildx-stable-1` tag points to today) instead of following that
   tag. Dependabot does not read the line; it is bumped by hand like the
-  BuildKit frontend (docs/OPERATIONS.md, "Image-Pinning").
+  BuildKit frontend (docs/OPERATIONS.md, "Image pinning").
 - CI: the Trivy CLI of the image scan is downloaded from its release and
   checked against a pinned SHA-256, as gitleaks is; trivy-action's own
   installer (`setup-trivy`) compared it only with the checksums file of the
@@ -568,7 +568,7 @@ installation.
   applies the retention settings; pilot mode is described below). Database
   migration `0003` adds the one-row table `runtime_settings`, seeded once
   from the new `RETENTION_*` and `PILOT_MODE` variables (documented in
-  `.env.example` and docs/OPERATIONS.md, "Aufbewahrung & Pilotmodus"), the
+  `.env.example` and docs/OPERATIONS.md, "Retention & pilot mode"), the
   table `retention_runs`, `users.last_activity_at` (existing accounts get
   the time of the migration), `users.deletion_requested_at`,
   `users.notify_on_completion`, `users.approval_status` (existing accounts:
@@ -597,7 +597,7 @@ installation.
   stayed in MinIO, its running jobs went on, its lockout counters stayed in
   Redis, its IP addresses and e-mail addresses stayed in the audit log, and
   the deletion itself was not audited. It now works in two phases
-  (`app/privacy/erasure.py`, docs/OPERATIONS.md, "Konten löschen"). Phase 1
+  (`app/privacy/erasure.py`, docs/OPERATIONS.md, "Deleting accounts"). Phase 1
   locks the account (disabled, `deletion_requested_at`), cancels its waiting
   jobs, sets the cancel flag of running ones and ends its sessions. Phase 2
   runs once no job of the account is running any more (a job "running" for
@@ -664,7 +664,8 @@ installation.
   [--dry-run]` (`make retention-run [DRY_RUN=1]`) runs now. Database migration
   `0005` adds `users.totp_setup_at` (existing unconfirmed TOTP secrets get the
   time of the migration) and an index on `jobs.input_key`; `alembic downgrade
-  0004` removes both. See docs/OPERATIONS.md, "Wartungsdienst & Löschläufe".
+  0004` removes both. See docs/OPERATIONS.md, "Maintenance service & deletion
+  runs".
 - Observability: `/api/metrics` exports every job status (0 when there is
   none), the age of the oldest waiting and running job, the hard time limit
   per job, the broker queue length and unacknowledged messages, and a
@@ -819,7 +820,7 @@ installation.
   outlive the audit log.
   `GET /api/admin/settings` carries `backup` (`keep`, `interval_seconds`,
   `window_days`, `journal_days`).
-- `docs/DATENSCHUTZ.md`, a privacy guide for operators (German): data map with
+- `docs/PRIVACY.md`, a privacy guide for operators: data map with
   location, purpose, deletion and setting of every kind of personal data,
   outbound connections, retention and the residual copies outside it
   (backups, logs, Redis persistence, PostgreSQL WAL, identity provider,
@@ -866,7 +867,7 @@ installation.
   `<version>-<short commit>`, or it overwrites the images of the release it is
   based on. With a new tag per update the previous images stay, so a rollback
   sets the old tag again and runs `docker compose up -d --no-build`, without
-  rebuilding the GPU image. docs/OPERATIONS.md, "Updates & Rollback", covers
+  rebuilding the GPU image. docs/OPERATIONS.md, "Updates & rollback", covers
   the update (worker drained first; unencrypted dumps of the app and
   Keycloak databases in the new, gitignored `backups-pre-update/`, outside
   `./backups` and its rotation), the rollback (Alembic downgrade or app dump
@@ -909,7 +910,7 @@ installation.
   positive or a documented accepted risk and is suppressed at its line with
   the rule ID and the reason; the only exclusions by configuration are asserts
   in the tests and zizmor's audit of unnamed jobs. docs/SECURITY.md
-  ("Statische Analyse (SAST)") describes the levels and when a suppression is
+  ("Static analysis (SAST)") describes the levels and when a suppression is
   allowed, CONTRIBUTING.md how to run the checks locally. Semgrep's registry
   rulesets are not version-pinned, so a newly published rule can fail a run,
   and they are downloaded on every run, so an outage of semgrep.dev fails the
@@ -1387,7 +1388,7 @@ installation.
   with `BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE`;
   `.env.example` now sets `CADDYFILE=Caddyfile` (the default) explicitly. TLS
   stays `tls internal` in the Caddyfiles (real certificates: docs/OPERATIONS.md,
-  "TLS / Domains"). Both lines may stay in an existing `.env`, they are
+  "TLS / domains"). Both lines may stay in an existing `.env`, they are
   ignored. The next `docker compose up -d` recreates the caddy container once
   (its environment changed). A unit test now fails when an `.env` template sets
   a key that docker-compose.yml does not use, or when the caddy service passes
@@ -1395,7 +1396,7 @@ installation.
 
 ### Documentation
 
-- New `docs/RUNBOOKS.md` (German): draining the worker before it stops
+- New `docs/RUNBOOKS.md`: draining the worker before it stops
   (`celery control cancel_consumer`/`add_consumer`, so a running job neither
   holds up an update nor is killed at the end of the stop grace period),
   rotating every secret (database roles including the least-privilege role,
@@ -1442,7 +1443,7 @@ installation.
   and how to check and re-enable it (`gh workflow list --all`, `gh workflow
   enable ci.yml`): only that run looks at the images, the GPU lock and the
   CTranslate2 tag without a push.
-- docs/SECURITY.md ("Container") notes that, apart from Caddy, MinIO is the
+- docs/SECURITY.md ("Containers") notes that, apart from Caddy, MinIO is the
   only root container that handles requests from the internet (the S3 API in
   multihost mode) and runs an unmaintained release; moving it to a fixed
   non-root user stays open, as it needs an ownership migration of the

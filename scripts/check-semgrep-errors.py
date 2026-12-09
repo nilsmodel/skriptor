@@ -5,7 +5,7 @@
 is reported as a warning, and the regions it skipped go unchecked; so does a rule that
 times out. This reads the JSON reports of the scans (``--json-output``) and fails on
 every error in them except the known gaps below, each with its reason
-(docs/SECURITY.md, "Statische Analyse (SAST)").
+(docs/SECURITY.md, "Static analysis (SAST)").
 
 Semgrep reports one PartialParsing error per file. Its message names only the first
 region it skipped; the error's spans list all of them. A known gap is therefore checked

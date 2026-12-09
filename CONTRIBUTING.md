@@ -194,7 +194,7 @@ make config
 ```
 
 **Static analysis (SAST)** (from the repo root): Bandit, Semgrep and zizmor, as the
-`sast` CI job runs them (docs/SECURITY.md, "Statische Analyse (SAST)"). The tools have
+`sast` CI job runs them (docs/SECURITY.md, "Static analysis (SAST)"). The tools have
 their own hashed pins (`ci/requirements-sast.txt`), so install them into a virtual
 environment of their own, outside the repository:
 
@@ -243,7 +243,7 @@ import subprocess  # nosec B404  # ffmpeg only, with a fixed argv list and no sh
 ```
 
 ```dockerfile
-# Why this container needs root (docs/OPERATIONS.md, "Container-Härtung").
+# Why this container needs root (docs/OPERATIONS.md, "Container hardening").
 # nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["…"]
 ```

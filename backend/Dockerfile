@@ -12,7 +12,7 @@
 #
 # The syntax line pins the BuildKit frontend that parses this file by its multi-arch
 # index digest, like the base image. Dependabot does not read that line: bump tag and
-# digest together by hand (docs/OPERATIONS.md, "Image-Pinning").
+# digest together by hand (docs/OPERATIONS.md, "Image pinning").
 
 # --------------------------------------------------------------------------- #
 # Base: virtualenv + base (non-ML) dependencies. Shared by api and worker.
@@ -24,7 +24,7 @@ FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7af
 # digest pins the base; this layer only upgrades installed packages, nothing new.
 # A cached layer keeps the packages of the day it was built: a new value of
 # OS_UPGRADE_CACHE_BUST runs it again (CI: the run ID; compose: .env, default 0;
-# docs/OPERATIONS.md, "Sicherheitsupdates beim Neubau").
+# docs/OPERATIONS.md, "Security updates on rebuild").
 ARG OS_UPGRADE_CACHE_BUST=0
 RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" \
     && apt-get update && apt-get upgrade -y --no-install-recommends \

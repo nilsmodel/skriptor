@@ -1,87 +1,89 @@
-# Betrieb & Produktion
+**English** · [Deutsch](de/OPERATIONS.md) · [Français](fr/OPERATIONS.md)
 
-Wartung und Störungen (Worker drainen, Secrets rotieren, Wiederherstellung, Betriebsgrenzen):
+# Operations & production
+
+Maintenance and incidents (draining the worker, rotating secrets, recovery, operating limits):
 [RUNBOOKS.md](RUNBOOKS.md).
 
-## Profile
+## Profiles
 
-`COMPOSE_PROFILES` steuert, was läuft (in `.env` oder als Env-Var):
+`COMPOSE_PROFILES` controls what runs (in `.env` or as an environment variable):
 
-| Profil | Zweck |
+| Profile | Purpose |
 |---|---|
-| `cpu` | CPU-Worker (Dev / Apple Silicon) |
-| `gpu` | CUDA-Worker (DGX Spark) — siehe [GPU.md](GPU.md) |
-| `keycloak` | gebündelte Keycloak für Dev und Tests, im Produktionsmodus (+ eigene Postgres) |
-| `observability` | Prometheus (interne Scrapes) |
-| `backup` | verschlüsselte Backups: App-DB, Keycloak-DB, Bucket `transcripts` (siehe „Backups“) |
+| `cpu` | CPU worker (dev / Apple Silicon) |
+| `gpu` | CUDA worker (DGX Spark) — see [GPU.md](GPU.md) |
+| `keycloak` | bundled Keycloak for dev and tests, in production mode (+ its own Postgres) |
+| `observability` | Prometheus (internal scrapes) |
+| `backup` | encrypted backups: app DB, Keycloak DB, bucket `transcripts` (see "Backups") |
 
-Kernservices (Proxy, API, Wartungsdienst `maintenance`, Postgres, Redis, MinIO) laufen immer.
+Core services (proxy, API, maintenance service `maintenance`, Postgres, Redis, MinIO) always run.
 
-## Externe Keycloak in Produktion
+## External Keycloak in production
 
-Die gebündelte Keycloak ist für Dev und Tests gedacht (ein Knoten, Dev-Realm). In Produktion eine
-gehärtete, externe Keycloak nutzen:
+The bundled Keycloak is intended for dev and tests (one node, dev realm). In production, use a
+hardened, external Keycloak:
 
-1. `keycloak`-Profil **weglassen**.
-2. In `.env` setzen:
+1. **Omit** the `keycloak` profile.
+2. Set in `.env`:
    ```
    OIDC_ISSUER=https://sso.example.com/realms/<realm>
-   OIDC_INTERNAL_URL=https://sso.example.com/realms/<realm>   # falls kein interner Backchannel: = Issuer
+   OIDC_INTERNAL_URL=https://sso.example.com/realms/<realm>   # if there is no internal backchannel: = issuer
    OIDC_CLIENT_ID=skriptor
    OIDC_ADMIN_ROLES=skriptor-admin
    ```
-3. Client-Secret in `secrets/oidc_client_secret` hinterlegen.
-4. **Keycloak-Client-Konfiguration** (Admin-Checkliste):
-   - Confidential Client, Standard-Flow an, Direct Access Grants aus.
+3. Store the client secret in `secrets/oidc_client_secret`.
+4. **Keycloak client configuration** (admin checklist):
+   - Confidential Client, Standard Flow on, Direct Access Grants off.
    - `pkce.code.challenge.method = S256`.
-   - Redirect-URI: `https://<app-domain>/api/auth/oidc/callback`
-   - Post-Logout-Redirect-URI: `https://<app-domain>` (+ `/*`)
-   - Web-Origin: `https://<app-domain>`
-   - **Audience-Mapper** (fügt `skriptor` als `aud` ins Access-Token) — sonst schlägt die Validierung fehl.
-   - Nutzer mit **„E-Mail verifiziert“** anlegen (oder die Verify-Email-Aktion aktivieren): Skriptor
-     übernimmt nur verifizierte Adressen, sonst erhält das Konto `<sub>@sso.local`.
-     `make create-admin` befördert keine SSO-Konten — Admin-Rechte für SSO über die Keycloak-Rolle.
-   - Realm-Rollen `skriptor-admin`, `skriptor-user` anlegen und zuweisen (alternativ Client-Rollen
-     **des Clients `OIDC_CLIENT_ID`**; gleichnamige Rollen anderer Clients werden ignoriert).
-     Die Rolle von SSO-Konten wird bei jeder Anmeldung aus Keycloak übernommen und ist in der
-     Admin-Oberfläche nicht änderbar. Sollen sich nur Konten mit `skriptor-user` anmelden können:
-     `OIDC_REQUIRED_ROLES=skriptor-user` (siehe „Nur Konten mit bestimmter Rolle“).
-   - *Full Scope Allowed* aus (ab Keycloak 26.8 veraltet) und die Realm-Rollen (`skriptor-admin`,
-     `skriptor-user`, weitere aus `OIDC_ADMIN_ROLES` und `OIDC_REQUIRED_ROLES`) per Scope-Mapping
-     freigeben: *Client scopes → `<Client>-dedicated` → Scope*; prüfen mit *Client scopes →
-     Evaluate*. Client-Rollen des eigenen Clients brauchen kein Mapping.
-5. **Optional: nur SSO** mit `LOCAL_LOGIN_ENABLED=false` in `.env`, danach
-   `docker compose up -d api`. Die Anmeldeseite zeigt dann nur den SSO-Button,
-   `POST /api/auth/login` antwortet mit `403`, und offene Passwort-Sitzungen enden beim nächsten
-   Request. Vorher muss sich ein SSO-Konto mit Admin-Rolle einmal angemeldet haben
-   (`docker compose exec api python -m app.manage list-users` zeigt es als `admin keycloak`).
-   Ohne `OIDC_ENABLED=true` bleibt die lokale Anmeldung trotzdem an, damit sich niemand aussperrt
-   (Warnung `local_login_kept_on` im api-Log).
-   Bootstrap-Admin und `make create-admin` arbeiten unverändert; die so angelegten lokalen Konten
-   können sich aber erst wieder anmelden, wenn die lokale Anmeldung an ist. Notzugang:
-   `LOCAL_LOGIN_ENABLED=true` setzen, `docker compose up -d api`, dann
-   `make create-admin EMAIL=…`. Die E-Mail eines lokalen Kontos (auch `BOOTSTRAP_ADMIN_EMAIL`)
-   darf nicht die verifizierte Adresse eines SSO-Kontos sein, sonst lehnt Skriptor dessen ersten
-   SSO-Login ab.
+   - Redirect URI: `https://<app-domain>/api/auth/oidc/callback`
+   - Post-logout redirect URI: `https://<app-domain>` (+ `/*`)
+   - Web origin: `https://<app-domain>`
+   - **Audience mapper** (adds `skriptor` as `aud` to the access token) — otherwise validation fails.
+   - Create users with **"Email verified"** (or enable the Verify Email action): Skriptor
+     only adopts verified addresses; otherwise the account gets `<sub>@sso.local`.
+     `make create-admin` does not promote SSO accounts — admin privileges for SSO come from the Keycloak role.
+   - Create and assign the realm roles `skriptor-admin`, `skriptor-user` (alternatively client roles
+     **of the client `OIDC_CLIENT_ID`**; roles of the same name in other clients are ignored).
+     The role of SSO accounts is taken from Keycloak at every sign-in and cannot be changed in
+     the admin area. If only accounts with `skriptor-user` should be able to sign in:
+     `OIDC_REQUIRED_ROLES=skriptor-user` (see "Only accounts with a specific role").
+   - *Full Scope Allowed* off (deprecated as of Keycloak 26.8), and grant the realm roles (`skriptor-admin`,
+     `skriptor-user`, any others from `OIDC_ADMIN_ROLES` and `OIDC_REQUIRED_ROLES`) via scope mapping:
+     *Client scopes → `<Client>-dedicated` → Scope*; check with *Client scopes →
+     Evaluate*. Client roles of this client itself need no mapping.
+5. **Optional: SSO only** with `LOCAL_LOGIN_ENABLED=false` in `.env`, then
+   `docker compose up -d api`. The sign-in page then shows only the SSO button,
+   `POST /api/auth/login` responds with `403`, and open password sessions end at the next
+   request. Before that, an SSO account with the admin role must have signed in once
+   (`docker compose exec api python -m app.manage list-users` shows it as `admin keycloak`).
+   Without `OIDC_ENABLED=true`, local sign-in stays on anyway, so that nobody locks themselves out
+   (warning `local_login_kept_on` in the api log).
+   The bootstrap admin and `make create-admin` work unchanged; the local accounts created this way,
+   however, can only sign in again once local sign-in is on. Emergency access:
+   set `LOCAL_LOGIN_ENABLED=true`, `docker compose up -d api`, then
+   `make create-admin EMAIL=…`. The e-mail address of a local account (including `BOOTSTRAP_ADMIN_EMAIL`)
+   must not be the verified address of an SSO account; otherwise Skriptor rejects that account's
+   first SSO login.
 
-## Subpath-Deployment hinter einem externen Caddy (your-host.example/skriptor/)
+## Subpath deployment behind an external Caddy (your-host.example/skriptor/)
 
-Für den Betrieb auf der DGX Spark läuft die App **unter einem Pfad** neben anderen
-Diensten auf demselben Host (z. B. einer bestehenden Web-App auf `/` und einer API unter
-`/internal`). Der externe Caddy tunnelt
-`your-host.example/skriptor/*` an den Caddy dieses Stacks. In diesem Modus laufen alle
-Komponenten unter **einer Origin**; Uploads/Downloads gehen über die API (Proxy-Modus),
-sodass MinIO keine eigene Route braucht.
+For operation on the DGX Spark, the app runs **under a path** next to other
+services on the same host (e.g. an existing web app on `/` and an API under
+`/internal`). The external Caddy tunnels
+`your-host.example/skriptor/*` to the Caddy of this stack. In this mode, all
+components run under **one origin**; uploads/downloads go through the API (proxy mode),
+so MinIO needs no route of its own.
 
-> **Das Segment ist frei wählbar.** Dieser Abschnitt nutzt durchgängig `/skriptor`,
-> andere Stellen (README, CHANGELOG) zeigen `/whisperx` — beides sind nur Beispiele.
-> Entscheidend ist, dass **`BASE_PATH`, `BASE_SEG`, `VITE_BASE_PATH`, `KC_RELATIVE_PATH`,
-> `KC_HOSTNAME_URL`, `APP_PUBLIC_URL` und die `handle`-Blöcke im äußeren Proxy dasselbe
-> Segment verwenden**. Mischt man zwei Werte, endet man bei 404 bzw. einer weißen Seite.
+> **You can choose the segment freely.** This section uses `/skriptor` throughout;
+> other places (README, CHANGELOG) show `/whisperx` — both are only examples.
+> What matters is that **`BASE_PATH`, `BASE_SEG`, `VITE_BASE_PATH`, `KC_RELATIVE_PATH`,
+> `KC_HOSTNAME_URL`, `APP_PUBLIC_URL` and the `handle` blocks in the outer proxy use the same
+> segment**. If you mix two values, you end up with a 404 or a white page.
 
-**1. `.env` für den Subpath-Modus:**
+**1. `.env` for subpath mode:**
 ```
-COMPOSE_PROFILES=gpu                 # gpu auf der Spark; lokal cpu (+ keycloak, s. u.)
+COMPOSE_PROFILES=gpu                 # gpu on the Spark; locally cpu (+ keycloak, see below)
 BASE_PATH=/skriptor
 BASE_SEG=skriptor
 VITE_BASE_PATH=/skriptor/
@@ -90,57 +92,57 @@ CADDYFILE=Caddyfile.subpath
 APP_HOSTNAME=your-host.example
 APP_PUBLIC_URL=https://your-host.example/skriptor
 MAX_UPLOAD_SIZE=5GB
-# dieser Caddy auf hohen Ports, da der externe Caddy 80/443 belegt — nur auf
-# Loopback, damit niemand den externen Proxy umgeht (Docker-Ports umgehen ufw):
+# this Caddy on high ports, as the external Caddy occupies 80/443 — only on
+# loopback, so that nobody bypasses the external proxy (Docker ports bypass ufw):
 CADDY_BIND_ADDRESS=127.0.0.1
 CADDY_HTTP_PORT=8080
 CADDY_HTTPS_PORT=8443
-# SSO über einen externen IdP (empfohlen, s. „Externe Keycloak in Produktion“):
+# SSO via an external IdP (recommended, see "External Keycloak in production"):
 OIDC_ENABLED=true
 OIDC_ISSUER=https://sso.example.com/realms/your-realm
 OIDC_INTERNAL_URL=https://sso.example.com/realms/your-realm
-# Alternativ die gebündelte Keycloak — nur gehärtet (scripts/patch-keycloak-realm.py):
+# alternatively the bundled Keycloak — hardened only (scripts/patch-keycloak-realm.py):
 #   COMPOSE_PROFILES=gpu,keycloak
-#   KC_HOSTNAME_URL=https://your-host.example/skriptor/auth   # VOLLE URL inkl. Pfad
-#   KC_RELATIVE_PATH=/skriptor/auth                           # Build-Argument (s. u.)
+#   KC_HOSTNAME_URL=https://your-host.example/skriptor/auth   # FULL URL incl. path
+#   KC_RELATIVE_PATH=/skriptor/auth                           # build argument (see below)
 #   OIDC_ISSUER=https://your-host.example/skriptor/auth/realms/skriptor
 #   OIDC_INTERNAL_URL=http://keycloak:8080/skriptor/auth/realms/skriptor
 ```
-Starten: `make secrets && docker compose up -d --build`. Wichtig: `VITE_BASE_PATH` ist ein
-**Build-Argument** — nach Änderung das Frontend neu bauen (`docker compose build frontend`).
-Dasselbe gilt für `KC_RELATIVE_PATH` und das Keycloak-Image (`docker compose build keycloak`);
-ohne Neubau verweigert die gebündelte Keycloak den Start (`build time options have values that
+Start: `make secrets && docker compose up -d --build`. Important: `VITE_BASE_PATH` is a
+**build argument** — after changing it, rebuild the frontend (`docker compose build frontend`).
+The same applies to `KC_RELATIVE_PATH` and the Keycloak image (`docker compose build keycloak`);
+without a rebuild, the bundled Keycloak refuses to start (`build time options have values that
 differ from what is persisted`).
-Einen eigenen Modus-Schalter gibt es nicht: Den Subpfad-Modus ergeben `CADDYFILE`,
-`BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` und `STORAGE_PROXY_MODE` zusammen. Ein
-`DEPLOY_MODE` aus älteren `.env`-Dateien wurde nie ausgewertet und kann entfallen.
+There is no separate mode switch: `CADDYFILE`,
+`BASE_PATH`/`BASE_SEG`/`VITE_BASE_PATH` and `STORAGE_PROXY_MODE` together make up subpath mode. A
+`DEPLOY_MODE` from older `.env` files was never evaluated and can be removed.
 
-**2. Vertrag mit dem äußeren Proxy (dein bestehender Reverse-Proxy).**
-Sechs Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
+**2. Contract with the outer proxy (your existing reverse proxy).**
+Six rules — in practice, each of them has exactly one typical failure:
 
-1. **Prefix NICHT strippen** → `handle`, *nicht* `handle_path`. Der innere Caddy strippt selbst.
-   Wird gestrippt, greift keiner seiner Matcher.
-2. **`header_up Host <APP_HOSTNAME>` ist Pflicht.** Der innere Caddy routet über den
-   HTTP-Host; per Default sendet `reverse_proxy` die Dial-Adresse (`skriptor-caddy-1:443`)
-   als Host → kein Site-Block trifft zu → **leere `200`-Antwort** (`Content-Length: 0`,
-   weiße Seite). `tls_server_name` setzt nur den **TLS-SNI** (welches Zertifikat) und
-   ersetzt das *nicht* — bei `tls internal` brauchst du **beides**.
-3. **Redirect-Ziele als volle URL.** `redir /skriptor/ 302` wird falsch geparst: Caddy
-   liest das führende `/skriptor/` als **Pfad-Matcher** und `302` als Ziel → der Redirect
-   feuert nie. Deshalb `redir https://<host>/skriptor/ 302`.
-4. **Spezifische Blöcke vor dem Catch-all**, und den Catch-all in `handle { … }` wickeln
-   (ein nackter `reverse_proxy` kollidiert mit den `handle`-Blöcken). Blöcke **mehrzeilig**
-   schreiben: `{ … }` mit Inhalt auf derselben Zeile wird von Caddy nicht geparst
+1. **Do NOT strip the prefix** → `handle`, *not* `handle_path`. The inner Caddy strips it itself.
+   If it is stripped, none of its matchers apply.
+2. **`header_up Host <APP_HOSTNAME>` is mandatory.** The inner Caddy routes by the
+   HTTP host; by default, `reverse_proxy` sends the dial address (`skriptor-caddy-1:443`)
+   as the host → no site block matches → **empty `200` response** (`Content-Length: 0`,
+   white page). `tls_server_name` only sets the **TLS SNI** (which certificate) and
+   does *not* replace it — with `tls internal` you need **both**.
+3. **Redirect targets as a full URL.** `redir /skriptor/ 302` is parsed wrongly: Caddy
+   reads the leading `/skriptor/` as a **path matcher** and `302` as the target → the redirect
+   never fires. Hence `redir https://<host>/skriptor/ 302`.
+4. **Specific blocks before the catch-all**, and wrap the catch-all in `handle { … }`
+   (a bare `reverse_proxy` collides with the `handle` blocks). Write blocks **across several
+   lines**: Caddy does not parse `{ … }` with content on the same line
    (`Unexpected next token after '{' on same line`).
-5. **Client-IP: `header_up X-Forwarded-For {remote_host}`** im äußeren Proxy (überschreibt statt
-   anzuhängen) und `TRUSTED_PROXIES` im Skriptor-Stack auf das Netz des äußeren Proxys einengen
+5. **Client IP: `header_up X-Forwarded-For {remote_host}`** in the outer proxy (overwrites instead
+   of appending), and narrow `TRUSTED_PROXIES` in the Skriptor stack to the network of the outer proxy
    (`docker network inspect <netz> --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'`).
-   Sonst teilen sich alle Nutzer die IP des äußeren Proxys → ein gemeinsames Login-Rate-Limit,
-   wertlose Audit-IPs.
-6. **Ab Caddy 2.11.6: Idle-Timeouts global anheben.** Neuere Caddy-Versionen brechen einen
-   Request- oder Response-Body ab, der 1 Minute stockt → große Uploads enden mit `502`. Im
-   globalen Optionsblock des äußeren Caddy setzen (ein `timeouts` pro Route reicht nicht, der
-   Server-Default hat Vorrang):
+   Otherwise all users share the IP of the outer proxy → one shared login rate limit,
+   worthless audit IPs.
+6. **From Caddy 2.11.6: raise the idle timeouts globally.** Newer Caddy versions abort a
+   request or response body that stalls for 1 minute → large uploads end with `502`. Set this in
+   the global options block of the outer Caddy (a `timeouts` per route is not enough; the
+   server default takes precedence):
    ```
    {
        servers {
@@ -154,89 +156,89 @@ Sechs Regeln — jede davon hat in der Praxis genau einen typischen Fehlschlag:
 
 ```
 your-host.example {
-    # bestehende Dienste (Beispiel)
+    # existing services (example)
     handle /internal* {
         reverse_proxy <anderer-dienst>
     }
 
-    # /skriptor ohne Slash -> /skriptor/  (Ziel MUSS eine volle URL sein)
+    # /skriptor without slash -> /skriptor/  (target MUST be a full URL)
     handle /skriptor {
         redir https://your-host.example/skriptor/ 302
     }
 
-    # Skriptor unter /skriptor/ — Prefix NICHT strippen:
+    # Skriptor under /skriptor/ — do NOT strip the prefix:
     handle /skriptor/* {
         reverse_proxy https://127.0.0.1:8443 {
             transport http {
-                tls_insecure_skip_verify        # innerer Caddy nutzt eine interne CA
+                tls_insecure_skip_verify        # inner Caddy uses an internal CA
                 tls_server_name your-host.example
             }
-            header_up Host your-host.example    # ohne das: leere 200-Antwort
-            header_up X-Forwarded-For {remote_host}   # autoritativ: echte Client-IP
+            header_up Host your-host.example    # without it: empty 200 response
+            header_up X-Forwarded-For {remote_host}   # authoritative: real client IP
         }
     }
 
-    # bestehende Haupt-App zuletzt (Catch-all)
+    # existing main app last (catch-all)
     handle {
         reverse_proxy <haupt-app>
     }
 }
 ```
-**Upstream-Adresse:** Läuft dein äußerer Proxy als *Container*, sprich den inneren Caddy über
-das geteilte Docker-Netz mit seinem **Container-Namen und Port 443** an
-(`https://skriptor-caddy-1:443`) — der veröffentlichte Host-Port ist dann irrelevant. Läuft er
-direkt auf dem Host, nimm `https://127.0.0.1:${CADDY_HTTPS_PORT}` (Default `8443`).
+**Upstream address:** If your outer proxy runs as a *container*, address the inner Caddy over
+the shared Docker network by its **container name and port 443**
+(`https://skriptor-caddy-1:443`) — the published host port is then irrelevant. If it runs
+directly on the host, use `https://127.0.0.1:${CADDY_HTTPS_PORT}` (default `8443`).
 
-**Host-Ports absichern (`CADDY_BIND_ADDRESS`):** Von Docker veröffentlichte Ports laufen an
-ufw vorbei. Ohne `CADDY_BIND_ADDRESS` lauscht dieser Caddy auf **allen** Interfaces, und jeder
-im Netz erreicht `https://<host>:8443/` direkt — am äußeren Proxy (Zugriffsregeln, Logging)
-vorbei. Im Subpath-Modus daher `CADDY_BIND_ADDRESS=127.0.0.1` setzen; ein äußerer Proxy auf
-dem Host und lokale Tests (`https://127.0.0.1:8443`, `scripts/e2e_smoke.py`) funktionieren
-weiter. Ein *containerisierter* äußerer Proxy, der den Host-Port über die Bridge-Gateway-IP
-bzw. `host.docker.internal` anspricht, erreicht Loopback **nicht** — dann das geteilte
-Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Segment auch an
-`127.0.0.1` veröffentlichte Ports erreichen.
+**Securing the host ports (`CADDY_BIND_ADDRESS`):** Ports published by Docker bypass
+ufw. Without `CADDY_BIND_ADDRESS`, this Caddy listens on **all** interfaces, and anyone
+on the network reaches `https://<host>:8443/` directly — bypassing the outer proxy (access rules,
+logging). In subpath mode, therefore, set `CADDY_BIND_ADDRESS=127.0.0.1`; an outer proxy on
+the host and local tests (`https://127.0.0.1:8443`, `scripts/e2e_smoke.py`) keep
+working. A *containerised* outer proxy that addresses the host port via the bridge gateway IP
+or `host.docker.internal` does **not** reach loopback — in that case, use the shared
+Docker network (see above). Before Docker Engine 28.0, hosts in the same L2 segment could also reach
+ports published on `127.0.0.1`.
 
-**3. Verifikationsstand:**
-- ✅ **Auf einer DGX Spark (GB10) im Betrieb verifiziert:** Subpath-Routing hinter einem
-  externen Caddy, lokale Anmeldung mit auf den Subpath gescopten Cookies, CSRF,
-  Proxy-Upload/-Download, GPU-Transkription **inkl. Sprechererkennung**
-  (~12× Echtzeit, siehe [GPU.md](GPU.md)), sowie die gebündelte Keycloak unter
-  `/<segment>/auth` inklusive korrekt ausgelieferter Assets.
-- ⚠️ **Offen:** der vollständige **SSO-Login-Durchstich** über die *gebündelte* Keycloak unter
-  dem Subpath. Das Realm muss dafür **vor dem ersten Start** gepatcht werden, sonst scheitert
-  der Login mit `Invalid parameter: redirect_uri` bzw. `invalid_client`:
+**3. Verification status:**
+- ✅ **Verified in operation on a DGX Spark (GB10):** subpath routing behind an
+  external Caddy, local sign-in with cookies scoped to the subpath, CSRF,
+  proxy upload/download, GPU transcription **including speaker recognition**
+  (~12× real time, see [GPU.md](GPU.md)), and the bundled Keycloak under
+  `/<segment>/auth` including correctly served assets.
+- ⚠️ **Open:** the complete **end-to-end SSO login** via the *bundled* Keycloak under
+  the subpath. For this, the realm must be patched **before the first start**; otherwise
+  sign-in fails with `Invalid parameter: redirect_uri` or `invalid_client`:
   `python3 scripts/patch-keycloak-realm.py --public-url https://your-host.example/skriptor`
-  und in `.env` `KEYCLOAK_REALM_FILE=./keycloak/realm-skriptor.local.json` setzen
-  (Redirect-URIs/Web-Origins für den Host, zufälliges Secret in `secrets/oidc_client_secret`,
-  Demo-User entfernt). Ein bereits importiertes Realm aktualisiert `--import-realm` **nicht**
-  (dann Admin-Konsole bzw. `kcadm.sh`). Für Produktion ist eine **externe Keycloak** die robuste Wahl
-  (`OIDC_ISSUER`/`OIDC_INTERNAL_URL` darauf zeigen, `keycloak`-Profil weglassen).
+  and set `KEYCLOAK_REALM_FILE=./keycloak/realm-skriptor.local.json` in `.env`
+  (redirect URIs/web origins for the host, random secret in `secrets/oidc_client_secret`,
+  demo users removed). `--import-realm` does **not** update a realm that has already been imported
+  (in that case, use the admin console or `kcadm.sh`). For production, an **external Keycloak** is the robust choice
+  (point `OIDC_ISSUER`/`OIDC_INTERNAL_URL` at it, omit the `keycloak` profile).
 
-### Gebündelte Keycloak härten
+### Hardening the bundled Keycloak
 
-- **Produktionsmodus:** Die Keycloak startet mit `kc.sh start --optimized` aus einem lokal
-  gebauten Image (`keycloak/Dockerfile`: Versions-Pin, Datenbank, Health-Endpunkt und
-  `KC_RELATIVE_PATH` als Build-Optionen). Öffentliche URLs kommen nur aus `KC_HOSTNAME_URL`
-  (`KC_HOSTNAME_STRICT=true`), TLS endet an Caddy (`KC_HTTP_ENABLED`,
-  `KC_PROXY_HEADERS=xforwarded`), und `KC_CACHE=local` hält den einzelnen Knoten aus jedem Cluster
-  heraus; Sitzungen liegen in der Datenbank und überstehen Neustarts. Nach einer Änderung an
-  `KC_RELATIVE_PATH` oder `keycloak/Dockerfile`: `docker compose up -d --build keycloak`
-  (`docker compose pull` überspringt den Dienst). Bestehende Installationen von `start-dev`
-  wechseln ohne Migration: gleiche Keycloak-Version, gleiche Datenbank; Realm, Nutzer und
-  Sitzungen bleiben. `scripts/test-keycloak-prod.sh` baut und startet sie für Multihost und
-  Subpfad (CI).
-- **Admin-Konsole / Master-Realm:** Caddy beantwortet `…/admin/*` und `…/realms/master/*`
-  mit `403`, außer für Client-IPs aus `KC_ADMIN_ALLOW` (CIDRs, leerzeichengetrennt;
-  Default `private_ranges`) — z. B. nur das VPN-Netz der Admins. Im Subpath-Modus sieht
-  Caddy die echte Client-IP nur, wenn `TRUSTED_PROXIES` das Netz des äußeren Proxys enthält.
-  Notzugang ohne Proxy: `kcadm.sh` per `docker compose exec keycloak …`.
-  Pfade mit `;` beantwortet Caddy dort mit `400`: Keycloak vor 26.8 ignoriert
-  `;`-Pfadparameter, die der Matcher mitliest. `scripts/test-kc-admin-block.sh` prüft die
-  Sperre (CI).
-- **Brute-Force-Schutz:** das mitgelieferte Realm aktiviert ihn (temporäre Sperre ab 10
-  Fehlversuchen, 1 min steigend bis 15 min). `--import-realm` überspringt ein **bereits
-  existierendes** Realm — für Bestandsinstallationen (und immer für `master`) einmalig setzen:
+- **Production mode:** Keycloak starts with `kc.sh start --optimized` from a locally
+  built image (`keycloak/Dockerfile`: version pin, database, health endpoint and
+  `KC_RELATIVE_PATH` as build options). Public URLs come only from `KC_HOSTNAME_URL`
+  (`KC_HOSTNAME_STRICT=true`), TLS terminates at Caddy (`KC_HTTP_ENABLED`,
+  `KC_PROXY_HEADERS=xforwarded`), and `KC_CACHE=local` keeps the single node out of any
+  cluster; sessions are stored in the database and survive restarts. After a change to
+  `KC_RELATIVE_PATH` or `keycloak/Dockerfile`: `docker compose up -d --build keycloak`
+  (`docker compose pull` skips the service). Existing installations switch from `start-dev`
+  without a migration: same Keycloak version, same database; realm, users and
+  sessions remain. `scripts/test-keycloak-prod.sh` builds and starts it for multihost and
+  subpath (CI).
+- **Admin console / master realm:** Caddy answers `…/admin/*` and `…/realms/master/*`
+  with `403`, except for client IPs from `KC_ADMIN_ALLOW` (CIDRs, space-separated;
+  default `private_ranges`) — e.g. only the admins' VPN network. In subpath mode,
+  Caddy sees the real client IP only if `TRUSTED_PROXIES` contains the network of the outer proxy.
+  Emergency access without the proxy: `kcadm.sh` via `docker compose exec keycloak …`.
+  Caddy answers paths containing `;` there with `400`: Keycloak before 26.8 ignores
+  `;` path parameters, which the matcher reads as part of the path. `scripts/test-kc-admin-block.sh` checks the
+  block (CI).
+- **Brute-force protection:** the supplied realm enables it (temporary lockout after 10
+  failed attempts, 1 min rising to 15 min). `--import-realm` skips an **already
+  existing** realm — for existing installations (and always for `master`), set it once:
   ```
   docker compose exec keycloak bash -c '
     K=/opt/keycloak/bin/kcadm.sh; C="--config /tmp/kcadm.config"
@@ -250,17 +252,17 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
     done
     rm -f /tmp/kcadm.config'
   ```
-  (fragt das Keycloak-Admin-Passwort ab; Default in `secrets/keycloak_admin_password`).
-  Gesperrte Konten entsperren: Admin-Konsole → Benutzer → *Unlock* bzw.
+  (prompts for the Keycloak admin password; default in `secrets/keycloak_admin_password`).
+  Unlock locked accounts: admin console → Users → *Unlock*, or
   `$K delete attack-detection/brute-force/users -r skriptor $C`.
-- **Rollen im Token (Scope-Mapping statt *Full Scope Allowed*):** Keycloak 26.8 markiert den
-  Client-Schalter *Full Scope Allowed* als veraltet und loggt bei jeder Token-Ausgabe für einen
-  Client, der ihn noch nutzt, eine Warnung (`…TokenEndpoint.full-scope-allowed`). Das
-  mitgelieferte Realm schaltet ihn am Client `skriptor` aus und gibt per Scope-Mapping nur die
-  Realm-Rollen `skriptor-admin` und `skriptor-user` frei: Das Access-Token trägt nur noch diese
-  statt aller Rollen des Nutzers (`offline_access`, `default-roles-skriptor`, `account`-Rollen).
-  Rollen des Clients `skriptor` selbst stehen immer im Token. Bestandsrealms einmalig umstellen
-  (erst die Scope-Mappings, dann der Schalter; bricht bei einem Fehler vorher ab):
+- **Roles in the token (scope mapping instead of *Full Scope Allowed*):** Keycloak 26.8 marks the
+  client switch *Full Scope Allowed* as deprecated and, every time it issues a token for a
+  client that still uses it, logs a warning (`…TokenEndpoint.full-scope-allowed`). The
+  supplied realm turns it off on the client `skriptor` and, via scope mapping, grants only the
+  realm roles `skriptor-admin` and `skriptor-user`: the access token now carries only these
+  instead of all of the user's roles (`offline_access`, `default-roles-skriptor`, `account` roles).
+  Roles of the client `skriptor` itself are always in the token. Convert existing realms once
+  (first the scope mappings, then the switch; aborts before the switch if an error occurs):
   ```
   docker compose exec keycloak bash -c '
     set -e; K=/opt/keycloak/bin/kcadm.sh; C="--config /tmp/kcadm.config"; R="-r skriptor"
@@ -277,76 +279,76 @@ Docker-Netz nutzen (s. o.). Vor Docker Engine 28.0 konnten Hosts im selben L2-Se
     $K get clients/$CID $R $C --fields clientId,fullScopeAllowed --format csv --noquotes
     $K get clients/$CID/scope-mappings/realm $R $C --fields name --format csv --noquotes'
   ```
-  Die Ausgabe muss mit `skriptor,false` und den beiden Rollen enden; ein zweiter Lauf schadet
-  nicht. Nennen `OIDC_ADMIN_ROLES` oder `OIDC_REQUIRED_ROLES` weitere Realm-Rollen, gehören sie in
-  die `for`-Liste: Skriptor übernimmt die Rolle bei jedem SSO-Login aus dem Token, ohne
-  Scope-Mapping verlieren SSO-Admins dort ihre Admin-Rechte, und Anmeldungen ohne die Pflichtrolle
-  werden abgewiesen. Gilt ab dem nächsten ausgestellten Token; zurück mit
-  `$K update clients/$CID $R $C -s fullScopeAllowed=true`. Die eingebauten Clients `admin-cli` und
-  `security-admin-console` (Realm `master`) nicht umstellen: Keycloak nimmt sie von der Warnung
-  aus, und ohne *Full Scope Allowed* kann die Anmeldung an der Admin-Konsole scheitern.
+  The output must end with `skriptor,false` and the two roles; a second run does no
+  harm. If `OIDC_ADMIN_ROLES` or `OIDC_REQUIRED_ROLES` name further realm roles, they belong in
+  the `for` list: Skriptor takes the role from the token at every SSO login; without
+  scope mapping, SSO admins lose their admin privileges there, and sign-ins without the required role
+  are rejected. This applies from the next token issued; to revert:
+  `$K update clients/$CID $R $C -s fullScopeAllowed=true`. Do not convert the built-in clients `admin-cli` and
+  `security-admin-console` (realm `master`): Keycloak exempts them from the warning,
+  and without *Full Scope Allowed*, signing in to the admin console can fail.
 
-## TLS / Domains
+## TLS / domains
 
-Dev nutzt Caddys interne CA (`tls internal`, fest in den Caddyfiles; einen `.env`-Schalter
-dafür gibt es nicht, ein `TLS_MODE` aus älteren `.env`-Dateien wurde nie ausgewertet).
-Für Produktion in `caddy/Caddyfile`:
-- `*.localhost`-Hostnamen durch echte Domains ersetzen (`APP_HOSTNAME`, `AUTH_HOSTNAME`, `S3_HOSTNAME`).
-- `tls internal`-Zeilen entfernen → Caddy holt automatisch Let's-Encrypt-Zertifikate.
-- Im globalen Block `email <address>` setzen (ACME).
-- DNS der Domains auf den Host zeigen lassen, Ports 80/443 erreichbar.
-- **HSTS** (`HSTS_VALUE`, Default `max-age=31536000`): gilt nur für diesen Host, nicht für
-  seine Subdomains. `includeSubDomains` erst anhängen, wenn **alle** Subdomains dauerhaft HTTPS
-  sprechen. `preload` nur, wenn `APP_HOSTNAME` die Hauptdomain ist und diese bewusst in die
-  Preload-Liste der Browser (hstspreload.org) soll: Der Eintrag gilt für alle Subdomains und
-  lässt sich nur über Monate wieder entfernen. Beispiel:
-  `HSTS_VALUE="max-age=31536000; includeSubDomains; preload"`. Im Subpath-Modus gilt HSTS für
-  den **ganzen** Host, also auch für die anderen Apps hinter dem äußeren Proxy; strengere Werte
-  mit dessen Betreiber abstimmen. Danach `docker compose up -d caddy`.
+Dev uses Caddy's internal CA (`tls internal`, hard-coded in the Caddyfiles; there is no `.env` switch
+for it, and a `TLS_MODE` from older `.env` files was never evaluated).
+For production, in `caddy/Caddyfile`:
+- Replace the `*.localhost` host names with real domains (`APP_HOSTNAME`, `AUTH_HOSTNAME`, `S3_HOSTNAME`).
+- Remove the `tls internal` lines → Caddy obtains Let's Encrypt certificates automatically.
+- Set `email <address>` in the global block (ACME).
+- Point the domains' DNS at the host and make ports 80/443 reachable.
+- **HSTS** (`HSTS_VALUE`, default `max-age=31536000`): applies only to this host, not to
+  its subdomains. Only append `includeSubDomains` once **all** subdomains speak HTTPS
+  permanently. `preload` only if `APP_HOSTNAME` is the main domain and you deliberately want it on
+  the browsers' preload list (hstspreload.org): the entry applies to all subdomains and
+  can only be removed again over the course of months. Example:
+  `HSTS_VALUE="max-age=31536000; includeSubDomains; preload"`. In subpath mode, HSTS applies to
+  the **whole** host, i.e. also to the other apps behind the outer proxy; agree stricter values
+  with its operator. Then `docker compose up -d caddy`.
 
 ## Secrets
 
-- `make secrets` erzeugt starke Zufallswerte in `./secrets/` — **Verzeichnis `0700`, Dateien
-  `0644`**, gitignored. Das World-Read-Bit ist Absicht: die Container laufen als non-root
-  (uid 10001) und können bind-gemountete Secrets auf nativem Linux sonst nicht lesen
-  (`SettingsError … from SecretsSettingsSource`). Geschützt wird durch das `0700`-Verzeichnis.
-- **Vor Produktion neu erzeugen** und `secrets/oidc_client_secret` auf das echte Client-Secret setzen.
-- **Optionale Secrets** `secrets/hf_token` (Sprechererkennung) und `secrets/smtp_password`
-  (SMTP-Relay mit Anmeldung) legt `make secrets` leer an. Compose bindet `hf_token` nur in die
-  Worker ein, `smtp_password` in die Worker und die API (Freigabe-Mails im Pilotmodus); migrate und
-  maintenance bekommen keines. Alternativ stehen die Werte als `HF_TOKEN` bzw. `SMTP_PASSWORD` in
-  `.env`: ein nicht-leerer Wert dort hat Vorrang, ein leerer gilt als nicht gesetzt. Mit dem Token
-  in der Datei zusätzlich `DIARIZATION_ENABLED=true` in `.env` setzen (die API sieht den Token
-  nicht). Nach dem Ändern einer Datei die Dienste neu erzeugen, die sie nutzen
+- `make secrets` generates strong random values in `./secrets/` — **directory `0700`, files
+  `0644`**, gitignored. The world-read bit is intentional: the containers run as non-root
+  (uid 10001) and otherwise cannot read bind-mounted secrets on native Linux
+  (`SettingsError … from SecretsSettingsSource`). Protection comes from the `0700` directory.
+- **Regenerate before production** and set `secrets/oidc_client_secret` to the real client secret.
+- **Optional secrets** `secrets/hf_token` (speaker recognition) and `secrets/smtp_password`
+  (SMTP relay with authentication) are created empty by `make secrets`. Compose mounts `hf_token` only into the
+  workers, `smtp_password` into the workers and the API (approval e-mails in pilot mode); migrate and
+  maintenance get neither. Alternatively, the values can be set as `HF_TOKEN` or `SMTP_PASSWORD` in
+  `.env`: a non-empty value there takes precedence; an empty one counts as not set. With the token
+  in the file, also set `DIARIZATION_ENABLED=true` in `.env` (the API does not see the token).
+  After changing a file, recreate the services that use it
   (`docker compose up -d --force-recreate api worker`, GPU: `api worker-gpu`).
-  **Beim Update** auf diese Version muss `secrets/smtp_password` existieren, sonst starten API und
-  Worker nicht: `make secrets` ergänzt fehlende Dateien und überschreibt keine (es gibt danach die
-  Initial-Passwörter aus), oder `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
-- **MinIO:** `minio_access_key`/`minio_secret_key` sind die **Root**-Zugangsdaten; nur `minio` und
-  `minio-init` mounten sie. api, migrate, maintenance und Worker nutzen den Service-User aus
-  `minio_app_access_key`/`minio_app_secret_key` (im Container unter den Namen
-  `/run/secrets/minio_access_key|minio_secret_key`, die die App liest). Seine Policy `skriptor-app`
-  erlaubt nur Objekte in den beiden Buckets und deren Lifecycle (die Regeln setzt maintenance, siehe
-  „Aufbewahrung & Pilotmodus“): kein Admin-API, keine anderen Buckets, kein Anlegen oder Löschen
-  von Buckets. `minio-init` legt Buckets, User und Policy bei jedem `up` an bzw. aktualisiert sie;
-  schlägt ein Schritt fehl, starten api, maintenance und Worker nicht
-  (`docker compose logs minio-init`). Ist MinIO nicht erreichbar oder lehnt es die
-  Root-Zugangsdaten ab (z. B. nach neu erzeugtem `secrets/minio_secret_key` bei bestehendem
-  Datenvolume), nennt `minio-init` den Grund und gibt nach etwa 2 Minuten auf. Es bricht auch ab,
-  wenn der Service-User gesperrt ist (es entsperrt ihn nicht wieder) oder mehr Rechte als
-  `skriptor-app` hat (weitere Policies oder Gruppen; mit `mcx admin policy detach …` bzw.
-  `mcx admin group rm …` entfernen). **Beim Update** auf diese Version vor dem `up`
-  `make secrets` ausführen (ergänzt `minio_app_access_key`/`minio_app_secret_key` und überschreibt
-  nichts; `make up`/`make up-gpu` tun das selbst), sonst bricht Compose ab und die alten Container
-  laufen mit den Root-Zugangsdaten weiter. Mit Overlay-Dateien (`-f`, `COMPOSE_FILE`) prüfen, dass
-  keine die Root-Secrets wieder an api, maintenance oder Worker hängt (ein `- minio_access_key` im
-  Overlay gewinnt still), erwartet `['minio', 'minio-init']`:
+  **When updating** to this version, `secrets/smtp_password` must exist; otherwise the API and
+  worker do not start: `make secrets` adds missing files and overwrites none (it then prints the
+  initial passwords), or `touch secrets/smtp_password && chmod 644 secrets/smtp_password`.
+- **MinIO:** `minio_access_key`/`minio_secret_key` are the **root** credentials; only `minio` and
+  `minio-init` mount them. api, migrate, maintenance and the worker use the service user from
+  `minio_app_access_key`/`minio_app_secret_key` (inside the container under the names
+  `/run/secrets/minio_access_key|minio_secret_key`, which the app reads). Its policy `skriptor-app`
+  allows only objects in the two buckets and their lifecycle (maintenance sets the rules, see
+  "Retention & pilot mode"): no admin API, no other buckets, no creating or deleting
+  buckets. `minio-init` creates or updates buckets, user and policy on every `up`;
+  if a step fails, api, maintenance and the worker do not start
+  (`docker compose logs minio-init`). If MinIO is not reachable or rejects the
+  root credentials (e.g. after regenerating `secrets/minio_secret_key` with an existing
+  data volume), `minio-init` states the reason and gives up after about 2 minutes. It also aborts
+  if the service user is disabled (it does not re-enable it) or has more privileges than
+  `skriptor-app` (additional policies or groups; remove them with `mcx admin policy detach …` or
+  `mcx admin group rm …`). **When updating** to this version, run `make secrets` before the `up`
+  (adds `minio_app_access_key`/`minio_app_secret_key` and overwrites
+  nothing; `make up`/`make up-gpu` do this themselves); otherwise Compose aborts and the old containers
+  keep running with the root credentials. With overlay files (`-f`, `COMPOSE_FILE`), check that
+  none of them attaches the root secrets to api, maintenance or the worker again (a `- minio_access_key` in the
+  overlay silently wins); expected: `['minio', 'minio-init']`:
 
   ```bash
   docker compose config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; print(sorted(n for n, v in s.items() if {x["source"] for x in v.get("secrets", [])} & {"minio_access_key", "minio_secret_key"}))'
   ```
-- **MinIO direkt bedienen** (`mcx`, mit den Root-Zugangsdaten aus `minio-init`, nicht in der
-  Prozessliste):
+- **Operating MinIO directly** (`mcx`, with the root credentials from `minio-init`, not in the
+  process list):
 
   ```bash
   mcx() { docker compose run --rm --no-deps -T --entrypoint /bin/sh minio-init -c \
@@ -355,319 +357,318 @@ Für Produktion in `caddy/Caddyfile`:
   mcx admin user info local "$(cat secrets/minio_app_access_key)"   # PolicyName: skriptor-app
   mcx ilm rule ls local/uploads
   ```
-- **Service-User rotieren** (nur das Secret; ein neuer Access-Key ließe den alten User aktiv
-  zurück): `rm secrets/minio_app_secret_key && make secrets`, dann
-  `docker compose run --rm minio-init` (setzt das neue Secret) und api, maintenance und Worker neu
-  erzeugen: `docker compose up -d --no-deps --force-recreate api maintenance worker`, auf dem
-  GPU-Host `docker compose up -d --no-deps --force-recreate api maintenance worker-gpu` (ein
-  genannter Dienst startet auch außerhalb der aktiven Profile, `worker` dort also den CPU-Worker);
-  mit Profil `backup` zusätzlich `pg-backup`, das den Bucket mit demselben User liest.
-  Dazwischen schlagen Speicherzugriffe kurz fehl.
-- **Service-User kompromittiert:** sperren, neue Keys, alten User löschen. `minio-init` entsperrt
-  den alten User nicht und legt den neuen an:
+- **Rotating the service user** (only the secret; a new access key would leave the old user
+  active): `rm secrets/minio_app_secret_key && make secrets`, then
+  `docker compose run --rm minio-init` (sets the new secret), and recreate api, maintenance and
+  the worker: `docker compose up -d --no-deps --force-recreate api maintenance worker`, on the
+  GPU host `docker compose up -d --no-deps --force-recreate api maintenance worker-gpu` (a
+  service named explicitly starts even outside the active profiles, so there `worker` would start the CPU worker);
+  with profile `backup`, also `pg-backup`, which reads the bucket with the same user.
+  In between, storage accesses fail briefly.
+- **Service user compromised:** disable it, new keys, delete the old user. `minio-init` does not
+  re-enable the old user and creates the new one:
 
   ```bash
   old="$(cat secrets/minio_app_access_key)"
   mcx admin user disable local "$old"
   rm secrets/minio_app_access_key secrets/minio_app_secret_key && make secrets
   docker compose run --rm minio-init
-  docker compose up -d --no-deps --force-recreate api maintenance worker   # GPU-Host: worker-gpu; Profil backup: + pg-backup
+  docker compose up -d --no-deps --force-recreate api maintenance worker   # GPU host: worker-gpu; profile backup: + pg-backup
   mcx admin user remove local "$old"
   ```
-- **Prod-Fail-Fast:** Mit `ENVIRONMENT=prod` verweigern api, migrate und Worker den Start, wenn
-  `app_secret_key` kürzer als 32 Zeichen ist, `postgres_password`/`redis_password`/MinIO-Keys leer
-  bzw. Platzhalter sind, `COOKIE_SECURE=false` gesetzt ist oder bei `OIDC_ENABLED=true` noch das
-  öffentliche Dev-Client-Secret in `secrets/oidc_client_secret` steht. Die Meldung nennt nur
-  Feldnamen, nie Werte. **Achtung:** `app_secret_key` einer bestehenden Instanz **nicht** neu
-  erzeugen — daraus werden per HKDF getrennte Schlüssel für TOTP (gespeicherte 2FA-Secrets würden
-  unlesbar, Konten mit 2FA könnten sich nicht mehr anmelden) und CSRF-Signaturen abgeleitet.
-  Rotation aller Secrets, für diesen Schlüssel nur im Notfall:
-  [RUNBOOKS.md](RUNBOOKS.md#secrets-rotieren).
-- Für echte Secret-Verwaltung (Vault, Docker Swarm/K8s Secrets) die `secrets:`-Einträge in
-  `docker-compose.yml` auf externe Quellen umstellen.
+- **Prod fail-fast:** With `ENVIRONMENT=prod`, api, migrate and the worker refuse to start if
+  `app_secret_key` is shorter than 32 characters, `postgres_password`/`redis_password`/MinIO keys are empty
+  or placeholders, `COOKIE_SECURE=false` is set, or, with `OIDC_ENABLED=true`, the
+  public dev client secret is still in `secrets/oidc_client_secret`. The message names only
+  field names, never values. **Caution:** do **not** regenerate the `app_secret_key` of an existing
+  instance — separate keys for TOTP (stored 2FA secrets would become
+  unreadable, accounts with 2FA could no longer sign in) and CSRF signatures are derived from it via HKDF.
+  Rotation of all secrets, for this key only in an emergency:
+  [RUNBOOKS.md](RUNBOOKS.md#rotating-secrets).
+- For real secret management (Vault, Docker Swarm/K8s secrets), switch the `secrets:` entries in
+  `docker-compose.yml` to external sources.
 
-## Eingeschränkte DB-Rolle für api, Wartungsdienst und Worker (optional)
+## Restricted DB role for api, maintenance service and worker (optional)
 
-Standardmäßig verbinden sich api, `maintenance`, Worker und `migrate` als `POSTGRES_USER`. Das
-Postgres-Image legt dieses Konto als **Superuser** an, dem alle Tabellen gehören. Ist
-`POSTGRES_APP_USER` in `.env` gesetzt, verbinden sich api, `maintenance` und Worker (auch
-`docker compose exec api python -m app.manage …` und die `make`-Befehle für Aufbewahrung und
-Löschjournal) stattdessen als eigene Rolle, die nur Zeilen lesen und schreiben darf (`SELECT`,
-`INSERT`, `UPDATE`, `DELETE`): kein DDL, kein `TRUNCATE`, keine Superuser-Rechte wie
-`COPY … TO PROGRAM` oder das Lesen von Serverdateien, `alembic_version` nur lesend. Mehr brauchen
-Löschläufe, Pseudonymisierung und Löschjournal nicht. Das Owner-Passwort liegt dann nicht mehr in
-diesen Containern. `migrate` und `pg-backup` bleiben Owner: Nach jedem `alembic upgrade` legt
-`migrate` die Rolle an bzw. setzt ihr Passwort und ihre Rechte neu, in derselben Transaktion wie die
-Migrationen (`app/db_roles.py`). Das gilt auch für bestehende Volumes, denn die Init-Skripte des
-Images laufen nur bei leerem Datenverzeichnis.
+By default, api, `maintenance`, the worker and `migrate` connect as `POSTGRES_USER`. The
+Postgres image creates this account as a **superuser** that owns all tables. If
+`POSTGRES_APP_USER` is set in `.env`, api, `maintenance` and the worker (including
+`docker compose exec api python -m app.manage …` and the `make` commands for retention and the
+erasure journal) instead connect as a separate role that may only read and write rows (`SELECT`,
+`INSERT`, `UPDATE`, `DELETE`): no DDL, no `TRUNCATE`, no superuser privileges such as
+`COPY … TO PROGRAM` or reading server files, `alembic_version` read-only. Deletion runs,
+pseudonymisation and the erasure journal need nothing more. The owner password is then no longer in
+these containers. `migrate` and `pg-backup` remain owner: after every `alembic upgrade`,
+`migrate` creates the role or resets its password and privileges, in the same transaction as the
+migrations (`app/db_roles.py`). This also applies to existing volumes, because the image's init scripts
+only run when the data directory is empty.
 
 ```bash
-make secrets                                  # legt nur das fehlende secrets/postgres_app_password an
+make secrets                                  # creates only the missing secrets/postgres_app_password
 echo 'POSTGRES_APP_USER=skriptor_app' >> .env
-docker compose up -d                          # migrate legt die Rolle an, die Dienste verbinden neu
+docker compose up -d                          # migrate creates the role, the services reconnect
 docker compose exec postgres psql -U <POSTGRES_USER> -d <POSTGRES_DB> \
-  -c '\du skriptor_app' -c '\dp audit_events'  # skriptor_app=arwd, keine Attribute
+  -c '\du skriptor_app' -c '\dp audit_events'  # skriptor_app=arwd, no attributes
 ```
 
-- **Voraussetzungen:** Der Rollenname besteht aus Kleinbuchstaben, Ziffern und `_`, beginnt nicht
-  mit `pg_` und unterscheidet sich von `POSTGRES_USER`. Das Passwort hat mindestens 16 Zeichen
-  (`make secrets`: 64 Hex-Zeichen). Eine schon vorhandene Rolle dieses Namens darf weder
-  Superuser sein noch weitere Attribute oder Rollenmitgliedschaften haben. Sonst bricht `migrate`
-  ab (die Migrationen werden zurückgerollt), und api, `maintenance` und Worker starten nicht.
-- **Passwort rotieren:** `secrets/postgres_app_password` ersetzen, dann
-  `docker compose run --rm migrate` und
+- **Requirements:** The role name consists of lower-case letters, digits and `_`, does not start
+  with `pg_` and differs from `POSTGRES_USER`. The password has at least 16 characters
+  (`make secrets`: 64 hex characters). An existing role of this name must neither be a
+  superuser nor have further attributes or role memberships. Otherwise `migrate` aborts
+  (the migrations are rolled back), and api, `maintenance` and the worker do not start.
+- **Rotating the password:** replace `secrets/postgres_app_password`, then
+  `docker compose run --rm migrate` and
   `docker compose up -d --force-recreate api maintenance worker` (GPU: `worker-gpu`).
-- **Zurück zum Owner:** `POSTGRES_APP_USER` aus `.env` entfernen und `docker compose up -d`. Die Rolle
-  kann bleiben; entfernen als Owner mit `DROP OWNED BY skriptor_app; DROP ROLE skriptor_app;`.
-- **Restore:** `pg_dump` enthält keine Rollen. Auf einem frischen Cluster fehlt die Rolle, und
-  `pg_restore --exit-on-error` bräche bei `GRANT … TO skriptor_app` ab; ein Dump von vor der
-  Umstellung enthält gar keine Rechte für die Rolle. Deshalb in Schritt 3 von „Restore“ (Abschnitt
-  „Backups“) `pg_restore` zusätzlich `--no-privileges` geben; das anschließende
-  `docker compose run --rm migrate` legt Rolle und Rechte neu an.
-- **Grenzen:** Die Rolle liest und ändert weiterhin alle Zeilen der App, also Konten (auch
-  `app_role`), Jobs und das Audit-Log (`audit_events`, auch `UPDATE`/`DELETE`). Sie verhindert
-  Superuser-Missbrauch und Schemaänderungen aus einer kompromittierten api, einem kompromittierten
-  Wartungsdienst oder Worker, nicht die Manipulation von App-Daten.
+- **Back to the owner:** remove `POSTGRES_APP_USER` from `.env` and run `docker compose up -d`. The role
+  can stay; remove it as the owner with `DROP OWNED BY skriptor_app; DROP ROLE skriptor_app;`.
+- **Restore:** `pg_dump` contains no roles. On a fresh cluster the role is missing, and
+  `pg_restore --exit-on-error` would abort at `GRANT … TO skriptor_app`; a dump from before the
+  switch contains no privileges for the role at all. Therefore, in step 3 of "Restore" (section
+  "Backups"), also pass `--no-privileges` to `pg_restore`; the subsequent
+  `docker compose run --rm migrate` recreates the role and privileges.
+- **Limits:** The role still reads and changes all of the app's rows, i.e. accounts (including
+  `app_role`), jobs and the audit log (`audit_events`, including `UPDATE`/`DELETE`). It prevents
+  superuser abuse and schema changes from a compromised api, a compromised
+  maintenance service or worker, not the manipulation of app data.
 
-## Image-Pinning
+## Image pinning
 
-Fremd-Images sind als **Tag + Multi-Arch-Index-Digest** gepinnt (`name:tag@sha256:…`), in
-`docker-compose.yml` und in den `FROM`-Zeilen von `backend/Dockerfile`, `frontend/Dockerfile`,
-`backup/Dockerfile`, `minio/Dockerfile` und `keycloak/Dockerfile`, dazu das BuildKit-Frontend in
-der `# syntax=`-Zeile von `backend/Dockerfile`.
-Docker lädt nach dem Digest (gleiches Pin für amd64 und arm64); der Tag nennt die Version.
-Dependabot hebt Tag und Digest gemeinsam an und schlägt auch einen neuen Digest vor, wenn ein
-Tag mit Basis-Sicherheitsupdates neu gebaut wurde. Manuell bleiben: Majors, Python-Minors,
-Prometheus außerhalb der LTS-Linie, das BuildKit-Frontend `docker/dockerfile` (Dependabot liest
-die `# syntax=`-Zeile nicht) und der BuildKit-Daemon, mit dem die CI die Images baut
-(`driver-opts: image=moby/buildkit:…` in `.github/workflows/ci.yml`; Digest eines Releases, das
-mindestens 7 Tage alt ist, per `docker buildx imagetools inspect moby/buildkit:vX.Y.Z`). Die CI
-(`scripts/check-image-pins.py`) lehnt Fremd-Images ohne Digest ab: Compose-Images, die kein
-Compose-Dienst selbst baut, die `# syntax=`-Zeile und jedes Image, das ein Dockerfile nennt
-(`FROM`, `COPY --from`, `RUN --mount=…,from=…`). Als Build-Stage gilt nur ein Name, den ein
-vorheriges `FROM … AS` deklariert; ein nackter Name wie `redis` ist ein Image.
+Third-party images are pinned as **tag + multi-arch index digest** (`name:tag@sha256:…`), in
+`docker-compose.yml` and in the `FROM` lines of `backend/Dockerfile`, `frontend/Dockerfile`,
+`backup/Dockerfile`, `minio/Dockerfile` and `keycloak/Dockerfile`, plus the BuildKit frontend in
+the `# syntax=` line of `backend/Dockerfile`.
+Docker pulls by digest (same pin for amd64 and arm64); the tag names the version.
+Dependabot bumps tag and digest together and also proposes a new digest when a
+tag has been rebuilt with base security updates. These remain manual: majors, Python minors,
+Prometheus outside the LTS line, the BuildKit frontend `docker/dockerfile` (Dependabot does not read
+the `# syntax=` line) and the BuildKit daemon with which the CI builds the images
+(`driver-opts: image=moby/buildkit:…` in `.github/workflows/ci.yml`; the digest of a release that is
+at least 7 days old, via `docker buildx imagetools inspect moby/buildkit:vX.Y.Z`). The CI
+(`scripts/check-image-pins.py`) rejects third-party images without a digest: Compose images that no
+Compose service builds itself, the `# syntax=` line and every image a Dockerfile names
+(`FROM`, `COPY --from`, `RUN --mount=…,from=…`). Only a name that a
+preceding `FROM … AS` declares counts as a build stage; a bare name such as `redis` is an image.
 
-Die eigenen Images (`skriptor/api`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
-`skriptor/frontend`, `skriptor/backup`, `skriptor/minio`) baut Compose immer aus dem Quellcode
-und lädt sie nie
-(`pull_policy: build`). Der Name `skriptor/…` zeigt auf Docker Hub, der Namensraum `skriptor`
-dort gehört nicht zu diesem Projekt: Ohne die Einstellung würde `docker compose pull` (und `up`,
-solange das Image lokal fehlt) ein fremdes Image dieses Namens laden und mit den Secrets starten.
-Folgen:
+Compose always builds the self-built images (`skriptor/api`, `skriptor/worker-cpu`, `skriptor/worker-gpu`,
+`skriptor/frontend`, `skriptor/backup`, `skriptor/minio`) from the source code
+and never pulls them
+(`pull_policy: build`). The name `skriptor/…` points to Docker Hub, and the `skriptor` namespace
+there does not belong to this project: without this setting, `docker compose pull` (and `up`,
+as long as the image is missing locally) would pull a third-party image of this name and start it with the secrets.
+Consequences:
 
-- `docker compose pull` meldet diese Dienste als `Skipped` und lädt nur die Fremd-Images.
-- Jedes `docker compose up` und `docker compose run` baut sie neu, wie `--build` (das `make up`
-  ohnehin setzt). Aus dem Build-Cache dauert das Sekunden; nach `docker builder prune` baut der
-  GPU-Worker auch CTranslate2 neu. `--no-build` startet mit den vorhandenen Images, ohne zu bauen
-  (so startet der Rollback unter „Updates & Rollback“ die Images des alten Tags).
-- `--pull always` an `up` oder `run` ohne `--build` hebt `pull_policy` auf und lädt die
-  `skriptor/*`-Images doch von Docker Hub: nicht verwenden.
-- Die gebündelte Keycloak (`keycloak/Dockerfile`) hat keinen Image-Namen, Compose lädt sie also
-  ebenfalls nie. Sie hat bewusst kein `pull_policy: build`: Ein `up` ohne `--build` behält ihr
-  gebautes Image, eine angehobene Keycloak-Version (irreversible Schema-Migration) startet erst
-  mit `--build` (s. u.).
+- `docker compose pull` reports these services as `Skipped` and pulls only the third-party images.
+- Every `docker compose up` and `docker compose run` rebuilds them, like `--build` (which `make up`
+  sets anyway). From the build cache this takes seconds; after `docker builder prune`, the
+  GPU worker also rebuilds CTranslate2. `--no-build` starts with the existing images without building
+  (this is how the rollback under "Updates & rollback" starts the images of the old tag).
+- `--pull always` on `up` or `run` without `--build` overrides `pull_policy` and pulls the
+  `skriptor/*` images from Docker Hub after all: do not use it.
+- The bundled Keycloak (`keycloak/Dockerfile`) has no image name, so Compose never pulls it
+  either. It deliberately has no `pull_policy: build`: an `up` without `--build` keeps its
+  built image; a bumped Keycloak version (irreversible schema migration) only starts
+  with `--build` (see below).
 
-Von Hand erneuern (Tag und Digest immer gemeinsam ändern, die drei `postgres`-Pins gleich halten):
+Renewing by hand (always change tag and digest together, keep the three `postgres` pins identical):
 
 ```bash
-docker buildx imagetools inspect postgres:17.12-alpine          # linux/amd64 und linux/arm64?
+docker buildx imagetools inspect postgres:17.12-alpine          # linux/amd64 and linux/arm64?
 docker buildx imagetools inspect postgres:17.12-alpine --format '{{.Manifest.Digest}}'
 ```
 
-Per Digest geladene Images erscheinen in `docker images` ohne Tag (`<none>`): zwischen
-`docker compose pull` und `up` kein `docker image prune` laufen lassen.
+Images pulled by digest appear in `docker images` without a tag (`<none>`): do not run
+`docker image prune` between `docker compose pull` and `up`.
 
-Caddy vor 2.11.6 kennt die `timeouts`-Optionen der Caddyfiles nicht: Ein Caddy-Rückweg auf
-eine ältere Version braucht auch die Caddyfiles dieses Stands.
+Caddy before 2.11.6 does not know the `timeouts` options of the Caddyfiles: rolling Caddy back to
+an older version also requires the Caddyfiles of that version.
 
-Minor-/Patch-Updates von Postgres und Redis laufen in-place, ohne Dump/Restore. **Keycloak**
-migriert beim ersten Start einer neuen Version sein Datenbankschema und die Realm-Daten
-irreversibel, auch bei Patch-Versionen (26.8.2: neuer Client-Scope `kc-admin-api` in jedem Realm,
-ohne den die Admin-REST-API ein Token ablehnt; `kcadm.sh` über `admin-cli` wie in dieser Anleitung
-bekommt ihn automatisch, eigene Clients für die Admin-API brauchen ihn). Vorher sichern:
+Minor/patch updates of Postgres and Redis run in place, without dump/restore. **Keycloak**
+irreversibly migrates its database schema and the realm data at the first start of a new version,
+even for patch versions (26.8.2: new client scope `kc-admin-api` in every realm,
+without which the admin REST API rejects a token; `kcadm.sh` via `admin-cli` as in this guide
+gets it automatically; your own clients for the admin API need it). Back up first:
 
 ```bash
 docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
 ```
 
-Die Version steht in der `FROM`-Zeile von `keycloak/Dockerfile`; nach dem Anheben
-`docker compose up -d --build keycloak` (ein `up` ohne `--build` behält das gebaute Image).
+The version is in the `FROM` line of `keycloak/Dockerfile`; after bumping it,
+`docker compose up -d --build keycloak` (an `up` without `--build` keeps the built image).
 
-Das Image allein zurückzusetzen reicht **nicht**: Die alte Version startet auf dem migrierten
-Schema scheinbar gesund, der Login endet aber mit HTTP 500. Rückweg nur mit dem Dump (Änderungen
-seit dem Upgrade gehen verloren):
+Resetting the image alone is **not** enough: the old version appears to start healthy on the migrated
+schema, but sign-in ends with HTTP 500. The way back is only via the dump (changes
+since the upgrade are lost):
 
 ```bash
 docker compose stop keycloak
 docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP=1 \
   -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
 docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error < kc-<datum>.dump
-# alte FROM-Zeile in keycloak/Dockerfile wiederherstellen, dann:
+# restore the old FROM line in keycloak/Dockerfile, then:
 docker compose up -d --build keycloak
 ```
 
-Danach die Login-Seite aufrufen; `docker compose logs keycloak` darf kein
-`Possibly incorrect state of migration` enthalten.
+Then open the sign-in page; `docker compose logs keycloak` must not contain
+`Possibly incorrect state of migration`.
 
-### Sicherheitsupdates beim Neubau
+### Security updates on rebuild
 
-`backend/Dockerfile` (api, CPU-Worker), `frontend/Dockerfile`, `backup/Dockerfile` und
-`minio/Dockerfile` (`minio`, `minio-init`) spielen beim Build die Debian- bzw.
-Alpine-Sicherheitsupdates ein, die im gepinnten Basis-Image noch fehlen
-(`apt-get upgrade`, `apk upgrade`). Docker legt diese Schicht in den Build-Cache: Jedes spätere
-`docker compose up`, `run` oder `build` (auch `make up`) nimmt sie von dort, solange sich
-Basis-Image und Build-Argument nicht ändern, und bringt **keine** neueren Pakete. Die CI baut die
-Schicht bei jedem Lauf neu (Build-Argument `OS_UPGRADE_CACHE_BUST` = Run-ID) und prüft die Images
-mit Trivy.
+`backend/Dockerfile` (api, CPU worker), `frontend/Dockerfile`, `backup/Dockerfile` and
+`minio/Dockerfile` (`minio`, `minio-init`) apply, during the build, the Debian or
+Alpine security updates that are still missing in the pinned base image
+(`apt-get upgrade`, `apk upgrade`). Docker puts this layer into the build cache: every later
+`docker compose up`, `run` or `build` (including `make up`) takes it from there as long as the
+base image and build argument do not change, and brings **no** newer packages. The CI rebuilds the
+layer on every run (build argument `OS_UPGRADE_CACHE_BUST` = run ID) and scans the images
+with Trivy.
 
-Frische Updates holen: in der `.env` `OS_UPGRADE_CACHE_BUST` auf einen neuen Wert setzen (z. B.
-das Datum, `OS_UPGRADE_CACHE_BUST=2026-12-04`), dann wie bei jedem Update (Worker vorher drainen,
-„Updates und Neustarts ohne Jobverlust (Drain)“):
+To fetch fresh updates: set `OS_UPGRADE_CACHE_BUST` in `.env` to a new value (e.g.
+the date, `OS_UPGRADE_CACHE_BUST=2026-12-04`), then proceed as with every update (drain the worker first,
+"Updates and restarts without losing jobs (Drain)"):
 
 ```bash
 docker compose up -d --build
 ```
 
-- **Der Wert bleibt in der `.env`.** Compose baut die eigenen Images bei jedem `up` und `run`
-  neu (`pull_policy: build`); ohne den Wert (Default `0`) nähme es wieder die alte Schicht aus dem
-  Cache. Ein einmaliges `docker compose build --build-arg OS_UPGRADE_CACHE_BUST=…` hält deshalb
-  nur bis zum nächsten `up`.
-- Neu gebaut werden die Upgrade-Schicht und alles danach (im api-Image auch die
-  Python-Abhängigkeiten, im CPU-Worker torch und der ML-Stack), der Rest kommt aus dem Cache.
-- Die neuen Images ersetzen die unter dem aktuellen `IMAGE_TAG`; der Quellstand ist derselbe. Wer
-  die bisherigen für einen Rollback behalten will, setzt zugleich einen neuen `IMAGE_TAG` („Updates
-  & Rollback“).
-- Alternative: `docker compose build --no-cache`, dann `docker compose up -d`. Das baut alle aktiven
-  Images ohne Cache neu und bleibt danach im Cache, dauert aber länger (mit dem GPU-Worker auch
+- **The value stays in `.env`.** Compose rebuilds the self-built images on every `up` and `run`
+  (`pull_policy: build`); without the value (default `0`), it would take the old layer from the
+  cache again. A one-off `docker compose build --build-arg OS_UPGRADE_CACHE_BUST=…` therefore only lasts
+  until the next `up`.
+- The upgrade layer and everything after it are rebuilt (in the api image also the
+  Python dependencies, in the CPU worker torch and the ML stack); the rest comes from the cache.
+- The new images replace those under the current `IMAGE_TAG`; the source revision is the same. If you
+  want to keep the previous ones for a rollback, set a new `IMAGE_TAG` at the same time ("Updates
+  & rollback").
+- Alternative: `docker compose build --no-cache`, then `docker compose up -d`. This rebuilds all active
+  images without the cache, and they stay in the cache afterwards, but it takes longer (with the GPU worker also
   CTranslate2).
-- Der GPU-Worker (`backend/Dockerfile.gpu`) hat keine Upgrade-Schicht; sein Basis-Image (NGC)
-  wird von Hand angehoben (docs/GPU.md), seine apt-Schichten erneuert nur `--no-cache`. Die
-  gebündelte Keycloak hat keinen Paketmanager; Keycloak veröffentlicht Neubauten mit
-  Basis-Updates als Tag `X.Y.Z-N`, die Dependabot vorschlägt. Die übrigen Fremd-Images laufen
-  unverändert; ihre Updates kommen als neue Tags bzw. Digests über Dependabot (Postgres, Redis,
-  Caddy, Prometheus). MinIO-Server und -Client kommen als Alpine-Pakete mit der Upgrade-Schicht
-  von `minio/Dockerfile`; ein neuer Alpine-Build von MinIO erreicht den Host also mit einem neuen
+- The GPU worker (`backend/Dockerfile.gpu`) has no upgrade layer; its base image (NGC)
+  is bumped by hand (docs/GPU.md), and only `--no-cache` renews its apt layers. The
+  bundled Keycloak has no package manager; Keycloak publishes rebuilds with
+  base updates as tag `X.Y.Z-N`, which Dependabot proposes. The other third-party images run
+  unchanged; their updates arrive as new tags or digests via Dependabot (Postgres, Redis,
+  Caddy, Prometheus). MinIO server and client come as Alpine packages with the upgrade layer
+  of `minio/Dockerfile`; a new Alpine build of MinIO therefore reaches the host with a new
   `OS_UPGRADE_CACHE_BUST`.
 
-## Updates & Rollback
+## Updates & rollback
 
-Die selbst gebauten Images `skriptor/api` (auch für `migrate` und `maintenance`),
-`skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend`, `skriptor/backup` und
-`skriptor/minio` (auch für `minio-init`) tragen
-gemeinsam den Tag `IMAGE_TAG`; ohne Eintrag in `.env` ist das die Release-Version aus
-`docker-compose.yml`. Die gebündelte Keycloak (`keycloak/Dockerfile`) baut Compose dagegen
-ohne `IMAGE_TAG` als `skriptor-keycloak`; ein Rollback baut sie aus dem alten Stand neu, wenn
-sich Keycloak geändert hat (Schritt 4). Wird ein Update unter einem
-**neuen** Tag gebaut, bleiben die Images des Vorgängers liegen, und ein Rollback schaltet nur den
-Tag zurück, ohne Neubau (wichtig für das GPU-Image). Der Tag-Name ändert den Build-Cache nicht:
-Neu gebaut wird nur, was sich am Quellstand oder an `OS_UPGRADE_CACHE_BUST` („Sicherheitsupdates
-beim Neubau“) geändert hat. Ein `up` ohne `--no-build` nach einem Rollback baut mit einem neueren
-Wert also api-, CPU-Worker-, Frontend-, Backup- und MinIO-Image des alten Tags neu (den GPU-Worker
-nicht).
+The self-built images `skriptor/api` (also used for `migrate` and `maintenance`),
+`skriptor/worker-cpu`, `skriptor/worker-gpu`, `skriptor/frontend`, `skriptor/backup` and
+`skriptor/minio` (also used for `minio-init`) share
+the tag `IMAGE_TAG`; without an entry in `.env`, this is the release version from
+`docker-compose.yml`. Compose, by contrast, builds the bundled Keycloak (`keycloak/Dockerfile`)
+without `IMAGE_TAG` as `skriptor-keycloak`; a rollback rebuilds it from the old version if
+Keycloak has changed (step 4). If an update is built under a
+**new** tag, the predecessor's images stay in place, and a rollback only switches the
+tag back, without a rebuild (important for the GPU image). The tag name does not change the build cache:
+only what has changed in the source revision or in `OS_UPGRADE_CACHE_BUST` ("Security updates
+on rebuild") is rebuilt. An `up` without `--no-build` after a rollback with a newer
+value therefore rebuilds the api, CPU worker, frontend, backup and MinIO images of the old tag (not the GPU worker).
 
-- **Tag-Schema:** für ein Release die Version (Zeile `IMAGE_TAG` in `.env` löschen), für
-  Zwischenstände Version plus Commit, z. B. `0.2.0-1a2b3c4` (`git rev-parse --short HEAD`). Ohne
-  eigenen Tag überschreibt ein Zwischenstand die Images des Releases, auf dem er aufbaut.
-- **`IMAGE_TAG` gehört in die `.env`**, nicht nur in die Shell: Jeder spätere Aufruf
-  (`docker compose up`, `run --rm migrate`, `make migrate`) muss denselben Tag auflösen, sonst
-  baut und startet er die Images unter dem Default-Tag (`pull_policy: build`, „Image-Pinning“) und
-  überschreibt dabei die des Releases. Umgekehrt hat ein in der Shell exportiertes
-  `IMAGE_TAG` Vorrang vor der `.env` (`unset IMAGE_TAG`). Eine `image:`-Zeile für diese Dienste
-  in einem `docker-compose.override.yml` setzt `IMAGE_TAG` ebenfalls außer Kraft.
-  `docker compose config --images` zeigt die Images, die Compose tatsächlich verwendet.
-- **Zwischen `git pull` und dem neuen `IMAGE_TAG`** kein `docker compose up` oder `run` ohne
-  `--no-build`: Compose baut die eigenen Images bei jedem Aufruf und würde den neuen Stand unter dem
-  alten Tag bauen, also die Images für einen Rollback überschreiben.
-- In Ständen ohne `IMAGE_TAG` (bis einschließlich 0.2.0) steht der Tag fest in
-  `docker-compose.yml`. Ein Rollback auf sie läuft genauso, `IMAGE_TAG` wirkt dort nur nicht.
+- **Tag scheme:** for a release, the version (delete the `IMAGE_TAG` line in `.env`); for
+  interim builds, version plus commit, e.g. `0.2.0-1a2b3c4` (`git rev-parse --short HEAD`). Without
+  its own tag, an interim build overwrites the images of the release it is based on.
+- **`IMAGE_TAG` belongs in `.env`**, not only in the shell: every later call
+  (`docker compose up`, `run --rm migrate`, `make migrate`) must resolve the same tag; otherwise
+  it builds and starts the images under the default tag (`pull_policy: build`, "Image pinning") and
+  overwrites those of the release in the process. Conversely, an `IMAGE_TAG` exported in the
+  shell takes precedence over `.env` (`unset IMAGE_TAG`). An `image:` line for these services
+  in a `docker-compose.override.yml` also overrides `IMAGE_TAG`.
+  `docker compose config --images` shows the images that Compose actually uses.
+- **Between `git pull` and the new `IMAGE_TAG`**, no `docker compose up` or `run` without
+  `--no-build`: Compose builds the self-built images on every call and would build the new version under the
+  old tag, i.e. overwrite the images for a rollback.
+- In versions without `IMAGE_TAG` (up to and including 0.2.0), the tag is hard-coded in
+  `docker-compose.yml`. A rollback to them works the same way; `IMAGE_TAG` just has no effect there.
 
-Update (die Werte mit `->` für einen Rollback notieren):
+Update (note the values marked `->` for a rollback):
 
 ```bash
 git rev-parse --short HEAD                                    # -> OLD_REF
-docker compose ps -a --format '{{.Image}}' | grep '^skriptor/' | sort -u   # -> OLD_TAG (nach ':')
-docker compose run --rm migrate alembic current               # -> OLD_REV (nur die ID, z. B. 0002)
-# Dumps beider Datenbanken; unverschlüsselt mit personenbezogenen Daten, daher 0700 und
-# nicht in ./backups (dessen verschlüsselte Sätze außer Haus kopiert werden dürfen):
+docker compose ps -a --format '{{.Image}}' | grep '^skriptor/' | sort -u   # -> OLD_TAG (after ':')
+docker compose run --rm migrate alembic current               # -> OLD_REV (only the ID, e.g. 0002)
+# dumps of both databases; unencrypted with personal data, hence 0700 and
+# not in ./backups (whose encrypted sets may be copied off-site):
 install -d -m 700 backups-pre-update
 D=backups-pre-update/$(date +%Y%m%d-%H%M%S); echo "$D"        # -> DUMP
 docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c' \
   > "$D-app.dump"
 docker compose exec -T keycloak-db pg_dump -U keycloak -d keycloak -F c \
-  > "$D-kc.dump"                                              # nur mit keycloak-Profil
-ls -l "$D"-*.dump                                             # keine Datei mit 0 Byte
-git checkout main && git pull                                 # Release: danach git checkout v<Version>
-# .env: IMAGE_TAG=<neuer Tag> (Release: Zeile löschen). Der Tag darf noch nicht existieren:
+  > "$D-kc.dump"                                              # only with the keycloak profile
+ls -l "$D"-*.dump                                             # no file with 0 bytes
+git checkout main && git pull                                 # release: then git checkout v<Version>
+# .env: IMAGE_TAG=<new tag> (release: delete the line). The tag must not exist yet:
 for i in $(docker compose config --images | grep '^skriptor/' | sort -u); do
-  docker image inspect "$i" >/dev/null 2>&1 && echo "SCHON VORHANDEN: $i"
+  docker image inspect "$i" >/dev/null 2>&1 && echo "ALREADY EXISTS: $i"
 done
-# Worker drainen, sonst bleibt die API bis zum Ende des laufenden Auftrags aus
-# („Updates und Neustarts ohne Jobverlust (Drain)“, Schritte 1 und 2)
+# drain the worker; otherwise the API stays down until the running job ends
+# ("Updates and restarts without losing jobs (Drain)", steps 1 and 2)
 docker compose up -d --build
-docker compose restart caddy                                  # Caddyfiles des neuen Stands laden
-docker image ls 'skriptor/*'                                  # alter und neuer Tag nebeneinander
+docker compose restart caddy                                  # load the Caddyfiles of the new version
+docker image ls 'skriptor/*'                                  # old and new tag side by side
 ```
 
-Den Keycloak-Dump bei aktivem `keycloak`-Profil vor **jedem** Update ziehen: Ob sich das
-Keycloak-Image ändert, zeigt erst der neue Stand, und `up` startet die neue Version sofort, die ihr
-Schema dabei irreversibel migriert („Image-Pinning“). Die Dumps sind, anders als die Sätze des
-Profils `backup`, unverschlüsselt: Ein Rollback soll ohne den privaten age-Schlüssel gehen, der
-nicht auf dem Server liegt. Deshalb liegen sie in `backups-pre-update/` (gitignoriert), außerhalb
-von `./backups`, dessen Rotation sie nicht erfasst und das eine Kopie außer Haus unverändert
-übernehmen darf. Der Zeitstempel im Namen verhindert, dass ein zweites Update am selben Tag den Dump
-überschreibt. Caddy liest die Caddyfiles (Bind-Mount) nur
-beim Start, und Compose startet ihn nicht neu, wenn sich nur `api` oder `frontend` ändern; daher
-der Neustart.
+With the `keycloak` profile active, take the Keycloak dump before **every** update: only the new
+version shows whether the Keycloak image changes, and `up` starts the new version immediately, which
+irreversibly migrates its schema in the process ("Image pinning"). Unlike the sets of the
+`backup` profile, the dumps are unencrypted: a rollback should work without the private age key, which
+is not stored on the server. That is why they are in `backups-pre-update/` (gitignored), outside
+`./backups`, whose rotation does not cover them and which may be copied off-site
+unchanged. The timestamp in the name prevents a second update on the same day from overwriting the dump.
+Caddy reads the Caddyfiles (bind mount) only
+at start-up, and Compose does not restart it if only `api` or `frontend` change; hence
+the restart.
 
-Rollback ohne Neubau:
+Rollback without a rebuild:
 
 ```bash
-OLD_REF=<…> OLD_TAG=<…> OLD_REV=<…> DUMP=<…>                 # die notierten Werte
-# 1. Prüfen, bevor etwas gestoppt ist:
-git status --porcelain --untracked-files=no                   # muss leer sein, s. u.
+OLD_REF=<…> OLD_TAG=<…> OLD_REV=<…> DUMP=<…>                 # the noted values
+# 1. Check before anything is stopped:
+git status --porcelain --untracked-files=no                   # must be empty, see below
 for i in $(docker compose config --images | grep '^skriptor/' | cut -d: -f1 | sort -u); do
-  docker image inspect "$i:$OLD_TAG" >/dev/null || echo "FEHLT: $i:$OLD_TAG"   # dann abbrechen
+  docker image inspect "$i:$OLD_TAG" >/dev/null || echo "MISSING: $i:$OLD_TAG"   # then abort
 done
 git diff "$OLD_REF" -- docker-compose.yml keycloak/Dockerfile \
-  | grep '^[-+].*keycloak/keycloak:'                          # Treffer: Schritt 3 und 4
-ls -l "$DUMP"-*.dump                                          # für Schritt 3 und den Notweg (s. u.)
-# 2. Nur wenn `alembic current` nicht OLD_REV zeigt: mit dem NEUEN Image zurückführen
-#    (laufende Aufträge vorher drainen, s. „Drain“)
+  | grep '^[-+].*keycloak/keycloak:'                          # match: steps 3 and 4
+ls -l "$DUMP"-*.dump                                          # for step 3 and the emergency path (see below)
+# 2. Only if `alembic current` does not show OLD_REV: downgrade with the NEW image
+#    (drain running jobs first, see "Drain")
 docker compose run --rm migrate alembic current
 docker compose stop api maintenance worker worker-gpu
 docker compose run --rm migrate alembic downgrade "$OLD_REV"
-# 3. Nur mit keycloak-Profil und Treffer in Schritt 1: Keycloak-Dump von vor dem Update einspielen
+# 3. Only with the keycloak profile and a match in step 1: restore the Keycloak dump from before the update
 docker compose stop keycloak
 docker compose exec -T keycloak-db psql -U keycloak -d postgres -v ON_ERROR_STOP=1 \
   -c 'DROP DATABASE keycloak WITH (FORCE)' -c 'CREATE DATABASE keycloak OWNER keycloak'
 docker compose exec -T keycloak-db pg_restore -U keycloak -d keycloak --exit-on-error \
   < "$DUMP-kc.dump"
-# 4. Alten Stand auschecken, Tag zurückschalten, ohne Build der App-Images starten
+# 4. Check out the old version, switch the tag back, start without building the app images
 git checkout "$OLD_REF"
-# .env: IMAGE_TAG=<OLD_TAG> (Stände bis 0.2.0: ohne Wirkung, Tag fest in docker-compose.yml)
-docker compose build keycloak                     # nur mit keycloak-Profil und Treffer in Schritt 1
+# .env: IMAGE_TAG=<OLD_TAG> (versions up to 0.2.0: no effect, tag hard-coded in docker-compose.yml)
+docker compose build keycloak                     # only with the keycloak profile and a match in step 1
 docker compose up -d --no-build
 docker compose restart caddy
 ```
 
-`--no-build` verhindert, dass Compose die eigenen Images aus dem gerade ausgecheckten Quellstand
-unter dem alten Tag neu baut; ohne den Schalter baut Compose sie neu (Stände mit
-`pull_policy: build`, „Image-Pinning“) bzw. versucht bei einem fehlenden Image zuerst einen Pull aus
-der Registry (ältere Stände wie 0.2.0). Mit dem Schalter bricht `up` bei einem fehlenden Image ab (Compose v5:
-`No such image`), ältere Compose-Versionen können vorher einen Pull versuchen. Schritt 1 findet
-fehlende Images deshalb, bevor etwas gestoppt ist. Compose-Datei und Caddyfiles kommen aus dem
-Arbeitsverzeichnis und gehören deshalb mit zum Rollback. Ohne Git auf dem Server (kopierter Stand)
-die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `backups/` und
-`backups-pre-update/` bleiben, wie sie sind.
+`--no-build` prevents Compose from rebuilding the self-built images from the source revision just checked out
+under the old tag; without the flag, Compose rebuilds them (versions with
+`pull_policy: build`, "Image pinning") or, if an image is missing, first tries a pull from
+the registry (older versions such as 0.2.0). With the flag, `up` aborts if an image is missing (Compose v5:
+`No such image`); older Compose versions may try a pull first. That is why step 1 finds
+missing images before anything is stopped. The Compose file and the Caddyfiles come from the
+working directory and are therefore part of the rollback. Without Git on the server (copied version),
+keep the files of the old version and copy them back; `.env`, `secrets/`, `backups/` and
+`backups-pre-update/` stay as they are.
 
-- **Lokale Änderungen** an versionierten Dateien (z. B. `caddy/Caddyfile`, „TLS / Domains“) zeigt
-  `git status` in Schritt 1. Vor Schritt 2 mit `git stash` beiseitelegen und nach Schritt 4 mit
-  `git stash pop` zurückholen (Konflikte von Hand lösen). Sonst bricht `git checkout` in Schritt 4
-  ab, wenn API und Worker bereits gestoppt sind und die Datenbank zurückgeführt ist.
-- **Migrationen:** Ohne Schritt 2 bricht `migrate` mit dem alten Image ab (unbekannte Revision),
-  und API und Worker starten nicht; Beispiel 0002 unter „Health / Betrieb“. Schlägt das Downgrade
-  fehl, stattdessen den App-Dump von vor dem Update in eine leere Datenbank zurückspielen und mit
-  Schritt 3 weitermachen (Daten seit dem Update gehen verloren):
+- **Local changes** to versioned files (e.g. `caddy/Caddyfile`, "TLS / domains") are shown by
+  `git status` in step 1. Put them aside with `git stash` before step 2 and bring them back with
+  `git stash pop` after step 4 (resolve conflicts by hand). Otherwise `git checkout` aborts in step 4,
+  at a point when the API and worker are already stopped and the database has been downgraded.
+- **Migrations:** Without step 2, `migrate` aborts with the old image (unknown revision),
+  and the API and worker do not start; example 0002 under "Health / operations". If the downgrade
+  fails, instead restore the app dump from before the update into an empty database and continue with
+  step 3 (data since the update is lost):
 
   ```bash
   docker compose stop api maintenance worker worker-gpu
@@ -678,660 +679,653 @@ die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `
     sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < "$DUMP-app.dump"
   ```
 
-  Mit dem Dump kehren auch Konten und Aufträge zurück, die seit dem Update gelöscht wurden. Ab
-  dieser Version kennt sie das Löschjournal (Datei im Volume `erasurejournal`): nach Schritt 4
-  `docker compose stop maintenance`, `make erasure-replay DRY_RUN=1`, `make erasure-replay` und
-  wieder `docker compose up -d --no-build` („Backups“, „Restore“, Schritte 8 und 9). Bei einem
-  älteren Ziel-Stand ohne Löschjournal diese Konten und Aufträge von Hand erneut löschen.
+  The dump also brings back accounts and jobs that were deleted since the update. From
+  this version on, the erasure journal knows them (file in the volume `erasurejournal`): after step 4,
+  `docker compose stop maintenance`, `make erasure-replay DRY_RUN=1`, `make erasure-replay` and
+  then `docker compose up -d --no-build` again ("Backups", "Restore", steps 8 and 9). With an
+  older target version without an erasure journal, delete these accounts and jobs again by hand.
 
-- **Keycloak:** Ein Image-Rollback macht die Schema-Migration von Keycloak nicht rückgängig; die
-  alte Version beantwortet den Login auf dem migrierten Schema mit HTTP 500. Deshalb Schritt 3 mit
-  dem Dump `$DUMP-kc.dump` aus dem Update-Block, sobald der `git diff` in Schritt 1 eine geänderte
-  Keycloak-Zeile zeigt. Der Vergleich läuft gegen das Arbeitsverzeichnis und ist nach
-  `git checkout "$OLD_REF"` leer, gehört also vor Schritt 4. Änderungen in Keycloak seit dem Update
-  (Konten, Passwörter, Rollen) gehen dabei verloren.
-- **Danach** steht das Repository auf einem losgelösten HEAD (`detached HEAD`), auf dem `git pull`
-  fehlschlägt. Das nächste Update beginnt deshalb mit `git checkout main` (im Update-Block
-  enthalten) bzw. dem Ziel-Tag.
-- **Browser:** Der `frontend`-Job ersetzt die SPA-Dateien; offene Tabs nach Update und Rollback
-  neu laden.
-- **Aufräumen:** Ältere Tags erst löschen, wenn der neue Stand bestätigt ist, und mindestens den
-  direkten Vorgänger behalten, z. B. `docker image rm skriptor/worker-gpu:<Tag>`. Die Dumps in
-  `backups-pre-update/` enthalten personenbezogene Daten, auch gelöschter Konten: nicht länger
-  aufheben als die Images des Stands, von dem sie stammen ([DATENSCHUTZ.md](DATENSCHUTZ.md),
-  Restkopien). Platz mit `docker system df` prüfen: Die Tags teilen sich gemeinsame
-  Layer, ab der ersten geänderten Schicht liegt ein Image doppelt vor. `docker image prune -a` und
-  `docker system prune -a` löschen alle Images ohne Container, also auch die Rollback-Images.
+- **Keycloak:** An image rollback does not undo Keycloak's schema migration; the
+  old version answers sign-in on the migrated schema with HTTP 500. Therefore run step 3 with
+  the dump `$DUMP-kc.dump` from the update block whenever the `git diff` in step 1 shows a changed
+  Keycloak line. The comparison runs against the working directory and is empty after
+  `git checkout "$OLD_REF"`, so it belongs before step 4. Changes in Keycloak since the update
+  (accounts, passwords, roles) are lost in the process.
+- **Afterwards**, the repository is on a detached HEAD (`detached HEAD`), on which `git pull`
+  fails. The next update therefore starts with `git checkout main` (included in the update block)
+  or the target tag.
+- **Browser:** The `frontend` job replaces the SPA files; reload open tabs after an update or a
+  rollback.
+- **Clean-up:** Delete older tags only once the new version is confirmed, and keep at least the
+  direct predecessor, e.g. `docker image rm skriptor/worker-gpu:<tag>`. The dumps in
+  `backups-pre-update/` contain personal data, including that of deleted accounts: do not keep them
+  longer than the images of the version they come from ([PRIVACY.md](PRIVACY.md),
+  residual copies). Check the space with `docker system df`: the tags share common
+  layers; from the first changed layer on, an image exists twice. `docker image prune -a` and
+  `docker system prune -a` delete all images without containers, i.e. also the rollback images.
 
-### torch im CPU-Worker
+### torch in the CPU worker
 
-Der CPU-Worker installiert torch, torchaudio und torchcodec aus dem PyTorch-CPU-Index in den
-Versionen von `TORCH_SPEC` (derzeit torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0). Der Wert
-steht zweimal, als Default in `backend/Dockerfile` (damit baut und scannt die CI) und als
-Build-Argument des Dienstes `worker` in `docker-compose.yml`; ein Test hält beide gleich. whisperx
-kommt mit `--no-deps` dazu, weil es selbst noch torch 2.8 pinnt; den Rest von `[worker]` löst pip
-gegen diesen torch auf, und ein `pip check` lässt den Build scheitern, wenn etwas nicht
-zusammenpasst. Dependabot sieht `TORCH_SPEC` nicht: torch von Hand anheben (beide Stellen, die
-torchcodec-Version muss zum torch passen), den Worker bauen und einen Auftrag mit Alignment laufen
-lassen. Der GPU-Worker nutzt das torch seines NGC-Images und ist davon nicht betroffen
+The CPU worker installs torch, torchaudio and torchcodec from the PyTorch CPU index in the
+versions given by `TORCH_SPEC` (currently torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0). The value
+appears twice, as the default in `backend/Dockerfile` (the CI builds and scans with it) and as a
+build argument of the service `worker` in `docker-compose.yml`; a test keeps both identical. whisperx
+is added with `--no-deps` because it still pins torch 2.8 itself; pip resolves the rest of `[worker]`
+against this torch, and a `pip check` makes the build fail if something does not
+fit together. Dependabot does not see `TORCH_SPEC`: bump torch by hand (both places; the
+torchcodec version must match torch), build the worker and run a job with alignment.
+The GPU worker uses the torch of its NGC image and is not affected
 (docs/GPU.md).
 
 ## Branding & i18n
 
-Marke, Organisation, Logos und Akzentfarben sind über `BRAND_*`-Umgebungsvariablen konfigurierbar
-und werden der SPA unter `/api/branding` ausgeliefert — kein Backend-Neubau nötig. Logo-Assets
-liegen in `frontend/public/` (nach Änderung `docker compose build frontend`). Die aktive Locale
-setzt `DEFAULT_LOCALE` (`de`|`en`); die Oberfläche ist standardmäßig deutschsprachig.
+Brand, organisation, logos and accent colours are configurable through `BRAND_*` environment variables
+and are delivered to the SPA at `/api/branding` — no backend rebuild needed. Logo assets live in
+`frontend/public/` (after a change: `docker compose build frontend`). `DEFAULT_LOCALE` (`de`|`en`)
+sets the active locale; by default the web interface is in German.
 
-**Akzentfarben und Kontrast:** `BRAND_PRIMARY` (helles Theme) und `BRAND_PRIMARY_DARK` (dunkles
-Theme) füllen die Hauptschaltflächen, deren Schrift im hellen Theme weiß (`#fff`) und im dunklen
-fast schwarz (`#0d0f13`) ist. Damit sie lesbar bleibt (WCAG 1.4.3, 4,5:1), braucht
-`BRAND_PRIMARY` mindestens **4,5:1 Kontrast zu `#fff`** und `BRAND_PRIMARY_DARK` mindestens
-**4,5:1 zu `#0d0f13`**. Links stehen in denselben Farben auf Seite und Karten, daher besser mit
-etwas Reserve: Die Standardfarben `#2563eb` und `#5b7cfa` erreichen 5,17:1 und 5,21:1.
+**Accent colours and contrast:** `BRAND_PRIMARY` (light theme) and `BRAND_PRIMARY_DARK` (dark
+theme) fill the main buttons, whose text is white (`#fff`) in the light theme and almost black
+(`#0d0f13`) in the dark theme. For that text to stay readable (WCAG 1.4.3, 4.5:1), `BRAND_PRIMARY`
+needs at least **4.5:1 contrast against `#fff`** and `BRAND_PRIMARY_DARK` at least **4.5:1 against
+`#0d0f13`**. Links use the same colours on the page and on cards, so leave some margin: the default
+colours `#2563eb` and `#5b7cfa` reach 5.17:1 and 5.21:1.
 
-**Datenschutzhinweise und Impressum** (Entscheidung D15): `PRIVACY_URL` und `IMPRINT_URL` verlinken
-die Texte des Betreibers auf der Anmeldeseite, der Warteseite des Pilotmodus und in der Fußzeile
-(neuer Tab). Erlaubt sind absolute `http(s)`-URLs und Pfade auf diesem Host (`/datenschutz.html`);
-anderes lässt API und Worker nicht starten. Leer = kein Link. Daneben steht immer der Link
-„Aufbewahrungsfristen“ auf die öffentliche Seite `/retention`, die die eingestellten Fristen in
-Worten zeigt (aus `GET /api/privacy/policy`, ohne Anmeldung). Skriptor schreibt selbst keine
-Rechtstexte; was hinein gehört: [DATENSCHUTZ.md](DATENSCHUTZ.md).
+**Privacy notice and legal notice** (decision D15): `PRIVACY_URL` and `IMPRINT_URL` link the
+operator's texts on the sign-in page, on the waiting page of pilot mode and in the footer (new
+tab). Absolute `http(s)` URLs and paths on this host (`/datenschutz.html`) are allowed; anything
+else prevents the API and the worker from starting. Empty = no link. Next to them there is always
+the link "Retention periods" to the public page `/retention`, which shows the configured periods in
+words (from `GET /api/privacy/policy`, without sign-in). Skriptor does not write any legal texts
+itself; what belongs in them: [PRIVACY.md](PRIVACY.md).
 
-## Aufbewahrung & Pilotmodus
+## Retention & pilot mode
 
-Aufbewahrungsfristen und den Pilotmodus ändern Admins zur Laufzeit; gespeichert werden sie in
-der Tabelle `runtime_settings` (genau eine Zeile). Die `.env`-Werte (`RETENTION_*`, `PILOT_MODE`,
-siehe `.env.example`) sind nur **Startwerte**: Übernommen werden sie einmal, bei der
-Neuinstallation bzw. bei dem Update, das die Tabelle anlegt (Migration `0003`). Danach gilt die
-gespeicherte Zeile.
+Admins change retention periods and pilot mode at runtime; they are stored in the table
+`runtime_settings` (exactly one row). The `.env` values (`RETENTION_*`, `PILOT_MODE`, see
+`.env.example`) are only **initial values**: they are applied once, at a new installation or at the
+update that creates the table (migration `0003`). After that, the stored row applies.
 
-Admins ändern die Fristen unter **Administration → „Aufbewahrung & Löschung“** (oder über die
-Admin-API unten); der Dienst `maintenance` setzt sie um (siehe „Wartungsdienst & Löschläufe“). Die
-Karte zeigt den wirksamen Modus, prüft die Regeln schon beim Tippen, berechnet eine **Vorschau**
-(was ein Lauf jetzt mit den Werten im Formular löschen würde, auch ungespeichert; nichts wird dabei
-geändert), startet einen Lauf (**„Jetzt ausführen“**) und zeigt den Lauf-Verlauf und den Zustand der
-Lifecycle-Regeln. Bevor das Löschen eingeschaltet oder bei aktivem Löschen eine Frist verkürzt
-wird, zeigt sie, was der nächste Lauf löschen würde, und fragt nach: Verkürzte Fristen gelten auch
-für vorhandene Daten.
-Nach einem Update zeigt sie den Hinweis „nur Vorschau“ mit der Schaltfläche „Aufbewahrung
-aktivieren“; mit `RETENTION_LOCKED=true` ist sie schreibgeschützt (Vorschau und „Jetzt ausführen“
-gehen weiter). Auf dem Telefon werden Formular und Lauf-Verlauf einspaltig bzw. als Karten
-dargestellt.
+Admins change the periods under **Administration → "Retention & deletion"** (or through the admin
+API below); the `maintenance` service puts them into effect (see "Maintenance service & deletion
+runs"). The card shows the effective mode, checks the rules as you type, calculates a **preview**
+(what a run would delete now with the values in the form, even unsaved ones; nothing is changed in
+the process), starts a run (**"Run now"**) and shows the run history and the state of the
+lifecycle rules. Before deletion is switched on, or a period is shortened while deletion is active,
+it shows what the next run would delete and asks for confirmation: shortened periods also apply to
+existing data.
+After an update it shows the notice "preview only" with the button "Activate retention"; with
+`RETENTION_LOCKED=true` it is read-only (preview and "Run now" still work). On a phone, the form and
+the run history are shown in a single column and as cards respectively.
 
-**Modus** (`RETENTION_MODE`): `off` (keine Fristen, auch nicht gezählt; die im Abschnitt
-„Wartungsdienst & Löschläufe“ mit „immer“ markierten Schritte laufen trotzdem), `dry_run` bzw.
-`preview` (Vorschau: nur zählen, was gelöscht würde) oder `on` (löschen). Ein leeres `RETENTION_MODE` bedeutet `dry_run`;
-`.env.example` setzt für Neuinstallationen `on`. Fristen in Tagen, `0` = unbegrenzt. Regeln, die
-auch die Datenbank erzwingt: erfolgreich abgeschlossene Aufträge werden mindestens so lange
-aufbewahrt wie ihre Transkripte (und unbegrenzt, solange Transkripte unbegrenzt bleiben),
-IP-Adresse/User-Agent nicht länger als das Audit-Protokoll, inaktive Konten frühestens nach 30
-Tagen. Widersprüchliche
-`.env`-Werte lassen API, Worker und Migration nicht starten.
+**Mode** (`RETENTION_MODE`): `off` (no periods, not even counted; the steps marked "always" in the
+section "Maintenance service & deletion runs" still run), `dry_run` or `preview` (preview: only
+count what would be deleted) or `on` (delete). An empty `RETENTION_MODE` means `dry_run`;
+`.env.example` sets `on` for new installations. Periods in days, `0` = unlimited. Rules that the
+database also enforces: successfully completed jobs are kept at least as long as their transcripts
+(and indefinitely as long as transcripts remain unlimited), IP address/user agent no longer than the
+audit log, inactive accounts after 30 days at the earliest. Contradictory
+`.env` values prevent the API, the worker and the migration from starting.
 
-**Update einer bestehenden Installation:** Hat die Datenbank beim Update schon Konten, startet die
-Aufbewahrung im Modus `dry_run` (ein explizites `off` bleibt `off`) und mit der Markierung
-„Vorschau ausstehend“. Solange sie gesetzt ist, läuft höchstens die Vorschau, auch wenn
-`RETENTION_MODE=on` gesetzt und die Aufbewahrung mit `RETENTION_LOCKED=true` auf die `.env`
-festgelegt ist. Erst ein Admin hebt sie auf, indem er den Modus auf `on` setzt bzw. die
-Aufbewahrung aktiviert. „Auf `.env`-Werte zurücksetzen“ schaltet das Löschen nie ein: Aus einem
-niedrigeren Modus wird `on` dabei zu `dry_run`.
+**Updating an existing installation:** If the database already has accounts at the update,
+retention starts in mode `dry_run` (an explicit `off` stays `off`) and with the marker "preview
+pending". As long as this marker is set, at most the preview runs, even if `RETENTION_MODE=on` is
+set and retention is fixed to the `.env` with `RETENTION_LOCKED=true`. Only an admin clears it, by
+setting the mode to `on` or by activating retention. "Reset to `.env` values" never switches
+deletion on: from a lower mode, `on` becomes `dry_run` in the process.
 
-**`RETENTION_LOCKED=true`:** Es gelten immer die `.env`-Werte (config as code); Ändern und
-Zurücksetzen über die Admin-API werden mit `409` abgelehnt. Die Aktivierung nach einem Update
-bleibt nötig und ist nur möglich, wenn `.env` selbst `RETENTION_MODE=on` setzt.
+**`RETENTION_LOCKED=true`:** The `.env` values always apply (config as code); changing and
+resetting through the admin API are rejected with `409`. Activation after an update is still
+required and is only possible if `.env` itself sets `RETENTION_MODE=on`.
 
-Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
+Admin API (admin session, modifying calls with a CSRF token):
 
-| Aufruf | Wirkung |
+| Call | Effect |
 |---|---|
-| `GET /api/admin/settings` | konfigurierte Fristen, wirksamer Modus, `locked`, `preview_required`, `.env`-Werte, Pilotmodus |
-| `PUT /api/admin/settings` | `{"retention": {…vollständige Fristen…}, "pilot_mode": true}`; beide Teile optional; `mode: "on"` beendet die ausstehende Vorschau |
-| `POST /api/admin/settings/retention/activate` | Modus `on` und Ende der ausstehenden Vorschau |
-| `POST /api/admin/settings/retention/reset` | `.env`-Werte übernehmen (ohne das Löschen einzuschalten) |
-| `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` oder `{}` (die konfigurierten): Anzahlen je Schritt, als liefe der Modus `on`, und die wegen Inaktivität betroffenen Konten (höchstens 50, mit E-Mail-Adresse; nur in der Antwort, nie im Log); ändert nichts |
-| `POST /api/admin/settings/retention/run` | „Jetzt ausführen“: `202`; der Wartungsdienst startet den Lauf beim nächsten Abfragen (30 s), im wirksamen Modus |
-| `GET /api/admin/settings/retention/runs?limit=20` | Lauf-Verlauf (neueste zuerst), angeforderter Lauf, Anzahl ausstehender Kontolöschungen |
-| `GET /api/admin/settings/retention/lifecycle` | gewünschte Lifecycle-Regel je Bereich und ob der Bucket sie hat (`ok`, `missing`, `drift`, `error`), jetzt aus MinIO gelesen |
+| `GET /api/admin/settings` | configured periods, effective mode, `locked`, `preview_required`, `.env` values, pilot mode |
+| `PUT /api/admin/settings` | `{"retention": {…all periods…}, "pilot_mode": true}`; both parts optional; `mode: "on"` ends the pending preview |
+| `POST /api/admin/settings/retention/activate` | mode `on` and end of the pending preview |
+| `POST /api/admin/settings/retention/reset` | apply the `.env` values (without switching deletion on) |
+| `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` or `{}` (the configured ones): counts per step as if mode `on` were running, and the accounts affected by inactivity (at most 50, with e-mail address; only in the response, never in the log); changes nothing |
+| `POST /api/admin/settings/retention/run` | "Run now": `202`; the maintenance service starts the run at the next poll (30 s), in the effective mode |
+| `GET /api/admin/settings/retention/runs?limit=20` | run history (newest first), requested run, number of pending account deletions |
+| `GET /api/admin/settings/retention/lifecycle` | desired lifecycle rule per area and whether the bucket has it (`ok`, `missing`, `drift`, `error`), read from MinIO at the time of the call |
 
-Jede Änderung wird protokolliert (`retention_policy_changed` mit alten und neuen Werten,
-`pilot_mode_changed`), ebenso „Jetzt ausführen“ (`retention_run_requested`, nur der Modus). Was
-der Pilotmodus bewirkt, steht im nächsten Abschnitt.
+Every change is recorded (`retention_policy_changed` with old and new values,
+`pilot_mode_changed`), and so is "Run now" (`retention_run_requested`, only the mode). What pilot
+mode does is described in the next section.
 
-**Was Nutzer sehen:** Solange die Aufbewahrung aktiv ist (Modus `on`), steht in der Auftragsliste
-unter dem Erstelldatum „gelöscht ab …“ und in der Auftragsansicht „Ergebnisse verfügbar bis“ und
-„Eintrag wird gelöscht ab“; das Datum ist eine Untergrenze (gelöscht wird beim ersten Lauf danach)
-und folgt den aktuellen Fristen. Hat die Aufbewahrung die Ergebnisse gelöscht, zeigt die
-Auftragsansicht das Datum statt der Downloads. Die Kontoseite fasst die Fristen zusammen und nennt,
-ab wann ein Konto ohne Anmeldung gelöscht würde (`GET /api/auth/me`: `inactive_deletion_after`). Die
-Fristen liefert öffentlich (ohne Anmeldung) `GET /api/privacy/policy` (`active` ist nur im Modus
-`on` wahr); die Seite „Aufbewahrungsfristen“ (`/retention`, verlinkt auf der Anmeldeseite und in der
-Fußzeile) zeigt sie auch vor der Anmeldung. Ein Download gelöschter Ergebnisse oder einer im Speicher fehlenden Datei (etwa durch
-eine Lifecycle-Regel) antwortet mit **`410 Gone`**; bisher kam `404`, eine Download-URL ins Leere
-bzw. im Proxy-Modus `500`.
+**What users see:** As long as retention is active (mode `on`), the job list shows "deleted from …"
+under the creation date, and the job page shows "Results available until" and "Entry will be
+deleted" … "from …"; the date is a lower bound (deletion happens at the first run after it) and
+follows the current periods. If retention has deleted the results, the job page shows the date
+instead of the downloads. The account page summarises the periods and states from when an account
+would be deleted if nobody signs in to it (`GET /api/auth/me`: `inactive_deletion_after`). The periods are
+served publicly (without sign-in) by `GET /api/privacy/policy` (`active` is true only in mode
+`on`); the page "Retention periods" (`/retention`, linked on the sign-in page and in the
+footer) also shows them before sign-in. A download of deleted results or of a file missing from storage (for example because of
+a lifecycle rule) responds with **`410 Gone`**; previously this gave `404`, a download URL that led
+nowhere, or `500` in proxy mode.
 
-**Rückweg** auf die Version davor: Am saubersten ist der Dump von vor dem Update (siehe
-„Restore“). Sonst zuerst wartende Konten freigeben oder ablehnen und ausstehende Kontolöschungen
-abschließen (`make finish-erasures`), dann mit dem neuen Image
-`docker compose run --rm migrate alembic downgrade 0002` und erst danach die alte Version starten.
-Dabei gilt:
+**Rollback path** to the previous version: the cleanest way is the dump from before the update (see
+"Restore"). Otherwise, first approve or reject waiting accounts and complete pending account
+deletions (`make finish-erasures`), then, with the new image, run
+`docker compose run --rm migrate alembic downgrade 0002`, and only after that start the old version.
+The following applies:
 
-- Die Migration bricht ab (und ändert nichts), solange ein Konto als „Löschung läuft“ markiert ist:
-  Die alte Version hat nichts, was die Löschung abschließen könnte, und würde die Markierung
-  verlieren.
-- Konten, die noch auf Freigabe warten, deaktiviert sie; ohne die Spalte `approval_status` wären sie
-  unter der alten Version voll nutzbare Konten.
-- Verloren gehen gespeicherte Fristen, Pilotmodus, Lauf-Protokoll, Aktivitätszeitpunkte und das
-  Löschjournal in der Datenbank (`0007`; die Datei im Volume `erasurejournal` bleibt).
-- `0006` lässt sich nicht rückgängig machen: E-Mail-Adressen im Audit-Protokoll bleiben
-  Referenzen, Anzeigenamen von SSO-Konten bleiben leer.
-- Das alte `minio-init` legt beim nächsten Start wieder die Lifecycle-Regeln mit 3 bzw. 30 Tagen
-  an: MinIO löscht dann wieder nach Alter, ohne Vorschau. Den Dienst `maintenance` kennt die alte
-  `docker-compose.yml` nicht; `docker compose up -d --remove-orphans` entfernt ihn.
-- API und Worker der alten Version nutzen wieder die MinIO-Root-Zugangsdaten. Der Service-User
-  bleibt in MinIO bestehen, ungenutzt (entfernen: `mcx admin user remove local …`, siehe „Secrets“).
+- The migration aborts (and changes nothing) as long as an account is marked "Deletion in progress":
+  the old version has nothing that could complete the deletion and would lose the
+  marker.
+- It deactivates accounts that are still awaiting approval; without the column `approval_status` they
+  would be fully usable accounts under the old version.
+- Stored periods, pilot mode, the run log, activity timestamps and the erasure journal in the
+  database are lost (`0007`; the file in the `erasurejournal` volume remains).
+- `0006` cannot be undone: e-mail addresses in the audit log remain
+  references, display names of SSO accounts remain empty.
+- At its next start, the old `minio-init` creates the lifecycle rules with 3 and 30 days again:
+  MinIO then deletes by age again, without a preview. The old `docker-compose.yml` does not know the
+  `maintenance` service; `docker compose up -d --remove-orphans` removes it.
+- The API and worker of the old version use the MinIO root credentials again. The service user
+  remains in MinIO, unused (to remove it: `mcx admin user remove local …`, see "Secrets").
 
-### Pilotmodus: neue SSO-Konten erst nach Freigabe
+### Pilot mode: new SSO accounts only after approval
 
-Für einen Pilotbetrieb mit einem offenen Identitätsanbieter (etwa mit Selbstregistrierung): Ist der
-Pilotmodus an, bekommt ein SSO-Konto, das sich **zum ersten Mal** anmeldet, den Status
-„Freigabe ausstehend“ (`approval_status = pending`). Es kann sich anmelden und sieht eine Warteseite
-mit der Support-Adresse aus `BRAND_SUPPORT_EMAIL` (ohne sie den Hinweis, sich an die Administration
-zu wenden), „Status prüfen“ und „Abmelden“. Die API beantwortet für ein wartendes Konto jeden Aufruf
-mit Sitzung mit `403` und `{"detail": "pending_approval"}` (Header `X-Reason: pending-approval`);
-ausgenommen sind nur `GET /api/auth/me` (zeigt `approval_status`), `GET /api/auth/csrf` und
-`POST /api/auth/logout`. Öffentliche Aufrufe ohne Sitzung (`/api/branding`, `/api/auth/config`,
-`/api/privacy/policy`) bleiben erreichbar. Ein wartendes Konto kann also weder hochladen noch
-Aufträge anlegen, exportieren oder sein Konto selbst löschen; Auskunft und Löschung erledigen Admins
-(Export und Löschen in der Nutzerverwaltung).
+For running in pilot mode with an open identity provider (for example with self-registration): if
+pilot mode is on, an SSO account that signs in **for the first time** gets the status
+"Awaiting approval" (`approval_status = pending`). It can sign in and sees a waiting page
+with the support address from `BRAND_SUPPORT_EMAIL` (without it, the note to contact the
+administrators), "Check status" and "Sign out". For a waiting account, the API answers every call
+with a session with `403` and `{"detail": "pending_approval"}` (header `X-Reason: pending-approval`);
+the only exceptions are `GET /api/auth/me` (shows `approval_status`), `GET /api/auth/csrf` and
+`POST /api/auth/logout`. Public calls without a session (`/api/branding`, `/api/auth/config`,
+`/api/privacy/policy`) remain reachable. A waiting account can therefore neither upload nor
+create jobs, export or delete its own account; admins handle access requests and deletion
+(export and deletion in the user management).
 
-**Nicht betroffen** sind Konten, die schon vorher bestanden, Konten, die angelegt wurden, während
-der Pilotmodus aus war, lokale Konten (Bootstrap-Admin, `create-admin`) und SSO-Konten mit einer
-Rolle aus `OIDC_ADMIN_ROLES`. Ein Admin-Konto ist immer freigegeben: Erhält ein wartendes Konto beim
-Identitätsanbieter die Admin-Rolle, ist es bei seiner nächsten Anmeldung freigegeben (Audit
-`user_approved` mit `via: oidc_admin_role`). So sperrt sich auch eine Installation im
-Nur-SSO-Betrieb nicht selbst aus.
+**Not affected** are accounts that already existed before, accounts created while
+pilot mode was off, local accounts (bootstrap admin, `create-admin`) and SSO accounts with a
+role from `OIDC_ADMIN_ROLES`. An admin account is always approved: if a waiting account receives
+the admin role at the identity provider, it is approved at its next sign-in (audit
+`user_approved` with `via: oidc_admin_role`). This way, even an installation in
+SSO-only operation does not lock itself out.
 
-**Ein- und ausschalten:** unter **Administration → „Pilotbetrieb“** (wirkt sofort, Audit
-`pilot_mode_changed`) oder per `PUT /api/admin/settings` mit `{"pilot_mode": true}`. `PILOT_MODE` in
-der `.env` ist nur der Startwert (siehe oben), auch bei `RETENTION_LOCKED=true` bleibt der Schalter
-änderbar. Beim Ausschalten bleiben wartende Konten wartend, bis ein Admin entscheidet.
+**Switching on and off:** under **Administration → "Pilot mode"** (takes effect immediately, audit
+`pilot_mode_changed`) or with `PUT /api/admin/settings` and `{"pilot_mode": true}`. `PILOT_MODE` in
+the `.env` is only the initial value (see above); even with `RETENTION_LOCKED=true` the switch can
+still be changed. When it is switched off, waiting accounts keep waiting until an admin decides.
 
-**Entscheiden:** Die Nutzerverwaltung zeigt im Titel, wie viele Konten warten, und (solange welche
-warten) einen Filter „Freigabe ausstehend“; der Menüpunkt „Administration“ trägt dieselbe Zahl. Je
-Konto:
+**Deciding:** The user management shows in its title how many accounts are waiting and (as long as
+some are waiting) a filter "Awaiting approval"; the menu item "Administration" carries the same
+number. Per account:
 
-- **Freigeben**: Das Konto kann die App sofort nutzen, ohne neue Anmeldung. Ein abgelehntes Konto
-  wird dabei wieder aktiviert; ein wartendes Konto, das ein Admin deaktiviert hat, bleibt
-  deaktiviert.
-- **Ablehnen** (nach Rückfrage): Das Konto wird deaktiviert (`approval_status = rejected`), seine
-  Sitzungen enden. Es bleibt gespeichert (E-Mail-Adresse, SSO-Kennung), damit eine erneute
-  SSO-Anmeldung abgewiesen wird (`/login?error=disabled`), statt eine neue Anfrage zu öffnen;
-  Löschen ist ein eigener Schritt. Zurück geht es nur über „Freigeben“: „Aktivieren“ lehnt die API
-  für abgelehnte Konten mit `409` ab. Ein gelöschtes SSO-Konto dagegen entsteht bei der nächsten
-  SSO-Anmeldung neu und wartet im Pilotmodus wieder auf Freigabe.
-- Ein Konto, dessen Löschung läuft, lässt sich weder freigeben noch ablehnen (`409`); es bleibt
-  gesperrt, bis die Löschung abgeschlossen ist.
+- **Approve**: The account can use the app immediately, without signing in again. A rejected
+  account is reactivated in the process; a waiting account that an admin has deactivated stays
+  deactivated.
+- **Reject** (after confirmation): The account is deactivated (`approval_status = rejected`), its
+  sessions end. It remains stored (e-mail address, SSO identifier) so that a new
+  SSO sign-in is turned away (`/login?error=disabled`) instead of opening a new request;
+  deletion is a separate step. The only way back is "Approve": the API rejects "Activate"
+  for rejected accounts with `409`. A deleted SSO account, by contrast, is created anew at the next
+  SSO sign-in and, in pilot mode, waits for approval again.
+- An account whose deletion is in progress can be neither approved nor rejected (`409`); it remains
+  locked until the deletion is complete.
 
-| Aufruf (Admin-Sitzung, ändernde mit CSRF-Token) | Wirkung |
+| Call (admin session, modifying ones with a CSRF token) | Effect |
 |---|---|
-| `GET /api/admin/users?approval=pending` | nur wartende Konten (auch solche, deren Löschung läuft); ohne Parameter alle |
-| `GET /api/admin/users/pending-count` | `{"pending": n, "pilot_mode": …}`: offene Anfragen (ohne Konten, deren Löschung läuft) |
-| `POST /api/admin/users/{id}/approve` | freigeben; Audit `user_approved` (`target`, `via: admin`) |
-| `POST /api/admin/users/{id}/reject` | ablehnen (deaktivieren); nur für wartende Konten, sonst `409`; Audit `user_rejected` |
+| `GET /api/admin/users?approval=pending` | only waiting accounts (including those whose deletion is in progress); without the parameter, all |
+| `GET /api/admin/users/pending-count` | `{"pending": n, "pilot_mode": …}`: open requests (excluding accounts whose deletion is in progress) |
+| `POST /api/admin/users/{id}/approve` | approve; audit `user_approved` (`target`, `via: admin`) |
+| `POST /api/admin/users/{id}/reject` | reject (deactivate); only for waiting accounts, otherwise `409`; audit `user_rejected` |
 
-Wiederholte Aufrufe ändern nichts und erzeugen keinen weiteren Audit-Eintrag. Auf der Kommandozeile:
-`make approve EMAIL=…` bzw. `docker compose exec api python -m app.manage approve --email …` (Audit
-`user_approved` mit `via: cli`); `make create-admin` gibt ein befördertes Konto ebenfalls frei.
-`python -m app.manage list-users` markiert wartende und abgelehnte Konten (`approval-pending`,
+Repeated calls change nothing and create no further audit entry. On the command line:
+`make approve EMAIL=…` or `docker compose exec api python -m app.manage approve --email …` (audit
+`user_approved` with `via: cli`); `make create-admin` also approves an account it promotes.
+`python -m app.manage list-users` marks waiting and rejected accounts (`approval-pending`,
 `approval-rejected`).
 
-**E-Mail an die Admins:** Ist SMTP eingerichtet (`SMTP_HOST` und `SMTP_FROM`), schickt die API nach
-einer neuen Anfrage jedem aktiven Admin mit bestätigter Adresse eine E-Mail mit der Zahl der offenen
-Anfragen und dem Link `…/admin?approval=pending`, ohne Namen oder Adresse der anfragenden Person.
-Höchstens eine solche E-Mail alle 10 Minuten (Sperre in Redis); weitere Anfragen in dieser Zeit
-stehen in der Zahl der nächsten E-Mail und in der Nutzerverwaltung. Ohne SMTP gibt es keine
-E-Mail. Ein Fehler beim Versand ändert an der Anmeldung nichts (Log `approval_notification_failed`,
-nur der Fehlertyp).
+**E-mail to the admins:** If SMTP is set up (`SMTP_HOST` and `SMTP_FROM`), after a new request the
+API sends every active admin with a confirmed address an e-mail with the number of open
+requests and the link `…/admin?approval=pending`, without the name or address of the requesting person.
+At most one such e-mail every 10 minutes (lock in Redis); further requests during that time
+are included in the count of the next e-mail and shown in the user management. Without SMTP there
+is no e-mail. A sending error does not affect the sign-in (log `approval_notification_failed`,
+only the error type).
 
-**Aufbewahrung:** Wartende Konten zählen für die Frist inaktiver Konten wie andere Nutzerkonten;
-abgelehnte sind deaktiviert und werden davon nicht gelöscht. Wer sie nicht mehr als Sperre braucht,
-löscht sie in der Nutzerverwaltung.
+**Retention:** Waiting accounts count towards the period for inactive accounts like other user
+accounts; rejected ones are deactivated and are not deleted by it. If you no longer need
+them as a block, delete them in the user management.
 
-### Nur Konten mit bestimmter Rolle (`OIDC_REQUIRED_ROLES`)
+### Only accounts with a specific role (`OIDC_REQUIRED_ROLES`)
 
-Unabhängig vom Pilotmodus: `OIDC_REQUIRED_ROLES` (Komma-Liste, Standard leer = aus) lässt eine
-SSO-Anmeldung nur zu, wenn das Access-Token eine dieser Rollen trägt, gezählt wie bei
-`OIDC_ADMIN_ROLES` (Realm-Rollen und Rollen des Clients `OIDC_CLIENT_ID`; gleichnamige Rollen
-anderer Clients zählen nicht). Eine Rolle aus `OIDC_ADMIN_ROLES` genügt immer, damit sich Admins
-nicht aussperren. Ohne passende Rolle leitet die API auf `/login?error=role` um, bevor ein Konto
-angelegt oder aktualisiert wird und bevor eine Sitzung entsteht; protokolliert wird
-`login_failure` mit `reason: role_missing` (bei einem bekannten Konto mit dessen ID, sonst ohne
-Konto und ohne E-Mail-Adresse). Geprüft wird bei der Anmeldung und bei jeder Erneuerung des
-Access-Tokens (spätestens nach dessen Laufzeit, bei Keycloak standardmäßig 5 Minuten): Entzieht
-der Identitätsanbieter die Rolle, endet die laufende Sitzung bei der nächsten Erneuerung; zum
-sofortigen Sperren das Konto hier deaktivieren. Beispiel: `OIDC_REQUIRED_ROLES=skriptor-user`, danach `docker compose up -d api`.
-Ohne *Full Scope Allowed* landet eine Realm-Rolle nur mit Scope-Mapping im Token: Andere Rollen als
-`skriptor-admin` und `skriptor-user` zuerst freigeben („Gebündelte Keycloak härten“, „Rollen im
-Token“), sonst weist die API jede Anmeldung ab.
+Independently of pilot mode: `OIDC_REQUIRED_ROLES` (comma-separated list, default empty = off)
+admits an SSO sign-in only if the access token carries one of these roles, counted as for
+`OIDC_ADMIN_ROLES` (realm roles and roles of the client `OIDC_CLIENT_ID`; roles of the same name
+from other clients do not count). A role from `OIDC_ADMIN_ROLES` is always sufficient, so that
+admins do not lock themselves out. Without a matching role, the API redirects to
+`/login?error=role` before an account is created or updated and before a session exists;
+`login_failure` is logged with `reason: role_missing` (for a known account with its ID, otherwise
+without an account and without an e-mail address). The check happens at sign-in and at every
+renewal of the access token (at the latest after its lifetime, 5 minutes by default with
+Keycloak): if the identity provider withdraws the role, the running session ends at the next
+renewal; to lock the account out immediately, deactivate it here. Example: `OIDC_REQUIRED_ROLES=skriptor-user`, then `docker compose up -d api`.
+Without *Full Scope Allowed*, a realm role only ends up in the token through a scope mapping: grant
+roles other than `skriptor-admin` and `skriptor-user` first ("Hardening the bundled Keycloak",
+"Roles in the token"), otherwise the API rejects every sign-in.
 
-## Wartungsdienst & Löschläufe
+## Maintenance service & deletion runs
 
-Der Dienst `maintenance` (gleiches Image wie die API, Befehl `python -m app.maintenance`, kein
-Profil, nur im Netz `data`) setzt die Aufbewahrung um. Er startet einen Lauf direkt nach seinem
-Start und danach alle `RETENTION_INTERVAL_SECONDS` (Standard 3600 s, also stündlich). Ändern
-Admins die Einstellungen, passt er die Lifecycle-Regeln der Buckets beim nächsten Abfragen an
-(alle 30 s; läuft gerade ein Lauf, direkt danach), ohne auf den nächsten Lauf zu warten. Ein Lauf
-hält eine Postgres-Advisory-Sperre: Läuft schon einer (etwa über die CLI), wird der zweite
-übersprungen und beim nächsten Abfragen nachgeholt. Nach 10 Minuten oder bei `docker compose stop`
-beendet ein Lauf den aktuellen Eintrag und hört auf; der nächste Lauf macht dort weiter.
+The `maintenance` service (same image as the API, command `python -m app.maintenance`, no
+profile, only on the `data` network) puts retention into effect. It starts a run directly after
+start-up and then every `RETENTION_INTERVAL_SECONDS` (default 3600 s, i.e. hourly). If admins change
+the settings, it adjusts the buckets' lifecycle rules at the next poll (every 30 s; if a run is in
+progress, directly afterwards), without waiting for the next run. A run holds a Postgres advisory
+lock: if one is already running (for example through the CLI), the second is skipped and made up at
+the next poll. After 10 minutes or on `docker compose stop`, a run finishes the current entry and
+stops; the next run continues from there.
 
-Was ein Lauf tut, in dieser Reihenfolge. **Zeitbasierte** Schritte löschen nur im Modus `on`,
-zählen im Modus `dry_run` (Vorschau) nur und entfallen bei `off`. Die mit **immer** markierten
-Schritte gehören nicht zur Aufbewahrung, sondern schließen ausdrückliche Löschungen ab oder
-beenden Aufträge, die kein Worker mehr bearbeitet; sie laufen in jedem Modus.
+What a run does, in this order. **Time-based** steps delete only in mode `on`, only count in mode
+`dry_run` (preview) and are skipped with `off`. The steps marked **always** are not part of
+retention; they complete explicit deletions or end jobs that no worker is processing any more; they
+run in every mode.
 
-| Schritt | Modus | Wirkung |
+| Step | Mode | Effect |
 |---|---|---|
-| Hängende Aufträge beenden | immer | Status „fehlgeschlagen“ mit Hinweis, gelöscht wird dabei nichts: „wartend“ (`pending`) seit über 1 h, „in der Warteschlange“ (`queued`) seit über 7 Tagen, „läuft“ seit über dem harten Task-Zeitlimit (`MAX_AUDIO_SECONDS` + 40 min) plus 1 h, und jeder unbeendete Auftrag, der älter ist als 7 Tage plus dreimal diese Laufzeit |
-| Kontolöschungen abschließen | immer | Phase 2 aller ausstehenden Löschungen (siehe „Konten löschen“) |
-| Inaktive Konten | zeitbasiert | Konten ohne Anmeldung seit `inactive_account_days` werden gelöscht; nie Admins, nie deaktivierte Konten (Deaktivieren hält ein Konto an) |
-| Audit-Protokoll | zeitbasiert | Einträge älter als `audit_days` werden gelöscht |
-| IP/User-Agent im Audit-Protokoll | zeitbasiert | IP-Adresse, User-Agent und Request-ID verschwinden aus Einträgen älter als `audit_network_days` |
-| 2FA-Einrichtung | zeitbasiert | ein 2FA-Geheimnis, das nicht binnen eines Tages bestätigt wurde, wird gelöscht |
-| Originalaufnahmen | zeitbasiert | 10 min nach Ende des Auftrags (bei „nach Abschluss löschen“; der Worker löscht sie im Modus `on` schon beim Ende des Auftrags, der Lauf holt nach, was dabei scheiterte) bzw. `media_max_days` nach dem Anlegen des Auftrags (Sekunden nach dem Upload); nie, solange ein unbeendeter Auftrag dieselbe Datei nutzt |
-| Transkripte | zeitbasiert | `transcript_days` nach Ende eines erfolgreichen Auftrags; mit ihnen der Dateiname |
-| Auftragseinträge | zeitbasiert | erfolgreiche nach `job_days`, fehlgeschlagene und abgebrochene nach `failed_job_days`, jeweils ab Auftragsende, mit allen Dateien |
-| Verwaiste Objekte | immer | Objekte älter als 24 h unter `uploads/<konto>/<upload>/…` bzw. `transcripts/<konto>/<auftrag>/…`, die kein Auftrag mehr braucht: Konto oder Auftrag gelöscht, Upload nie zu einem Auftrag geworden, oder nach dem Löschen der Originalaufnahme bzw. der Transkripte erneut hochgeladen. Objekte mit anderem Schlüsselaufbau bleiben unberührt. **Zurückgehalten** statt gelöscht werden sie, solange die Datenbank kein Konto oder keinen Auftrag hat, oder wenn mehr als 20 % der Objekte eines Buckets (und mindestens 20) keinen Auftrag haben (siehe unten) |
-| Lifecycle-Regeln | immer | siehe unten |
+| End stuck jobs | always | status "Failed" with a note, nothing is deleted in the process: "Waiting" (`pending`) for more than 1 h, "Queued" (`queued`) for more than 7 days, "Running" for longer than the hard task time limit (`MAX_AUDIO_SECONDS` + 40 min) plus 1 h, and every unfinished job older than 7 days plus three times that duration |
+| Finish account deletions | always | phase 2 of all pending deletions (see "Deleting accounts") |
+| Inactive accounts | time-based | accounts that have not signed in for `inactive_account_days` are deleted; never admins, never deactivated accounts (deactivating puts an account on hold) |
+| Audit log | time-based | entries older than `audit_days` are deleted |
+| IP/user agent in audit entries | time-based | IP address, user agent and request ID are removed from entries older than `audit_network_days` |
+| 2FA setup | time-based | a 2FA secret that was not confirmed within one day is deleted |
+| Source recordings | time-based | 10 min after the end of the job (with "Delete once the job has finished"; in mode `on` the worker already deletes them at the end of the job, and the run catches up on what failed then) or `media_max_days` after the job was created (seconds after the upload); never while an unfinished job uses the same file |
+| Transcripts | time-based | `transcript_days` after the end of a successful job; the file name goes with them |
+| Job entries | time-based | successful ones after `job_days`, failed and cancelled ones after `failed_job_days`, each counted from the end of the job, with all files |
+| Orphaned objects | always | objects older than 24 h under `uploads/<konto>/<upload>/…` or `transcripts/<konto>/<auftrag>/…` that no job needs any more: account or job deleted, upload never turned into a job, or uploaded again after the source recording or the transcripts were deleted. Objects with a different key structure are left untouched. They are **held back** instead of deleted as long as the database has no account or no job, or if more than 20% of a bucket's objects (and at least 20) have no job (see below) |
+| Lifecycle rules | always | see below |
 
-Die Daten eines unbeendeten Auftrags fasst kein Schritt an. Objekte werden vor den
-Datenbankeinträgen gelöscht; ist der Objektspeicher nicht erreichbar, bleibt der Eintrag, der
-Fehler wird gezählt und der nächste Lauf versucht es erneut.
+No step touches the data of an unfinished job. Objects are deleted before the
+database entries; if object storage cannot be reached, the entry remains, the
+error is counted and the next run tries again.
 
-**Verwaiste Objekte und eine falsche Datenbank.** „Kein Auftrag braucht es“ stimmt nur, wenn die
-Datenbank die richtige ist. Nach einem Verlust von `pgdata` (leeres Schema, höchstens der
-Bootstrap-Admin) sähe jede Aufnahme und jedes Transkript verwaist aus, nach einem älteren Dump die
-Dateien aller neueren Aufträge, und MinIO steht in keiner Sicherung. Deshalb listet der Schritt
-jeden Bucket erst vollständig und löscht nichts, solange die Datenbank kein Konto oder keinen
-Auftrag hat oder mehr als 20 % der gelisteten Objekte (und mindestens 20) keinen Auftrag haben. Der
-Lauf zählt dann einen Fehler mit „held back“ und die Anzahl unter `orphan_uploads_held` bzw.
-`orphan_transcripts_held`, und die Admin-Oberfläche erklärt das im Lauf-Verlauf. Erst wenn feststeht,
-dass die Datenbank stimmt: `make retention-run FORCE_ORPHANS=1` (`retention run --force-orphans`)
-löscht sie einmalig.
+**Orphaned objects and a wrong database.** "No job needs it" is only true if the
+database is the right one. After a loss of `pgdata` (empty schema, at most the
+bootstrap admin), every recording and every transcript would look orphaned; after an older dump,
+the files of all newer jobs would; and MinIO is not in any backup. That is why the step first
+lists each bucket completely and deletes nothing as long as the database has no account or no
+job, or more than 20% of the listed objects (and at least 20) have no job. The
+run then counts an error with "held back" and the number under `orphan_uploads_held` or
+`orphan_transcripts_held`, and the admin area explains this in the run history. Only once it is
+certain that the database is right: `make retention-run FORCE_ORPHANS=1` (`retention run --force-orphans`)
+deletes them as a one-off.
 
-**Lifecycle-Regeln (MinIO-ILM)** sind das Sicherheitsnetz, falls der Wartungsdienst ausfällt. Die
-App verwaltet sie selbst (`minio-init` legt keine mehr an): je Bucket eine Regel
-`skriptor-retention-uploads` (Präfix `uploads/`) und `skriptor-retention-transcripts` (Präfix
-`transcripts/`), auch wenn beide Bereiche denselben Bucket nutzen.
+**Lifecycle rules (MinIO ILM)** are the safety net in case the maintenance service is down. The
+app manages them itself (`minio-init` no longer creates any): per bucket, one rule
+`skriptor-retention-uploads` (prefix `uploads/`) and one `skriptor-retention-transcripts` (prefix
+`transcripts/`), even if both areas use the same bucket.
 
-- Uploads: `media_max_days` + 7 Tage, mindestens aber so lange, wie ein Auftrag höchstens unbeendet
-  bleiben kann, plus Wartezeit bis zum Auftrag und zwei Laufintervalle (mit den Standardwerten
-  11 Tage). So löscht die Regel nie die Datei eines Auftrags, der noch wartet oder läuft, solange
-  der Wartungsdienst arbeitet. Fällt er länger aus, kann ein Auftrag, der so lange wartet, mit
-  „Datei konnte nicht aus dem Objektspeicher geladen werden“ fehlschlagen.
-- Transkripte: `transcript_days` + 7 Tage, die App löscht also immer zuerst.
-- Frist `0` (unbegrenzt): keine Regel für den Bereich.
-- Außerhalb des Modus `on` (Vorschau, ausstehende Vorschau nach einem Update, `off`) entfernt der
-  Dienst alle Regeln der beiden Buckets: Nichts verschwindet, bevor ein Admin aktiviert.
+- Uploads: `media_max_days` + 7 days, but at least the longest time a job can remain unfinished,
+  plus the waiting time until the job and two run intervals (11 days with the default
+  values). This way the rule never deletes the file of a job that is still waiting or running, as
+  long as the maintenance service is working. If it is down for longer, a job that has been waiting
+  that long can fail with "Datei konnte nicht aus dem Objektspeicher geladen werden" ("file could
+  not be loaded from object storage").
+- Transcripts: `transcript_days` + 7 days, so the app always deletes first.
+- Period `0` (unlimited): no rule for that area.
+- Outside mode `on` (preview, pending preview after an update, `off`), the
+  service removes all rules of both buckets: nothing disappears before an admin activates retention.
 
-Die App ersetzt die gesamte Lifecycle-Konfiguration dieser Buckets: **von Hand angelegte Regeln
-gehen verloren.** Wer eigene Regeln braucht, legt sie in anderen Buckets an. Den Zustand jedes
-Bereichs (`ok`, `missing`, `drift`, `error`) hält jeder Lauf fest.
+The app replaces the entire lifecycle configuration of these buckets: **rules created by hand
+are lost.** If you need your own rules, create them in other buckets. Every run records the state
+of each area (`ok`, `missing`, `drift`, `error`).
 
-**Lauf-Protokoll:** Jeder Lauf schreibt eine Zeile in `retention_runs` (Auslöser, Modus, Anzahlen,
-Fehler als feste englische Texte; nie Objektschlüssel, Dateinamen oder E-Mail-Adressen). Läufe, die
-nichts geändert und keinen Fehler hatten (auch reine Vorschauen), bleiben 7 Tage, die übrigen
-mindestens 90 Tage bzw. so lange wie das Audit-Protokoll (bei `audit_days` = 0 unbegrenzt). Hat ein
-Lauf etwas geändert oder gelöscht oder ist etwas fehlgeschlagen, schreibt er zusätzlich das
-Audit-Ereignis `retention_run` (nur Anzahlen, ohne Akteur und IP-Adresse).
+**Run log:** Every run writes a row to `retention_runs` (trigger, mode, counts,
+errors as fixed English texts; never object keys, file names or e-mail addresses). Runs that
+changed nothing and had no error (including pure previews) are kept for 7 days, the others for at
+least 90 days or as long as the audit log (unlimited if `audit_days` = 0). If a
+run changed or deleted something, or if something failed, it also writes the
+audit event `retention_run` (counts only, without actor and IP address).
 
-In der Admin-Oberfläche zeigt „Läufe“ dieses Protokoll (Auslöser, Modus, was gelöscht bzw. nur
-gezählt wurde, Fehler) und startet mit „Jetzt ausführen“ einen Lauf; wartet eine Anforderung länger
-als zwei Minuten, weist sie darauf hin, dass der Dienst `maintenance` vermutlich nicht läuft.
+In the admin area, "Runs" shows this log (trigger, mode, what was deleted or only
+counted, errors) and starts a run with "Run now"; if a request waits for longer
+than two minutes, it points out that the `maintenance` service is probably not running.
 
-CLI (im api-Container, dieselbe Sperre wie der Dienst):
+CLI (in the api container, the same lock as the service):
 
 ```bash
-make retention-preview          # zählt, was ein Lauf mit den konfigurierten Fristen löschen würde
-make retention-run              # ein Lauf jetzt, im wirksamen Modus (Vorschau: nur zählen)
-make retention-run DRY_RUN=1    # alles nur zählen, nichts ändern (auch keine Lifecycle-Regeln)
-make retention-run FORCE_ORPHANS=1  # auch zurückgehaltene verwaiste Objekte löschen (siehe oben)
+make retention-preview          # counts what a run would delete with the configured periods
+make retention-run              # one run now, in the effective mode (preview: count only)
+make retention-run DRY_RUN=1    # count everything only, change nothing (no lifecycle rules either)
+make retention-run FORCE_ORPHANS=1  # also delete held-back orphaned objects (see above)
 docker compose logs maintenance
 ```
 
-`retention run` endet mit Code 1, wenn gerade ein anderer Lauf die Sperre hält oder ein Schritt
-Fehler hatte. Einstellungen: `RETENTION_INTERVAL_SECONDS` (60 … 604800), `RETENTION_BATCH_SIZE`
-(Einträge bzw. Objekte je Durchgang, 1 … 5000, Standard 200), `MAINTENANCE_MEM_LIMIT` (Standard
-`256M`). Der Healthcheck des Dienstes prüft eine Heartbeat-Datei in `/tmp`, die er bei jeder
-Abfrage und während eines Laufs zwischen den Einträgen erneuert.
+`retention run` exits with code 1 if another run currently holds the lock or a step
+had errors. Settings: `RETENTION_INTERVAL_SECONDS` (60 … 604800), `RETENTION_BATCH_SIZE`
+(entries or objects per batch, 1 … 5000, default 200), `MAINTENANCE_MEM_LIMIT` (default
+`256M`). The service's health check tests a heartbeat file in `/tmp`, which the service renews at
+every poll and, during a run, between entries.
 
-Außerdem bittet der Dienst Redis einmal täglich (das erste Mal direkt nach seinem Start) um ein
-Neuschreiben der Append-Only-Datei (`BGREWRITEAOF`). Die AOF enthält sonst jeden Schreibbefehl seit
-dem letzten Neuschreiben, also auch längst abgelaufene oder gelöschte Sessions, Sperrzähler und
-Queue-Nachrichten; Redis schreibt sie von selbst erst neu, wenn sie sich verdoppelt hat, was auf
-kleinen Installationen selten passiert. Schlägt es fehl (etwa weil gerade ein Neuschreiben läuft),
-steht das im Log, und am nächsten Tag folgt der nächste Versuch.
+In addition, once a day (the first time directly after it starts) the service asks Redis to
+rewrite the append-only file (`BGREWRITEAOF`). Otherwise the AOF contains every write command since
+the last rewrite, including sessions that expired or were deleted long ago, lockout counters and
+queue messages; Redis only rewrites it on its own once it has doubled in size, which rarely happens
+on small installations. If this fails (for example because a rewrite is already in progress),
+it is noted in the log, and the next attempt follows the next day.
 
-Schließlich führt der Dienst das **Löschjournal** (siehe „Backups“): Bei jeder Abfrage hängt er neue
-Einträge an die Datei im Volume `erasurejournal` an, einmal täglich (das erste Mal direkt nach dem
-Start) entfernt er Einträge, die älter als das Backup-Fenster plus 7 Tage sind, und warnt im Log,
-wenn das Journal Konten oder Aufträge nennt, die es wieder gibt (nach einem Restore).
+Finally, the service maintains the **erasure journal** (see "Backups"): at every poll it appends new
+entries to the file in the `erasurejournal` volume; once a day (the first time directly after it
+starts) it removes entries older than the backup window plus 7 days, and it warns in the log
+if the journal names accounts or jobs that exist again (after a restore).
 
-**Nach dem Update** (Migrationen `0003` bis `0007`, neuer Dienst): Hatte die Installation schon
-Konten, startet die Aufbewahrung in der Vorschau (`0003`). Der Dienst entfernt dabei die alten
-Lifecycle-Regeln aus `minio-init` (Uploads nach 3, Transkripte nach 30 Tagen). **Bis ein Admin die
-Aufbewahrung aktiviert, verfällt damit gar nichts mehr:** Originalaufnahmen beendeter Aufträge und
-Transkripte bleiben unbegrenzt, während sie vor dem Update nach 3 bzw. 30 Tagen verschwanden. Die
-Vorschau daher bald prüfen und aktivieren. In jedem Modus erledigt der Dienst aber die mit „immer“
-markierten Schritte: Er beendet hängende Aufträge, schließt ausstehende Kontolöschungen ab und
-entfernt verwaiste Objekte, etwa Dateien von Konten und Aufträgen, die frühere Versionen beim
-Löschen im Speicher zurückgelassen haben. Vor dem Aktivieren mit „Vorschau berechnen“ in der
-Admin-Oberfläche (oder `make retention-preview`) prüfen, was die Fristen löschen würden.
+**After the update** (migrations `0003` to `0007`, new service): If the installation already had
+accounts, retention starts in preview (`0003`). In the process, the service removes the old
+lifecycle rules from `minio-init` (uploads after 3, transcripts after 30 days). **Until an admin
+activates retention, nothing expires at all any more:** source recordings of finished jobs and
+transcripts are kept indefinitely, whereas before the update they disappeared after 3 and 30 days
+respectively. So check the preview soon and activate retention. In every mode, however, the
+service carries out the steps marked "always": it ends stuck jobs, completes pending account
+deletions and removes orphaned objects, for example files of accounts and jobs that earlier versions
+left behind in storage on deletion. Before activating, use "Calculate preview" in the
+admin area (or `make retention-preview`) to check what the periods would delete.
 
-## Konten löschen
+## Deleting accounts
 
-„Löschen“ in der Nutzerverwaltung (`DELETE /api/admin/users/{id}`) löscht ein Konto mit allen
-Aufträgen, hochgeladenen Dateien und Transkripten. Nutzer können ihr Konto auf der Kontoseite
-selbst löschen („Konto löschen“, `DELETE /api/account`, siehe unten). Beides läuft in zwei
-Phasen, damit kein Worker mitten in einem Auftrag die Daten verliert:
+"Delete" in the user management (`DELETE /api/admin/users/{id}`) deletes an account with all its
+jobs, uploaded files and transcripts. Users can delete their own account on the account page
+("Delete account", `DELETE /api/account`, see below). Both run in two
+phases, so that no worker loses the data in the middle of a job:
 
-1. **Sperren:** Das Konto wird deaktiviert und als „Löschung läuft“ markiert. Es kann sich nicht
-   mehr anmelden (Passwort und SSO), offene Sitzungen enden, und es lässt sich nicht wieder
-   aktivieren, ändern oder per `create-admin` befördern. Wartende Aufträge werden abgebrochen,
-   laufende bekommen das Abbruch-Signal (der Worker prüft es zwischen seinen Schritten).
-2. **Löschen**, sobald kein Auftrag des Kontos mehr läuft: Dateien im Objektspeicher
-   (`uploads/<id>/`, `transcripts/<id>/`), dann Konto, Aufträge und Transkript-Einträge.
-   Audit-Einträge des Kontos bleiben als Ereignis (Typ, Zeit, Konto-UUID) erhalten, verlieren aber
-   IP-Adresse, User-Agent, Request-ID und E-Mail-Adresse; das gilt auch für Einträge ohne Akteur
-   (z. B. gesperrte Anmeldeversuche) mit der aktuellen oder einer früheren Adresse des Kontos.
-   Lockout- und Stundenzähler in Redis werden entfernt. Protokolliert wird
-   `user_deletion_requested` (wer, wann) und `user_deleted` (Konto-UUID, Anzahl Aufträge), ohne
-   E-Mail-Adresse.
+1. **Lock:** The account is deactivated and marked "Deletion in progress". It can no longer
+   sign in (password and SSO), open sessions end, and it cannot be reactivated,
+   changed or promoted via `create-admin`. Waiting jobs are cancelled,
+   running ones receive the cancel signal (the worker checks it between its steps).
+2. **Delete**, as soon as no job of the account is running any more: files in object storage
+   (`uploads/<id>/`, `transcripts/<id>/`), then the account, jobs and transcript entries.
+   Audit entries of the account are kept as events (type, time, account UUID) but lose
+   IP address, user agent, request ID and e-mail address; this also applies to entries without an actor
+   (e.g. blocked sign-in attempts) with the account's current or an earlier address.
+   Lockout and hourly counters in Redis are removed. `user_deletion_requested` (who, when) and
+   `user_deleted` (account UUID, number of jobs) are logged, without an
+   e-mail address.
 
-Läuft nichts, antwortet die API mit `204` und die Löschung ist abgeschlossen. Sonst antwortet sie
-mit `202` und `{"status": "pending", "reason": …}`:
+If nothing is running, the API responds with `204` and the deletion is complete. Otherwise it responds
+with `202` and `{"status": "pending", "reason": …}`:
 
-| `reason` | Bedeutung | Abschluss |
+| `reason` | Meaning | Completion |
 |---|---|---|
-| `active_jobs` | ein Auftrag läuft noch | automatisch, sobald der Worker ihn beendet |
-| `storage` | Objektspeicher oder Redis nicht erreichbar; nichts wurde gelöscht | „Löschung erneut versuchen“ bzw. `make finish-erasures` |
-| `last_admin` | es gäbe danach keinen aktiven Admin mehr | nach dem Anlegen eines weiteren Admins erneut versuchen |
-| `busy` | ein anderer Prozess schließt dieselbe Löschung gerade ab | erneut versuchen |
+| `active_jobs` | a job is still running | automatically, as soon as the worker finishes it |
+| `storage` | object storage or Redis not reachable; nothing was deleted | "Retry deletion" or `make finish-erasures` |
+| `last_admin` | there would be no active admin left afterwards | try again after creating another admin |
+| `busy` | another process is currently completing the same deletion | try again |
 
-Ein Auftrag, der länger als das harte Zeitlimit eines Tasks (`MAX_AUDIO_SECONDS` + 40 min) plus
-eine Stunde als „läuft“ gilt, hat keinen Worker mehr (etwa nach einem Absturz) und hält die
-Löschung nicht mehr auf. Ausstehende Löschungen schließt der Wartungsdienst bei jedem Lauf ab;
-`make finish-erasures` (`python -m app.manage finish-erasures`) tut das sofort für alle, bei denen
-es möglich ist; `list-users` markiert sie mit `deletion-pending`. Löschungen hängen nicht vom
-Aufbewahrungsmodus ab (auch nicht bei `off` oder `dry_run`).
+A job that has counted as "Running" for longer than the hard time limit of a task (`MAX_AUDIO_SECONDS` + 40 min) plus
+one hour has no worker any more (for example after a crash) and no longer holds up the
+deletion. The maintenance service completes pending deletions at every run;
+`make finish-erasures` (`python -m app.manage finish-erasures`) does so immediately for all where
+it is possible; `list-users` marks them with `deletion-pending`. Deletions do not depend on the
+retention mode (not even with `off` or `dry_run`).
 
-Grenzen: Das Konto beim Identitätsanbieter bleibt bestehen; meldet sich die Person erneut per SSO
-an, entsteht ein neues, leeres Konto. Den Zugang sperrt man beim Identitätsanbieter oder hier mit
-„Deaktivieren“. Eine vor der Löschung ausgestellte Upload-URL bleibt bis zu ihrem Ablauf
-(`UPLOAD_URL_TTL`, Standard 1 h) gültig; ein dann noch laufender Browser-Upload legt seine Datei
-unter `uploads/<id>/` ab. Der Wartungsdienst entfernt sie als verwaistes Objekt, sobald sie älter
-als 24 h ist (beim ersten Lauf danach, in jedem Modus). Kopien in Backups bleiben, bis die Backups
-rotieren; nach einem Restore löscht `make erasure-replay` das Konto erneut (siehe „Backups“,
-„Löschjournal“).
+Limits: The account at the identity provider remains; if the person signs in again via SSO,
+a new, empty account is created. You block access at the identity provider or here with
+"Deactivate". An upload URL issued before the deletion remains valid until it expires
+(`UPLOAD_URL_TTL`, default 1 h); a browser upload still running at that point stores its file
+under `uploads/<id>/`. The maintenance service removes it as an orphaned object once it is older
+than 24 h (at the first run after that, in every mode). Copies in backups remain until the backups
+rotate; after a restore, `make erasure-replay` deletes the account again (see "Backups",
+"Erasure journal").
 
-Beim Löschen eines einzelnen Auftrags entfernt die API zuerst dessen Dateien und dann den
-Eintrag; ist der Objektspeicher nicht erreichbar, antwortet sie mit `503` und der Auftrag bleibt
-bestehen.
+When a single job is deleted, the API first removes its files and then the
+entry; if object storage cannot be reached, it responds with `503` and the job
+remains.
 
-Migration `0004` ergänzt `users.deletion_requested_by` (wer die Löschung angestoßen hat);
-`alembic downgrade 0003` entfernt die Spalte wieder.
+Migration `0004` adds `users.deletion_requested_by` (who initiated the deletion);
+`alembic downgrade 0003` removes the column again.
 
-### Selbst löschen (Kontoseite)
+### Self-deletion (account page)
 
-Die Kontoseite bietet „Konto löschen“: endgültig, ohne Wartefrist und ohne Rückgängig (das
-Konto ist sofort gesperrt, gelöscht wird wie oben, sobald kein Auftrag mehr läuft). Der Dialog weist darauf hin, die Daten vorher zu exportieren, und bei SSO-Konten,
-dass das Konto beim Identitätsanbieter bestehen bleibt. Zur Bestätigung tippt die Person ihre
-E-Mail-Adresse und meldet sich erneut an:
+The account page offers "Delete account": final, without a waiting period and without undo (the
+account is locked immediately; deletion happens as above once no job is running any more). The dialog advises exporting the data first and, for SSO accounts,
+points out that the account at the identity provider remains. To confirm, the person types their
+e-mail address and signs in again:
 
-- **Lokale Konten:** Passwort, bei aktiver 2FA zusätzlich ein Code. Fehlversuche zählen wie beim
-  Login auf die Kontosperre.
-- **SSO-Konten:** eine Anmeldung beim Identitätsanbieter, die höchstens 15 Minuten zurückliegt
-  (Claim `auth_time` im ID-Token). Sonst schickt die Seite die Person über „Erneut anmelden“ zum
-  IdP, mit `prompt=login` und `max_age=0`, und danach zurück in den Dialog. Keycloak unterstützt
-  beides und liefert `auth_time`. Ein externer IdP, der `prompt=login` ignoriert oder kein
-  `auth_time` liefert, verhindert die Selbstlöschung (die Seite meldet „nicht bestätigt“); dann
-  löscht ein Admin das Konto.
+- **Local accounts:** password, plus a code if 2FA is active. Failed attempts count towards the
+  account lockout as at sign-in.
+- **SSO accounts:** a sign-in at the identity provider no more than 15 minutes ago
+  (claim `auth_time` in the ID token). Otherwise the page sends the person to the
+  IdP via "Sign in at … again", with `prompt=login` and `max_age=0`, and afterwards back to the dialog. Keycloak supports
+  both and returns `auth_time`. An external IdP that ignores `prompt=login` or does not return
+  `auth_time` prevents self-deletion (the page reports "not confirmed"); in that case
+  an admin deletes the account.
 
-Der letzte aktive Admin kann sich nicht selbst löschen (`409`); zuerst einen weiteren Admin
-ernennen. Antwort `200` (`status: deleted`) oder, während ein Auftrag noch läuft, `202`
-(`status: pending`, wie oben); in beiden Fällen enden alle Sitzungen des Kontos, und die Seite
-wechselt zur Anmeldung bzw. zur Abmeldung beim IdP. Protokolliert wird
-`user_deletion_requested`/`user_deleted` mit `by: self`.
+The last active admin cannot delete their own account (`409`); appoint another admin
+first. Response `200` (`status: deleted`) or, while a job is still running, `202`
+(`status: pending`, as above); in both cases all sessions of the account end, and the page
+switches to the sign-in or to the sign-out at the IdP. `user_deletion_requested`/`user_deleted`
+with `by: self` are logged.
 
-## Auskunft und Datenexport
+## Access requests and data export
 
-„Daten exportieren“ auf der Kontoseite lädt ein ZIP-Archiv mit allem, was Skriptor über das
-Konto speichert (Art. 15/20 DSGVO):
+"Export my data" on the account page downloads a ZIP archive with everything Skriptor stores about
+the account (Art. 15/20 GDPR (German: DSGVO)):
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `account.json` | Kontodaten: E-Mail, Rolle, Anmeldeart, SSO-Kennung, Zeitpunkte (Anlage, letzte Anmeldung/Aktivität), 2FA an/aus, Benachrichtigungen, Sperr- und Löschstatus |
-| `jobs.json` | alle Aufträge mit Dateiname, Status, Einstellungen, Sprache, Fehlermeldung, Zeitpunkten, Löschdaten und Transkriptliste |
-| `transcripts/<Auftrag>/result.<Format>` | die noch gespeicherten Transkripte |
-| `audit_events.json` | Audit-Einträge, die das Konto selbst ausgelöst hat, mit IP-Adresse und User-Agent, soweit noch gespeichert |
-| `account_events.json` | Aktionen von Admins am Konto (Ereignis, Zeit, Details), ohne Admin-Identität und Netzdaten |
-| `README.txt` | Beschreibung auf Deutsch und Englisch, fehlende Transkripte |
+| `account.json` | account data: e-mail, role, sign-in method, SSO identifier, timestamps (creation, last sign-in/activity), 2FA on/off, notifications, lock and deletion status |
+| `jobs.json` | all jobs with file name, status, settings, language, error message, timestamps, deletion dates and list of transcripts |
+| `transcripts/<Auftrag>/result.<Format>` | the transcripts still stored |
+| `audit_events.json` | audit entries that the account itself triggered, with IP address and user agent, as far as still stored |
+| `account_events.json` | actions of admins on the account (event, time, details), without admin identity and network data |
+| `README.txt` | description in German and English, missing transcripts |
 
-Nicht enthalten: Originalaufnahmen, Passwort-Hash und 2FA-Secret, sowie IP-Adresse und User-Agent
-bei fehlgeschlagenen Anmeldungen und Sperren (`network_data_withheld: true`). Diese können von
-Dritten stammen, die die E-Mail-Adresse des Kontos eingegeben haben; ob und wie sie beauskunftet
-werden, entscheidet der Betreiber im Einzelfall (direkt in `audit_events`). Ein Transkript, das
-im Objektspeicher fehlt oder nicht lesbar ist, steht in `jobs.json` unter `unavailable` und in
+Not included: source recordings, password hash and 2FA secret, and also IP address and user agent
+for failed sign-ins and lockouts (`network_data_withheld: true`). These may come from
+third parties who entered the account's e-mail address; whether and how they are disclosed in an
+access response is decided by the operator case by case (directly in `audit_events`). A transcript that
+is missing from object storage or cannot be read is listed in `jobs.json` under `unavailable` and in
 `README.txt`.
 
-Für Admins hat jede Zeile der Nutzerverwaltung „Daten exportieren“
-(`POST /api/admin/users/{id}/export`). Das ist der Weg für Auskunftsanfragen, die beim Betreiber
-eingehen, und für Konten, die sich nicht selbst anmelden können (deaktiviert, in Löschung).
+For admins, every row of the user management has "Export data"
+(`POST /api/admin/users/{id}/export`). This is the route for access requests that reach the
+operator, and for accounts that cannot sign in themselves (deactivated, pending deletion).
 
-Technik: `POST` (Session + CSRF) gibt einen einmal gültigen Link für 60 s aus, den der Browser
-sofort lädt; ein Link aus einer fremden Seite löst so keinen Export aus. Limit: 5 Exporte pro
-Stunde und Konto, 30 pro Stunde und Admin. Das Archiv entsteht beim Senden, ohne Temp-Datei auf
-dem `apicache`-Volume. Jeder Export wird als `data_exported` protokolliert (Anzahl Aufträge und
-Transkripte; beim Admin-Export mit `target`).
+Technical details: `POST` (session + CSRF) issues a one-time link valid for 60 s, which the browser
+loads immediately; a link from a third-party page therefore does not trigger an export. Limit: 5 exports per
+hour and account, 30 per hour and admin. The archive is created while it is sent, without a temp file on
+the `apicache` volume. Every export is logged as `data_exported` (number of jobs and
+transcripts; for an admin export with `target`).
 
-## Datensparsamkeit: Logs, Audit-Protokoll, Telemetrie
+## Data minimisation: logs, audit log, telemetry
 
-**Logs.** Container-Logs werden nur nach Größe rotiert, keine Aufbewahrungsfrist greift dort.
-Deshalb schreiben API und Worker keine personenbezogenen Daten hinein, die sie nicht brauchen:
+**Logs.** Container logs are only rotated by size; no retention period applies there.
+That is why the API and the worker do not write any personal data into them that they do not need:
 
-- Kein Access-Log von uvicorn (`--no-access-log` im Image; die App schaltet den Logger
-  `uvicorn.access` zusätzlich ab, falls jemand die API anders startet). Es enthielt die Client-IP
-  und die volle URL samt Query (Objektschlüssel, OIDC-`code`/`state`, Export-Token). Stattdessen
-  schreibt die API je Anfrage eine Zeile `http_request` mit Methode, Routen-Vorlage (z. B.
-  `/api/jobs/{job_id}`, ohne IDs und Query), Status und Dauer; Health- und Metrik-Abfragen nicht.
-- Die Logzeile `audit` enthält weder IP-Adresse noch User-Agent (die stehen nur im Audit-Eintrag,
-  bis die IP-Frist sie entfernt) und E-Mail-Adressen nur als Referenz (`email_ref`).
-- Caddy schreibt je Anfrage eine Zeile ohne Query-String und ohne Header, die Client-IP nur als
-  Netzpräfix (Abschnitt „Logs“).
-- `bootstrap_admin_created` nennt die Konto-ID statt der Adresse, `notification_sent` nicht mehr
-  den Empfänger.
-- Ältere Logzeilen bleiben, bis Docker sie wegrotiert (`docker compose logs` zeigt sie weiter).
+- No access log from uvicorn (`--no-access-log` in the image; the app additionally switches off the
+  `uvicorn.access` logger in case someone starts the API differently). It contained the client IP
+  and the full URL including the query (object keys, OIDC `code`/`state`, export token). Instead,
+  the API writes one line `http_request` per request with method, route template (e.g.
+  `/api/jobs/{job_id}`, without IDs and query), status and duration; none for health and metrics requests.
+- The log line `audit` contains neither IP address nor user agent (these are only in the audit entry,
+  until the IP-address period removes them) and e-mail addresses only as a reference (`email_ref`).
+- Caddy writes one line per request without query string and without headers, the client IP only as a
+  network prefix (section "Logs").
+- `bootstrap_admin_created` names the account ID instead of the address, `notification_sent` no longer
+  names the recipient.
+- Older log lines remain until Docker rotates them away (`docker compose logs` still shows them).
 
-**Audit-Protokoll.**
+**Audit log.**
 
-- E-Mail-Adressen stehen in Audit-Einträgen nur als pseudonyme Referenz `email_ref` (HMAC der
-  normalisierten Adresse mit einem aus `app_secret_key` abgeleiteten Schlüssel), auch Adressen ohne
-  Konto, die jemand bei der Anmeldung eingetippt hat. Für eine Untersuchung:
-  `make audit-ref EMAIL=…` (bzw. `docker compose exec api python -m app.manage audit-ref --email …
-  [--list]`) berechnet die Referenz und listet die Einträge dazu. Wird `app_secret_key` geändert,
-  passen ältere Referenzen nicht mehr. Dasselbe gilt für die Login-Sperre in Redis: ihr Schlüssel
-  ist `lockout:<referenz>`, nicht mehr die Adresse.
-- Die Client-IP wird voll gespeichert und nach `audit_network_days` entfernt (Aufbewahrung). Mit
-  `AUDIT_TRUNCATE_IP=true` speichert die API von vornherein nur das Netz (IPv4 /24, IPv6 /48);
-  Angriffe einzelner Adressen lassen sich dann nicht mehr auseinanderhalten.
-- `X-Request-ID` eines Clients übernimmt die API als `correlation_id` nur, wenn der Header einmal
-  gesendet wurde und wie eine ID aussieht (8–64 Zeichen aus `A-Za-z0-9._:-`, etwa UUID oder
-  W3C-`traceparent`); sonst bekommt die Anfrage eine zufällige UUID. Alle Audit-Einträge einer
-  Anfrage tragen dieselbe ID.
-- Zusätzlich auditiert: das Anlegen von Konten (`user_created` mit `via`: `bootstrap`, `cli`,
-  `oidc`), Beförderung, Reaktivierung und Passwort über `create-admin` (`role_changed`,
-  `user_disabled`, `password_changed`, jeweils `via: cli`) und der Download eines fremden
-  Transkripts durch einen Admin (`foreign_artifact_accessed` mit Auftrag, Besitzer und Format).
+- E-mail addresses appear in audit entries only as a pseudonymous reference `email_ref` (HMAC of the
+  normalised address with a key derived from `app_secret_key`), including addresses without an
+  account that someone typed in at sign-in. For an investigation:
+  `make audit-ref EMAIL=…` (or `docker compose exec api python -m app.manage audit-ref --email …
+  [--list]`) computes the reference and lists the matching entries. If `app_secret_key` is changed,
+  older references no longer match. The same applies to the login lockout in Redis: its key
+  is `lockout:<referenz>`, no longer the address.
+- The client IP is stored in full and removed after `audit_network_days` (retention). With
+  `AUDIT_TRUNCATE_IP=true` the API stores only the network from the outset (IPv4 /24, IPv6 /48);
+  attacks from individual addresses can then no longer be told apart.
+- The API adopts a client's `X-Request-ID` as `correlation_id` only if the header was sent exactly once
+  and looks like an ID (8–64 characters from `A-Za-z0-9._:-`, for example a UUID or a
+  W3C `traceparent`); otherwise the request gets a random UUID. All audit entries of a
+  request carry the same ID.
+- Additionally audited: the creation of accounts (`user_created` with `via`: `bootstrap`, `cli`,
+  `oidc`), promotion, reactivation and password via `create-admin` (`role_changed`,
+  `user_disabled`, `password_changed`, each with `via: cli`) and the download of another user's
+  transcript by an admin (`foreign_artifact_accessed` with job, owner and format).
 
-**SSO-Konten** speichern keinen Anzeigenamen mehr aus dem IdP (die Oberfläche zeigte ihn nie);
-übernommen werden nur Issuer, Subject, die bestätigte E-Mail-Adresse und die Rolle. Der Scope
-`profile` in `OIDC_SCOPES` (Standard `openid profile email`) ist damit entbehrlich; er bleibt
-Standard, weil manche IdP-Clients darauf eingestellt sind. Optional `OIDC_SCOPES=openid email`
-setzen; Keycloak gibt `profile` als Standard-Client-Scope in der Regel trotzdem mit, die App wertet
-die Angaben daraus aber nicht aus.
+**SSO accounts** no longer store a display name from the IdP (the web interface never showed it);
+only the issuer, the subject, the verified e-mail address and the role are taken over. The scope
+`profile` in `OIDC_SCOPES` (default `openid profile email`) is therefore dispensable; it remains the
+default because some IdP clients are configured for it. Optionally set `OIDC_SCOPES=openid email`;
+Keycloak usually still includes `profile` as a default client scope, but the app does not evaluate
+the information from it.
 
-**Telemetrie der Worker.** Beide Worker (`worker`, `worker-gpu`) setzen:
+**Worker telemetry.** Both workers (`worker`, `worker-gpu`) set:
 
-| Variable | Wirkung |
+| Variable | Effect |
 |---|---|
-| `PYANNOTE_METRICS_ENABLED=false` | pyannote.audio 4.0.7 sendet sonst Nutzungsmetriken an `otel.pyannote.ai` (Laden von Modell und Pipeline; bei der Sprechererkennung Dauer der Aufnahme und Sprecherzahlen) |
-| `OTEL_SDK_DISABLED=true` | das OpenTelemetry-SDK (Abhängigkeit von pyannote) erzeugt nur leere Tracer, exportiert also nichts |
-| `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1` | keine Nutzungsmeldungen von huggingface_hub; Modell-Downloads funktionieren weiter |
+| `PYANNOTE_METRICS_ENABLED=false` | otherwise pyannote.audio 4.0.7 sends usage metrics to `otel.pyannote.ai` (loading of model and pipeline; for speaker recognition, the duration of the recording and the numbers of speakers) |
+| `OTEL_SDK_DISABLED=true` | the OpenTelemetry SDK (a dependency of pyannote) creates only empty tracers and therefore exports nothing |
+| `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1` | no usage reports from huggingface_hub; model downloads keep working |
 
-Dieselben Werte setzt der Worker-Code als Vorgabe, falls ein Worker ohne Compose startet; ein
-ausdrücklich gesetzter Wert hat Vorrang. Geprüft am Quelltext von pyannote.audio 4.0.7 und
-opentelemetry-sdk 1.45.3 (die Versionen des GPU-Locks; der CPU-Worker löst sie beim Build auf).
-Modell-Downloads vom Hugging Face Hub bleiben ausgehende Verbindungen.
+The worker code sets the same values as defaults in case a worker starts without Compose; an
+explicitly set value takes precedence. Checked against the source code of pyannote.audio 4.0.7 and
+opentelemetry-sdk 1.45.3 (the versions in the GPU lock file; the CPU worker resolves them at build time).
+Model downloads from the Hugging Face Hub remain outbound connections.
 
-**Temporäre Dateien.** Kopien von Aufnahmen, die ein hart beendeter Prozess hinterlassen hat
-(OOM-Kill, hartes Zeitlimit, Container-Stopp), entfernt:
+**Temporary files.** Copies of recordings left behind by a process that was killed hard
+(OOM kill, hard time limit, container stop) are removed by:
 
-- die API beim Start aus `UPLOAD_TMPDIR` (Volume `apicache`), älter als 6 h;
-- der Worker beim Start eines Worker-Prozesses aus `TMPDIR` (`/models/tmp`), älter als das harte
-  Task-Zeitlimit plus 1 h.
+- the API at startup, from `UPLOAD_TMPDIR` (volume `apicache`), if older than 6 h;
+- the worker when a worker process starts, from `TMPDIR` (`/models/tmp`), if older than the hard
+  task time limit plus 1 h.
 
-Nur Dateien `tmp*` direkt im Verzeichnis, nie Unterverzeichnisse (Caches der ML-Bibliotheken).
+Only files `tmp*` directly in the directory, never subdirectories (caches of the ML libraries).
 
 ## Backups
 
-Das Profil `backup` startet den Dienst `pg-backup` (Image `skriptor/backup`, gebaut aus
-`backup/`). Er schreibt beim Start und danach alle `BACKUP_INTERVAL_SECONDS` (Standard 86400, also
-täglich) einen **Satz** nach `./backups/`. Alle Dateien eines Satzes tragen denselben Zeitstempel
-(UTC):
+The `backup` profile starts the `pg-backup` service (image `skriptor/backup`, built from
+`backup/`). At start and then every `BACKUP_INTERVAL_SECONDS` (default 86400, i.e. daily) it
+writes a **set** to `./backups/`. All files of a set carry the same timestamp (UTC):
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `whisperx-<ts>.dump.age` | App-Datenbank (`pg_dump -Fc`) |
-| `keycloak-<ts>.dump.age` | Datenbank der gebündelten Keycloak, nur mit `BACKUP_KEYCLOAK_DB=true` |
-| `minio-transcripts-<ts>.tar.zst.age` | Bucket `transcripts` (die Transkripte), tar + zstd |
+| `whisperx-<ts>.dump.age` | App database (`pg_dump -Fc`) |
+| `keycloak-<ts>.dump.age` | Database of the bundled Keycloak, only with `BACKUP_KEYCLOAK_DB=true` |
+| `minio-transcripts-<ts>.tar.zst.age` | Bucket `transcripts` (the transcripts), tar + zstd |
 
-Daneben liegt `erasure-journal.jsonl`, die Kopie des Löschjournals (siehe „Löschjournal“).
+Alongside them is `erasure-journal.jsonl`, the copy of the erasure journal (see "Erasure journal").
 
-**Aufbewahrung:** Von jeder Art bleiben die neuesten `BACKUP_KEEP` Dateien (Standard 14), dazu
-alle Dateien der `BACKUP_KEEP` neuesten **vollständigen** Sätze. Scheitert ein Teil über viele
-Läufe (z. B. MinIO nicht erreichbar), rotieren die übrigen Teile so nicht den letzten vollständigen
-Satz heraus; `./backups` wächst in dieser Zeit bis auf das Doppelte. Ein `BACKUP_KEEP` oder
-`BACKUP_INTERVAL_SECONDS`, das keine ganze Zahl ab 1 ist (auch mit führender Null, etwa `00` oder
-`014`), lässt den Dienst mit einer Fehlermeldung beenden, statt Sicherungen zu löschen.
+**Retention:** Of each kind, the newest `BACKUP_KEEP` files are kept (default 14), plus all files
+of the `BACKUP_KEEP` newest **complete** sets. If one part fails over many runs (e.g. MinIO not
+reachable), the remaining parts thus do not rotate out the last complete set; during that time
+`./backups` grows to up to twice its size. A `BACKUP_KEEP` or `BACKUP_INTERVAL_SECONDS` that is not
+a whole number from 1 upwards (this includes values with a leading zero, such as `00` or `014`) makes the
+service exit with an error message instead of deleting backups.
 
-**Nicht gesichert:** der Bucket `uploads` (Originalaufnahmen, nur bis zum Ende des Auftrags
-gebraucht), Redis (Sessions, Rate-Limits, Queue), Modell-Cache, Caddy-Zertifikate und das Volume
-`erasurejournal` (nur seine Kopie, s. o.). `secrets/` und `.env` getrennt und sicher aufbewahren:
-Ohne das **ursprüngliche** `secrets/app_secret_key` sind die TOTP-Secrets eines Restores unlesbar
-(siehe [Secrets](#secrets)).
+**Not backed up:** the `uploads` bucket (source recordings, needed only until the end of the job),
+Redis (sessions, rate limits, queue), the model cache, Caddy certificates and the `erasurejournal`
+volume (only its copy, see above). Store `secrets/` and `.env` separately and securely: without the
+**original** `secrets/app_secret_key` the TOTP secrets of a restore are unreadable
+(see [Secrets](#secrets)).
 
-**Verschlüsselung:** Jede Datei eines Satzes wird schon beim Schreiben mit
-[age](https://age-encryption.org) für die öffentlichen Schlüssel in `BACKUP_AGE_RECIPIENTS`
-verschlüsselt (X25519, ChaCha20-Poly1305); Klartext landet nie in `./backups/` (Ausnahme: die
-Kopie des Löschjournals, nur UUIDs und Zeitpunkte). Der Server braucht nur den öffentlichen
-Schlüssel. Den **privaten Schlüssel nicht auf dem Server** lagern: Wer ihn hat, kann alle Backups
-lesen; ohne ihn lässt sich keines mehr einspielen. Mehrere Empfänger sind möglich (z. B. Admin
-und Kopie im Tresor, durch Leerzeichen getrennt). Ohne gültiges `BACKUP_AGE_RECIPIENTS` startet
-der Dienst nicht (Neustart-Schleife mit Meldung im Log); unverschlüsselt sichert er nie. Den Bucket
-liest er mit dem MinIO-Service-User der App, nicht mit den Root-Zugangsdaten. Für das
-Bucket-Archiv kopiert er die Objekte zuerst unverschlüsselt in ein Arbeitsverzeichnis **im
-Container** (`/tmp/bucket.*`, mit der Konfiguration des MinIO-Clients samt den Schlüsseln des
-Service-Users) und löscht es nach diesem Teil und bei einem Abbruch. `/tmp` ist ein tmpfs: Die
-Kopie liegt nur im Arbeitsspeicher und ist spätestens mit dem Stopp des Containers weg.
-Arbeitsspeicher in der Größe des Buckets einplanen.
+**Encryption:** Every file of a set is encrypted as it is written, with
+[age](https://age-encryption.org) for the public keys in `BACKUP_AGE_RECIPIENTS` (X25519,
+ChaCha20-Poly1305); plaintext never lands in `./backups/` (exception: the copy of the erasure
+journal, only UUIDs and timestamps). The server needs only the public key. Do **not store the
+private key on the server**: whoever has it can read all backups; without it, none can be restored
+any more. Several recipients are possible (e.g. an admin and a copy in the safe, separated by
+spaces). Without a valid `BACKUP_AGE_RECIPIENTS` the service does not start (restart loop with a
+message in the log); it never backs up unencrypted. It reads the bucket with the app's MinIO service
+user, not with the root credentials. For the bucket archive it first copies the objects unencrypted
+into a working directory **inside the container** (`/tmp/bucket.*`, with the MinIO client's
+configuration including the service user's keys) and deletes it after this part and on an abort.
+`/tmp` is a tmpfs: the copy exists only in memory and is gone at the latest when the container
+stops. Plan for memory the size of the bucket.
 
 ```bash
-# 1. Schlüsselpaar auf einem Admin-Rechner erzeugen (Paket "age"):
-age-keygen -o skriptor-backup-key.txt      # gibt "Public key: age1…" aus
-#    Ohne lokales age geht es mit dem Image; die Datei danach vom Server holen und dort löschen:
+# 1. Generate a key pair on an admin machine (package "age"):
+age-keygen -o skriptor-backup-key.txt      # prints "Public key: age1…"
+#    Without a local age, use the image; afterwards fetch the file from the server and delete it there:
 #    docker compose build pg-backup && docker compose run --rm --no-deps -T pg-backup age-keygen > skriptor-backup-key.txt
-# 2. In .env: "backup" zu COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, mit der gebündelten
-#    Keycloak zusätzlich BACKUP_KEYCLOAK_DB=true. Dann nur diesen Dienst bauen und starten:
+# 2. In .env: add "backup" to COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, with the bundled
+#    Keycloak also BACKUP_KEYCLOAK_DB=true. Then build and start only this service:
 docker compose build pg-backup && docker compose up -d pg-backup
-docker compose ps pg-backup                        # nach dem ersten Lauf "(healthy)"
+docker compose ps pg-backup                        # "(healthy)" after the first run
 docker compose logs pg-backup | grep -E 'backup ok|BACKUP FAILED'
-docker compose exec pg-backup skriptor-backup once # sofort einen Satz schreiben, z. B. vor Updates
+docker compose exec pg-backup skriptor-backup once # write a set immediately, e.g. before updates
 ```
 
-- **Fehler sind sichtbar:** `BACKUP FAILED: <Teil>` im Log. Nach einem fehlgeschlagenen Lauf, oder
-  wenn 2 Intervalle + 1 h lang kein Lauf vollständig war, wird der Container beim nächsten
-  Healthcheck (alle 5 min) `unhealthy`. In der ersten Stunde nach dem Start zeigt Docker
-  stattdessen `starting`; ein fehlgeschlagener erster Lauf fällt dort also erst danach auf, im Log
-  sofort. Das ist nur ein Signal: Ein Monitoring muss es abfragen (z. B.
-  `docker ps --filter health=unhealthy`). Jede Datei entsteht als `.part` und wird erst nach
-  Erfolg umbenannt; ein fehlgeschlagener Teil hinterlässt so keine Datei, die als Backup zählt.
-- **Stoppen während eines Laufs** (`docker compose stop`, Updates): Der gerade laufende Schritt
-  (ein Dump oder die Bucket-Kopie) läuft zu Ende, der Rest des Laufs entfällt, das
-  Arbeitsverzeichnis wird gelöscht. Dauert der Schritt länger als 1 min (`stop_grace_period`),
-  beendet Docker den Dienst hart; das Arbeitsverzeichnis verschwindet dann mit dem tmpfs, die
-  `.part`-Dateien in `./backups` räumt der nächste Start auf.
-- **Gleicher Host:** `./backups` liegt neben den Daten. Gegen Plattendefekt, Host-Verlust oder
-  Ransomware hilft erst eine Kopie außer Haus. Da die Sätze verschlüsselt sind, kann `./backups`
-  unverändert z. B. per Cron und `rsync`/`rclone` auf ein NAS oder einen S3-Speicher gehen. Dort
-  gilt dessen eigene Aufbewahrungsdauer (siehe unten, `ERASURE_JOURNAL_DAYS`).
-- **Ältere Versionen** schrieben unverschlüsselte `whisperx-<ts>.dump`. Sie werden nicht mehr
-  rotiert, der Dienst warnt bei jedem Lauf. Nach dem ersten verschlüsselten Satz löschen
-  (`sudo rm backups/*.dump`).
+- **Errors are visible:** `BACKUP FAILED: <Teil>` in the log. After a failed run, or if no run has
+  been complete for 2 intervals + 1 h, the container becomes `unhealthy` at the next health check
+  (every 5 min). In the first hour after the start Docker shows `starting` instead; a failed first
+  run therefore only shows up there afterwards, in the log immediately. This is only a signal: a
+  monitoring system must poll it (e.g. `docker ps --filter health=unhealthy`). Each file is created
+  as `.part` and renamed only after success; a failed part thus leaves no file that counts as a
+  backup.
+- **Stopping during a run** (`docker compose stop`, updates): the step currently running (a dump or
+  the bucket copy) runs to completion, the rest of the run is skipped, and the working directory is
+  deleted. If the step takes longer than 1 min (`stop_grace_period`), Docker kills the service; the
+  working directory then disappears with the tmpfs, and the next start cleans up the `.part` files
+  in `./backups`.
+- **Same host:** `./backups` sits next to the data. Only an off-site copy protects against disk
+  failure, host loss or ransomware. Since the sets are encrypted, `./backups` can go unchanged to a
+  NAS or S3 storage, e.g. via cron and `rsync`/`rclone`. There, that storage's own retention period
+  applies (see below, `ERASURE_JOURNAL_DAYS`).
+- **Older versions** wrote unencrypted `whisperx-<ts>.dump`. These are no longer rotated, and the
+  service warns at every run. Delete them after the first encrypted set (`sudo rm backups/*.dump`).
 
-**Gelöschte Daten in Sicherungen.** Ein Satz enthält alles, was zu seinem Zeitpunkt in der
-App-Datenbank und im Bucket `transcripts` stand (mit `BACKUP_KEYCLOAK_DB=true` auch die
-Keycloak-Konten), auch Konten, Aufträge, Transkripte und Audit-Einträge, die danach gelöscht wurden,
-bis er rotiert: in der Regel nach `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (Standard 14 Tage). Fällt
-ein Teil über mehrere Läufe aus, bleiben ältere vollständige Sätze entsprechend länger liegen
-(„Aufbewahrung“); den Ausfall dann beheben. Die App liest beide Werte (sie stehen in `backend_env`
-wie im Dienst `pg-backup`) und zeigt das Fenster in der Admin-Oberfläche unter „Aufbewahrung &
-Löschung“ → „Sicherungen“; ist es länger als das Audit-Protokoll (`audit_days`), warnt
-die Karte. Dann `BACKUP_KEEP` senken oder den längeren Zeitraum in den Datenschutzhinweisen nennen
-([DATENSCHUTZ.md](DATENSCHUTZ.md)).
+**Deleted data in backups.** A set contains everything that was in the app database and in the
+`transcripts` bucket at its time (with `BACKUP_KEYCLOAK_DB=true` also the Keycloak accounts),
+including accounts, jobs, transcripts and audit entries that were deleted afterwards, until it is
+rotated out: as a rule after `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` (default 14 days). If a part
+fails over several runs, older complete sets stay correspondingly longer ("Retention"); in that
+case fix the failure. The app reads both values (they are set in `backend_env` as well as in the
+`pg-backup` service) and shows the window in the admin area under "Retention & deletion" → "Backups"; if it is
+longer than the audit log (`audit_days`), the card warns. Then lower `BACKUP_KEEP` or state the
+longer period in the privacy notice ([PRIVACY.md](PRIVACY.md)).
 
-### Löschjournal
+### Erasure journal
 
-Damit ein Restore gelöschte Konten und Aufträge nicht dauerhaft zurückbringt, hält das
-**Löschjournal** jede Löschung als UUID fest (keine E-Mail-Adresse, kein Dateiname;
+So that a restore does not permanently bring back deleted accounts and jobs, the **erasure
+journal** records every deletion as a UUID (no e-mail address, no file name;
 `app/privacy/journal.py`):
 
-- in der Tabelle `erasure_journal`, in derselben Transaktion wie die Löschung: Phase 2 einer
-  Kontolöschung (die Aufträge des Kontos sind damit abgedeckt), das Löschen eines Auftrags durch
-  Nutzer oder Admin und die Fristen für Auftragseinträge. Es gehört nicht zum Audit-Protokoll, die
-  Audit-Frist löscht es also nicht;
-- in der Datei `erasure-journal.jsonl` außerhalb der Datenbank: Der Wartungsdienst hängt neue
-  Einträge bei jeder Abfrage (alle 30 s) an die Datei im Volume `erasurejournal` an
-  (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). Läuft das Profil `backup`, kopiert
-  `pg-backup` sie nach jedem Dump der App-Datenbank und zwischen den Läufen alle 5 Minuten nach
-  `./backups/erasure-journal.jsonl`, also neben die Sätze (unverschlüsselt, nur UUIDs; lesbar
-  für alle, damit `make erasure-replay FILE=…` sie ohne root lesen kann).
+- in the `erasure_journal` table, in the same transaction as the deletion: phase 2 of an account
+  deletion (which covers the account's jobs), the deletion of a job by a user or admin, and
+  deletions of job entries when their period expires. It is not part of the audit log, so the audit-log
+  period does not delete it;
+- in the file `erasure-journal.jsonl` outside the database: the maintenance service appends new
+  entries at every poll (every 30 s) to the file in the `erasurejournal` volume
+  (`/var/lib/skriptor/journal`, `ERASURE_JOURNAL_DIR`). If the `backup` profile is running,
+  `pg-backup` copies it after every dump of the app database, and every 5 minutes between runs, to
+  `./backups/erasure-journal.jsonl`, i.e. next to the sets (unencrypted, only UUIDs; readable by
+  everyone so that `make erasure-replay FILE=…` can read it without root).
 
-Ein Eintrag bleibt so lange, wie ein Satz von vor der Löschung **im Regelfall** noch in `./backups`
-liegt: das Backup-Fenster plus 7 Tage (Standard 21 Tage), in Tabelle und Datei. Ältere Sätze deckt
-das Journal nicht ab: Löschungen aus der ersten Zeit nach einem solchen Satz sind schon vergessen,
-nach seinem Restore kämen diese Konten und Aufträge zurück, ohne dass `erasure-replay` sie erneut
-löscht. Solche Sätze entstehen, wenn ein Teil über viele Läufe ausfällt (die neuesten vollständigen
-Sätze bleiben dann länger, siehe „Aufbewahrung“; ab etwa 7 Tagen Ausfall älter als das Journal),
-und durch Kopien außer Haus. Dann `ERASURE_JOURNAL_DAYS` (Tage, `0` = automatisch) rechtzeitig
-entsprechend höher setzen: Es wirkt nur auf Einträge, die noch da sind. `restore-probe` warnt bei
-einem Satz, der älter ist als das Journal.
-Migration `0007` legt die Tabelle an und übernimmt die Löschungen, die das Audit-Protokoll noch
-verzeichnet (`user_deleted`, `job_deleted`, sofern Konto bzw. Auftrag nicht mehr bestehen).
+An entry is kept as long as a set from before the deletion is **as a rule** still in `./backups`:
+the backup window plus 7 days (default 21 days), in the table and in the file. The journal does not
+cover older sets: deletions made shortly after such a set are already forgotten, so after
+its restore those accounts and jobs would come back without `erasure-replay` deleting them again.
+Such sets arise when a part fails over many runs (the newest complete sets then stay longer, see
+"Retention"; from about 7 days of failure they are older than the journal), and through off-site
+copies. In that case set `ERASURE_JOURNAL_DAYS` (days, `0` = automatic) correspondingly higher in
+good time: it only affects entries that still exist. `restore-probe` warns about a set that is
+older than the journal.
+Migration `0007` creates the table and imports the deletions that the audit log still records
+(`user_deleted`, `job_deleted`, provided the account or job no longer exists).
 
-### Restore-Probe
+### Restore probe
 
-`restore-probe` entschlüsselt einen Satz und spielt ihn in eine Wegwerf-PostgreSQL **im
-Container** ein; der laufende Stack bleibt unberührt. Der private Schlüssel kommt über stdin und
-liegt nur für die Dauer der Probe im Container (im tmpfs).
+`restore-probe` decrypts a set and restores it into a throwaway PostgreSQL **inside the
+container**; the running stack is left untouched. The private key comes in via stdin and stays in
+the container (in the tmpfs) only for the duration of the probe.
 
 ```bash
-make restore-probe KEY=/pfad/skriptor-backup-key.txt                   # neuester vollständiger Satz
-make restore-probe KEY=/pfad/skriptor-backup-key.txt TS=20260101-030000 # bestimmter Satz
-# ohne make (die Wegwerf-PostgreSQL läuft als Nutzer postgres; dafür braucht der einmalige
-# Container drei Capabilities, die der Dienst selbst nicht hat):
+make restore-probe KEY=/path/to/skriptor-backup-key.txt                   # newest complete set
+make restore-probe KEY=/path/to/skriptor-backup-key.txt TS=20260101-030000 # specific set
+# without make (the throwaway PostgreSQL runs as user postgres; for that the one-off
+# container needs three capabilities that the service itself does not have):
 docker compose run --rm --no-deps -T --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
-  pg-backup restore-probe < /pfad/skriptor-backup-key.txt
+  pg-backup restore-probe < /path/to/skriptor-backup-key.txt
 ```
 
 ```
@@ -1342,52 +1336,49 @@ Restore probe of backup set 20260101-030000 in /backups
 RESTORE PROBE OK: set 20260101-030000
 ```
 
-Geprüft werden: Entschlüsselung und Integrität (age, zstd), das vollständige Einspielen jeder
-Datenbank in **einer** Transaktion (Abbruch beim ersten Fehler), Alembic-Revision und Zeilenzahlen,
-Keycloak-Realms und welche in der App-DB verzeichneten Transkriptdateien im Archiv fehlen. Fehlende
-Dateien sind normal, wenn die Lifecycle-Regel des Buckets sie schon gelöscht hat, die Zeilen aber
-noch bestehen, und für Aufträge, die während des Laufs gelöscht wurden (solche Objekte überspringt
-die Bucket-Kopie); springt die Zahl plötzlich, nachsehen. Jeder Fehler endet mit
-`RESTORE PROBE FAILED: …` und Exit-Code 1. Ohne `TS` nimmt die Probe den neuesten
-**vollständigen** Satz und nennt übersprungene neuere. Empfehlung: nach der Einrichtung und dann
-regelmäßig (z. B. quartalsweise) mit dem Schlüssel aus der sicheren Ablage; das beweist auch, dass
-dieser Schlüssel noch passt. Auf einem anderen Host: `backup/` und `./backups` dorthin kopieren,
-`docker build -t skriptor/backup:probe backup/` und
+The probe checks: decryption and integrity (age, zstd), the complete restore of each database in
+**one** transaction (abort at the first error), the Alembic revision and row counts, the Keycloak
+realms, and which transcript files recorded in the app DB are missing from the archive. Missing
+files are normal when the bucket's lifecycle rule has already deleted them but the rows still
+exist, and for jobs that were deleted during the run (the bucket copy skips such objects); if the
+number jumps suddenly, investigate. Every error ends with `RESTORE PROBE FAILED: …` and exit code 1.
+Without `TS` the probe takes the newest **complete** set and names the newer sets it skipped.
+Recommendation: after setup and then regularly (e.g. quarterly), with the key from safe storage;
+this also proves that this key still matches. On another host: copy `backup/` and `./backups` there,
+then `docker build -t skriptor/backup:probe backup/` and
 `docker run --rm -i -v "$PWD/backups:/backups:ro" skriptor/backup:probe restore-probe < key.txt`.
 
 ### Restore
 
-Weitere Fälle (unverschlüsselte Dumps, Keycloak-Dumps ohne `BACKUP_KEYCLOAK_DB`, Totalverlust):
-[RUNBOOKS.md](RUNBOOKS.md#wiederherstellung).
+Further cases (unencrypted dumps, Keycloak dumps without `BACKUP_KEYCLOAK_DB`, total loss):
+[RUNBOOKS.md](RUNBOOKS.md#recovery).
 
-Nur im Wartungsfenster und erst nach einer erfolgreichen Restore-Probe des Satzes. Meldet sie
-`WARNING: set … is … days old`, ist der Satz älter als das Löschjournal („Löschjournal“):
-Konten und Aufträge, die in den ersten Tagen nach ihm gelöscht wurden, kämen zurück, und
-`erasure-replay` löschte sie nicht erneut. Dann einen neueren Satz nehmen. App-DB,
-Keycloak-DB und Bucket aus **demselben Satz** nehmen: SSO-Konten hängen an Issuer und `sub` der
-Keycloak. Nur in dieselbe oder eine neuere Skriptor-Version einspielen (`migrate` hebt das Schema
-an, ein Downgrade gibt es nicht). Die Befehle lesen Datenbank, Rolle und Bucket aus der Umgebung
-der Container (`POSTGRES_DB`, `POSTGRES_USER`, `MINIO_BUCKET_TRANSCRIPTS`).
+Only in a maintenance window, and only after a successful restore probe of the set. If the probe
+reports `WARNING: set … is … days old`, the set is older than the erasure journal ("Erasure
+journal"): accounts and jobs deleted in the first days after it would come back, and
+`erasure-replay` would not delete them again. In that case take a newer set. Take the app DB,
+Keycloak DB and bucket from **the same set**: SSO accounts are tied to Keycloak's issuer and
+`sub`. Restore only into the same or a newer Skriptor version (`migrate` upgrades the schema;
+there is no downgrade). The commands read the database, role and bucket from the containers'
+environment (`POSTGRES_DB`, `POSTGRES_USER`, `MINIO_BUCKET_TRANSCRIPTS`).
 
-**Nach einem Verlust von `pgdata`** (Volume neu angelegt, Postgres neu initialisiert, falsche
-`POSTGRES_DB`): den Dienst `maintenance` angehalten lassen (`docker compose stop maintenance`), bis
-der richtige Satz eingespielt ist. Seine Läufe halten verwaiste Objekte zwar zurück, solange die
-Datenbank kein Konto oder keinen Auftrag hat (siehe „Wartungsdienst & Löschläufe“), aber der
-Bucket `uploads` und alle Objekte, die nach dem Satz entstanden sind, stehen in keiner Sicherung:
-Was er dort löscht, ist endgültig weg.
+**After a loss of `pgdata`** (volume recreated, Postgres reinitialised, wrong `POSTGRES_DB`): keep
+the `maintenance` service stopped (`docker compose stop maintenance`) until the right set has been
+restored. Its runs do hold back orphaned objects as long as the database has no accounts or no jobs
+(see "Maintenance service & deletion runs"), but the `uploads` bucket and all objects created after
+the set are in no backup: whatever it deletes there is gone for good.
 
-1. **Vorher**, solange die Datenbank noch lesbar ist, das Journal und den aktuellen Stand sichern:
-   `make erasure-export` (schreibt `backups/erasure-export-<Zeit>.jsonl`; oder
-   `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`) und
-   `docker compose exec pg-backup skriptor-backup once` (Rückweg). Ist die Datenbank schon
-   verloren, reichen die Journaldatei im Volume und ihre Kopie in `./backups`.
-2. Dienste anhalten, die schreiben oder löschen:
+1. **Beforehand**, while the database is still readable, back up the journal and the current state:
+   `make erasure-export` (writes `backups/erasure-export-<Zeit>.jsonl`; or
+   `docker compose exec -T api python -m app.manage erasure-journal export > datei.jsonl`) and
+   `docker compose exec pg-backup skriptor-backup once` (rollback path). If the database is already
+   lost, the journal file in the volume and its copy in `./backups` are enough.
+2. Stop the services that write or delete:
    `docker compose stop caddy api maintenance worker worker-gpu keycloak pg-backup`.
-3. App-DB neu anlegen, den Dump in einer Transaktion einspielen und auf den aktuellen Stand
-   bringen:
+3. Recreate the app DB, restore the dump in one transaction and bring it up to date:
 
    ```bash
-   TS=20260101-030000; KEY=/pfad/skriptor-backup-key.txt
+   TS=20260101-030000; KEY=/path/to/skriptor-backup-key.txt
    docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
      cat > /tmp/key; export PGHOST=postgres PGUSER="$POSTGRES_USER" PGPASSWORD="$(cat /run/secrets/postgres_password)"
      dropdb --force "$POSTGRES_DB"; createdb -T template0 "$POSTGRES_DB"
@@ -1397,16 +1388,16 @@ Was er dort löscht, ist endgültig weg.
    docker compose run --rm migrate
    ```
 
-   Mit eingeschränkter DB-Rolle (`POSTGRES_APP_USER`) `pg_restore` zusätzlich `--no-privileges`
-   geben, `migrate` vergibt ihre Rechte danach neu („Eingeschränkte DB-Rolle“). Die Datenbank wird
-   neu angelegt, weil `pg_restore --clean` nur entfernt, was im Dump steht: Stammt der Dump von vor
-   einem Update, blieben die Tabellen der neueren Migrationen stehen, und `migrate` bräche ab (API
-   und Wartungsdienst starten dann nicht). `migrate` hebt einen älteren Dump auf den aktuellen
-   Stand: Ein Dump von vor dem Update auf diese Version kommt mit „Vorschau ausstehend“ zurück
-   (`0003`, es wird nichts nach Fristen gelöscht, bis ein Admin aktiviert), und `0007` übernimmt die
-   Löschungen, die sein Audit-Protokoll verzeichnet, ins Journal. Schlägt das Einspielen nach
-   `dropdb` fehl, den Schritt mit dem in Schritt 1 geschriebenen Satz wiederholen.
-4. Keycloak-DB (nur gebündelte Keycloak), analog:
+   With a restricted DB role (`POSTGRES_APP_USER`), also pass `--no-privileges` to `pg_restore`;
+   `migrate` then grants the role's privileges again ("Restricted DB role"). The database is
+   recreated because `pg_restore --clean` only removes what is in the dump: if the dump is from
+   before an update, the tables of the newer migrations would remain, and `migrate` would abort (the
+   API and the maintenance service then do not start). `migrate` brings an older dump up to date: a
+   dump from before the update to this version comes back with "preview pending" (`0003`; nothing
+   is deleted by period until an admin activates retention), and `0007` imports the deletions
+   recorded in its audit log into the journal. If the restore fails after `dropdb`, repeat the step
+   with the set written in step 1.
+4. Keycloak DB (bundled Keycloak only), likewise:
 
    ```bash
    docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
@@ -1416,7 +1407,7 @@ Was er dort löscht, ist endgültig weg.
    ' < "$KEY"
    ```
 
-5. Transkripte zurückspielen (ergänzt und überschreibt, löscht nichts im Bucket):
+5. Restore the transcripts (adds and overwrites, deletes nothing in the bucket):
 
    ```bash
    docker compose run --rm --no-deps -T -e TS=$TS pg-backup bash -euo pipefail -c '
@@ -1428,7 +1419,7 @@ Was er dort löscht, ist endgültig weg.
    ' < "$KEY"
    ```
 
-6. Aufträge, die beim Backup offen waren, stehen in keiner Queue mehr; als fehlgeschlagen markieren:
+6. Jobs that were open at backup time are no longer in any queue; mark them as failed:
 
    ```bash
    docker compose exec -T postgres sh -c \
@@ -1438,149 +1429,148 @@ Was er dort löscht, ist endgültig weg.
      WHERE status IN ('pending', 'queued', 'running')"
    ```
 
-7. Aufbewahrung prüfen, ohne den Dienst zu starten: Die eingespielte Datenbank bringt ihre eigenen
-   Einstellungen mit (etwa den Modus Vorschau oder andere Fristen).
-   `docker compose run --rm --no-deps maintenance python -m app.manage retention preview` zeigt
-   Modus und Anzahlen.
-8. Löschungen wiederholen, erst zählen, dann ausführen:
+7. Check retention without starting the service: the restored database brings its own settings
+   (such as preview mode or other periods).
+   `docker compose run --rm --no-deps maintenance python -m app.manage retention preview` shows the
+   mode and the counts.
+8. Replay the deletions, counting first, then executing:
 
    ```bash
    make erasure-replay DRY_RUN=1
-   make erasure-replay FILE=backups/erasure-export-<Zeit>.jsonl   # Export aus Schritt 1, falls vorhanden
+   make erasure-replay FILE=backups/erasure-export-<Zeit>.jsonl   # export from step 1, if present
    ```
 
-   Ohne `FILE` liest der Befehl die Journaldatei des Wartungsdienstes; mit `FILE` zusätzlich den
-   Export (eine Kopie aus `./backups` ebenso). Er übernimmt fehlende Einträge in die Tabelle und
-   löscht jedes Konto und jeden Auftrag aus dem Journal, die es wieder gibt: Konten über die
-   normale zweiphasige Löschung (`deletion_requested_by: restore`, Audit `user_deletion_requested`
-   und `user_deleted` mit `by: restore`), Aufträge mit ihren Objekten, also auch den in Schritt 5
-   zurückgespielten Transkripten. Protokolliert wird `erasure_replayed` mit Anzahlen. Endcode 1,
-   wenn etwas offen blieb: ein Konto mit laufendem Auftrag (der Wartungsdienst schließt es ab) oder
-   der letzte aktive Admin (erst einen weiteren Admin anlegen, dann erneut ausführen).
-9. **Erst jetzt** alle Dienste starten: `docker compose up -d`. Der erste Lauf des Wartungsdienstes
-   folgt sofort. Er entfernt die MinIO-Objekte aller Aufträge, die **nach dem Satz** entstanden
-   sind: Die Datenbank kennt sie nicht mehr, niemand kann sie abrufen, und auch ein später
-   eingespielter neuerer Satz bekäme sie nicht zurück. Sind es mehr als 20 % der Objekte eines
-   Buckets (und mindestens 20), hält er sie zurück und meldet „held back“ im Lauf-Verlauf; dann
-   prüfen, ob der richtige Satz eingespielt ist, und erst danach `make retention-run FORCE_ORPHANS=1`.
+   Without `FILE` the command reads the maintenance service's journal file; with `FILE`, the export
+   as well (likewise a copy from `./backups`). It adds missing entries to the table and deletes
+   every account and every job from the journal that exists again: accounts through the normal
+   two-phase deletion (`deletion_requested_by: restore`, audit `user_deletion_requested` and
+   `user_deleted` with `by: restore`), jobs with their objects, which includes the transcripts
+   restored in step 5. It records `erasure_replayed` with counts. Exit code 1 if something remained
+   open: an account with a running job (the maintenance service completes its deletion) or the last active
+   admin (create another admin first, then run it again).
+9. **Only now** start all services: `docker compose up -d`. The maintenance service's first run
+   follows immediately. It removes the MinIO objects of all jobs created **after the set**: the
+   database no longer knows them, nobody can retrieve them, and even a newer set restored later
+   would not bring them back. If they are more than 20% of a bucket's objects (and at least 20), it
+   holds them back and reports "held back" in the run history; then check that the right set has
+   been restored, and only after that run `make retention-run FORCE_ORPHANS=1`.
 
-Danach prüfen: lokale Anmeldung mit TOTP (beweist das passende `app_secret_key`), SSO-Anmeldung
-eines bestehenden Kontos, Auftragsliste und ein Transkript laden. Zurückgespielte Transkripte löscht
-der Wartungsdienst nach den Fristen ihrer Aufträge; die Lifecycle-Regel des Buckets (Rückfallebene)
-zählt für sie ab dem Zurückspielen neu.
+Afterwards check: local sign-in with TOTP (proves the matching `app_secret_key`), SSO sign-in of an
+existing account, loading the job list and a transcript. The maintenance service deletes restored
+transcripts according to the periods of their jobs; the bucket's lifecycle rule (fallback) starts
+counting again for them from the time they were restored.
 
-Die Wiederholung läuft nie von selbst: Wer einen Satz gerade einspielt, um eine versehentliche
-Löschung rückgängig zu machen, nimmt dieses Konto bzw. diesen Auftrag vor Schritt 8 (Wartungsdienst
-noch angehalten, er schreibt dieselbe Datei) aus dem Journal: `make erasure-forget ID=<UUID>` (bzw.
+The replay never runs by itself: if you are restoring a set precisely to undo an accidental
+deletion, remove that account or job from the journal before step 8 (maintenance service still
+stopped, as it writes the same file): `make erasure-forget ID=<UUID>` (or
 `docker compose run --rm --no-deps maintenance python -m app.manage erasure-journal forget --id …`)
-entfernt den Eintrag aus Tabelle und Datei; aus einem Export oder der Kopie in `./backups` die Zeile
-von Hand löschen (die Kopie gehört root: mit `sudo` oder in einer eigenen Kopie, die dann `FILE`
-erhält). Die UUID liefert nach dem Einspielen die Datenbank selbst, etwa
+removes the entry from the table and the file; from an export or the copy in `./backups`, delete the
+line by hand (the copy belongs to root: use `sudo`, or a separate copy of your own that you then
+pass as `FILE`). After the restore the database itself provides the UUID, for example
 `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "SELECT id FROM users WHERE email = '…'"`.
-Findet der Wartungsdienst beim Start (und danach täglich)
-Konten oder Aufträge, die laut Journal gelöscht sind, schreibt er die Warnung
-`erasure_journal_replay_needed` mit ihrer Anzahl ins Log (`docker compose logs maintenance`).
+If the maintenance service finds, at start (and daily thereafter),
+accounts or jobs that the journal lists as deleted, it writes the warning
+`erasure_journal_replay_needed` with their count to the log (`docker compose logs maintenance`).
 
-`erasure-replay` und `erasure-forget` laufen in einem einmaligen Container des Dienstes
-`maintenance` (`docker compose run --rm --no-deps`), weil nur er die Journaldatei eingebunden hat;
-der Dienst selbst und seine Läufe bleiben dabei aus. Ohne die Datei zählen nur die Einträge der
-Datenbank und die mit `--file` übergebenen. Fehlt die Journaldatei (Volume neu angelegt), schreibt
-der Dienst beim nächsten Abfragen alle Einträge der Tabelle neu hinein
-(`erasure_journal_file_recreated` im Log).
+`erasure-replay` and `erasure-forget` run in a one-off container of the `maintenance` service
+(`docker compose run --rm --no-deps`), because only that service has the journal file mounted; the
+service itself and its runs stay off meanwhile. Without the file, only the database's entries and
+those passed with `--file` count. If the journal file is missing (volume recreated), the service
+writes all entries of the table into it again at the next poll (`erasure_journal_file_recreated` in
+the log).
 
-## E-Mail-Benachrichtigungen (optional)
+## E-mail notifications (optional)
 
-Sobald `SMTP_HOST` **und** `SMTP_FROM` gesetzt sind, mailt der Worker dem Auftraggeber, wenn eine
-Transkription fertig ist, die länger als `NOTIFY_MIN_SECONDS` (Default 120 s) lief. Relevante
-`.env`-Schlüssel:
+As soon as `SMTP_HOST` **and** `SMTP_FROM` are set, the worker e-mails the job owner when a
+transcription that ran longer than `NOTIFY_MIN_SECONDS` (default 120 s) has finished. Relevant
+`.env` keys:
 
 ```
-SMTP_HOST=              # leer = Benachrichtigungen aus
+SMTP_HOST=              # empty = notifications off
 SMTP_PORT=587
 SMTP_USER=
-SMTP_PASSWORD=          # leer = secrets/smtp_password (Docker-Secret); sonst .env schützen (chmod 600)
+SMTP_PASSWORD=          # empty = secrets/smtp_password (Docker secret); otherwise protect .env (chmod 600)
 SMTP_FROM=skriptor@example.com
 SMTP_STARTTLS=true
 SMTP_SSL=false
 NOTIFY_MIN_SECONDS=120
-NOTIFY_INCLUDE_FILENAME=false   # true = Dateiname der Aufnahme in Betreff und Text
+NOTIFY_INCLUDE_FILENAME=false   # true = file name of the recording in subject and text
 ```
 
-Der Versand ist best-effort: schlägt er fehl, wird das geloggt (nur Auftrags-ID und Fehlerart, nie
-die Empfängeradresse), der Job bleibt davon unberührt.
+Sending is best effort: if it fails, this is logged (only the job ID and the error type, never the
+recipient address), and the job is not affected.
 
-Sparsam ausgelegt (die Mail verlässt den Einflussbereich der App, Relays und Postfächer behalten
-sie):
+Designed to be sparing with data (the e-mail leaves the app's sphere of control; relays and
+mailboxes keep it):
 
-- Inhalt: Status und Link zum Auftrag. Den Dateinamen der Aufnahme nur mit
-  `NOTIFY_INCLUDE_FILENAME=true`; Transkripttext nie.
-- Empfänger: nur Konten mit bestätigter Adresse (`email_verified`; bei SSO-Konten nur, solange der
-  IdP die gespeicherte Adresse beim letzten Login als verifiziert gemeldet hat; SSO-Konten ohne
-  bestätigte Adresse haben eine Platzhalteradresse `…@sso.local` und bekommen nichts), die die Mails
-  nicht abgeschaltet haben. Deaktivierte Konten und Konten, deren Löschung läuft, bekommen keine.
-- Abschalten: Jede Person kann die Mails auf der Kontoseite („Benachrichtigungen“) abschalten
-  (`PATCH /api/account/preferences`, `notify_on_completion`). Der Schalter erscheint nur, wenn SMTP
-  eingerichtet ist.
+- Content: status and a link to the job. The recording's file name only with
+  `NOTIFY_INCLUDE_FILENAME=true`; never transcript text.
+- Recipients: only accounts with a confirmed address (`email_verified`; for SSO accounts only as
+  long as the IdP reported the stored address as verified at the last sign-in; SSO accounts without
+  a confirmed address have a placeholder address `…@sso.local` and receive nothing) that have not
+  switched the e-mails off. Deactivated accounts and accounts pending deletion receive none.
+- Switching off: each person can switch the e-mails off on the account page ("Notifications")
+  (`PATCH /api/account/preferences`, `notify_on_completion`). The switch appears only when SMTP is
+  configured.
 
-**TLS:** `SMTP_STARTTLS=true` (Submission, meist Port 587) oder `SMTP_SSL=true` (implizites TLS,
-meist Port 465; hat Vorrang vor `SMTP_STARTTLS`). In beiden Fällen prüfen Worker und API
-(Freigabe-Mails im Pilotmodus) das Zertifikat des Relays gegen die System-CAs des Images (Paket
-`ca-certificates`) und den Hostnamen gegen `SMTP_HOST`; erlaubt ist TLS ab 1.2. `SMTP_HOST` muss
-deshalb so im Zertifikat stehen (Subject Alternative Name); eine IP-Adresse oder ein interner
-Alias, die dort fehlen, scheitern. Selbstsignierte Zertifikate und Zertifikate einer privaten CA
-werden abgelehnt. Bietet der Server trotz `SMTP_STARTTLS=true` kein STARTTLS an, bricht der
-Versand ab, statt unverschlüsselt weiterzumachen. Anmeldung (`SMTP_USER`/`SMTP_PASSWORD`) und Mail
-laufen erst über die geprüfte Verbindung. Abgelehnte Verbindungen stehen als `notification_failed`
-im Worker-Log bzw. `approval_notification_failed` im API-Log, mit dem Fehlertyp
-(`SSLCertVerificationError` bei fremder CA oder falschem Hostnamen, `SMTPNotSupportedError` ohne
-STARTTLS-Angebot). Mit `SMTP_STARTTLS=false` und `SMTP_SSL=false` geht alles unverschlüsselt über
-das Netz, auch die Zugangsdaten; das nur für ein Relay im selben vertrauenswürdigen Netz nutzen.
+**TLS:** `SMTP_STARTTLS=true` (submission, usually port 587) or `SMTP_SSL=true` (implicit TLS,
+usually port 465; takes precedence over `SMTP_STARTTLS`). In both cases the worker and the API
+(approval e-mails in pilot mode) verify the relay's certificate against the image's system CAs
+(package `ca-certificates`) and the host name against `SMTP_HOST`; TLS 1.2 and later is allowed.
+`SMTP_HOST` must therefore appear in exactly that form in the certificate (Subject Alternative
+Name); an IP address or an internal alias that is not listed there fails. Self-signed certificates
+and certificates from a private CA are rejected. If the server does not offer STARTTLS despite
+`SMTP_STARTTLS=true`, sending aborts instead of continuing unencrypted. Authentication
+(`SMTP_USER`/`SMTP_PASSWORD`) and the e-mail go only over the verified connection. Rejected
+connections appear as `notification_failed` in the worker log or `approval_notification_failed` in
+the API log, with the error type (`SSLCertVerificationError` for an unknown CA or a wrong host name,
+`SMTPNotSupportedError` when STARTTLS is not offered). With `SMTP_STARTTLS=false` and
+`SMTP_SSL=false` everything, including the credentials, goes over the network unencrypted; use this
+only for a relay in the same trusted network.
 
 ## Observability
 
-`observability`-Profil startet Prometheus, das die API intern unter `/api/metrics` scrapt
-(am Edge geblockt, also nicht öffentlich) und die Alert-Regeln aus `observability/alerts.yml`
-auswertet. Jeder Scrape liest Postgres und den Celery-Broker in Redis; fehlt einer davon, schlägt
-der Scrape fehl.
+The `observability` profile starts Prometheus, which scrapes the API internally at `/api/metrics`
+(blocked at the edge, so not public) and evaluates the alert rules from `observability/alerts.yml`.
+Every scrape reads Postgres and the Celery broker in Redis; if either is missing, the scrape fails.
 
-| Metrik | Bedeutung |
+| Metric | Meaning |
 |---|---|
-| `whisperx_users_total` | Anzahl der Konten |
-| `whisperx_jobs_total{status}` | Jobs je Status; jeder Status erscheint, auch mit 0 |
-| `whisperx_job_oldest_age_seconds{state="waiting"}` | Alter des ältesten wartenden Jobs (`pending`/`queued`) seit Anlage; 0 = keiner |
-| `whisperx_job_oldest_age_seconds{state="running"}` | Laufzeit des ältesten laufenden Jobs seit Start; 0 = keiner |
-| `whisperx_job_time_limit_seconds` | hartes Zeitlimit pro Job (`MAX_AUDIO_SECONDS` + 2400 s) |
-| `whisperx_celery_queue_length` | Nachrichten in der Broker-Queue `transcription` |
-| `whisperx_celery_unacked_messages` | Nachrichten, die ein Worker hält, aber noch nicht bestätigt hat (laufende oder gerade abgeholte Jobs) |
-| `whisperx_jobs_stuck` | laufende Jobs, deren Worker die Lease nicht mehr hält (siehe „Hängende Jobs“). Nach dem Absturz eines Kindprozesses kann der Wert für wenige Sekunden steigen, bis die Neuzustellung den Job übernimmt |
-| `whisperx_http_request_duration_seconds{method,route,status}` | Histogramm der Anfragedauer bis zum vollständig gesendeten Response |
+| `whisperx_users_total` | Number of accounts |
+| `whisperx_jobs_total{status}` | Jobs per status; every status appears, even with 0 |
+| `whisperx_job_oldest_age_seconds{state="waiting"}` | Age of the oldest waiting job (`pending`/`queued`) since creation; 0 = none |
+| `whisperx_job_oldest_age_seconds{state="running"}` | Runtime of the oldest running job since its start; 0 = none |
+| `whisperx_job_time_limit_seconds` | hard time limit per job (`MAX_AUDIO_SECONDS` + 2400 s) |
+| `whisperx_celery_queue_length` | Messages in the broker queue `transcription` |
+| `whisperx_celery_unacked_messages` | Messages that a worker holds but has not yet acknowledged (running jobs or jobs just fetched) |
+| `whisperx_jobs_stuck` | running jobs whose worker no longer holds the lease (see "Stuck jobs"). After a child process crashes, the value can rise for a few seconds until the redelivery takes over the job |
+| `whisperx_http_request_duration_seconds{method,route,status}` | Histogram of the request duration until the response has been sent completely |
 
-Im Histogramm ist `route` das Routen-Template (z. B. `/api/jobs/{job_id}`, nie eine Job-ID) bzw.
-`unmatched`, wenn keine Route passt; `status` ist die Klasse (`2xx` … `5xx`). Es zählt im
-API-Prozess und beginnt nach einem Neustart der API bei 0. Beispiel, 95-%-Quantil je Route:
+In the histogram, `route` is the route template (e.g. `/api/jobs/{job_id}`, never a job ID), or
+`unmatched` if no route matches; `status` is the class (`2xx` … `5xx`). It counts in the API
+process and starts at 0 after an API restart. Example, 95th percentile per route:
 `histogram_quantile(0.95, sum by (le, route) (rate(whisperx_http_request_duration_seconds_bucket[5m])))`.
 
-**Alerts.** Ein Alertmanager gehört nicht zum Stack. Ausgelöste Alerts zeigt Prometheus selbst:
+**Alerts.** An Alertmanager is not part of the stack. Prometheus itself shows fired alerts:
 
 ```bash
 docker compose exec prometheus wget -qO- http://localhost:9090/api/v1/alerts
 ```
 
-Für Benachrichtigungen einen Alertmanager betreiben und im auskommentierten `alerting`-Block in
-`observability/prometheus.yml` eintragen. Die Regeln haben Unit-Tests
-(`observability/alerts.test.yml`, `promtool test rules`); die CI prüft Konfiguration und Regeln
-mit dem gepinnten Prometheus-Image.
+For notifications, run an Alertmanager and enter it in the commented-out `alerting` block in
+`observability/prometheus.yml`. The rules have unit tests (`observability/alerts.test.yml`,
+`promtool test rules`); CI checks the configuration and the rules with the pinned Prometheus image.
 
-| Alert | Auslöser | Vorgehen |
+| Alert | Trigger | What to do |
 |---|---|---|
-| `SkriptorApiDown` (critical) | Scrape schlägt 5 min lang fehl | `docker compose ps api`, `make logs S=api`; `/api/readyz` zeigt, ob Postgres oder Redis fehlt |
-| `SkriptorApiErrors` | in 10 min mindestens 5 und mehr als 5 % der Anfragen mit 5xx | `make logs S=api`; die betroffene Route zeigt `whisperx_http_request_duration_seconds_count{status="5xx"}` |
-| `SkriptorQueueStuck` | 15 min lang warten Jobs, aber keiner läuft | Worker prüfen: `docker compose ps`, `make logs S=worker` (bzw. `S=worker-gpu`). Läuft er fehlerfrei, siehe `SkriptorBrokerMessageLost` |
-| `SkriptorBrokerMessageLost` | 15 min lang mehr wartende Jobs als Broker-Nachrichten, die sie starten können | Nachrichten verloren, z. B. nach einem Redis-Restore oder einem Absturz zwischen Anlage und Einreihen. Diese Jobs startet kein Worker mehr, sie belegen aber das Kontingent `MAX_ACTIVE_JOBS_PER_USER`. Der Eigentümer bricht sie ab und legt sie neu an; sonst setzt der Wartungsdienst sie auf „fehlgeschlagen“ (`pending` nach 1 h, `queued` nach 7 Tagen) |
-| `SkriptorJobStuck` | 5 min lang laufende Jobs ohne Worker (`whisperx_jobs_stuck`) | Worker hart beendet oder Job am harten Zeitlimit abgebrochen. `docker compose exec api python -m app.manage stuck-jobs` listet sie, `--fail` setzt sie auf „fehlgeschlagen“ (siehe „Hängende Jobs“); der Eigentümer startet sie danach neu |
-| `SkriptorJobNotCompleting` | ältester laufender Job über dem harten Zeitlimit + 10 min | Der Worker-Prozess wurde hart beendet oder die Nachricht ging verloren; der Job wird nicht mehr fertig. `app.manage stuck-jobs --fail` setzt ihn sofort auf „fehlgeschlagen“ (siehe „Hängende Jobs“), sonst tut das der Wartungsdienst nach dem harten Zeitlimit plus 1 h; der Eigentümer startet ihn danach neu |
+| `SkriptorApiDown` (critical) | Scrape fails for 5 min | `docker compose ps api`, `make logs S=api`; `/api/readyz` shows whether Postgres or Redis is missing |
+| `SkriptorApiErrors` | within 10 min at least 5 and more than 5% of requests with 5xx | `make logs S=api`; `whisperx_http_request_duration_seconds_count{status="5xx"}` shows the affected route |
+| `SkriptorQueueStuck` | for 15 min jobs are waiting but none is running | Check the worker: `docker compose ps`, `make logs S=worker` (or `S=worker-gpu`). If it runs without errors, see `SkriptorBrokerMessageLost` |
+| `SkriptorBrokerMessageLost` | for 15 min more waiting jobs than broker messages that can start them | Messages lost, e.g. after a Redis restore or a crash between creation and enqueueing. No worker will start these jobs any more, but they occupy the `MAX_ACTIVE_JOBS_PER_USER` quota. The owner cancels them and creates them again; otherwise the maintenance service sets them to "Failed" (`pending` after 1 h, `queued` after 7 days) |
+| `SkriptorJobStuck` | for 5 min running jobs without a worker (`whisperx_jobs_stuck`) | Worker killed or job aborted at the hard time limit. `docker compose exec api python -m app.manage stuck-jobs` lists them, `--fail` sets them to "Failed" (see "Stuck jobs"); the owner then restarts them |
+| `SkriptorJobNotCompleting` | oldest running job over the hard time limit + 10 min | The worker process was killed or the message was lost; the job will not finish any more. `app.manage stuck-jobs --fail` sets it to "Failed" immediately (see "Stuck jobs"); otherwise the maintenance service does so after the hard time limit plus 1 h; the owner then restarts it |
 
-Unerledigte Jobs auflisten (nur lesend; Default-Nutzer und -Datenbank `whisperx`):
+List unfinished jobs (read-only; default user and database `whisperx`):
 
 ```bash
 docker compose exec -T postgres psql -U whisperx -d whisperx -c \
@@ -1590,304 +1580,306 @@ docker compose exec -T postgres psql -U whisperx -d whisperx -c \
 
 ## Logs
 
-Alle Dienste schreiben auf stdout/stderr, Docker rotiert nach Größe (`json-file`, 5 × 10 MB je
-Dienst); `make logs S=<dienst>` zeigt sie.
+All services write to stdout/stderr; Docker rotates by size (`json-file`, 5 × 10 MB per service);
+`make logs S=<dienst>` shows them.
 
-- **api, Worker und maintenance**: mit `ENVIRONMENT=prod` eine JSON-Zeile je Ereignis (`timestamp`,
-  `level`, `event`; Zeilen aus Bibliotheken wie uvicorn, SQLAlchemy oder Celery zusätzlich mit
-  `logger`), in `dev` lesbare Key-Value-Zeilen. `LOG_LEVEL` gilt für alle, das `--loglevel` im
-  Worker-Kommando wirkt nicht mehr. Klartext bleiben die zwei Startzeilen von uvicorn vor dem
-  App-Start und das Startbanner von Celery. uvicorns Access-Log ist aus, die API schreibt je
-  Anfrage eine Zeile `http_request` („Datensparsamkeit: Logs, Audit-Protokoll, Telemetrie“). httpx
-  loggt nur Warnungen, sonst stünde jede ausgehende URL im Log (auch das HIBP-Präfix eines
-  Passwort-Hashes).
-- **Caddy**: JSON-Zeilen für jeden Request (`http.log.access`) und für Fehler beim Bearbeiten
-  (`http.log.error`, z. B. `502`). Query-Strings sind zu `?REDACTED` gekürzt (sie tragen
-  OIDC-`code`/`state`, presigned S3-Signaturen und Upload-Keys), Request- und Response-Header fehlen
-  (CSRF-Token, `Location` mit OIDC-Code), Client-IPs stehen nur als Netzpräfix im Log: `/24` (IPv4)
-  bzw. `/48` (IPv6), einstellbar über `CADDY_LOG_IPV4_PREFIX`/`CADDY_LOG_IPV6_PREFIX` (`32`/`128`
-  = volle Adresse). Die volle IP für Login-Analysen steht im Audit-Log (bis zur IP-Frist, mit
-  `AUDIT_TRUNCATE_IP` nur das Netz). Ein äußerer Proxy (Subpath-Betrieb) loggt nach seiner eigenen
-  Konfiguration; dort dieselbe Kürzung setzen.
+- **api, worker and maintenance**: with `ENVIRONMENT=prod` one JSON line per event (`timestamp`,
+  `level`, `event`; lines from libraries such as uvicorn, SQLAlchemy or Celery additionally with
+  `logger`), in `dev` readable key-value lines. `LOG_LEVEL` applies to all of them; the
+  `--loglevel` in the worker command no longer has any effect. uvicorn's two start lines before the
+  app starts and Celery's start banner remain plain text. uvicorn's access log is off; the API
+  writes one `http_request` line per request ("Data minimisation: logs, audit log, telemetry").
+  httpx logs only warnings, otherwise every outgoing URL would be in the log (including the HIBP
+  prefix of a password hash).
+- **Caddy**: JSON lines for every request (`http.log.access`) and for errors while handling one
+  (`http.log.error`, e.g. `502`). Query strings are shortened to `?REDACTED` (they carry OIDC
+  `code`/`state`, presigned S3 signatures and upload keys), request and response headers are
+  omitted (CSRF token, `Location` with the OIDC code), and client IPs appear in the log only as a
+  network prefix: `/24` (IPv4) or `/48` (IPv6), configurable via
+  `CADDY_LOG_IPV4_PREFIX`/`CADDY_LOG_IPV6_PREFIX` (`32`/`128` = full address). The full IP for
+  sign-in analysis is in the audit log (until the IP-address period; with `AUDIT_TRUNCATE_IP` only
+  the network). An outer proxy (subpath mode) logs according to its own configuration; set the same
+  truncation there.
 
 ```bash
-# Caddy: Requests der letzten Stunde, die nicht mit 2xx/3xx beantwortet wurden
+# Caddy: requests of the last hour that were not answered with 2xx/3xx
 docker compose logs --no-log-prefix --since 1h caddy | grep '"logger":"http.log.access"' | grep -v '"status":[23]'
 ```
 
-## Skalierung
+## Scaling
 
-- **GPU-gebunden**: ein Worker-Prozess pro GPU (`--concurrency=1`, Modell bleibt warm). Für mehr
-  Durchsatz mehr GPUs + je einen Worker (`CUDA_VISIBLE_DEVICES`, eigener `-n`-Name, eigene Queue optional).
-  Eine Lease je Job (`lease:<job_id>` in Redis) sorgt dafür, dass ein erneut zugestellter Auftrag
-  nicht ein zweites Mal startet, solange ein anderer Worker ihn noch bearbeitet.
-- **API** ist zustandslos (Sessions in Redis) → horizontal skalierbar hinter Caddy.
+- **GPU-bound**: one worker process per GPU (`--concurrency=1`, the model stays warm). For more
+  throughput, more GPUs + one worker each (`CUDA_VISIBLE_DEVICES`, its own `-n` name, optionally its own queue).
+  A lease per job (`lease:<job_id>` in Redis) ensures that a redelivered job does not start a
+  second time while another worker is still processing it.
+- **API** is stateless (sessions in Redis) → horizontally scalable behind Caddy.
 
-## Ressourcenlimits
+## Resource limits
 
-Per `.env` einstellbar (cgroup-Limits). Sie greifen bei `docker compose up -d`; die betroffenen
-Container werden dabei neu erstellt.
+Configurable via `.env` (cgroup limits). They take effect on `docker compose up -d`; the affected
+containers are recreated in the process.
 
-| Variable | Default | Dienst | Hinweis |
+| Variable | Default | Service | Note |
 |---|---|---|---|
 | `API_MEM_LIMIT` | `512M` | api | |
-| `API_PIDS_LIMIT` | `256` | api | zählt Prozesse **und** Threads; `-1` = unbegrenzt |
-| `WORKER_MEM_LIMIT` | `8G` | worker (CPU) | Modelle bleiben je Größe/Ausrichtungssprache resident |
-| `WORKER_PIDS_LIMIT` | `1024` | worker, worker-gpu | Torch-/OpenMP-Threadpools wachsen mit der Kernzahl |
-| `WORKER_GPU_MEM_LIMIT` | `0` (aus) | worker-gpu | opt-in, siehe unten |
-| `MAINTENANCE_MEM_LIMIT` | `256M` | maintenance | PIDs fest auf 64 |
+| `API_PIDS_LIMIT` | `256` | api | counts processes **and** threads; `-1` = unlimited |
+| `WORKER_MEM_LIMIT` | `8G` | worker (CPU) | models stay resident per size/alignment language |
+| `WORKER_PIDS_LIMIT` | `1024` | worker, worker-gpu | Torch/OpenMP thread pools grow with the number of cores |
+| `WORKER_GPU_MEM_LIMIT` | `0` (off) | worker-gpu | opt-in, see below |
+| `MAINTENANCE_MEM_LIMIT` | `256M` | maintenance | PIDs fixed at 64 |
 
-Die Dauerdienste der Infrastruktur haben feste PID-Limits und kein Speicherlimit (Abschnitt
-„Container-Härtung“).
+The long-running infrastructure services have fixed PID limits and no memory limit (section
+"Container hardening").
 
-Reißt ein Worker sein Speicherlimit, beendet der Kernel-OOM-Killer in der Regel den
-Celery-Kindprozess. Dank `acks_late`/`reject_on_worker_lost` wird der Job erneut zugestellt (er startet
-nach bis zu zwei Minuten, sobald die Lease des abgestürzten Prozesses abgelaufen ist); nach drei
-Abbrüchen gilt er als fehlgeschlagen („Job wiederholt abgebrochen“). Limits daher großzügig wählen.
+If a worker hits its memory limit, the kernel OOM killer usually terminates the Celery child
+process. Thanks to `acks_late`/`reject_on_worker_lost` the job is redelivered (it starts after up
+to two minutes, once the lease of the crashed process has expired); after three aborts it counts
+as failed: "Job wiederholt abgebrochen" ("job repeatedly aborted"). Choose generous limits for that
+reason.
 
-**Unified Memory (DGX Spark / GB10):** Die GPU nutzt den System-DRAM mit. GPU-Allokationen
-(`cudaMalloc`) werden laut Messungen im NVIDIA-Developer-Forum **nicht** auf das cgroup-Limit
-angerechnet. `WORKER_GPU_MEM_LIMIT` begrenzt also nur den CPU-Anteil (Python, Audio-Puffer, Laden der
-Modelle) und schützt den Host **nicht** vor erschöpftem GPU-Speicher. Deshalb ist es standardmäßig aus.
-Vor dem Setzen auf der Zielhardware messen, während kein Job läuft:
+**Unified memory (DGX Spark / GB10):** The GPU shares the system DRAM. According to measurements in
+the NVIDIA developer forum, GPU allocations (`cudaMalloc`) are **not** counted against the cgroup
+limit. `WORKER_GPU_MEM_LIMIT` therefore limits only the CPU share (Python, audio buffers, loading
+the models) and does **not** protect the host from exhausted GPU memory. That is why it is off by
+default. Before setting it, measure on the target hardware while no job is running:
 
 ```bash
-docker compose up -d --force-recreate worker-gpu   # frische cgroup => memory.peak ab Start
+docker compose up -d --force-recreate worker-gpu   # fresh cgroup => memory.peak from start
 C=$(docker compose ps -q worker-gpu)
 docker compose exec worker-gpu cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max   # max / 1024
-# Referenzjob starten (z. B. 30-min-MP3 mit Diarization) und parallel mitschreiben:
+# Start a reference job (e.g. a 30-min MP3 with diarization) and record in parallel:
 while sleep 2; do docker stats --no-stream --format '{{.MemUsage}} {{.PIDs}}' "$C"; \
   nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader; done | tee /tmp/wx-mem.log
-# nach dem Job:
+# after the job:
 docker compose exec worker-gpu cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
 ```
 
-`memory.peak` (Bytes) ist der CPU-seitige Spitzenwert. Er enthält zurückgewinnbaren Page-Cache und ist
-daher eher zu hoch. Empfehlung: `WORKER_GPU_MEM_LIMIT` ≥ 2 × `memory.peak` setzen und danach denselben
-Job sowie einen kurzen Job in einer zweiten Sprache wiederholen. Erwartet werden gleiche Laufzeit,
-`oom_kill 0` in `memory.events` und `docker inspect -f '{{.State.OOMKilled}}' "$C"` = `false`.
-Zurücksetzen mit `WORKER_GPU_MEM_LIMIT=0`.
+`memory.peak` (bytes) is the CPU-side peak. It includes reclaimable page cache and therefore
+tends to be too high. Recommendation: set `WORKER_GPU_MEM_LIMIT` ≥ 2 × `memory.peak`, then repeat the
+same job as well as a short job in a second language. Expected: the same runtime, `oom_kill 0` in
+`memory.events` and `docker inspect -f '{{.State.OOMKilled}}' "$C"` = `false`.
+Reset with `WORKER_GPU_MEM_LIMIT=0`.
 
-## Container-Härtung
+## Container hardening
 
-Alle Dienste laufen mit `no-new-privileges` und `cap_drop: ALL` (Anker `x-hardened` in
-`docker-compose.yml`). Images, die als root starten, bekommen nur die Capabilities zurück, die ihr
-Entrypoint braucht. `backend/tests/test_compose_hardening.py` hält die Matrix fest.
+All services run with `no-new-privileges` and `cap_drop: ALL` (anchor `x-hardened` in
+`docker-compose.yml`). Images that start as root get back only the capabilities their entrypoint
+needs. `backend/tests/test_compose_hardening.py` pins down the matrix.
 
-| Dienst | Prozess | `cap_add` | Rootfs | tmpfs | PID-Limit |
+| Service | Process | `cap_add` | Rootfs | tmpfs | PID limit |
 |---|---|---|---|---|---|
 | caddy | root | `NET_BIND_SERVICE` | read-only | `/tmp` | 512 |
 | api | uid 10001 | – | read-only | `/tmp` | `API_PIDS_LIMIT` |
-| migrate | uid 10001 | – | read-only | `/tmp` | – (Einmaljob) |
+| migrate | uid 10001 | – | read-only | `/tmp` | – (one-off job) |
 | maintenance | uid 10001 | – | read-only | `/tmp` | 64 |
 | worker | uid 10001 | – | read-only | `/tmp` | `WORKER_PIDS_LIMIT` |
-| worker-gpu | uid 10001 | – | read-only, abschaltbar | `/tmp` | `WORKER_PIDS_LIMIT` |
-| frontend | root | – | read-only | – | – (Einmaljob) |
+| worker-gpu | uid 10001 | – | read-only, can be switched off | `/tmp` | `WORKER_PIDS_LIMIT` |
+| frontend | root | – | read-only | – | – (one-off job) |
 | postgres, keycloak-db | root → `postgres` | `CHOWN DAC_OVERRIDE FOWNER SETGID SETUID` | read-only | `/var/run/postgresql` | 512 |
 | redis | root → `redis` (uid 999) | `CHOWN DAC_OVERRIDE SETGID SETUID` | read-only | – | 128 |
 | minio | root | – | read-only | `/tmp` | 1024 |
-| minio-init | root | – | read-only | `/tmp` | – (Einmaljob) |
-| keycloak | uid 1000 | – | beschreibbar | – | 1024 |
+| minio-init | root | – | read-only | `/tmp` | – (one-off job) |
+| keycloak | uid 1000 | – | writable | – | 1024 |
 | prometheus | `nobody` | – | read-only | – | 512 |
 | pg-backup | root | `DAC_OVERRIDE` | read-only | `/tmp`, `/var/tmp` | 128 |
 
-- **Capabilities:** Die von Postgres und Redis braucht nur der Entrypoint, solange er als root
-  läuft. Er prüft bzw. übernimmt das Datenverzeichnis (`find … -exec chown`; ab dem zweiten Start
-  ist es `0700`, daher `DAC_OVERRIDE`) und wechselt dann den Nutzer (`gosu` bzw. `setpriv`). Die
-  Server selbst laufen ohne Capabilities. `/usr/bin/caddy` trägt die Datei-Capability
-  `cap_net_bind_service`; ohne sie scheitert schon der Start (`operation not permitted`).
-  `pg-backup` behält `DAC_OVERRIDE`, damit `./backups` auch dann beschreibbar bleibt, wenn das
-  Verzeichnis dem Betreiber statt root gehört, und damit es das Löschjournal (uid 10001, `0640`)
-  lesen kann. `make restore-probe` gibt nur dem einmaligen Container der Probe zusätzlich `CHOWN`,
-  `SETUID` und `SETGID` (die Wegwerf-PostgreSQL läuft als Nutzer `postgres`; „Backups“).
-- **Dateirechte:** Ohne `DAC_OVERRIDE` liest root nur, was ihm gehört oder world-readable ist. Die
-  Secret-Dateien müssen deshalb wie dokumentiert `0644` sein (Abschnitt „Secrets“), und
-  `redis/redis.conf` muss world-readable sein, weil Redis sie als uid 999 liest (sonst bricht Redis
-  mit `can't open config file … Permission denied` ab; `chmod 644 redis/redis.conf`, Standard bei
-  `git clone` mit umask `022`). MinIO startet bei
-  leeren oder unlesbaren Zugangsdaten nicht, statt auf die bekannten Default-Zugangsdaten
-  zurückzufallen.
-- **Limits:** PID-Limits zählen Prozesse und Threads. Die festen Werte liegen weit über dem
-  gemessenen Leerlauf (Keycloak ≈ 55, MinIO ≈ 15, Caddy ≈ 13, Postgres ≈ 7 plus ein Prozess je
-  Verbindung); ändern per `docker-compose.override.yml`. Speicherlimits haben nur api, maintenance
-  und Worker: Ein OOM-Kill von Postgres, Redis, MinIO oder Keycloak wöge schwerer als der Schutz.
-- **Keycloak** behält ein beschreibbares Rootfs: Im Produktionsmodus (`start --optimized`) baut
-  sie den Server zwar nicht mehr bei jedem Start neu, der Betrieb mit read-only-Rootfs ist aber noch
-  nicht geprüft (sie schreibt unter `/opt/keycloak/data`).
+- **Capabilities:** Those of Postgres and Redis are needed only by the entrypoint while it runs as
+  root. It checks or takes ownership of the data directory (`find … -exec chown`; from the second
+  start it is `0700`, hence `DAC_OVERRIDE`) and then switches user (`gosu` or `setpriv`). The
+  servers themselves run without capabilities. `/usr/bin/caddy` carries the file capability
+  `cap_net_bind_service`; without it even the start fails (`operation not permitted`).
+  `pg-backup` keeps `DAC_OVERRIDE` so that `./backups` stays writable even if the directory belongs
+  to the operator instead of root, and so that it can read the erasure journal (uid 10001, `0640`).
+  `make restore-probe` additionally grants `CHOWN`, `SETUID` and `SETGID` only to the probe's
+  one-off container (the throwaway PostgreSQL runs as user `postgres`; "Backups").
+- **File permissions:** Without `DAC_OVERRIDE`, root reads only what it owns or what is
+  world-readable. The secret files must therefore be `0644` as documented (section "Secrets"), and
+  `redis/redis.conf` must be world-readable because Redis reads it as uid 999 (otherwise Redis
+  aborts with `can't open config file … Permission denied`; `chmod 644 redis/redis.conf`, the
+  default for `git clone` with umask `022`). With empty or unreadable credentials, MinIO does
+  not start, rather than falling back to the well-known default credentials.
+- **Limits:** PID limits count processes and threads. The fixed values are far above the measured
+  idle level (Keycloak ≈ 55, MinIO ≈ 15, Caddy ≈ 13, Postgres ≈ 7 plus one process per
+  connection); change them via `docker-compose.override.yml`. Only api, maintenance and the workers
+  have memory limits: an OOM kill of Postgres, Redis, MinIO or Keycloak would weigh more heavily
+  than the protection.
+- **Keycloak** keeps a writable rootfs: in production mode (`start --optimized`) it no longer
+  rebuilds the server at every start, but operation with a read-only rootfs has not been tested yet
+  (it writes under `/opt/keycloak/data`).
 
-**Update einer bestehenden Installation:** Vorher `stat -c '%a %n' secrets/* redis/redis.conf`
-prüfen (überall `644`). `docker compose up -d` erstellt die geänderten Dienste neu, auf einem
-GPU-Host auch den Worker (vorher drainen, Abschnitt „Updates und Neustarts ohne Jobverlust“). Redis läuft
-danach als uid 999; sein Entrypoint übernimmt beim ersten Start einmalig die bisher root-eigenen
-Dateien in `/data`. Rückweg: die vorherige `docker-compose.yml` wiederherstellen und
-`docker compose up -d`; Redis läuft dann wieder als root mit Default-Capabilities und liest seine
-Dateien weiter.
+**Updating an existing installation:** Check `stat -c '%a %n' secrets/* redis/redis.conf` first
+(`644` everywhere). `docker compose up -d` recreates the changed services, on a GPU host also the
+worker (drain it first, section "Updates and restarts without losing jobs"). Redis then runs
+as uid 999; on its first start its entrypoint takes over, once, the files in `/data` that were
+previously owned by root. Rollback path: restore the previous `docker-compose.yml` and run
+`docker compose up -d`; Redis then runs as root again with default capabilities and keeps reading
+its files.
 
-**GPU-Worker read-only:** Beschreibbar sind nur `/models` (HOME, TMPDIR, die HF-, Torch- und
-XDG-Caches, `CUDA_CACHE_PATH`; Triton und Matplotlib legen ihre Caches per Default unter HOME ab)
-und `/tmp`. Die CI kann das nicht prüfen (keine GPU). Vor dem ersten Update auf dem GPU-Host
-deshalb in einem eigenen Compose-Projekt testen, das weder die laufenden Container noch deren
-Volumes berührt:
+**GPU worker read-only:** Only `/models` (HOME, TMPDIR, the HF, Torch and XDG caches,
+`CUDA_CACHE_PATH`; Triton and Matplotlib put their caches under HOME by default) and `/tmp` are
+writable. CI cannot check this (no GPU). Before the first update on the GPU host, therefore test
+in a separate Compose project that touches neither the running containers nor their volumes:
 
 ```bash
-nvidia-ctk --version    # 1.20.0 startet read-only-Container mit CDI ggf. nicht (behoben in 1.20.1)
+nvidia-ctk --version    # 1.20.0 may not start read-only containers with CDI (fixed in 1.20.1)
 docker compose -p skriptor-ro -f docker-compose.yml run --rm --no-deps worker-gpu python -c \
   "import torch, ctranslate2, whisperx, pyannote.audio; print(torch.cuda.is_available(), ctranslate2.get_cuda_device_count())"
 docker compose -p skriptor-ro -f docker-compose.yml down -v
 ```
 
-Erwartet: `True 1` und keine `read-only file system`-Meldung. Startet der Worker read-only nicht,
-in `.env` `WORKER_GPU_READ_ONLY=false` setzen und `docker compose up -d worker-gpu`; der Rest der
-Härtung bleibt aktiv.
+Expected: `True 1` and no `read-only file system` message. If the worker does not start read-only,
+set `WORKER_GPU_READ_ONLY=false` in `.env` and run `docker compose up -d worker-gpu`; the rest of
+the hardening stays active.
 
-Prüfen nach dem Update:
+Check after the update:
 
 ```bash
-docker compose ps                     # alles running/healthy, keine Restart-Schleifen
-docker compose top redis postgres     # redis-server und postgres laufen nicht als root
-docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' $(docker compose ps -q worker-gpu)   # GPU-Host: true
+docker compose ps                     # everything running/healthy, no restart loops
+docker compose top redis postgres     # redis-server and postgres do not run as root
+docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' $(docker compose ps -q worker-gpu)   # GPU host: true
 docker compose logs --since 10m | grep -i -E 'operation not permitted|permission denied|read-only file system'
 ```
 
-## Updates und Neustarts ohne Jobverlust (Drain)
+## Updates and restarts without losing jobs (Drain)
 
-`docker compose up -d` (bei geändertem Image oder geänderter Konfiguration), `stop`, `restart` und
-`down` schicken den betroffenen Containern `SIGTERM` und warten höchstens deren `stop_grace_period`.
-Danach folgt `SIGKILL` (Docker-Default: 10 s).
+`docker compose up -d` (with a changed image or changed configuration), `stop`, `restart` and
+`down` send `SIGTERM` to the affected containers and wait at most for their `stop_grace_period`.
+After that comes `SIGKILL` (Docker default: 10 s).
 
-| Dienst | Wartezeit | Verhalten bei `SIGTERM` |
+| Service | Wait time | Behaviour on `SIGTERM` |
 |---|---|---|
-| `worker`, `worker-gpu` | `WORKER_STOP_GRACE_PERIOD` (Default `30m`, Format wie `90s`, `1h`) | Celery fährt warm herunter: Es nimmt keinen neuen Job mehr an, rechnet den laufenden zu Ende und beendet sich. Ohne laufenden Job endet der Worker sofort. Solange er wartet, startet `up -d` keinen der neu erstellten Container, auch nicht die API: **Ausfall, bis der Job endet, höchstens für die Wartezeit (Default 30 Minuten)** (siehe unten). |
-| `api` | 75 s | uvicorn nimmt keine neuen Verbindungen mehr an. Laufende Anfragen (v. a. Uploads im Proxy-Modus) dürfen noch 60 s weiterlaufen (`UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN`). Danach bricht uvicorn sie ab, und die API löscht vor dem Beenden die halb geschriebene Upload-Datei (bis zu 10 s). Ab dem Stopp bis zum Start der neuen API antwortet Caddy mit `502`. |
-| `maintenance` | 60 s | Ein laufender Löschlauf endet nach dem aktuellen Eintrag und hält sich im Lauf-Protokoll fest; der nächste Lauf nach dem Start macht weiter. |
+| `worker`, `worker-gpu` | `WORKER_STOP_GRACE_PERIOD` (default `30m`, format like `90s`, `1h`) | Celery performs a warm shutdown: it accepts no new job, finishes the running one and exits. Without a running job the worker exits immediately. While it waits, `up -d` starts none of the recreated containers, not even the API: **outage until the job ends, at most for the wait time (default 30 minutes)** (see below). |
+| `api` | 75 s | uvicorn stops accepting new connections. Running requests (especially uploads in proxy mode) may continue for another 60 s (`UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN`). After that uvicorn aborts them, and before exiting the API deletes the half-written upload file (up to 10 s). From the stop until the new API starts, Caddy responds with `502`. |
+| `maintenance` | 60 s | A running deletion run ends after the current entry and records itself in the run log; the next run after the start carries on. |
 
-**Ausfall bei Updates ohne Drain:** `docker compose up -d` stoppt zuerst alle Container, die es neu
-erstellt, und startet die neuen erst, wenn der letzte alte gestoppt ist. `api` und Worker entstehen
-aus denselben Backend-Quellen, ein Backend-Update (`make up`, `docker compose up -d --build`) erstellt
-also beide neu. Läuft dabei ein Job, bleibt die API bis zu dessen Ende aus, höchstens
-`WORKER_STOP_GRACE_PERIOD`, und Caddy antwortet so lange mit `502`. Jeder andere Dienst, den derselbe
-Aufruf neu erstellt (etwa Caddy mit neuem Image oder Dienste mit geänderten Ressourcenlimits), bleibt
-ebenso lange aus.
+**Outage during updates without draining:** `docker compose up -d` first stops all containers it
+recreates and starts the new ones only once the last old one has stopped. `api` and the worker are
+built from the same backend sources, so a backend update (`make up`, `docker compose up -d --build`)
+recreates both. If a job is running at that moment, the API stays down until the job ends, at most
+`WORKER_STOP_GRACE_PERIOD`, and Caddy responds with `502` for that long. Every other service that
+the same call recreates (such as Caddy with a new image, or services with changed resource limits)
+stays down just as long.
 
-Wird der Worker-Container per `SIGKILL` beendet (Job länger als die Wartezeit, `docker kill`,
-Absturz des Hosts), bleibt sein Job auf „läuft“, bis Redis ihn nach dem `visibility_timeout`
-(hartes Zeitlimit plus 1 h, Default rund 7 h 40 min ab Zustellung) erneut zustellt und er von vorn
-beginnt, oder bis der Wartungsdienst ihn als hängend beendet (siehe „Hängende Jobs“). Jeder solche
-Abbruch verbraucht einen der drei Zustellversuche („Job wiederholt abgebrochen“). Nach einem
-Update ohne Drain daher `docker compose exec api python -m app.manage stuck-jobs` prüfen.
+If the worker container is ended by `SIGKILL` (job longer than the wait time, `docker kill`, host
+crash), its job stays at "Running" until Redis redelivers it after the `visibility_timeout` (hard
+time limit plus 1 h, by default about 7 h 40 min from delivery) and it starts over, or until the
+maintenance service ends it as stuck (see "Stuck jobs"). Each such abort uses up one of the three
+delivery attempts; after the third the job fails with "Job wiederholt abgebrochen" ("job repeatedly
+aborted"). After an update
+without draining, therefore check `docker compose exec api python -m app.manage stuck-jobs`.
 
-Den Worker daher **vor jedem Update, das ihn neu erstellt, drainen** (Schritte 1 und 2 vor `up -d`).
-Währenddessen bleibt die API erreichbar, neue Jobs warten in der Queue. Der leere Worker stoppt danach
-sofort, und die API fehlt nur für den Wechsel der Container. Ebenso drainen:
+Therefore **drain the worker before every update that recreates it** (steps 1 and 2 before
+`up -d`). Meanwhile the API stays reachable, and new jobs wait in the queue. The empty worker then
+stops immediately, and the API is unavailable only while the containers are switched over. Also drain:
 
-- vor einem Neustart des Hosts: Beim Herunterfahren stoppt Docker alle Container gleichzeitig und
-  ignoriert `depends_on`. Postgres, Redis und MinIO enden also, während der Job noch läuft, und der
-  Job scheitert trotz Wartezeit. Außerdem beendet systemd den Docker-Dienst nach seinem eigenen
-  Stop-Timeout (oft 90 s).
-- beim ersten Update von Version 0.2.0 oder älter: Ein bestehender Container behält die Wartezeit,
-  mit der er erstellt wurde, dort 10 s.
+- before restarting the host: on shutdown Docker stops all containers at the same time and ignores
+  `depends_on`. Postgres, Redis and MinIO therefore end while the job is still running, and the job
+  fails despite the wait time. In addition, systemd ends the Docker service after its own stop
+  timeout (often 90 s).
+- at the first update from version 0.2.0 or older: an existing container keeps the wait time it was
+  created with, which for those versions is 10 s.
 
 ```bash
-W=worker-gpu                                   # CPU-Profil: W=worker
-# Funktion statt Variable, damit es in bash und zsh (macOS) gleich funktioniert:
+W=worker-gpu                                   # CPU profile: W=worker
+# Function instead of variable so that it works the same in bash and zsh (macOS):
 cel() { docker compose exec "$W" celery -A app.transcription.celery_app.celery_app "$@"; }
-# 1. Keine neuen Jobs mehr annehmen (gilt für alle Worker am Broker). Neue Jobs bleiben in der Queue:
+# 1. Stop accepting new jobs (applies to all workers on the broker). New jobs stay in the queue:
 cel control cancel_consumer transcription
-# 2. Wiederholen, bis kein Job mehr läuft (Ausgabe "- empty -"). Die API bleibt so lange erreichbar:
+# 2. Repeat until no job is running (output "- empty -"). The API stays reachable meanwhile:
 cel inspect active
-# 3. Update bzw. Neustart wie gewohnt; ein neu erstellter Worker liest die Queue beim Start wieder:
+# 3. Update or restart as usual; a recreated worker reads the queue again at start:
 docker compose up -d --build
-# 4. Prüfen, dass der Worker die Queue "transcription" wieder liest:
+# 4. Check that the worker reads the queue "transcription" again:
 cel inspect active_queues
-#    Fehlt sie (der Worker wurde in Schritt 3 nicht neu erstellt), wieder aufnehmen:
+#    If it is missing (the worker was not recreated in step 3), add it again:
 cel control add_consumer transcription
 ```
 
-Die API nicht vorab mit `docker compose up -d --build api` aktualisieren, um den Ausfall zu umgehen:
-Über die Abhängigkeit `migrate` laufen dabei neue Migrationen, während der alte Worker noch rechnet.
+Do not update the API beforehand with `docker compose up -d --build api` to avoid the outage:
+through the `migrate` dependency, new migrations would run while the old worker is still computing.
 
-Uploads im Proxy-Modus (`STORAGE_PROXY_MODE=true`) laufen durch die API. Ein laufender Upload
-verzögert den Stopp der alten API um bis zu 60 s und wird danach abgebrochen. Ob gerade einer läuft,
-zeigt vor Schritt 3 `docker compose exec api find /var/cache/wx -type f -ls` (leere Ausgabe: keiner).
-Auch eine Datei, die sich nicht mehr ändert, kann zu einem laufenden Upload gehören: Die API überträgt
-sie gerade an MinIO, oder der Client stockt. Reste früher hart beendeter API-Prozesse (`SIGKILL`,
-Absturz) erkennt man am weit zurückliegenden Zeitstempel. Die API löscht sie bei ihrem nächsten
-Start, sobald sie älter als 6 h sind („Temporäre Dateien“ unter „Datensparsamkeit: Logs,
-Audit-Protokoll, Telemetrie“); vorher lassen sie sich mit
-`docker compose exec api rm /var/cache/wx/<datei>` löschen (sie enthalten hochgeladenes Audio).
+Uploads in proxy mode (`STORAGE_PROXY_MODE=true`) go through the API. A running upload delays the
+stop of the old API by up to 60 s and is aborted after that. Before step 3,
+`docker compose exec api find /var/cache/wx -type f -ls` shows whether one is running (empty output: none).
+Even a file that no longer changes can belong to a running upload: the API is transferring it to
+MinIO, or the client is stalling. Leftovers of API processes that were killed earlier (`SIGKILL`,
+crash) can be recognised by a timestamp far in the past. The API deletes them at its next
+start once they are older than 6 h ("Temporary files" under "Data minimisation: logs,
+audit log, telemetry"); before that they can be deleted with
+`docker compose exec api rm /var/cache/wx/<datei>` (they contain uploaded audio).
 
-Bewusst sofort abbrechen, etwa in der Entwicklung: `docker compose down -t 5` bzw. `stop -t 5`, oder
-`WORKER_STOP_GRACE_PERIOD=30s` in `.env`. Mehr Zeit für API-Uploads: in einer
-`docker-compose.override.yml` beim Dienst `api` `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` (Sekunden) und
-`stop_grace_period` gemeinsam erhöhen, `stop_grace_period` mindestens 15 s größer.
+To abort immediately on purpose, for example in development: `docker compose down -t 5` or
+`stop -t 5`, or `WORKER_STOP_GRACE_PERIOD=30s` in `.env`. More time for API uploads: in a
+`docker-compose.override.yml`, raise `UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN` (seconds) and
+`stop_grace_period` together for the `api` service, with `stop_grace_period` at least 15 s larger.
 
-## Health / Betrieb
+## Health / operations
 
 ```bash
 curl -k https://<app>/api/healthz    # Liveness
 curl -k https://<app>/api/readyz     # Readiness (Postgres + Redis + MinIO)
-docker compose ps                    # Health-Status der Container
-make logs S=worker                   # Worker-Logs (Pipeline-Ereignisse)
+docker compose ps                    # health status of the containers
+make logs S=worker                   # worker logs (pipeline events)
 ```
 
-`/api/readyz` antwortet mit `503` (`"status": "degraded"`), sobald einer der Dienste fehlt, und
-nennt in `checks` je Dienst nur `ok` oder den Fehlertyp. Für MinIO prüft die API mit einem
-signierten `HEAD` je Bucket Erreichbarkeit, Zugangsdaten und beide Buckets (`BucketMissing`:
-`minio-init` hat sie nicht angelegt; der Service-User der App darf keine Buckets anlegen, also
-`docker compose run --rm minio-init`). Verbindungsaufbau und Antwort haben je 2 s Zeit, ohne
-Wiederholung; es laufen höchstens zwei solcher Prüfungen gleichzeitig.
+`/api/readyz` responds with `503` (`"status": "degraded"`) as soon as one of the services is
+missing, and in `checks` names per service only `ok` or the error type. For MinIO the API checks
+reachability, credentials and both buckets with one signed `HEAD` per bucket (`BucketMissing`:
+`minio-init` has not created them; the app's service user is not allowed to create buckets, so run
+`docker compose run --rm minio-init`). Connection setup and response have 2 s each, without retry;
+at most two such checks run at the same time.
 
-Container-Healthchecks (`docker compose ps`, `docker inspect`):
+Container health checks (`docker compose ps`, `docker inspect`):
 
-| Dienst | Prüfung |
+| Service | Check |
 |---|---|
-| `api` | `/api/healthz` (Liveness, ohne Abhängigkeiten) |
-| `caddy` | Site `:8099` nur auf dem Loopback des Containers; nicht veröffentlicht, aus anderen Containern nicht erreichbar. Wer per `CADDYFILE` eine eigene Datei einbindet, übernimmt den Block, sonst bleibt `caddy` `unhealthy` |
+| `api` | `/api/healthz` (liveness, without dependencies) |
+| `caddy` | Site `:8099` only on the container's loopback; not published, not reachable from other containers. If you mount your own file via `CADDYFILE`, include this block in it, otherwise `caddy` stays `unhealthy` |
 | `minio` | `/minio/health/live` |
-| `worker`, `worker-gpu` | Alter von `/tmp/worker-heartbeat`: Der Worker erneuert die Datei alle 15 s, solange er mit dem Broker verbunden ist und seine Hauptschleife läuft (auch während eines Jobs, der im Kindprozess läuft). Älter als 90 s ⇒ `unhealthy`, etwa bei Redis-Ausfall; nach dem Reconnect wieder `healthy`. Rechnet ein Worker beim Stoppen noch seinen Job zu Ende (warmer Shutdown, „Drain“), erneuert er die Datei nicht mehr und kann `unhealthy` werden, ohne Folgen |
-| `maintenance` | `python -m app.maintenance --healthcheck`: Alter einer Heartbeat-Datei in `/tmp`, die der Dienst bei jeder Abfrage und während eines Laufs erneuert („Wartungsdienst & Löschläufe“) |
+| `worker`, `worker-gpu` | Age of `/tmp/worker-heartbeat`: the worker renews the file every 15 s as long as it is connected to the broker and its main loop is running (also during a job that runs in the child process). Older than 90 s ⇒ `unhealthy`, e.g. during a Redis outage; `healthy` again after reconnecting. If a worker is still finishing its job while stopping (warm shutdown, "Drain"), it no longer renews the file and can become `unhealthy`, without consequences |
+| `maintenance` | `python -m app.maintenance --healthcheck`: age of a heartbeat file in `/tmp` that the service renews at every poll and during a run ("Maintenance service & deletion runs") |
 | `postgres`, `keycloak-db` | `pg_isready` |
 | `redis` | `PING` |
 | `keycloak` | `/health/ready` |
 
-Die Healthchecks zeigen nur den Status: Docker startet einen `unhealthy` Container **nicht** neu,
-das Monitoring muss den Status abfragen. Auf `service_healthy` warten nur `caddy` (auf `api`) und
-die Dienste hinter Postgres, Redis und Keycloak-DB; `minio-init` wartet weiter mit eigener Schleife.
+The health checks only show the status: Docker does **not** restart an `unhealthy` container;
+monitoring must poll the status. Only `caddy` (for `api`) and the services that depend on Postgres,
+Redis and the Keycloak DB wait for `service_healthy`; `minio-init` still waits with its own loop.
 
-**Hängende Jobs:** Die Broker-Nachricht eines Jobs bleibt bis zu seinem Ende unbestätigt
-(`acks_late`). Redis stellt sie erst nach dem `visibility_timeout` erneut zu; der liegt eine Stunde
-über dem harten Zeitlimit (`MAX_AUDIO_SECONDS` + 40 min), beim Default also bei rund 7 h 40 min. So
-kommt ein noch laufender Job nie ein zweites Mal in die Queue. Wird ein Worker aber hart beendet
-(`SIGKILL`, Stromausfall) oder reißt ein Job das harte Zeitlimit (Celery bestätigt dann die Nachricht
-und beendet den Prozess), steht der Job auf „läuft“, bis der Broker ihn erneut zustellt oder der
-Wartungsdienst ihn nach dem harten Zeitlimit plus 1 h beendet (siehe „Wartungsdienst &
-Löschläufe“). Bis dahin zählt er auf das Kontingent des Nutzers und lässt sich nicht abbrechen.
-Schneller erkennt Skriptor solche Jobs an der fehlenden Lease: Der Worker erneuert sie alle 30 s,
-spätestens 2 min nach seinem Ausfall gilt der Job als hängend.
+**Stuck jobs:** A job's broker message stays unacknowledged until the job ends (`acks_late`).
+Redis redelivers it only after the `visibility_timeout`; that is one hour above the hard time limit
+(`MAX_AUDIO_SECONDS` + 40 min), so about 7 h 40 min with the default. This way a job that is still
+running never enters the queue a second time. But if a worker is killed (`SIGKILL`, power failure)
+or a job exceeds the hard time limit (Celery then acknowledges the message and ends the process),
+the job stays at "Running" until the broker redelivers it or the maintenance service ends it after
+the hard time limit plus 1 h (see "Maintenance service & deletion runs"). Until then it counts
+against the user's quota and cannot be cancelled. Skriptor recognises such jobs faster by the
+missing lease: the worker renews it every 30 s, so at the latest 2 min after the worker fails, the
+job counts as stuck.
 
 ```bash
-docker compose exec api python -m app.manage stuck-jobs          # auflisten; Exit-Code 1, wenn es welche gibt
-docker compose exec api python -m app.manage stuck-jobs --fail   # als fehlgeschlagen markieren
+docker compose exec api python -m app.manage stuck-jobs          # list; exit code 1 if there are any
+docker compose exec api python -m app.manage stuck-jobs --fail   # mark as failed
 ```
 
-`--fail` setzt den Status sofort auf „fehlgeschlagen“ mit dem Hinweis, dass der Worker nicht mehr
-erreichbar war; der Nutzer startet den Auftrag danach neu. Stellt der Broker die alte Nachricht später
-doch noch zu, überspringt der Worker sie. Ohne Prometheus eignet sich der Aufruf ohne `--fail` auch
-als Cron-Check. API und Worker im selben Schritt aktualisieren: Ein Worker ohne Lease (ältere
-Version) ließe jeden laufenden Job als hängend erscheinen; dann kein `--fail`.
-Vor einem Neustart oder Neubau des Workers laufende Jobs abwarten: „Updates und Neustarts ohne
-Jobverlust (Drain)“ bzw. [Worker drainen](RUNBOOKS.md#worker-drainen).
+`--fail` immediately sets the status to "Failed" with a note that the worker was no longer
+reachable; the user then restarts the job. If the broker does deliver the old message later after
+all, the worker skips it. Without Prometheus, the call without `--fail` is also suitable as a cron
+check. Update the API and the worker in the same step: a worker without a lease (older version)
+would make every running job appear stuck; in that case, do not use `--fail`.
+Before restarting or rebuilding the worker, wait for running jobs to finish: "Updates and restarts
+without losing jobs (Drain)" or [Draining the worker](RUNBOOKS.md#draining-the-worker).
 
-Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.
-Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Image auf dessen
-Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0.2.0:
-`docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
-TOTP-Secrets auf den alten Schlüssel zurück; ohne diesen Schritt startet `migrate` des alten
-Images nicht (unbekannte Revision). Vollständiger Ablauf unter „Updates & Rollback“.
+Migrations run automatically at start (`migrate` service). Manually: `make migrate`.
+Before a rollback to an older release, downgrade the database to that release's revision with the
+**new** image, and only then start the old image, e.g. back to 0.2.0:
+`docker compose run --rm migrate alembic downgrade 0001`. In the process, revision `0002`
+re-encrypts the TOTP secrets back to the old key; without this step the old image's `migrate`
+does not start (unknown revision). The full procedure is under "Updates & rollback".
 
-**Authenticator verloren** (lokales Konto mit 2FA): `make reset-totp EMAIL=…` (bzw.
-`docker compose exec api python -m app.manage reset-totp --email …`) schaltet die 2FA des Kontos ab
-und schreibt den Audit-Eintrag `totp_disabled` (`via: cli`). Danach meldet sich der Nutzer nur mit
-dem Passwort an und richtet die 2FA im Konto neu ein. Ist das Konto nach Fehlversuchen gesperrt,
-zusätzlich `make unlock EMAIL=…`. Bestehende Sessions bleiben gültig; bei Verdacht auf Missbrauch
-das Konto in der Admin-Oberfläche deaktivieren (beendet alle Sessions) und neu aktivieren.
+**Lost authenticator** (local account with 2FA): `make reset-totp EMAIL=…` (or
+`docker compose exec api python -m app.manage reset-totp --email …`) disables the account's 2FA
+and writes the audit entry `totp_disabled` (`via: cli`). The user then signs in with the password
+only and sets up 2FA again in their account. If the account is locked after failed attempts, also
+run `make unlock EMAIL=…`. Existing sessions remain valid; if misuse is suspected, deactivate the
+account in the admin area (ends all sessions) and activate it again.

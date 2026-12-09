@@ -21,13 +21,13 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 # digest pins the base, this layer only upgrades installed packages. A new value
 # of OS_UPGRADE_CACHE_BUST runs it again instead of reusing a cached layer (CI:
 # the run ID; compose: .env, default 0; docs/OPERATIONS.md,
-# "Sicherheitsupdates beim Neubau").
+# "Security updates on rebuild").
 ARG OS_UPGRADE_CACHE_BUST=0
 RUN echo "OS upgrade ${OS_UPGRADE_CACHE_BUST}" && apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 # No USER on purpose: the one-shot compose job copies dist/ into the root-owned spa_dist
 # volume, as root without capabilities on a read-only rootfs (docs/OPERATIONS.md,
-# "Container-Härtung"); a non-root job could not clear that volume.
+# "Container hardening"); a non-root job could not clear that volume.
 # nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["sh", "-c", "echo built"]

@@ -1,156 +1,159 @@
-# GPU-Betrieb auf der NVIDIA DGX Spark (GB10 Grace-Blackwell)
+**English** · [Deutsch](de/GPU.md) · [Français](fr/GPU.md)
 
-Wie **Skriptor** seinen Transkriptions-Worker auf der DGX Spark GPU-beschleunigt.
+# GPU operation on the NVIDIA DGX Spark (GB10 Grace-Blackwell)
 
-**Kurzfassung:** Auf der DGX Spark (ARM64/aarch64 + Blackwell-GPU, `sm_121`) läuft fast alles
-nativ — **außer CTranslate2**, dem ASR-Backend hinter faster-whisper/WhisperX. Dafür gibt es
-**kein offizielles CUDA-Wheel für aarch64** (Stand CTranslate2 4.8.1, Mitte 2026), also muss es
-mit CUDA aus dem Quellcode gebaut werden. Genau das macht [`backend/Dockerfile.gpu`](../backend/Dockerfile.gpu).
+How **Skriptor** GPU-accelerates its transcription worker on the DGX Spark.
 
-## Brauche ich `Mekopa/whisperx-blackwell`?
+**Summary:** On the DGX Spark (ARM64/aarch64 + Blackwell GPU, `sm_121`) almost everything runs
+natively — **except CTranslate2**, the ASR backend behind faster-whisper/WhisperX. For it, there is
+**no official CUDA wheel for aarch64** (as of CTranslate2 4.8.1, mid-2026), so it has to be
+built from source with CUDA. That is exactly what [`backend/Dockerfile.gpu`](../backend/Dockerfile.gpu) does.
 
-Teilweise — **für genau eine Sache: eine CUDA-fähige CTranslate2-Version.** Ohne die fällt die
-Transkription auf der DGX Spark still auf CPU zurück (langsam). Alles andere ist inzwischen nativ:
+## Do I need `Mekopa/whisperx-blackwell`?
 
-| Komponente | Stand Mitte 2026 auf DGX Spark |
+Partly — **for exactly one thing: a CUDA-capable version of CTranslate2.** Without it,
+transcription on the DGX Spark silently falls back to the CPU (slow). Everything else is native by now:
+
+| Component | Status on the DGX Spark as of mid-2026 |
 |---|---|
-| **PyTorch** | ✅ nativ über `--index-url https://download.pytorch.org/whl/cu130` (aarch64/CUDA 13). Der Default-`pip install torch` schlägt fehl (`libcudart.so.12`). |
-| **torchaudio** | ✅ PyPI-Wheel `torchaudio==2.9.1` (aarch64) lädt gegen NGC-torch 2.9.0a0 — aber nur mit `--no-deps`, sonst verdrängt sein `torch==2.9.1`-Pin den NGC-Torch. NGC 25.10 bringt **selbst keins** mehr mit. **NGC 25.12 vermeiden.** Details in der Tabelle unten. |
-| **pyannote.audio** (Diarization) | ✅ läuft, sobald torch-CUDA läuft. |
-| **CTranslate2** (ASR) | ❌ **kein offizielles aarch64-CUDA-Wheel** → aus dem Quellcode mit CUDA bauen (oder Community-Binary). |
+| **PyTorch** | ✅ native via `--index-url https://download.pytorch.org/whl/cu130` (aarch64/CUDA 13). The default `pip install torch` fails (`libcudart.so.12`). |
+| **torchaudio** | ✅ The PyPI wheel `torchaudio==2.9.1` (aarch64) loads against NGC torch 2.9.0a0 — but only with `--no-deps`, otherwise its `torch==2.9.1` pin displaces the NGC torch. NGC 25.10 **no longer ships one itself**. **Avoid NGC 25.12.** Details in the table below. |
+| **pyannote.audio** (diarization) | ✅ runs as soon as torch CUDA runs. |
+| **CTranslate2** (ASR) | ❌ **no official aarch64 CUDA wheel** → build from source with CUDA (or a community binary). |
 
-Die `sm_121→sm_90`-Spoofs und torchaudio-`.abs()`-Patches, die `whisperx-blackwell` mitbringt,
-waren CUDA-12.8-Workarounds und sind unter **CUDA 13 nicht mehr nötig**. Deshalb basiert unser
-GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schlanker als das Fork-Repo.
+The `sm_121→sm_90` spoofs and torchaudio `.abs()` patches that `whisperx-blackwell` ships
+were CUDA 12.8 workarounds and are **no longer needed under CUDA 13**. That is why our
+GPU image is based on a CUDA 13 NGC container and builds only CTranslate2 on top — leaner than the fork repo.
 
-## Wie dieses Projekt es löst
+## How this project solves it
 
 `backend/Dockerfile.gpu`:
-- Basis: `nvcr.io/nvidia/pytorch:25.10-py3` (CUDA 13, Blackwell-fähiges torch, aarch64).
-- Baut **CTranslate2 mit CUDA** aus dem Quellcode (`-DWITH_CUDA=ON -DWITH_MKL=OFF -DWITH_OPENBLAS=ON
-  -DOPENMP_RUNTIME=COMP`). Quelle ist der Tag `v${CT2_VERSION}`; die CI prüft, dass er noch auf den
-  geprüften Commit (`want=` in `.github/workflows/ci.yml`) zeigt und kein gleichnamiger Branch
-  existiert; `CT2_VERSION` und `want` nur gemeinsam ändern. Vor einem GPU-Neubau dasselbe von Hand
-  (Version wie in `.env`):
+- Base: `nvcr.io/nvidia/pytorch:25.10-py3` (CUDA 13, Blackwell-capable torch, aarch64).
+- Builds **CTranslate2 with CUDA** from source (`-DWITH_CUDA=ON -DWITH_MKL=OFF -DWITH_OPENBLAS=ON
+  -DOPENMP_RUNTIME=COMP`). The source is the tag `v${CT2_VERSION}`; CI checks that it still points to
+  the verified commit (`want=` in `.github/workflows/ci.yml`) and that no branch of the same name
+  exists; change `CT2_VERSION` and `want` only together. Before a GPU rebuild, do the same by hand
+  (version as in `.env`):
   `v=$(sed -n 's/^CT2_VERSION=//p' .env); git ls-remote https://github.com/OpenNMT/CTranslate2.git "refs/heads/v${v:-4.8.1}" "refs/tags/v${v:-4.8.1}^{}"`
-  muss genau eine Zeile `refs/tags/v…^{}` mit diesem Commit liefern.
-- Installiert WhisperX + die Skriptor-App, ohne torch/CTranslate2 zu überschreiben: Die ML-Schicht
-  (faster-whisper, pyannote.audio, transformers … samt allen Unterabhängigkeiten, die das NGC-Image
-  nicht oder zu alt mitbringt) kommt gehasht und mit `--no-deps` aus `backend/requirements-gpu.lock`,
-  also in genau den Versionen des Locks. Frei aufgelöst hatten neuere PyPI-Pakete (torchcodec 0.17,
-  pyannote-core 6.1 …) das NGC-torch durch torch 2.15 ersetzt, danach lud torchaudio nicht mehr.
-  Der Lock ersetzt auch NGC-Pakete, die die Basis-Installation (`pip install .`) behält, weil sie
-  deren offene Anforderungen erfüllen: solche, die für den ML-Stack zu alt sind (numpy für
-  pyannote-metrics, regex und safetensors für transformers 5, idna für httpx2), und solche mit
-  bekannten Schwachstellen (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
-  msgpack). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI.
-  Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
-  whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
-  pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
-  abgleichen (Versionen, die NGC zu alt mitbringt, gehören in den Lock), danach auf der Spark bauen
-  und einen Auftrag mit Alignment und Diarization laufen lassen.
-- Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
-  und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.
+  must return exactly one line `refs/tags/v…^{}` with this commit.
+- Installs WhisperX + the Skriptor app without overwriting torch/CTranslate2: the ML layer
+  (faster-whisper, pyannote.audio, transformers … together with all sub-dependencies that the NGC
+  image lacks or ships in too old a version) comes hashed and with `--no-deps` from
+  `backend/requirements-gpu.lock`, i.e. in exactly the versions of the lock. When resolved freely,
+  newer PyPI packages (torchcodec 0.17, pyannote-core 6.1 …) had replaced the NGC torch with
+  torch 2.15, after which torchaudio no longer loaded.
+  The lock also replaces NGC packages that the base installation (`pip install .`) keeps because
+  they satisfy its open-ended requirements: those that are too old for the ML stack (numpy for
+  pyannote-metrics, regex and safetensors for transformers 5, idna for httpx2), and those with
+  known vulnerabilities (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
+  msgpack). CI checks the lock with pip-audit and its hashes against PyPI.
+  Change pins only together with `[worker]` in `pyproject.toml` (a test checks this, including the
+  whisperx pin in `Dockerfile.gpu`), then `make lock-gpu`. Because `--no-deps` resolves nothing,
+  pip does not check whether the dependencies fit together either: beforehand, compare against the
+  NGC image's package list (versions that NGC ships too old belong in the lock); afterwards, build on
+  the Spark and run a job with alignment and diarization.
+- Ends with a **smoke test** that imports the complete stack (including `transformers.Pipeline`
+  and `ffprobe`) — so broken dependencies make the *build* fail rather than the first job.
 
-Der CPU-Worker (`backend/Dockerfile`) installiert whisperx ebenfalls mit `--no-deps`, aber ohne
-Lock: Den torch-Stack gibt `TORCH_SPEC` vor (torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0 aus
-dem CPU-Index), den Rest von `[worker]` löst pip dagegen auf, und ein `pip check` im Build schlägt
-fehl, wenn `[worker]` eine Laufzeit-Abhängigkeit von whisperx nicht abdeckt. Beide Worker teilen die
-ML-Pins aus `[worker]`, nicht aber torch (NGC-torch 2.9 hier, torch 2.15 dort): Ein Lauf des
-CPU-Workers sagt nichts darüber, ob der GPU-Worker mit einem neuen Pin noch läuft.
+The CPU worker (`backend/Dockerfile`) also installs whisperx with `--no-deps`, but without a
+lock: `TORCH_SPEC` sets the torch stack (torch 2.15.0, torchaudio 2.11.1, torchcodec 0.17.0 from
+the CPU index), pip resolves the rest of `[worker]` against it, and a `pip check` in the build
+fails if `[worker]` does not cover a runtime dependency of whisperx. Both workers share the
+ML pins from `[worker]`, but not torch (NGC torch 2.9 here, torch 2.15 there): a run of the
+CPU worker says nothing about whether the GPU worker still runs with a new pin.
 
-> **GPU-Architektur (wichtige Stolperfalle).** CTranslate2 4.8.1 konfiguriert CUDA über das
-> *veraltete* `FindCUDA`-Modul (CMP0146-Warnung). Das ignoriert `CMAKE_CUDA_ARCHITECTURES` und
-> nutzt stattdessen `CUDA_ARCH_LIST` → `cuda_select_nvcc_arch_flags`. Dieser Helfer versteht nur
-> **einstellige** Compute-Capabilities und kennt nichts jenseits von Ampere — ein zweistelliger
-> Wert wie `12.0` wird als „Unknown CUDA Architecture Name" abgelehnt, und ohne Angabe autodetektiert
-> er eine „common"-Liste mit `compute_53`, das **CUDA 13 nicht mehr unterstützt**
-> (`nvcc fatal: Unsupported gpu architecture 'compute_53'`). Deshalb bauen wir für die höchste
-> emittierbare Arch — **Hopper (`9.0`) plus PTX** (`CUDA_ARCH_LIST=9.0+PTX`). Der CUDA-Treiber
-> JIT-kompiliert die `compute_90`-PTX beim ersten Kernel-Load vorwärts auf die Blackwell-GPU des
-> Spark (`sm_120`/`sm_121`); der JIT-Cache liegt unter `/models`. Große GEMMs laufen ohnehin über
-> das Blackwell-native cuBLAS. Für andere GPUs: `--build-arg CUDA_ARCH_LIST="8.6+PTX"`.
+> **GPU architecture (important pitfall).** CTranslate2 4.8.1 configures CUDA through the
+> *deprecated* `FindCUDA` module (CMP0146 warning). It ignores `CMAKE_CUDA_ARCHITECTURES` and
+> uses `CUDA_ARCH_LIST` → `cuda_select_nvcc_arch_flags` instead. This helper only understands
+> **single-digit** compute capabilities and knows nothing beyond Ampere — a two-digit value such
+> as `12.0` is rejected as "Unknown CUDA Architecture Name", and without a value it autodetects
+> a "common" list containing `compute_53`, which **CUDA 13 no longer supports**
+> (`nvcc fatal: Unsupported gpu architecture 'compute_53'`). That is why we build for the highest
+> arch it can emit — **Hopper (`9.0`) plus PTX** (`CUDA_ARCH_LIST=9.0+PTX`). On the first kernel
+> load, the CUDA driver JIT-compiles the `compute_90` PTX forward to the Spark's Blackwell GPU
+> (`sm_120`/`sm_121`); the JIT cache lives under `/models`. Large GEMMs run through the
+> Blackwell-native cuBLAS anyway. For other GPUs: `--build-arg CUDA_ARCH_LIST="8.6+PTX"`.
 
-Starten:
+To start:
 
 ```bash
-COMPOSE_PROFILES=gpu docker compose up -d --build       # + ggf. externe Keycloak, siehe OPERATIONS.md
+COMPOSE_PROFILES=gpu docker compose up -d --build       # + external Keycloak if necessary, see OPERATIONS.md
 ```
 
-Spätere Updates erst nach einem Drain des Workers einspielen (OPERATIONS.md, „Updates und Neustarts
-ohne Jobverlust“), sonst bleibt die API bis zum Ende des laufenden Jobs aus.
+Apply later updates only after draining the worker (OPERATIONS.md, "Updates and restarts
+without losing jobs"), otherwise the API stays down until the running job has ended.
 
-Voraussetzungen auf dem Host: aktueller NVIDIA-Treiber (CUDA 13, z. B. 580.x) und das
-**NVIDIA Container Toolkit** (`nvidia-ctk runtime configure`). Das Compose-Profil `gpu` reserviert
-die GPU über `deploy.resources.reservations.devices`.
+Prerequisites on the host: a current NVIDIA driver (CUDA 13, e.g. 580.x) and the
+**NVIDIA Container Toolkit** (`nvidia-ctk runtime configure`). The Compose profile `gpu` reserves
+the GPU via `deploy.resources.reservations.devices`.
 
-> ✅ **Auf Hardware verifiziert (DGX Spark, GB10).** Alle Images bauen, ASR **und** Sprechererkennung
-> laufen auf der GPU. Gemessen: eine **30-Minuten-MP3 inkl. Diarization in ~2,5 Minuten** (~12× Echtzeit,
-> `large-v3`, float16). Selbst nachprüfen:
+> ✅ **Verified on hardware (DGX Spark, GB10).** All images build; ASR **and** speaker recognition
+> run on the GPU. Measured: a **30-minute MP3 including diarization in ~2.5 minutes** (~12× real time,
+> `large-v3`, float16). Check it yourself:
 > ```bash
 > docker compose exec worker-gpu python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 > # -> True NVIDIA GB10
 > docker compose exec worker-gpu python -c "import ctranslate2; print(ctranslate2.get_cuda_device_count())"
-> # -> 1   (0 ⇒ CTranslate2 ohne CUDA gebaut, dann Build/Arch prüfen)
+> # -> 1   (0 ⇒ CTranslate2 built without CUDA, then check build/arch)
 > ```
-> CI baut dieses Image **nicht** (kein Blackwell-Runner) — Änderungen an `Dockerfile.gpu` daher immer
-> auf der Zielhardware bauen.
+> CI does **not** build this image (no Blackwell runner) — so always build changes to
+> `Dockerfile.gpu` on the target hardware.
 
-> ⚠️ **Der aktuelle Lock ist noch nicht auf der Spark geprüft.** Die Messung oben gilt für den
-> Stand vor dem Update auf transformers 5.24.1, nltk 3.10.4 und whisperx 3.8.7rc1 (samt den
-> ersetzten NGC-Paketen, CHANGELOG, Unreleased). Mit dem aktuellen `requirements-gpu.lock` ist das
-> Image noch nicht auf der Spark gebaut und kein Auftrag mit Alignment und Diarization gelaufen:
-> vor dem Einsatz dort bauen und einen solchen Auftrag laufen lassen.
+> ⚠️ **The current lock has not yet been tested on the Spark.** The measurement above applies to
+> the version before the update to transformers 5.24.1, nltk 3.10.4 and whisperx 3.8.7rc1 (together
+> with the replaced NGC packages, CHANGELOG, Unreleased). With the current `requirements-gpu.lock`,
+> the image has not yet been built on the Spark and no job with alignment and diarization has run:
+> before deployment, build it there and run such a job.
 
-### Python-Abhängigkeiten auf dem NGC-Image (bitte nicht „aufräumen")
+### Python dependencies on the NGC image (please do not "tidy up")
 
-Das NGC-Image ist **kein** normales PyPI-Umfeld. Diese fünf Eingriffe im `Dockerfile.gpu` sind jeweils
-durch einen echten Fehlschlag motiviert — wer sie entfernt, bricht den GPU-Worker:
+The NGC image is **not** a normal PyPI environment. Each of these five interventions in
+`Dockerfile.gpu` is motivated by a real failure — if you remove them, you break the GPU worker:
 
-| Eingriff | Warum |
+| Intervention | Why |
 |---|---|
-| `ffmpeg` installieren | WhisperX ruft `ffprobe`/`ffmpeg` als Binaries auf → sonst `[Errno 2] No such file or directory: 'ffprobe'`. |
-| `pip uninstall -y torchao` | NGCs torchao ist älter, als transformers erwartet; mit `transformers 4.57.6` gesehen: beim **lazy** Zugriff auf `transformers.Pipeline` importiert transformers `torchao.prototype.safetensors.safetensors_utils` → Diarization stirbt mit „Could not import module 'Pipeline'". torchao wird nicht gebraucht (Quantisierung macht CTranslate2). |
-| `torchaudio==2.9.1` pinnen | NGC 25.10 liefert **gar kein** torchaudio. pyannote braucht es, pip nähme das neueste (2.11, gegen torch 2.11 gebaut) → `Could not load _torchaudio.abi3.so` gegen NGC-torch 2.9. 2.9.1 passt zur torch-2.9-ABI. |
-| `whisperx` mit `--no-deps` | whisperx pinnt `torch~=2.8.0` → mit Deps `ResolutionImpossible` gegen NGC-torch 2.9. Seine Laufzeit-Abhängigkeiten (omegaconf samt `antlr4-python3-runtime`, pyannote.audio, transformers …) kommen aus dem Lock. |
-| ML-Schicht aus `requirements-gpu.lock` mit `--no-deps --require-hashes` | Ohne Auflösung kann kein PyPI-Release das NGC-torch ersetzen: Frei aufgelöst hatten torchcodec 0.17, pyannote-core 6.1 … torch 2.15 nachgezogen, danach lud torchaudio nicht mehr. Eine Constraints-Datei statt des Locks hilft nicht: pip bricht mit `resolution-too-deep` ab, weil es die Metadaten von torchaudio und torchcodec nicht mit dem NGC-Vorabrelease von torch vereinbaren kann. |
+| Install `ffmpeg` | WhisperX calls `ffprobe`/`ffmpeg` as binaries → otherwise `[Errno 2] No such file or directory: 'ffprobe'`. |
+| `pip uninstall -y torchao` | NGC's torchao is older than transformers expects; seen with `transformers 4.57.6`: on **lazy** access to `transformers.Pipeline`, transformers imports `torchao.prototype.safetensors.safetensors_utils` → diarization dies with "Could not import module 'Pipeline'". torchao is not needed (CTranslate2 does the quantisation). |
+| Pin `torchaudio==2.9.1` | NGC 25.10 does not ship torchaudio **at all**. pyannote needs it; pip would take the newest (2.11, built against torch 2.11) → `Could not load _torchaudio.abi3.so` against NGC torch 2.9. 2.9.1 matches the torch 2.9 ABI. |
+| `whisperx` with `--no-deps` | whisperx pins `torch~=2.8.0` → with deps, `ResolutionImpossible` against NGC torch 2.9. Its runtime dependencies (omegaconf together with `antlr4-python3-runtime`, pyannote.audio, transformers …) come from the lock. |
+| ML layer from `requirements-gpu.lock` with `--no-deps --require-hashes` | Without resolution, no PyPI release can replace the NGC torch: when resolved freely, torchcodec 0.17, pyannote-core 6.1 … had pulled in torch 2.15, after which torchaudio no longer loaded. A constraints file instead of the lock does not help: pip aborts with `resolution-too-deep` because it cannot reconcile the metadata of torchaudio and torchcodec with NGC's pre-release of torch. |
 
-Unkritisch und ignorierbar: eine `libtorchcodec_core4.so`-Ladewarnung (torchaudio fällt auf ffmpeg
-zurück). `triton` wirkt in naiven Dep-Checks als fehlend — NGC liefert es als **`pytorch-triton`**;
-PyPI-`triton` bitte **nicht** nachinstallieren. Ein `pip check` im fertigen Image sollte nur diese
-Zeilen melden (ermittelt per Simulation über die Paketliste des NGC-Images, auf der Spark noch nicht
-geprüft), alle harmlos: Metadaten-Pins, die `--no-deps` bewusst übergeht, oder NGC-Pakete, die der
-Worker nicht nutzt.
+Harmless and safe to ignore: a `libtorchcodec_core4.so` load warning (torchaudio falls back to
+ffmpeg). `triton` appears to be missing in naive dependency checks — NGC ships it as
+**`pytorch-triton`**; please do **not** install PyPI `triton` on top. A `pip check` in the finished
+image should report only these lines (determined by simulation over the NGC image's package list,
+not yet verified on the Spark), all harmless: metadata pins that `--no-deps` deliberately skips, or
+NGC packages that the worker does not use.
 
-- whisperx verlangt `torch~=2.8.0`, `torchaudio~=2.8.0` und `torchvision~=0.23.0` (NGC hat torch
-  2.9.0a0 und torchvision 0.24.0a0): reine Metadaten-Pins, zur Laufzeit unproblematisch.
-- `torchaudio 2.9.1 has requirement torch==2.9.1, but you have torch 2.9.0a0+…nv25.10`: dieselbe
-  ABI, deshalb installiert der Build torchaudio mit `--no-deps`.
-- `numba … requires numpy<2.4` (NGC-numba, ungenutzt).
-- `nvidia-dali-cuda130 … requires packaging<=25.0`: kombu 5.7 pinnt mit `[redis]`
-  `packaging==26.3`; DALI ist ungenutzt.
-- `nvidia-resiliency-ext … requires pynvml`: NGCs eigener Build entfernt pynvml schon; das Paket
-  ist ungenutzt.
+- whisperx requires `torch~=2.8.0`, `torchaudio~=2.8.0` and `torchvision~=0.23.0` (NGC has torch
+  2.9.0a0 and torchvision 0.24.0a0): pure metadata pins, no problem at runtime.
+- `torchaudio 2.9.1 has requirement torch==2.9.1, but you have torch 2.9.0a0+…nv25.10`: the same
+  ABI, which is why the build installs torchaudio with `--no-deps`.
+- `numba … requires numpy<2.4` (NGC numba, unused).
+- `nvidia-dali-cuda130 … requires packaging<=25.0`: kombu 5.7 with `[redis]` pins
+  `packaging==26.3`; DALI is unused.
+- `nvidia-resiliency-ext … requires pynvml`: NGC's own build already removes pynvml; the package
+  is unused.
 
-Jede andere Zeile ist neu und vor dem Einsatz zu klären.
+Any other line is new and must be investigated before deployment.
 
-## Alternativen (nicht nötig — nur zur Einordnung)
+## Alternatives (not needed — for context only)
 
-1. **Community-Binary**: `assix/ctranslate2-aarch64-cuda13-binaries` (CTranslate2 4.6.0, CUDA 13,
-   GB10) als Wheel in `Dockerfile.gpu` einspielen statt zu bauen.
-2. **Fertiges Image**: `mekopa/whisperx-blackwell` bzw. `WillIsback/whisperx-gb10` — funktionieren
-   heute, sind aber auf CUDA 12.8 / ältere Pins fixiert.
+1. **Community binary**: install `assix/ctranslate2-aarch64-cuda13-binaries` (CTranslate2 4.6.0,
+   CUDA 13, GB10) as a wheel in `Dockerfile.gpu` instead of building it.
+2. **Ready-made image**: `mekopa/whisperx-blackwell` or `WillIsback/whisperx-gb10` — they work
+   today but are fixed to CUDA 12.8 / older pins.
 
-## Feintuning
+## Tuning
 
-- `WHISPERX_COMPUTE_TYPE=float16` (GPU-Default), größere `WHISPERX_BATCH_SIZE` (z. B. 16).
-  Der Worker nimmt den Wert für jeden Auftrag ohne eigene `batch_size` (die Weboberfläche sendet
-  nie eine); nach einer Änderung genügt `docker compose up -d --no-build worker-gpu` (laufende
-  Aufträge vorher drainen, OPERATIONS.md, „Updates und Neustarts ohne Jobverlust (Drain)“), die API
-  braucht ihn nicht. Größere Batches brauchen mehr GPU-Speicher, bei Unified Memory also Host-RAM: vor dem
-  Erhöhen einen Referenzauftrag messen (siehe OPERATIONS.md, „Ressourcenlimits“).
-- Größere Modelle (`large-v3`) über `WHISPERX_ALLOWED_MODELS`/`WHISPERX_DEFAULT_MODEL`.
-- Mehrere GPUs: pro GPU einen Worker mit eigenem `CUDA_VISIBLE_DEVICES` und eigenem `-n`-Namen.
+- `WHISPERX_COMPUTE_TYPE=float16` (GPU default), a larger `WHISPERX_BATCH_SIZE` (e.g. 16).
+  The worker uses the value for every job without its own `batch_size` (the web interface never
+  sends one); after a change, `docker compose up -d --no-build worker-gpu` is enough (drain running
+  jobs first, OPERATIONS.md, "Updates and restarts without losing jobs (Drain)"); the API does
+  not need the value. Larger batches need more GPU memory, i.e. host RAM with unified memory: measure
+  a reference job before increasing the batch size (see OPERATIONS.md, "Resource limits").
+- Larger models (`large-v3`) via `WHISPERX_ALLOWED_MODELS`/`WHISPERX_DEFAULT_MODEL`.
+- Multiple GPUs: one worker per GPU, each with its own `CUDA_VISIBLE_DEVICES` and its own `-n` name.
 
-Quellen zur Blackwell-Lage sind in der Projekt-Recherche dokumentiert (u. a. WhisperX-Issue #1326,
-CTranslate2-Build-Skripte, PyTorch-Forum zur sm_120/sm_121-Kompatibilität).
+Sources on the Blackwell situation are documented in the project research (including WhisperX
+issue #1326, CTranslate2 build scripts, the PyTorch forum on sm_120/sm_121 compatibility).

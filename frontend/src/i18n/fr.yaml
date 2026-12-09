@@ -406,7 +406,7 @@ retention:
   lifecycle_hint_off: "Tant que la conservation n’est pas active, les buckets n’ont aucune règle de cycle de vie : rien ne disparaît de soi-même."
   lifecycle_unknown: "État inconnu."
   backup_title: Sauvegardes
-  backup_hint: "Le profil « backup » conserve les {keep} dernières sauvegardes de la base de données et des fichiers de transcription, soit en général jusqu’à {window} jours. Les comptes, tâches, fichiers de transcription et entrées d’audit supprimés restent aussi longtemps dans les sauvegardes. Le journal des effacements garde la trace de chaque suppression pendant {journal} jours, afin qu’elle puisse être rejouée après une restauration (make erasure-replay, docs/OPERATIONS.md « Backups »). Sans ce profil, il n’y a pas de sauvegardes."
+  backup_hint: "Le profil « backup » conserve les {keep} dernières sauvegardes de la base de données et des fichiers de transcription, soit en général jusqu’à {window} jours. Les comptes, tâches, fichiers de transcription et entrées d’audit supprimés restent aussi longtemps dans les sauvegardes. Le journal des effacements garde la trace de chaque suppression pendant {journal} jours, afin qu’elle puisse être rejouée après une restauration (make erasure-replay, docs/fr/OPERATIONS.md « Sauvegardes »). Sans ce profil, il n’y a pas de sauvegardes."
   backup_warning: "Les sauvegardes remontent jusqu’à {window} jours (BACKUP_KEEP = {keep}), plus longtemps que la durée de conservation du journal d’audit ({audit} jours). Les entrées supprimées restent aussi longtemps dans les sauvegardes. Réduisez BACKUP_KEEP ou indiquez cette durée plus longue dans les informations sur la protection des données."
   results_deleted: Résultats supprimés
   deleted_from: "suppression à partir du {date}"

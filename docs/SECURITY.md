@@ -1,866 +1,866 @@
-# Sicherheitskonzept
+**English** · [Deutsch](de/SECURITY.md) · [Français](fr/SECURITY.md)
 
-Sicherheitskonzept für **Skriptor** (Stand der Technik, 2026). Diese Übersicht ordnet die
-Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränkungen“.
+# Security concept
 
-## Authentifizierung & Sessions (BFF-Muster)
+Security concept for **Skriptor** (state of the art, 2026). This overview maps the controls to the
+implementation; limits are listed under "Known limitations".
 
-- **Opake Server-Sessions** in Redis; als Sitzungsnachweis hält der Browser nur eine zufällige
-  Session-ID (256 Bit) in `__Host-sid` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, kein
-  `Domain`), dazu das CSRF-Cookie und beim SSO-Login ein State-Cookie. Im Subpath-Modus
-  (`BASE_PATH`) ist `__Host-` nicht möglich: dort `wx_sid`, `wx_csrf`, `wx_oidc_state` mit
-  `Path=<BASE_PATH>`. Idle-Timeout 8 h (gleitend), absolut 24 h. OIDC-Access- und Refresh-Tokens
-  liegen **ausschließlich serverseitig**; das ID-Token erreicht den Browser nur beim Logout (als
-  `id_token_hint` in der Logout-URL des IdP). → `app/security/sessions.py`, `app/config.py`
-- **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparentes Rehashing beim Login (erst nach
-  allen Prüfungen, damit eine spätere Ablehnung keinen zweiten Hash-Lauf kostet).
-  In Requests (Login, Passwortwechsel, 2FA-Deaktivierung) läuft Argon2 in Worker-Threads,
-  höchstens 2 gleichzeitig: Der Event-Loop bedient währenddessen andere Requests, und das
-  Hashing belegt höchstens 128 MiB, weit unter dem Speicherlimit der API (`API_MEM_LIMIT`).
+## Authentication & sessions (BFF pattern)
+
+- **Opaque server sessions** in Redis; as proof of session the browser holds only a random session
+  ID (256 bits) in `__Host-sid` (`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`),
+  plus the CSRF cookie and, during SSO login, a state cookie. In subpath mode (`BASE_PATH`),
+  `__Host-` is not possible: there `wx_sid`, `wx_csrf`, `wx_oidc_state` with `Path=<BASE_PATH>`.
+  Idle timeout 8 h (sliding), absolute 24 h. OIDC access and refresh tokens are kept
+  **exclusively server-side**; the ID token reaches the browser only at logout (as `id_token_hint`
+  in the IdP's logout URL). → `app/security/sessions.py`, `app/config.py`
+- **Argon2id** (m=64 MiB, t=3, p=1) via `pwdlib`, transparent rehashing at sign-in (only after all
+  checks, so that a later rejection does not cost a second hash run).
+  In requests (sign-in, password change, disabling 2FA), Argon2 runs in worker threads, at most 2
+  at a time: meanwhile the event loop serves other requests, and hashing uses at most 128 MiB, far
+  below the API's memory limit (`API_MEM_LIMIT`).
   → `app/security/passwords.py`
-- **Keycloak-OIDC**: Authorization-Code-Flow + **PKCE (S256)**, confidential Client; `state`
-  (einmalig, 10 min, per HttpOnly-Cookie an den Browser gebunden), `nonce`, `return_to` nur als
-  relativer Pfad. ID-Token-Validierung (JWKS-Signatur, nur RS256, `iss`/`aud`/`exp`/`iat`/`nonce`).
-  Front-/Backchannel-Trennung (Browser → öffentlicher Issuer, Backend → interne URL).
-  Serverseitiger Token-Refresh kurz vor Ablauf des Access-Tokens; scheitert er (Keycloak-Session
-  beendet, Nutzer gesperrt), endet die App-Session. RP-initiated Logout. Ein in der App
-  deaktiviertes Konto weist schon der Callback ab: keine Session, keine Übernahme von Rolle oder
-  E-Mail, Audit `login_failure`, Rückkehr auf die Login-Seite mit Hinweis (`/login?error=disabled`).
+- **Keycloak OIDC**: Authorization Code flow + **PKCE (S256)**, confidential client; `state`
+  (single-use, 10 min, bound to the browser by an HttpOnly cookie), `nonce`, `return_to` only as a
+  relative path. ID token validation (JWKS signature, RS256 only, `iss`/`aud`/`exp`/`iat`/`nonce`).
+  Front-/back-channel separation (browser → public issuer, backend → internal URL).
+  Server-side token refresh shortly before the access token expires; if it fails (Keycloak session
+  ended, user locked), the app session ends. RP-initiated logout. An account deactivated in the app
+  is already rejected by the callback: no session, no adoption of role or e-mail, audit
+  `login_failure`, return to the sign-in page with a notice (`/login?error=disabled`).
   → `app/auth/oidc.py`, `app/auth/oidc_routes.py`, `app/auth/provisioning.py`, `app/auth/deps.py`
-- **Kontenübernahme-Schutz**: OIDC-Identität über `(iss, sub)` (eindeutig in der DB), **nie nur
-  E-Mail**; kein Auto-Linking: Kollidiert die E-Mail eines neuen SSO-Kontos mit einem bestehenden
-  Konto, wird der Login abgelehnt. E-Mail-Adressen nur mit `email_verified` (sonst Platzhalter
-  `<sub>@sso.local`). Das Feld `email_verified` beschreibt die gespeicherte Adresse: Es ist nur
-  gesetzt, solange sie die Adresse ist, die der IdP aktuell als verifiziert meldet. Der Platzhalter
-  gilt nie als verifiziert, ebenso eine alte Adresse, die bleibt, weil die neue verifizierte schon
-  einem anderen Konto gehört (Log `oidc_email_not_synced`). SSO-Konten können sich nicht per
-  Passwort anmelden; `create-admin` lehnt sie ab. → `app/auth/provisioning.py`,
+- **Account takeover protection**: OIDC identity via `(iss, sub)` (unique in the DB), **never by
+  e-mail alone**; no auto-linking: if the e-mail of a new SSO account collides with an existing
+  account, the sign-in is rejected. E-mail addresses only with `email_verified` (otherwise the
+  placeholder `<sub>@sso.local`). The field `email_verified` describes the stored address: it is
+  set only as long as that address is the one the IdP currently reports as verified. The
+  placeholder never counts as verified, and neither does an old address that remains because the
+  new verified one already belongs to another account (log `oidc_email_not_synced`). SSO accounts
+  cannot sign in with a password; `create-admin` rejects them. → `app/auth/provisioning.py`,
   `app/auth/routes.py`, `app/manage.py`
-- **Session-Rotation**: neue Session-ID bei jedem Login; eine vom Browser mitgeschickte ältere
-  Session verwirft die App dabei serverseitig (lokal und SSO). **Invalidierung aller Sessions** bei
-  Passwortänderung, bei Rollenwechsel oder Deaktivierung durch einen Admin und beim Löschen eines
-  Nutzers. → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`, `app/privacy/erasure.py`
-- **First-Run-Admin** ohne hartkodiertes Passwort; Passwortwechsel beim ersten Login erzwungen;
-  Bootstrap deaktiviert sich, sobald ein Nutzer existiert. → `app/auth/bootstrap.py`
-- **TOTP-2FA** (optional) für lokale Konten (SSO-Konten: 2FA im IdP). Aktivieren (Bestätigung des
-  Setups) und Deaktivieren nur mit Passwort + gültigem Code. Jeder Code gilt nur einmal, egal ob er
-  beim Login, Aktivieren, Deaktivieren oder beim Löschen des Kontos verwendet wurde (zuletzt verbrauchter Zeitschritt je
-  Nutzer in Redis, atomar geprüft und gesetzt). Fehlversuche beim Login, Aktivieren, Deaktivieren
-  und Kontolöschen zählen auf den Account-Lockout. Secret verschlüsselt at-rest (Fernet) mit einem eigenen HKDF-Subkey
-  von `app_secret_key`, getrennt vom CSRF-Schlüssel. Vor der Schlüsseltrennung gespeicherte Secrets
-  (Schlüssel per SHA-256 aus `app_secret_key`) bleiben lesbar; die Migration `0002` schlüsselt sie
-  um, ihr Downgrade zurück. Authenticator verloren: `python -m app.manage reset-totp --email …` (bzw.
-  `make reset-totp …`) schaltet die 2FA des lokalen Kontos ab, mit Audit-Eintrag.
+- **Session rotation**: a new session ID at every sign-in; an older session that the browser sends
+  along is discarded server-side by the app (local and SSO). **Invalidation of all sessions** on a
+  password change, on a role change or deactivation by an admin, and when a user is deleted.
+  → `sessions.py`, `app/auth/routes.py`, `admin/routes.py`, `app/privacy/erasure.py`
+- **First-run admin** without a hard-coded password; password change enforced at first sign-in;
+  bootstrap deactivates itself as soon as a user exists. → `app/auth/bootstrap.py`
+- **TOTP 2FA** (optional) for local accounts (SSO accounts: 2FA in the IdP). Enabling (confirming
+  the setup) and disabling only with password + valid code. Each code is valid only once, whether
+  it was used at sign-in, for enabling, for disabling or for deleting the account (last consumed
+  time step per user in Redis, checked and set atomically). Failed attempts at sign-in, enabling,
+  disabling and account deletion count towards the account lockout. Secret encrypted at rest
+  (Fernet) with a dedicated HKDF subkey of `app_secret_key`, separate from the CSRF key. Secrets
+  stored before the key separation (key derived via SHA-256 from `app_secret_key`) remain
+  readable; migration `0002` re-encrypts them, its downgrade converts them back. Authenticator
+  lost: `python -m app.manage reset-totp --email …` (or `make reset-totp …`) disables the local
+  account's 2FA, with an audit entry.
   → `app/security/totp.py`, `app/security/keys.py`, `app/auth/routes.py`, `app/manage.py`
 
-## Autorisierung
+## Authorisation
 
-- **Default-Deny, least privilege.** Jede geschützte Route deklariert ihren Guard (`active_user`,
-  `require_admin`; `active_user` sperrt auch bei ausstehender Passwortänderung). Rolle
-  (`user`/`admin`) und Status liest die App bei jedem Request aus dem Nutzerdatensatz, nie aus
-  Request-Daten. → `app/auth/deps.py`
-- **SSO-Rollen**: Bei jedem OIDC-Login übernimmt die App die Rolle aus dem Access-Token (Signatur,
-  `iss`, `exp` geprüft); für `OIDC_ADMIN_ROLES` zählen nur Realm-Rollen und Rollen des eigenen
-  Clients. Rollenänderungen an SSO-Konten lehnt die Admin-API mit `409` ab; Deaktivieren bleibt
-  möglich. → `app/auth/oidc.py`, `app/auth/provisioning.py`, `app/admin/routes.py`
-- **Pflichtrolle für SSO** (optional, `OIDC_REQUIRED_ROLES`): Ohne eine der Rollen (oder eine
-  Admin-Rolle; gezählt wie bei `OIDC_ADMIN_ROLES`) weist der Callback die Anmeldung ab
-  (`/login?error=role`), bevor ein Konto angelegt oder synchronisiert wird und bevor eine Sitzung
-  entsteht. Bei jeder Erneuerung des Access-Tokens wird erneut geprüft; fehlt die Rolle dann,
-  endet die Sitzung.
+- **Default deny, least privilege.** Every protected route declares its guard (`active_user`,
+  `require_admin`; `active_user` also blocks while a password change is pending). The app reads
+  role (`user`/`admin`) and status from the user record on every request, never from request
+  data. → `app/auth/deps.py`
+- **SSO roles**: at every OIDC login the app takes the role from the access token (signature,
+  `iss`, `exp` checked); for `OIDC_ADMIN_ROLES` only realm roles and roles of the app's own client
+  count. The admin API rejects role changes to SSO accounts with `409`; deactivation remains
+  possible. → `app/auth/oidc.py`, `app/auth/provisioning.py`, `app/admin/routes.py`
+- **Required role for SSO** (optional, `OIDC_REQUIRED_ROLES`): without one of the roles (or an
+  admin role; counted as for `OIDC_ADMIN_ROLES`), the callback rejects the sign-in
+  (`/login?error=role`) before an account is created or synchronised and before a session exists.
+  The check is repeated at every renewal of the access token; if the role is missing then, the
+  session ends.
   → `app/auth/oidc.py`, `app/auth/oidc_routes.py`
-- **Pilotmodus** (optional, Laufzeitschalter): Neue SSO-Konten ohne Admin-Rolle starten als
-  `pending`. Der Guard `approved_user` (Teil von `active_user` und damit von `require_admin`)
-  beantwortet für sie jeden Aufruf mit Sitzung mit `403 pending_approval`; nur `/auth/me`,
-  `/auth/csrf` und `/auth/logout` nutzen ihn nicht, ein Test hält diese Liste geschlossen
-  (`tests/test_pilot_mode.py`). Freigeben und Ablehnen (= Deaktivieren, Sitzungen enden) nur durch
-  Admins oder die CLI, jeweils mit Audit-Eintrag in derselben Transaktion; ein Konto, dessen
-  Löschung läuft, kann dabei nicht wieder zugelassen werden. → `app/auth/approval.py`,
-  `app/auth/deps.py`, `app/admin/routes.py`, `app/manage.py`
-- **Mandanten-Isolation**: Jede Job-Abfrage ist per `user_id` gefiltert (fremde Jobs: `404`).
-  Admins können jeden Job lesen, herunterladen, abbrechen und löschen; alle Jobs listet die API nur
-  mit `scope=all`. Jobs nur aus Objekt-Keys im Schema von `POST /uploads` unter der eigenen
-  Nutzer-ID; Downloads erst nach Ownership-Prüfung. Die Trennung liegt allein in der Anwendung
-  (keine Postgres-Row-Level-Security). → `app/jobs/repository.py`, `app/jobs/routes.py`
-- **Admin-Schutzregeln**: Der letzte aktive Admin (SSO-Admins zählen mit) kann nicht herabgestuft,
-  deaktiviert oder gelöscht werden, auch nicht über die Kontoseite; in der Nutzerverwaltung ist
-  Selbstlöschung gesperrt (das eigene Konto löscht man auf der Kontoseite). Notzugang:
-  `python -m app.manage create-admin` (im Nur-SSO-Betrieb vorher `LOCAL_LOGIN_ENABLED=true`).
+- **Pilot mode** (optional, runtime switch): new SSO accounts without an admin role start as
+  `pending`. For them, the guard `approved_user` (part of `active_user` and thus of
+  `require_admin`) answers every call made with a session with `403 pending_approval`; only
+  `/auth/me`, `/auth/csrf` and `/auth/logout` do not use it, and a test keeps this list closed
+  (`tests/test_pilot_mode.py`). Approval and rejection (= deactivation, sessions end) only by
+  admins or the CLI, each with an audit entry in the same transaction; an account pending deletion
+  cannot be readmitted this way. → `app/auth/approval.py`, `app/auth/deps.py`,
+  `app/admin/routes.py`, `app/manage.py`
+- **Tenant isolation**: every job query is filtered by `user_id` (other users' jobs: `404`).
+  Admins can read, download, cancel and delete any job; the API lists all jobs only with
+  `scope=all`. Jobs only from object keys in the schema of `POST /uploads` under the user's own
+  user ID; downloads only after an ownership check. The separation lies solely in the application
+  (no Postgres row-level security). → `app/jobs/repository.py`, `app/jobs/routes.py`
+- **Admin protection rules**: the last active admin (SSO admins count too) cannot be demoted,
+  deactivated or deleted, not even via the account page; in the user management, self-deletion is
+  blocked (you delete your own account on the account page). Emergency access:
+  `python -m app.manage create-admin` (in SSO-only operation, set `LOCAL_LOGIN_ENABLED=true` first).
   → `app/admin/routes.py`, `app/manage.py`
-- **Nur-SSO-Betrieb** (optional, `LOCAL_LOGIN_ENABLED=false`): Die API lehnt `POST /auth/login`
-  ohne Passwortprüfung mit `403` ab, beendet offene Passwort-Sitzungen beim nächsten Request, und
-  `GET /auth/config` meldet `local_login_enabled: false`, sodass die Anmeldeseite nur SSO anbietet.
-  Ohne `OIDC_ENABLED=true` bleibt die lokale Anmeldung an (kein Aussperren). Bootstrap-Admin und
-  `create-admin` legen lokale Konten weiter an; anmelden können sie sich erst nach dem
-  Zurückschalten. → `app/config.py`, `app/auth/routes.py`, `app/auth/deps.py`
+- **SSO-only operation** (optional, `LOCAL_LOGIN_ENABLED=false`): the API rejects `POST /auth/login`
+  with `403` without checking the password, ends open password sessions at the next request, and
+  `GET /auth/config` reports `local_login_enabled: false`, so that the sign-in page offers only SSO.
+  Without `OIDC_ENABLED=true`, local sign-in stays on (so nobody is locked out). The bootstrap admin
+  and `create-admin` still create local accounts; these can sign in only once local sign-in is
+  switched back on. → `app/config.py`, `app/auth/routes.py`, `app/auth/deps.py`
 
-## CSRF / CORS / Header
+## CSRF / CORS / headers
 
-- **Signiertes Double-Submit-CSRF-Token** (`__Host-csrftoken`, Subpath `wx_csrf`; HMAC-SHA256 mit
-  einem eigenen HKDF-Subkey von `app_secret_key` über Session-ID und Pro-Session-Secret; Header
-  `X-CSRF-Token`, Vergleich in konstanter Zeit) + Origin-Allowlist (Origin aus `APP_PUBLIC_URL`;
-  ohne `Origin`-Header entscheidet das Token) auf allen mutierenden Requests einer Session.
-  Ausgenommen ist nur `POST /auth/login` (noch keine Session). Die Session speichert die
-  Schlüsselversion ihres Tokens: Sessions aus einem Release vor der Schlüsseltrennung behalten ihr
-  Token bis zum Ablauf (höchstens 24 h), neue Sessions akzeptieren nur Tokens unter dem Subkey.
+- **Signed double-submit CSRF token** (`__Host-csrftoken`, subpath `wx_csrf`; HMAC-SHA256 with a
+  dedicated HKDF subkey of `app_secret_key` over the session ID and a per-session secret; header
+  `X-CSRF-Token`, constant-time comparison) + Origin allowlist (origin from `APP_PUBLIC_URL`;
+  without an `Origin` header the token decides) on all mutating requests of a session.
+  The only exception is `POST /auth/login` (no session yet). The session stores the key version of
+  its token: sessions from a release before the key separation keep their token until expiry (at
+  most 24 h); new sessions accept only tokens under the subkey.
   → `app/security/csrf.py`, `app/security/keys.py`, `deps.require_csrf`
-- **CORS** exakt auf die App-Origin gepinnt, `allow_credentials=True` (nie `*` + Credentials).
-- **Security-Header** am Edge (Caddy): HSTS (Default `max-age=31536000`, nur dieser Host;
-  `includeSubDomains`/`preload` nur per `HSTS_VALUE`), CSP (`default-src 'self'`,
+- **CORS** pinned exactly to the app origin, `allow_credentials=True` (never `*` + credentials).
+- **Security headers** at the edge (Caddy): HSTS (default `max-age=31536000`, this host only;
+  `includeSubDomains`/`preload` only via `HSTS_VALUE`), CSP (`default-src 'self'`,
   `frame-ancestors 'none'`, `object-src 'none'`, …), `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`; `Server` und `Via` entfernt. Im Multihost-Modus nur für
-  die App-Site, nicht für die Keycloak- und die S3-Site. Die App setzt zusätzlich
-  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` und auf `/api/`-Antworten
-  `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`, `app/security/headers.py`
-- **Links des Betreibers** (`PRIVACY_URL`, `IMPRINT_URL`; Anmeldeseite, Warteseite, Fußzeile): nur
-  absolute `http(s)`-URLs mit Host oder Pfade auf diesem Host (`/…`, nicht `//…`), ohne Leer- und
-  Steuerzeichen; anderes (`javascript:`, `data:` …) lässt die Konfiguration nicht starten. Die SPA
-  prüft dieselbe Form vor dem Rendern noch einmal und öffnet die Links mit
+  `Referrer-Policy`, `Permissions-Policy`; `Server` and `Via` removed. In multihost mode only for
+  the app site, not for the Keycloak site or the S3 site. The app additionally sets
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and, on `/api/` responses,
+  `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`,
+  `app/security/headers.py`
+- **Operator links** (`PRIVACY_URL`, `IMPRINT_URL`; sign-in page, waiting page, footer): only
+  absolute `http(s)` URLs with a host, or paths on this host (`/…`, not `//…`), without whitespace
+  or control characters; with anything else (`javascript:`, `data:` …) the configuration fails at
+  startup. The SPA checks the same form again before rendering and opens the links with
   `rel="noopener noreferrer"`. → `app/config.py`, `frontend/src/components/LegalLinks.tsx`
 
-## Brute-Force / Passwort-Policy
+## Brute force / password policy
 
-- **Per-IP-Rate-Limit** auf Login (Standard 10/min, 100/h; nur Fehlversuche zählen — ein bewiesenes
-  Passwort wird zurückerstattet, damit sich Nutzer hinter einem gemeinsamen NAT/Proxy nicht
-  gegenseitig sperren) + **Per-Account-Lockout** (10 Fehlversuche inkl. falscher 2FA-Codes sperren
-  die E-Mail-Adresse bis 15 min nach dem ersten, auch für unbekannte Adressen; Redis-Zähler unter
-  der pseudonymen Referenz der Adresse (`lockout:<email_ref>`, HMAC), nicht der Adresse selbst,
-  INCR+EXPIRE NX atomar per MULTI/EXEC, benötigt Redis ≥ 7.0); Per-IP-Limit auch auf den
-  OIDC-Login-Start (`OIDC_LOGIN_RATE_PER_MINUTE`, Standard 60, 0 = aus).
-  Dieselben Grenzen gelten für Passwort- und Code-Prüfungen in einer Session (Passwortänderung,
-  2FA an/aus): Sie verbrauchen das Per-IP-Budget (Erstattung nach bewiesenem Passwort bzw. Code),
-  jeder Fehlversuch zählt auf den Account-Lockout, ein gesperrtes Konto erhält `429`. Ein Erfolg
-  in der Session setzt den Zähler nicht zurück (das tut nur ein vollständiger Login).
-  Entsperren: `python -m app.manage unlock --email … | --ip … | --all` (bzw. `make unlock …`).
-  Generische Fehlermeldungen + Timing-Angleichung gegen User-Enumeration; ein deaktiviertes Konto
-  antwortet auch mit korrektem Passwort wie bei einem falschen (Grund nur im Audit-Log).
-  → `app/security/ratelimit.py`, `app/auth/routes.py`, `app/manage.py`
-- Policy: 12–128 Zeichen, keine Composition-Regeln/Rotation (NIST 800-63B); optional
-  **HIBP-k-Anonymity-Screening** (`HIBP_CHECK_ENABLED`); geprüft bei jeder Passwortänderung
-  (Start-Passwörter aus Bootstrap/`create-admin` sind beim ersten Login zu ändern).
+- **Per-IP rate limit** on login (default 10/min, 100/h; only failed attempts count — an attempt
+  with a proven password is refunded so that users behind a shared NAT/proxy do not lock each other
+  out) + **per-account lockout** (10 failed attempts including wrong 2FA codes lock the e-mail
+  address until 15 min after the first, also for unknown addresses; Redis counter under the
+  address's pseudonymous reference (`lockout:<email_ref>`, HMAC), not under the address itself,
+  INCR+EXPIRE NX atomically via MULTI/EXEC, requires Redis ≥ 7.0); a per-IP limit also on the OIDC
+  login start (`OIDC_LOGIN_RATE_PER_MINUTE`, default 60, 0 = off). The same limits apply to password
+  and code checks within a session (password change, 2FA on/off): they consume the per-IP budget
+  (refund after a proven password or code), every failed attempt counts towards the account lockout,
+  and a locked account receives `429`. A success within the session does not reset the counter (only
+  a complete sign-in does that). To unlock: `python -m app.manage unlock --email … | --ip … | --all`
+  (or `make unlock …`). Generic error messages + timing equalisation against user enumeration; a
+  deactivated account answers even a correct password as it would a wrong one (the reason appears
+  only in the audit log). → `app/security/ratelimit.py`, `app/auth/routes.py`, `app/manage.py`
+- Policy: 12–128 characters, no composition rules/rotation (NIST 800-63B); optional
+  **HIBP k-anonymity screening** (`HIBP_CHECK_ENABLED`); checked at every password change (initial
+  passwords from bootstrap/`create-admin` must be changed at first sign-in).
   → `app/security/passwords.py`, `hibp.py`
 
-## Uploads / Daten
+## Uploads / data
 
-- **Uploads**: Multihost per Presigned-PUT direkt zu MinIO (API puffert keine großen Bodies). Im
-  Storage-Proxy-Modus (`STORAGE_PROXY_MODE=true`, im Subpath-Modus nötig) zählt die API die Bytes
-  gegen `MAX_UPLOAD_BYTES` (sonst `413`), legt den Body auf dem Platten-Volume `apicache` ab und lädt
-  ihn nach MinIO; `PUT /api/uploads/blob` nur für Keys, die `POST /uploads` diesem Nutzer
-  ausgestellt hat, und nur einmal (danach `403`). Harte Größen-Caps am Edge (Caddy) **und**
-  Server-HEAD-Recheck vor Enqueue, dazu ein Byte-Cap beim Download im Worker; strikte Format- und
-  Ownership-Prüfung des Objekt-Keys; ein Upload gehört zu genau einem Auftrag (ein zweiter
-  `POST /jobs` mit demselben Key: `409`). Upload-URLs gelten 1 h.
+- **Uploads**: in multihost mode via presigned PUT directly to MinIO (the API does not buffer large
+  bodies). In storage proxy mode (`STORAGE_PROXY_MODE=true`, required in subpath mode), the API
+  counts the bytes against `MAX_UPLOAD_BYTES` (otherwise `413`), stores the body on the disk volume
+  `apicache` and uploads it to MinIO; `PUT /api/uploads/blob` only for keys that `POST /uploads`
+  issued to this user, and only once (afterwards `403`). Hard size caps at the edge (Caddy)
+  **and** a server-side HEAD recheck before enqueueing, plus a byte cap when the worker downloads;
+  strict format and ownership check of the object key; an upload belongs to exactly one job (a
+  second `POST /jobs` with the same key: `409`). Upload URLs are valid for 1 h.
   → `app/jobs/routes.py`, `app/jobs/repository.py`, `app/storage/minio_client.py`
-- **Originalaufnahme nach Abschluss gelöscht**: Ist die Aufbewahrung aktiv (Modus `on`) und
-  „nach Abschluss löschen“ gesetzt, löscht der Worker die Aufnahme, sobald der Auftrag endet
-  (erfolgreich, fehlgeschlagen, abgebrochen); der Löschlauf holt Fehlschläge nach. Kopien, die ein
-  hart beendeter Prozess in den Temp-Verzeichnissen von API und Worker hinterlassen hat, entfernt
-  der nächste Start. → `app/transcription/tasks.py`, `app/privacy/retention.py`, `app/tempfiles.py`
-- Job-Fehlertexte im UI sind feste deutsche Meldungen; Exception-Details nur im Worker-Log.
-  → `app/transcription/tasks.py`
-- Validierungsfehler (`422`) nennen je Fehler nur `type`, `loc` und `msg`; `input` (der
-  eingereichte Wert, bei fehlendem Feld der ganze JSON-Body) und `ctx` aus FastAPIs
-  Standardantwort entfallen. Einzelne Surrogates in JSON-Strings (`"\ud800"`) ergeben `422` statt
+- **Source recording deleted after completion**: if retention is active (mode `on`) and
+  "Delete once the job has finished" is set, the worker deletes the recording as soon as the job
+  ends (completed, failed, cancelled); the deletion run catches up on failures. Copies that a
+  hard-killed process left in the temp directories of the API and the worker are removed at the
+  next start. → `app/transcription/tasks.py`, `app/privacy/retention.py`, `app/tempfiles.py`
+- Job error texts in the UI are fixed German messages; exception details appear only in the worker
+  log. → `app/transcription/tasks.py`
+- Validation errors (`422`) give only `type`, `loc` and `msg` for each error; `input` (the
+  submitted value, or the whole JSON body if a field is missing) and `ctx` from FastAPI's default
+  response are omitted. Lone surrogates in JSON strings (`"\ud800"`) result in `422` instead of
   HTTP 500. → `app/errors.py`
-- **Server-seitige Validierung** per `ffprobe` (Audiospur vorhanden, Dauer-Cap) — Extension/MIME
-  wird nie vertraut. Zusätzlich ist das Dekodieren begrenzt (`ffmpeg -t`, `-fs`, Timeout), weil
-  Metadaten fehlen oder lügen können; Dateien ohne ermittelbare Dauer (z. B. WebM aus
-  Browser-Aufnahmen) werden erst dort gekappt. → `app/transcription/validate.py`, `pipeline.py`
-- Downloads erst nach Ownership-Check (Presigned-GET 15 min; im Proxy-Modus streamt die API).
-  Presigned-GETs tragen `Cache-Control: no-store`, damit gelöschte Transkripte nicht im
-  Browser-Cache bleiben. Hat die Aufbewahrung die Ergebnisse gelöscht oder fehlt das Objekt im
-  Speicher, antworten Download und Stream mit `410 Gone`.
-- **Aufbewahrung** setzt der Dienst `maintenance` um (Läufe standardmäßig stündlich,
-  Postgres-Advisory-Sperre, Objekte vor Datenbankeinträgen, Daten unbeendeter Aufträge nie):
-  zeitbasierte Löschungen nur im Modus `on`, nach einem Update erst nach der Aktivierung durch einen
-  Admin, auch mit `RETENTION_LOCKED=true`. In jedem Modus beendet er hängende Aufträge, schließt
-  ausstehende Kontolöschungen ab und entfernt Objekte, die kein Auftrag mehr braucht (älter als 24
-  h). Die Lifecycle-Regeln der Buckets verwaltet die App als Sicherheitsnetz (Uploads mindestens so
-  lange, wie ein Auftrag unbeendet sein kann; Transkripte Frist + 7 Tage), außerhalb von `on` keine.
-  Lauf-Protokoll und Audit-Ereignis `retention_run` enthalten nur Anzahlen. Die Admin-Oberfläche
-  zeigt vor dem Einschalten oder Verkürzen, was der nächste Lauf löschen würde; Vorschau und
-  „Jetzt ausführen“ (`retention_run_requested`) löschen selbst nichts. Die Vorschau nennt die wegen
-  Inaktivität betroffenen Konten nur in der Antwort an den Admin, nie im Log.
+- **Server-side validation** via `ffprobe` (audio track present, duration cap) — the extension/MIME
+  type is never trusted. In addition, decoding is limited (`ffmpeg -t`, `-fs`, timeout), because
+  metadata can be missing or lie; files without a determinable duration (e.g. WebM from browser
+  recordings) are capped only there. → `app/transcription/validate.py`, `pipeline.py`
+- Downloads only after an ownership check (presigned GET 15 min; in proxy mode the API streams).
+  Presigned GETs carry `Cache-Control: no-store` so that deleted transcripts do not remain in the
+  browser cache. If retention has deleted the results or the object is missing from storage,
+  download and stream answer with `410 Gone`.
+- **Retention** is implemented by the service `maintenance` (runs hourly by default, Postgres
+  advisory lock, objects before database records, never data of unfinished jobs): time-based
+  deletions only in mode `on`, after an update only after activation by an admin, even with
+  `RETENTION_LOCKED=true`. In every mode it ends stuck jobs, completes pending account deletions
+  and removes objects that no job needs any more (older than 24 h). The app manages the buckets'
+  lifecycle rules as a safety net (uploads at least as long as a job can stay unfinished;
+  transcripts period + 7 days), none outside `on`. The run log and the audit event
+  `retention_run` contain only counts. Before retention is switched on or a period is shortened,
+  the admin area shows what the next run would delete; the preview and "Run now"
+  (`retention_run_requested`) delete nothing themselves. The preview names the accounts affected
+  by inactivity only in the response to the admin, never in the log.
   → `app/privacy/retention.py`, `app/maintenance.py`, `app/admin/retention_routes.py`,
   docs/OPERATIONS.md
-- **Löschen ohne Reste**: Beim Löschen eines Jobs entfernt die API zuerst seine Objekte (Upload-Ordner
-  und Transkripte; die Quelldatei bleibt, solange ein anderer Job desselben Nutzers sie nutzt) und
-  erst danach die Zeile; ist der Speicher nicht erreichbar, bleibt der Job (`503`). Lädt ein Worker
-  nach dem Löschen noch Transkripte hoch, entfernt er sie wieder. Löschfunktionen des Speichers
-  wiederholen vorübergehende Fehler und melden bleibende, statt sie zu verschlucken; sie löschen
-  nie einen ganzen Bucket oder Bereich, nur `<bereich>/<id>/…`.
+- **Deletion without leftovers**: when a job is deleted, the API first removes its objects (upload
+  folder and transcripts; the source file remains as long as another job of the same user uses
+  it) and only then the row; if storage is unreachable, the job stays (`503`). If a worker still
+  uploads transcripts after the deletion, it removes them again. The storage deletion functions
+  retry transient errors and report persistent ones instead of swallowing them; they never delete
+  a whole bucket or area, only `<bereich>/<id>/…`.
   → `app/storage/minio_client.py`, `app/privacy/erasure.py`, `app/transcription/tasks.py`
-- **Löschjournal gegen Restores**: Jede Löschung eines Kontos (Phase 2) oder Auftrags (API,
-  Fristen) schreibt in derselben Transaktion die UUID in `erasure_journal` (nie E-Mail-Adresse
-  oder Dateiname, nie best-effort). Der Wartungsdienst spiegelt neue Einträge alle 30 s in eine
-  Datei auf dem eigenen Volume `erasurejournal` (außerhalb von `pgdata`, Dateirechte `0640`), der
-  Backup-Dienst kopiert sie nach jedem Dump der App-Datenbank und zwischen den Läufen alle 5 min
-  neben die Sätze (Volume nur lesend eingebunden). Nach einem
-  Restore löscht `erasure-journal replay` jedes journalisierte Konto bzw. jeden Auftrag, die wieder
-  existieren (Audit `erasure_replayed`); automatisch geschieht das nicht. Einträge verfallen nach
-  dem Backup-Fenster plus 7 Tage (`ERASURE_JOURNAL_DAYS`). → `app/privacy/journal.py`,
-  OPERATIONS.md „Backups“
-- **Konto löschen** (Admin, `DELETE /api/admin/users/{id}`) in zwei Phasen: Phase 1 sperrt das
-  Konto (`disabled`, `deletion_requested_at`; keine Anmeldung, nicht wieder aktivierbar), bricht
-  wartende Jobs ab, setzt laufenden das Cancel-Flag und beendet alle Sessions. Phase 2 läuft erst,
-  wenn kein Job des Kontos mehr läuft (ein Job, der länger als das harte Task-Zeitlimit plus 1 h
-  „läuft“, hat keinen Worker mehr und hält nicht auf): Sessions erneut beenden, beide
-  Objekt-Präfixe des Kontos löschen, dann in einer Transaktion die Audit-Einträge
-  pseudonymisieren (IP, User-Agent, Request-ID und E-Mail bzw. E-Mail-Referenz entfernt; auch
-  Einträge ohne Akteur, die eine frühere Adresse des Kontos tragen), Konto samt Jobs löschen und
-  `user_deleted` schreiben; zuletzt Lockout-, Stunden- und TOTP-Zähler in Redis. Beide Phasen
-  laufen unabhängig vom Aufbewahrungsmodus. Der letzte aktive Admin kann nicht gelöscht werden
-  (auch nicht durch zwei Admins, die sich gleichzeitig gegenseitig löschen).
-  → `app/privacy/erasure.py`, `app/admin/routes.py`
-- **Konto selbst löschen** (Kontoseite, `DELETE /api/account`, Session + CSRF): endgültig und
-  ohne Wartefrist über dieselben zwei Phasen (`deletion_requested_by: self`). Verlangt die E-Mail-Adresse
-  als Bestätigung und eine erneute Anmeldung: lokale Konten das Passwort und bei aktiver 2FA einen
-  (einmal gültigen) Code, mit den Login-Limits (Per-IP-Budget, Account-Lockout, `reauth_failure`);
-  SSO-Konten eine Anmeldung beim IdP, die höchstens 15 Minuten zurückliegt. Maßgeblich ist das
-  `auth_time` des ID-Tokens (wann die Person sich beim IdP angemeldet hat), nicht das Alter der
-  App-Session; die SPA holt eine neue Anmeldung mit `/api/auth/oidc/login?reauth=1`
-  (`prompt=login`, `max_age=0`). Ein IdP, der das ignoriert und still seine Sitzung weiterverwendet,
-  liefert das alte `auth_time`; die Löschung bleibt dann abgelehnt (`403`, `X-Reason:
-  reauth-required`). Der letzte aktive Admin bekommt `409`. Danach enden alle Sessions, die Cookies
-  werden gelöscht, SSO-Sitzungen erhalten die Logout-URL des IdP. Deaktivierte Konten und Konten in
-  Löschung können sich nicht anmelden; für sie exportiert oder löscht ein Admin.
+- **Erasure journal against restores**: every deletion of an account (phase 2) or a job (API,
+  retention periods) writes the UUID to `erasure_journal` in the same transaction (never an e-mail
+  address or file name, never best-effort). The maintenance service mirrors new entries every 30 s
+  into a file on a dedicated volume `erasurejournal` (outside `pgdata`, file permissions `0640`);
+  the backup service copies it next to the sets after every dump of the app database and every 5 min
+  between runs (volume mounted read-only). After a restore, `erasure-journal replay` deletes every
+  account or job in the journal that exists again (audit `erasure_replayed`); this does not happen
+  automatically. Entries expire after the backup window plus 7 days (`ERASURE_JOURNAL_DAYS`).
+  → `app/privacy/journal.py`, OPERATIONS.md "Backups"
+- **Deleting an account** (admin, `DELETE /api/admin/users/{id}`) in two phases: phase 1 locks the
+  account (`disabled`, `deletion_requested_at`; no sign-in, cannot be reactivated), cancels waiting
+  jobs, sets the cancel flag on running ones and ends all sessions. Phase 2 runs only once no job of
+  the account is running any more (a job that has been "Running" for longer than the hard task time
+  limit plus 1 h has no worker any more and does not hold things up): end the sessions again, delete
+  both object prefixes of the account, then, in one transaction, pseudonymise the audit entries (IP,
+  user agent, request ID and e-mail or e-mail reference removed; also entries without an actor that
+  carry a former address of the account), delete the account together with its jobs and write
+  `user_deleted`; finally, delete the lockout, hourly and TOTP counters in Redis. Both phases run
+  regardless of the retention mode. The last active admin cannot be deleted (not even by two admins
+  deleting each other at the same time). → `app/privacy/erasure.py`, `app/admin/routes.py`
+- **Deleting your own account** (account page, `DELETE /api/account`, session + CSRF): final and
+  without a waiting period, via the same two phases (`deletion_requested_by: self`). Requires the
+  e-mail address as confirmation and re-authentication: for local accounts the password and, with
+  2FA active, a (single-use) code, subject to the login limits (per-IP budget, account lockout,
+  `reauth_failure`); for SSO accounts a sign-in at the IdP no more than 15 minutes ago. What counts
+  is the ID token's `auth_time` (when the person signed in at the IdP), not the age of the app
+  session; the SPA obtains a new sign-in with `/api/auth/oidc/login?reauth=1` (`prompt=login`,
+  `max_age=0`). An IdP that ignores this and silently reuses its session delivers the old
+  `auth_time`; the deletion then remains rejected (`403`, `X-Reason: reauth-required`). The last
+  active admin gets `409`. Afterwards all sessions end, the cookies are deleted, and SSO sessions
+  receive the IdP's logout URL. Deactivated accounts and accounts pending deletion cannot sign in;
+  for them, an admin exports or deletes.
   → `app/privacy/account_routes.py`, `app/auth/reauth.py`, `app/auth/oidc.py`
-- **Datenexport** (Art. 15/20; Kontoseite, für Admins pro Konto in der Nutzerverwaltung): ZIP mit
-  Kontodaten, Aufträgen, noch gespeicherten Transkripten und den Audit-Einträgen, die das Konto
-  ausgelöst hat, plus den Admin-Aktionen am Konto ohne Admin-Identität. Nie enthalten:
-  Passwort-Hash, TOTP-Secret, Originalaufnahmen, Daten anderer Konten. Bei fehlgeschlagenen
-  Anmeldungen und Sperren fehlen IP-Adresse und User-Agent (`network_data_withheld`), weil sie von
-  Dritten stammen können, die die E-Mail-Adresse eingegeben haben. Zwei Schritte, damit ein
-  fremder Link keinen Export auslöst (das Session-Cookie reist bei `SameSite=Lax` mit): `POST`
-  (Session + CSRF) zählt das Stundenlimit (5 je Konto, 30 je Admin) und gibt ein zufälliges,
-  einmaliges Token für 60 s aus (Redis speichert nur dessen SHA-256); `GET` mit diesem Token und
-  derselben Anmeldung liefert das Archiv (`Cache-Control: no-store`). Das Archiv entsteht beim
-  Senden (kein Temp-File, höchstens ein Transkript im Speicher; Transkripte über 256 MiB werden
-  nur aufgelistet). Audit `data_exported` mit Anzahlen (Admin: mit `target`).
+- **Data export** (Art. 15/20; account page, for admins per account in the user management): ZIP
+  with account data, jobs, transcripts still stored and the audit entries the account triggered,
+  plus the admin actions on the account without the admin's identity. Never included: password
+  hash, TOTP secret, source recordings, data of other accounts. For failed sign-ins and lockouts,
+  IP address and user agent are left out (`network_data_withheld`), because they may come from
+  third parties who entered the e-mail address. Two steps, so that a link from elsewhere does not
+  trigger an export (the session cookie travels along with `SameSite=Lax`): `POST` (session +
+  CSRF) counts towards the hourly limit (5 per account, 30 per admin) and issues a random,
+  single-use token for 60 s (Redis stores only its SHA-256); `GET` with this token and the same
+  sign-in delivers the archive (`Cache-Control: no-store`). The archive is built while it is sent
+  (no temp file, at most one transcript in memory; transcripts over 256 MiB are only listed).
+  Audit `data_exported` with counts (admin: with `target`).
   → `app/privacy/export.py`, `app/privacy/account_routes.py`, `app/admin/routes.py`
-- **Per-User-Quoten** (Admins ausgenommen): max. unerledigte Jobs (`MAX_ACTIVE_JOBS_PER_USER`,
-  schon bei `POST /uploads` geprüft), Stundenfenster für Uploads/Jobs (`UPLOAD_RATE_PER_HOUR`,
-  `JOB_RATE_PER_HOUR`), `batch_size`-Cap (`USER_MAX_BATCH_SIZE`).
+- **Per-user quotas** (admins exempt): maximum number of unfinished jobs
+  (`MAX_ACTIVE_JOBS_PER_USER`, already checked at `POST /uploads`), hourly windows for uploads/jobs
+  (`UPLOAD_RATE_PER_HOUR`, `JOB_RATE_PER_HOUR`), `batch_size` cap (`USER_MAX_BATCH_SIZE`).
   → `app/jobs/routes.py`, `app/security/ratelimit.py`
 
-## Job-Zuverlässigkeit
+## Job reliability
 
-- `task_acks_late` + `reject_on_worker_lost`, kooperatives Cancel-Flag (Redis), Soft/Hard-Timeouts,
-  Idempotenz-Key, **kein Auto-Retry bei CUDA-OOM**, VRAM-Cleanup zwischen Jobs.
+- `task_acks_late` + `reject_on_worker_lost`, cooperative cancel flag (Redis), soft/hard timeouts,
+  idempotency key, **no auto-retry on CUDA OOM**, VRAM cleanup between jobs.
   → `app/transcription/celery_app.py`, `tasks.py`
-- `visibility_timeout` über dem harten Zeitlimit, Lease je Job mit Heartbeat: Ein erneut zugestellter
-  Auftrag startet nicht doppelt, solange ein lebender Worker ihn bearbeitet; laufende Jobs ohne
-  Worker zeigen nach spätestens 2 min `whisperx_jobs_stuck` und `app.manage stuck-jobs`
-  (`--fail` setzt sie sofort auf „fehlgeschlagen“). → `app/transcription/lease.py`
-- Hängende Jobs (nie eingereiht, Broker-Nachricht verloren, Worker abgestürzt) setzt der
-  Wartungsdienst auf „fehlgeschlagen“: `pending` nach 1 h, `queued` nach 7 Tagen, `running` nach
-  dem harten Zeitlimit plus 1 h. Sie belegen danach kein Job-Kontingent mehr und halten keine
-  Kontolöschung auf. → `app/privacy/retention.py`
+- `visibility_timeout` above the hard time limit, a lease per job with heartbeat: a redelivered
+  job does not start twice as long as a live worker is processing it; running jobs without a
+  worker show up after at most 2 min in `whisperx_jobs_stuck` and `app.manage stuck-jobs`
+  (`--fail` sets them to "Failed" immediately). → `app/transcription/lease.py`
+- Stuck jobs (never enqueued, broker message lost, worker crashed) are set to "Failed" by the
+  maintenance service: `pending` after 1 h, `queued` after 7 days, `running` after the hard time
+  limit plus 1 h. After that they no longer count against the job quota and do not hold up any
+  account deletion. → `app/privacy/retention.py`
 
-## Infrastruktur
+## Infrastructure
 
-- **Netz-Segmentierung**: `data` (`internal: true`, kein Internet) trägt Postgres, Redis, MinIO,
-  Keycloak, Prometheus und den Wartungsdienst (`maintenance`, nur in diesem Netz). `public` ist ein normales Bridge-Netz mit ausgehendem Zugang für Caddy,
-  API und Worker (ACME, Modell-Downloads, IdP, HIBP, SMTP). Host-Ports veröffentlicht nur Caddy
-  (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, Default 80/443, ohne `CADDY_BIND_ADDRESS` auf allen
-  Schnittstellen); hinter einem äußeren Proxy `CADDY_BIND_ADDRESS=127.0.0.1` setzen (Docker-Ports
-  umgehen die Host-Firewall). Über Caddy erreichbar sind außerdem die gebündelte Keycloak in beiden
-  Modi (Multihost: eigene Site, Subpath: `/<BASE_SEG>/auth`) und die S3-API nur im Multihost-Modus.
-  Eine Egress-Allowlist gibt es nicht. → `docker-compose.yml`, `caddy/`
-- **Telemetrie der ML-Bibliotheken aus**: pyannote.audio 4.0.7 sendet standardmäßig
-  Nutzungsmetriken an `otel.pyannote.ai`; beide Worker setzen `PYANNOTE_METRICS_ENABLED=false`,
-  `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` und `DO_NOT_TRACK=1` (Compose und als
-  Vorgabe im Code). → `app/transcription/__init__.py`
-- **Edge (Caddy)**: `admin off`; Body-Limits 10 MB für `/api/*`, `MAX_UPLOAD_SIZE` für die S3-Site
-  bzw. `/api/uploads/blob`; Body-Idle-Timeouts 5 min (Multi-GB-Uploads); im Subpath-Modus
-  Request-Header bis 64 KiB (geteilter Host). `/api/metrics` → `404`; die API prüft dort keine
-  Anmeldung, Prometheus scrapt sie im internen Netz. Logs (Access-Log und Handler-Fehler) als JSON
-  ohne Query-Strings (OIDC `code`/`state`, presigned Signaturen, Upload-Keys) und ohne Request- und
-  Response-Header, Client-IPs auf `/24` bzw. `/48` gekürzt; `scripts/test-caddy-log-redaction.sh`
-  prüft das in der CI.
-  Auf der S3-Site (Multihost) `/minio/*` (Admin-, Health- und Metrics-API von MinIO) → `403`,
-  auch in Groß-, Prozent- und Punkt-Segment-Schreibweise; ebenso `403` für Unsigned-Trailer-Uploads
-  (`X-Amz-Content-Sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`, als Header oder Query) und S3
-  Select (`?select`, `?select-type`), und MinIOs eigene `X-Minio-*`-Header entfernt Caddy vor der
-  Weitergabe (Gegenmaßnahmen zu offenen MinIO-Advisories, siehe „Bekannte Einschränkungen“);
-  `scripts/test-s3-minio-block.sh` prüft das in der CI.
-- **Objektspeicher mit Least Privilege**: api, migrate, maintenance und Worker nutzen einen
-  Bucket-gebundenen MinIO-Service-User (Policy `skriptor-app`: Objekte in `uploads`/`transcripts`
-  lesen, schreiben, löschen, deren Lifecycle lesen, setzen und entfernen; kein Admin-API, keine
-  anderen Buckets, kein Anlegen oder Löschen von Buckets, keine Bucket-Policies). Die
-  Root-Zugangsdaten mounten nur `minio` und `minio-init`; Presigned-URLs tragen die Access-Key-ID
-  des Service-Users. `minio-init` legt nur Buckets, Service-User und Policy an (keine
-  Lifecycle-Regeln), bricht bei jedem Fehler ab (api, maintenance und Worker starten dann nicht),
-  entsperrt keinen vom Betreiber gesperrten Service-User und verweigert einen, der mehr als
-  `skriptor-app` hat (weitere Policies, Gruppen). Root-Zugangsdaten und App-Keys erhält `mc` über
-  stdin, nicht über die Kommandozeile.
+- **Network segmentation**: `data` (`internal: true`, no internet) carries Postgres, Redis, MinIO,
+  Keycloak, Prometheus and the maintenance service (`maintenance`, only in this network). `public`
+  is a normal bridge network with outbound access for Caddy, the API and the workers (ACME, model
+  downloads, IdP, HIBP, SMTP). Only Caddy publishes host ports
+  (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, default 80/443, on all interfaces without
+  `CADDY_BIND_ADDRESS`); behind an outer proxy, set `CADDY_BIND_ADDRESS=127.0.0.1` (Docker ports
+  bypass the host firewall). Also reachable via Caddy are the bundled Keycloak in both modes
+  (multihost: its own site, subpath: `/<BASE_SEG>/auth`) and, in multihost mode only, the S3 API.
+  There is no egress allowlist. → `docker-compose.yml`, `caddy/`
+- **ML library telemetry off**: pyannote.audio 4.0.7 sends usage metrics to
+  `otel.pyannote.ai` by default; both workers set `PYANNOTE_METRICS_ENABLED=false`,
+  `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` (in Compose and as a
+  default in the code). → `app/transcription/__init__.py`
+- **Edge (Caddy)**: `admin off`; body limits 10 MB for `/api/*`, `MAX_UPLOAD_SIZE` for the S3 site
+  or `/api/uploads/blob`; body idle timeouts 5 min (multi-GB uploads); in subpath mode request
+  headers up to 64 KiB (shared host). `/api/metrics` → `404`; the API does not check
+  authentication there, Prometheus scrapes it on the internal network. Logs (access log and handler
+  errors) as JSON without query strings (OIDC `code`/`state`, presigned signatures, upload keys)
+  and without request and response headers, client IPs truncated to `/24` or `/48`;
+  `scripts/test-caddy-log-redaction.sh` checks this in CI.
+  On the S3 site (multihost), `/minio/*` (MinIO's admin, health and metrics API) → `403`, also in
+  upper-case, percent-encoded and dot-segment spellings; likewise `403` for unsigned-trailer
+  uploads (`X-Amz-Content-Sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`, as a header or in the query)
+  and S3 Select (`?select`, `?select-type`), and Caddy strips MinIO's own `X-Minio-*` headers
+  from requests before forwarding them (countermeasures for open MinIO advisories, see "Known
+  limitations"); `scripts/test-s3-minio-block.sh` checks this in CI.
+- **Object storage with least privilege**: api, migrate, maintenance and the workers use a
+  bucket-bound MinIO service user (policy `skriptor-app`: read, write and delete objects in
+  `uploads`/`transcripts`, read, set and remove their lifecycle; no admin API, no other buckets,
+  no creating or deleting buckets, no bucket policies). Only `minio` and `minio-init` mount the
+  root credentials; presigned URLs carry the service user's access key ID. `minio-init` only
+  creates buckets, the service user and the policy (no lifecycle rules), aborts on any error (api,
+  maintenance and the workers then do not start), does not re-enable a service user that the
+  operator has disabled, and refuses one that has more than `skriptor-app` (additional policies,
+  groups). `mc` receives the root credentials and app keys via stdin, not on the command line.
   → `docker-compose.yml` (`minio-init`), `backend/tests/test_minio_service_user.py`
-- **Gebündelte Keycloak** (Profil `keycloak`): Admin-Konsole/-API und Master-Realm → `403` außer für
-  `KC_ADMIN_ALLOW` (Default `private_ranges`), Pfade mit `;` → `400` (sonst Umgehung über
-  Pfadparameter); `scripts/test-kc-admin-block.sh` prüft das in der CI. Die Sperre braucht wie die
-  Per-IP-Login-Limits die echte Client-IP an Caddy. Erscheinen Clients mit einer privaten
-  Gateway-Adresse (äußerer Proxy ohne passendes `TRUSTED_PROXIES`, Dockers Userland-Proxy z. B. bei
-  IPv6 oder unter Docker Desktop), lässt der Default `private_ranges` alle durch; dann
-  `KC_ADMIN_ALLOW` auf die konkreten Admin-Netze setzen. Das Realm erlaubt keine
-  Selbstregistrierung und aktiviert den Brute-Force-Schutz (temporäre Sperre ab 10 Fehlversuchen,
-  1 bis 15 min); für `master` und bereits importierte Realms per `kcadm.sh` (OPERATIONS.md,
-  „Gebündelte Keycloak härten“). Der Client `skriptor` bekommt per Scope-Mapping nur die
-  Realm-Rollen `skriptor-admin` und `skriptor-user` ins Access-Token (*Full Scope Allowed* aus,
-  ab Keycloak 26.8 veraltet); bereits importierte Realms stellt derselbe Abschnitt um.
-- **SMTP-TLS** (optionale Benachrichtigungen: Fertig-Mails des Workers, Freigabe-Mails der API):
-  STARTTLS und implizites TLS mit `ssl.create_default_context()`, also Zertifikatskette gegen die
-  System-CAs des Images, Hostname gegen `SMTP_HOST`, TLS ab 1.2. smtplibs eigener Default prüft
-  weder das eine noch das andere. Ohne STARTTLS-Angebot des Servers bricht der Versand ab;
-  Zugangsdaten gehen nur über die geprüfte Verbindung. → `app/notifications.py`, OPERATIONS.md
-  („E-Mail-Benachrichtigungen“)
-- **Container-Härtung**: alle Dienste `no-new-privileges`, `cap_drop: ALL` und Log-Rotation; Images,
-  die als root starten, bekommen nur die Capabilities ihres Entrypoints zurück (Caddy
-  `NET_BIND_SERVICE`, Postgres/Keycloak-DB/Redis für Datenverzeichnis und Nutzerwechsel, `pg-backup`
-  `DAC_OVERRIDE`; Matrix: OPERATIONS.md, „Container-Härtung“). App-Container (api, migrate,
-  maintenance, Worker) non-root (uid 10001); Redis, Postgres und Keycloak-DB wechseln nach dem Start
-  zu ihrem Dienstnutzer. `read_only`-Rootfs für alle Dienste außer Keycloak (GPU-Worker abschaltbar
-  per `WORKER_GPU_READ_ONLY`), `/tmp` bzw. das Postgres-Socket-Verzeichnis als tmpfs; api,
-  maintenance und Worker `init: true`. Healthchecks: Postgres, Keycloak-DB, Redis, Keycloak, API
-  (Liveness), maintenance (Heartbeat), MinIO, Worker (Heartbeat-Datei) und Caddy (eigene Site
-  `:8099`, nur auf dem Loopback des Containers, Admin-API bleibt aus; OPERATIONS.md, „Health /
-  Betrieb“). Ressourcenlimits für api, maintenance und Worker per `.env` (GPU-Speicher opt-in),
-  feste PID-Limits für die übrigen Dauerdienste (OPERATIONS.md, „Ressourcenlimits“).
-- **Docker-Secrets** (`/run/secrets`, `*_FILE`) für App-Schlüssel und alle Zugangsdaten von
-  Postgres, Redis, MinIO, OIDC und Keycloak; nichts Sensibles in Images. `HF_TOKEN` und
-  `SMTP_PASSWORD` wahlweise als Secret-Datei (`secrets/hf_token`, `secrets/smtp_password`) oder aus
-  `.env` (siehe Restrisiken); der Token erreicht nur die Worker, das SMTP-Passwort Worker und API.
-  Redis mit `requirepass` + `protected-mode` + deaktivierten Destruktiv-Kommandos; sein Healthcheck
-  übergibt das Passwort per `REDISCLI_AUTH` statt `-a`, also nicht in der Prozessliste des Hosts;
-  Postgres scram-sha-256.
-- **DB-Rechte** (optional, `POSTGRES_APP_USER`): api, maintenance und Worker verbinden sich als
-  Rolle mit reinen Zeilenrechten (`SELECT`/`INSERT`/`UPDATE`/`DELETE`; kein DDL, kein `TRUNCATE`,
-  kein Superuser, z. B. kein `COPY … TO PROGRAM`) und erhalten das Owner-Passwort nicht; nur
-  `migrate` und `pg-backup` nutzen den Owner. `migrate` setzt Rolle und Rechte nach jedem Upgrade
-  neu. Ohne die Variable bleibt es beim gemeinsamen Owner-Konto (OPERATIONS.md, „Eingeschränkte
-  DB-Rolle“). → `app/db_roles.py`, `alembic/env.py`, `docker-compose.yml`
-- **Prod-Fail-Fast**: Mit `ENVIRONMENT=prod` starten api, migrate, Worker und `app.manage` nicht bei
-  `app_secret_key` < 32 Zeichen, leeren/Platzhalter-Passwörtern bzw. MinIO-Schlüsseln,
-  `COOKIE_SECURE=false` oder (mit `OIDC_ENABLED=true`) dem früher mitgelieferten, öffentlich
-  bekannten Dev-Client-Secret; die Meldung nennt nur Feldnamen. `/api/docs` und `/api/openapi.json`
-  sind dann aus.
+- **Bundled Keycloak** (profile `keycloak`): admin console/API and master realm → `403` except for
+  `KC_ADMIN_ALLOW` (default `private_ranges`), paths with `;` → `400` (otherwise a bypass via path
+  parameters); `scripts/test-kc-admin-block.sh` checks this in CI. Like the per-IP login limits,
+  the block needs the real client IP at Caddy. If clients appear with a private gateway address
+  (outer proxy without a matching `TRUSTED_PROXIES`, Docker's userland proxy, e.g. with IPv6 or
+  under Docker Desktop), the default `private_ranges` lets all of them through; then set
+  `KC_ADMIN_ALLOW` to the specific admin networks. The realm does not allow self-registration and
+  enables brute-force protection (temporary lockout after 10 failed attempts, 1 to 15 min); for
+  `master` and realms already imported, via `kcadm.sh` (OPERATIONS.md, "Hardening the bundled
+  Keycloak"). By scope mapping, the client `skriptor` gets only the realm roles `skriptor-admin`
+  and `skriptor-user` in the access token (*Full Scope Allowed* off, deprecated as of
+  Keycloak 26.8); the same section converts realms already imported.
+- **SMTP TLS** (optional notifications: completion e-mails from the worker, approval e-mails from
+  the API): STARTTLS and implicit TLS with `ssl.create_default_context()`, i.e. the certificate
+  chain against the image's system CAs, the host name against `SMTP_HOST`, TLS 1.2 or later.
+  smtplib's own default checks neither the one nor the other. If the server does not offer
+  STARTTLS, sending is aborted; credentials go only over the verified connection.
+  → `app/notifications.py`, OPERATIONS.md ("E-mail notifications")
+- **Container hardening**: all services `no-new-privileges`, `cap_drop: ALL` and log rotation;
+  images that start as root get back only the capabilities of their entrypoint (Caddy
+  `NET_BIND_SERVICE`, Postgres/Keycloak DB/Redis for the data directory and the user switch,
+  `pg-backup` `DAC_OVERRIDE`; matrix: OPERATIONS.md, "Container hardening"). App containers (api,
+  migrate, maintenance, workers) non-root (uid 10001); Redis, Postgres and the Keycloak DB switch
+  to their service user after start. `read_only` root filesystem for all services except Keycloak
+  (can be switched off for the GPU worker via `WORKER_GPU_READ_ONLY`), `/tmp` or the Postgres
+  socket directory as tmpfs; api, maintenance and workers `init: true`. Health checks: Postgres,
+  Keycloak DB, Redis, Keycloak, API (liveness), maintenance (heartbeat), MinIO, worker (heartbeat
+  file) and Caddy (its own site `:8099`, only on the container's loopback, the admin API stays off;
+  OPERATIONS.md, "Health / operations"). Resource limits for api, maintenance and workers via
+  `.env` (GPU memory opt-in), fixed PID limits for the other long-running services
+  (OPERATIONS.md, "Resource limits").
+- **Docker secrets** (`/run/secrets`, `*_FILE`) for app keys and all credentials of Postgres,
+  Redis, MinIO, OIDC and Keycloak; nothing sensitive in images. `HF_TOKEN` and `SMTP_PASSWORD`
+  either as a secret file (`secrets/hf_token`, `secrets/smtp_password`) or from `.env` (see
+  residual risks); the token reaches only the workers, the SMTP password the workers and the API.
+  Redis with `requirepass` + `protected-mode` + destructive commands disabled; its health check
+  passes the password via `REDISCLI_AUTH` instead of `-a`, so it does not appear in the host's
+  process list; Postgres scram-sha-256.
+- **DB privileges** (optional, `POSTGRES_APP_USER`): api, maintenance and workers connect as a role
+  with row privileges only (`SELECT`/`INSERT`/`UPDATE`/`DELETE`; no DDL, no `TRUNCATE`, no
+  superuser, e.g. no `COPY … TO PROGRAM`) and do not receive the owner password; only `migrate` and
+  `pg-backup` use the owner. `migrate` re-applies the role and its privileges after every upgrade.
+  Without the variable, the shared owner account remains in use (OPERATIONS.md, "Restricted DB
+  role"). → `app/db_roles.py`, `alembic/env.py`, `docker-compose.yml`
+- **Prod fail-fast**: with `ENVIRONMENT=prod`, api, migrate, workers and `app.manage` refuse to
+  start with an `app_secret_key` of fewer than 32 characters, empty/placeholder passwords or MinIO
+  keys, `COOKIE_SECURE=false` or (with `OIDC_ENABLED=true`) the formerly shipped, publicly known
+  dev client secret; the message names only field names. `/api/docs` and `/api/openapi.json` are
+  then off.
   → `app/config.py`, `app/main.py`
-- **Audit-Log** (eigene Transaktion, zusätzlich als Logzeile) für lokale Anmeldung (Erfolg,
-  Fehlschlag mit Grund, Sperre), Logout, Passwortänderung, 2FA an/aus und Kontolöschung (auch
-  falsche Passwörter und Codes dabei: `reauth_failure`; 2FA auch per CLI `reset-totp`, dort ohne
-  Logzeile), SSO-Login und -Provisionierung, Anlegen von Konten (`user_created`: Bootstrap,
-  `create-admin`, SSO), Rollen-/Statuswechsel durch Admins (auch per `create-admin`, `via: cli`),
-  Datenexporte (`data_exported`), Downloads fremder Transkripte durch Admins
-  (`foreign_artifact_accessed`) und Job-Ereignisse. Mit Client-IP (optional nur das Netz,
-  `AUDIT_TRUNCATE_IP`), User-Agent und Request-ID (der vom Client steuerbare `X-Request-ID` nur,
-  wenn er genau einmal kommt und ID-förmig ist: 8–64 Zeichen aus `A-Za-z0-9._:-`; sonst eine
-  zufällige UUID; alle Einträge eines Requests tragen dieselbe); E-Mail-Adressen nur als
-  pseudonyme Referenz `email_ref` (HMAC-SHA256 mit eigenem HKDF-Schlüssel aus `app_secret_key`;
-  `app.manage audit-ref --email …` findet die Einträge), nie Passwörter/Session-IDs/CSRF/TOTP.
-  Die Logzeile enthält weder IP noch User-Agent. Migration `0006` hat ältere Einträge mit
-  Klartext-Adresse umgestellt. Lücken: „Bekannte Einschränkungen“.
+- **Audit log** (own transaction, additionally as a log line) for local sign-in (success, failure
+  with reason, lockout), logout, password change, 2FA on/off and account deletion (including wrong
+  passwords and codes in the process: `reauth_failure`; 2FA also via the CLI `reset-totp`, there
+  without a log line), SSO login and provisioning, account creation (`user_created`: bootstrap,
+  `create-admin`, SSO), role/status changes by admins (also via `create-admin`, `via: cli`), data
+  exports (`data_exported`), downloads of other users' transcripts by admins
+  (`foreign_artifact_accessed`) and job events. With client IP (optionally only the network,
+  `AUDIT_TRUNCATE_IP`), user agent and request ID (the client-controllable `X-Request-ID` only if
+  it arrives exactly once and is ID-shaped: 8–64 characters from `A-Za-z0-9._:-`; otherwise a
+  random UUID; all entries of a request carry the same one); e-mail addresses only as the
+  pseudonymous reference `email_ref` (HMAC-SHA256 with a dedicated HKDF key from `app_secret_key`;
+  `app.manage audit-ref --email …` finds the entries), never passwords/session IDs/CSRF/TOTP.
+  The log line contains neither IP nor user agent. Migration `0006` converted older entries with
+  plain-text addresses. Gaps: "Known limitations".
   → `app/audit.py`, `app/security/pseudonym.py`
-- **Logs ohne personenbezogene Daten**: kein uvicorn-Access-Log (Client-IP, volle URL mit Query);
-  stattdessen eine Zeile je Anfrage mit Routen-Vorlage, Status und Dauer. Benachrichtigungen
-  loggen keinen Empfänger. → `app/request_log.py`, `app/logging_config.py`
+- **Logs without personal data**: no uvicorn access log (client IP, full URL with query); instead
+  one line per request with route template, status and duration. Notifications do not log a
+  recipient. → `app/request_log.py`, `app/logging_config.py`
 
-## Lieferkette
+## Supply chain
 
-- **Images**: Fremd- und Basis-Images als `name:tag@sha256:…` (Multi-Arch-Index-Digest) in Compose
-  und `FROM`-Zeilen, ebenso das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`); die CI
-  (`scripts/check-image-pins.py`) lehnt Fremd-Images ohne Digest ab, auch in `COPY --from` und `RUN
-  --mount=…,from=…` und ohne Tag oder Registry-Pfad (`redis`), denn als Build-Stage gilt nur ein
-  Name, den ein vorheriges `FROM … AS` deklariert (ob Tag und Digest zusammenpassen, prüft sie
-  nicht). Aktualisieren und Rückweg: OPERATIONS.md, „Image-Pinning“. Auch die CI startet
-  Fremd-Images nur per Digest (Caddy und Prometheus nimmt sie aus `docker-compose.yml`, den
-  BuildKit-Daemon der Image-Builds pinnt `ci.yml`). Einzige Ausnahme: Der wöchentliche und der
-  manuelle Lauf prüfen die Caddyfiles zusätzlich mit dem ungepinnten `caddy:2-alpine`, als
-  Frühwarnung vor Dependabots Anhebung (Caddyfiles nur lesend eingehängt, ohne Secrets); Pushes
-  und Pull Requests nutzen nur das gepinnte Image.
-- **Python**: Die Basis-Schicht (API-Image, Basis des CPU-Workers) kommt aus
-  `backend/requirements.lock` (vollständiger Baum, nur Wheels, `pip --require-hashes`). Die CI lässt
-  im Lock nur Pins, Hashes und Kommentare zu, prüft die Pins gegen `pyproject.toml` und jeden Hash
-  gegen PyPI und testet mit genau diesen Versionen; der API-Build scheitert an einem veralteten
-  Lock (`pip check`). Die Laufzeit-Images von API und CPU-Worker enthalten kein pip (das GPU-Image
-  behält das pip der NGC-Basis). Die Hashes des GPU-Locks (`requirements-gpu.lock`) prüft die CI
-  ebenfalls gegen PyPI; das GPU-Image baut sie nicht. Auch ihre eigenen Python-Werkzeuge
-  installiert die CI nur mit Hashes und nur als Wheels: ruff, pytest und testcontainers samt
-  Abhängigkeiten aus `backend/requirements-dev.lock` (der Basis-Lock plus die Dev-Werkzeuge, ohne
-  das Projekt selbst zu bauen), pip-audit und die SAST-Werkzeuge aus `ci/requirements-*.txt`
-  (`make lock-ci`: nur Releases, die mindestens 7 Tage alt sind; jüngere Pins lehnt die CI ab).
-  Alle diese Locks prüft der Job `locks`, bevor ein anderer Job aus ihnen installiert: pip befolgt
-  Optionszeilen wie `--extra-index-url`, und der Code eines installierten Pakets läuft im Job. Der
-  Branch-Schutz muss auch `locks` verlangen, denn einen übersprungenen Job meldet GitHub als
-  erfolgreich. Dependabot kompiliert die `.txt` in `ci/` mit pip-compile statt mit uvs
-  universeller Auflösung; auf dem Branch eines solchen PRs deshalb `make lock-ci` ausführen.
-- **Frontend**: Image und CI installieren per `npm ci --ignore-scripts` genau den Baum aus
-  `package-lock.json`, ohne Lifecycle-Skripte der Abhängigkeiten.
-- **GPU-Image**: Basis per `NGC_TAG` + `NGC_DIGEST`; den CTranslate2-Quell-Tag prüft die CI für die
-  Werte aus `.env.example`/`.env.subpath.example` gegen den geprüften Commit (der Build selbst nicht;
-  manuelle Prüfung: docs/GPU.md).
-- **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über beide Locks
-  (`requirements.lock`, `requirements-gpu.lock`), `npm audit` über den ganzen Frontend-Baum samt
-  Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend-, Backup- und
-  MinIO-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO blockierend, Worker nur
-  berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
-  Begründung in `.gitleaksignore`). Die CLIs von Trivy und gitleaks lädt die CI aus dem Release und
-  prüft sie gegen einen gepinnten SHA-256; Trivy nimmt weder sein Programm noch seine Datenbank aus
-  dem Actions-Cache, in den Code eines früheren Laufs hätte schreiben können. Trivy prüft die
-  Go-Module von Programmen nicht, die ein Alpine-Paket installiert (MinIO-Server und -Client, age):
-  Diese Gates decken nur die Alpine-Pakete selbst ab. Die Fremd-Images aus Compose (Postgres, Redis,
-  Caddy, Prometheus, Keycloak) scannt die
-  CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
-  `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
-  einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle
-  nie). Dependabot schlägt wöchentlich Updates vor (frühestens 7 Tage nach Erscheinen,
-  Minor/Patch je Ökosystem gebündelt); Majors bleiben Handarbeit. In einem öffentlichen
-  Repository schaltet GitHub den wöchentlichen Lauf nach 60 Tagen ohne Aktivität stillschweigend
-  ab (Workflow-Status `disabled_inactivity`, kein fehlschlagender Lauf). Ohne ihn prüft niemand
-  mehr die Images, den GPU-Lock und den CTranslate2-Tag auf neue Advisories (die Dependabot-Alerts
-  laufen weiter): monatlich mit `gh workflow list --all` prüfen und mit `gh workflow enable ci.yml`
-  wieder einschalten.
+- **Images**: third-party and base images as `name:tag@sha256:…` (multi-arch index digest) in
+  Compose and `FROM` lines, as is the BuildKit frontend (`# syntax=` in `backend/Dockerfile`); CI
+  (`scripts/check-image-pins.py`) rejects third-party images without a digest, also in
+  `COPY --from` and `RUN --mount=…,from=…` and without a tag or registry path (`redis`), because
+  only a name that a preceding `FROM … AS` declares counts as a build stage (it does not check
+  whether tag and digest match). Updating and the rollback path: OPERATIONS.md, "Image pinning".
+  CI, too, starts third-party images only by digest (it takes Caddy and Prometheus from
+  `docker-compose.yml`; `ci.yml` pins the BuildKit daemon of the image builds). The only
+  exception: the weekly and the manual run additionally check the Caddyfiles with the unpinned
+  `caddy:2-alpine`, as an early warning ahead of Dependabot's bump (Caddyfiles mounted read-only,
+  without secrets); pushes and pull requests use only the pinned image.
+- **Python**: the base layer (API image, base of the CPU worker) comes from
+  `backend/requirements.lock` (complete tree, wheels only, `pip --require-hashes`). CI allows only
+  pins, hashes and comments in the lock, checks the pins against `pyproject.toml` and every hash
+  against PyPI, and tests with exactly these versions; the API build fails on an outdated lock
+  (`pip check`). The runtime images of the API and the CPU worker contain no pip (the GPU image
+  keeps the pip of the NGC base). CI also checks the hashes of the GPU lock
+  (`requirements-gpu.lock`) against PyPI; it does not build the GPU image. CI installs its own
+  Python tools, too, only with hashes and only as wheels: ruff, pytest and testcontainers with
+  their dependencies from `backend/requirements-dev.lock` (the base lock plus the dev tools,
+  without building the project itself), pip-audit and the SAST tools from `ci/requirements-*.txt`
+  (`make lock-ci`: only releases that are at least 7 days old; CI rejects younger pins).
+  The job `locks` checks all these locks before any other job installs from them: pip obeys
+  option lines such as `--extra-index-url`, and the code of an installed package runs in the job.
+  Branch protection must also require `locks`, because GitHub reports a skipped job as
+  successful. Dependabot compiles the `.txt` files in `ci/` with pip-compile instead of uv's
+  universal resolution; so run `make lock-ci` on the branch of such a PR.
+- **Frontend**: the image and CI install, via `npm ci --ignore-scripts`, exactly the tree from
+  `package-lock.json`, without the dependencies' lifecycle scripts.
+- **GPU image**: base via `NGC_TAG` + `NGC_DIGEST`; CI checks the CTranslate2 source tag for the
+  values from `.env.example`/`.env.subpath.example` against the vetted commit (the build itself
+  does not; manual check: docs/GPU.md).
+- **Scans** (on push to `main`, on pull requests and weekly): pip-audit over both locks
+  (`requirements.lock`, `requirements-gpu.lock`), `npm audit` over the whole frontend tree including
+  dev dependencies (`moderate` and above), Trivy over the api, CPU worker, frontend, backup and
+  MinIO images (HIGH/CRITICAL with a fix; api, frontend, backup and MinIO blocking, worker reporting
+  only), gitleaks over the entire Git history (false positives are listed with fingerprint and
+  justification in `.gitleaksignore`). CI downloads the Trivy and gitleaks CLIs from the release and
+  verifies them against a pinned SHA-256; Trivy takes neither its program nor its database from the
+  Actions cache, which code from an earlier run could have written to. Trivy does not check the Go
+  modules of programs that an Alpine package installs (MinIO server and client, age): these gates
+  cover only the Alpine packages themselves. The third-party images from Compose (Postgres, Redis,
+  Caddy, Prometheus, Keycloak) are not scanned by CI; their open findings are listed under "Known
+  limitations". CI runs with `contents: read` and actions pinned by SHA, every job with a time
+  limit; a new push to a pull request cancels its older run (never runs on `main`, weekly runs or
+  manual runs). Dependabot proposes updates weekly (no earlier than 7 days after release,
+  minor/patch bundled per ecosystem); majors remain manual work. In a public repository, GitHub
+  silently disables the weekly run after 60 days without activity (workflow status
+  `disabled_inactivity`, no failing run). Without it, nobody checks the images, the GPU lock and the
+  CTranslate2 tag for new advisories any more (the Dependabot alerts continue): check monthly with
+  `gh workflow list --all` and re-enable it with `gh workflow enable ci.yml`.
 
-## Statische Analyse (SAST)
+## Static analysis (SAST)
 
-Der CI-Job `sast` prüft den Quellcode bei jedem Push auf `main`, jedem Pull Request, wöchentlich
-und manuell; jedes nicht unterdrückte Finding lässt ihn scheitern. Bandit, Semgrep und zizmor
-kommen aus `ci/requirements-sast.txt` (feste Versionen mit Hashes, nur Wheels, nur Releases, die
-mindestens 7 Tage alt sind; `make lock-ci`). Dazu prüft ruff im Job `backend` `backend/app` und
-`backend/tests` mit den `S`-Regeln (flake8-bandit).
+The CI job `sast` checks the source code on every push to `main`, on every pull request, weekly
+and manually; every finding that is not suppressed makes it fail. Bandit, Semgrep and zizmor come
+from `ci/requirements-sast.txt` (fixed versions with hashes, wheels only, only releases that are at
+least 7 days old; `make lock-ci`). In addition, ruff checks `backend/app` and `backend/tests` in
+the job `backend` with the `S` rules (flake8-bandit).
 
-- **Bandit** (Python): `backend/app`, `backend/alembic`, `backend/tests` und `scripts/`, alle
-  Prüfungen, jede Schwere und jede Konfidenz (`--severity-level all --confidence-level all`).
-  Konfiguration: `[tool.bandit]` in `backend/pyproject.toml`. Ein zweiter Lauf ohne
-  Unterdrückungen (`--ignore-nosec`) prüft mit `scripts/check-bandit-suppressions.py`, dass jedes
-  `# nosec` genau die Findings seiner eigenen Zeile nennt (siehe „Unterdrückungen“), und
-  lässt den Job auch an jeder Datei scheitern, die Bandit nicht prüfen konnte: Eine Datei, die
-  sich mit dem Python der CI (3.13) nicht parsen lässt, überginge Bandit sonst ohne Fehler.
-- **Semgrep** (Python, TypeScript/React, Dockerfiles, Compose, GitHub Actions, Shell): die
-  Registry-Regelsätze `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/javascript`,
-  `p/dockerfile`, `p/docker-compose`, `p/secrets`, `p/owasp-top-ten`, `p/security-audit` und
-  `p/github-actions` über alle versionierten Dateien, die Tests eingeschlossen (`--error`;
-  `--metrics=off`: keine Nutzungsdaten an Semgrep; `--max-target-bytes=0`: keine Größengrenze, über
-  der Semgrep eine Datei ohne Fehlermeldung überginge). `backend/Dockerfile.gpu` erkennt Semgrep
-  wegen der Endung nicht als Dockerfile; dort laufen im ersten Scan nur die sprachunabhängigen
-  Regeln, ein zweiter Scan prüft die Datei namentlich mit `p/dockerfile` (ein Test verlangt das
-  für jedes Dockerfile, das Semgrep nicht erkennt; es erkennt nur Namen, die auf `Dockerfile`
-  oder `dockerfile` enden). `.semgrepignore` nimmt nur erzeugte
-  und fremde Inhalte aus (`node_modules/`, Build-Ausgaben, virtuelle Umgebungen); es ersetzt
-  Semgreps eingebaute Liste, die Tests übersprungen hätte. Die Registry-Regelsätze sind nicht
-  versioniert: Eine neu veröffentlichte Regel kann einen Lauf scheitern lassen, auch den
-  wöchentlichen, wie eine neue Trivy-Datenbank; dann das Finding prüfen und beheben oder begründet
-  unterdrücken. Semgrep lädt sie bei jedem Lauf von semgrep.dev (HTTPS, ohne Integritäts-Pin); ist
-  die Registry nicht erreichbar oder drosselt sie, scheitert der Job, auch für Dependabot-PRs: dann
-  den Lauf wiederholen. Ins Repository kopieren lassen sie sich nicht, ihre Lizenz (Semgrep Rules
-  License v1.0) erlaubt keine Weitergabe. `--error` scheitert nur an Findings; was Semgrep nicht
-  parsen oder prüfen konnte, steht nur als Warnung im Bericht. `scripts/check-semgrep-errors.py`
-  liest deshalb die JSON-Berichte beider Scans und lässt den Job an jedem solchen Fehler scheitern,
-  außer an der bekannten Lücke: In `backup/restore-probe.sh` überspringt Semgreps Bash-Parser die
-  Arithmetik mit Basis-Präfix (`$((10#$days))` in `journal_days`), der Rest der Datei wird geprüft.
-  Das Skript vergleicht jeden übersprungenen Bereich, den Semgrep meldet, mit dem Text `10#`;
-  überspringt Semgrep in der Datei noch etwas anderes, scheitert der Job.
-- **zizmor** (GitHub Actions): `.github/workflows/` und `.github/dependabot.yml`, offline (ohne
-  Token und ohne die Online-Audits), Persona `auditor` (alle Audits); jedes Finding, auch ein
-  `informational`, lässt den Job scheitern. Konfiguration: `.github/zizmor.yml`.
+- **Bandit** (Python): `backend/app`, `backend/alembic`, `backend/tests` and `scripts/`, all
+  checks, every severity and every confidence (`--severity-level all --confidence-level all`).
+  Configuration: `[tool.bandit]` in `backend/pyproject.toml`. A second run without
+  suppressions (`--ignore-nosec`) checks with `scripts/check-bandit-suppressions.py` that every
+  `# nosec` names exactly the findings of its own line (see "Suppressions"), and
+  also makes the job fail on any file that Bandit could not check: a file that cannot be parsed
+  with CI's Python (3.13) would otherwise be skipped by Bandit without an error.
+- **Semgrep** (Python, TypeScript/React, Dockerfiles, Compose, GitHub Actions, shell): the
+  registry rule sets `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/javascript`,
+  `p/dockerfile`, `p/docker-compose`, `p/secrets`, `p/owasp-top-ten`, `p/security-audit` and
+  `p/github-actions` over all versioned files, tests included (`--error`;
+  `--metrics=off`: no usage data to Semgrep; `--max-target-bytes=0`: no size limit above which
+  Semgrep would skip a file without an error message). Semgrep does not recognise
+  `backend/Dockerfile.gpu` as a Dockerfile because of its extension; for it, the first scan runs
+  only the language-independent rules, and a second scan checks the file by name with
+  `p/dockerfile` (a test requires this for every Dockerfile that Semgrep does not recognise; it
+  recognises only names ending in `Dockerfile` or `dockerfile`). `.semgrepignore` excludes only
+  generated and third-party content (`node_modules/`, build output, virtual environments); it
+  replaces Semgrep's built-in list, which would have skipped the tests. The registry rule sets are
+  not versioned: a newly published rule can make a run fail, including the weekly one, just as a
+  new Trivy database can; then review the finding and fix it, or suppress it with a justification.
+  Semgrep downloads them from semgrep.dev on every run (HTTPS, without an integrity pin); if the
+  registry is unreachable or throttles, the job fails, also for Dependabot PRs: then re-run it.
+  They cannot be copied into the repository; their licence (Semgrep Rules License v1.0) does not
+  allow redistribution. `--error` fails only on findings; anything Semgrep could not parse or
+  check appears only as a warning in the report. `scripts/check-semgrep-errors.py` therefore reads
+  the JSON reports of both scans and makes the job fail on any such error, except for the known
+  gap: in `backup/restore-probe.sh`, Semgrep's Bash parser skips arithmetic with a base prefix
+  (`$((10#$days))` in `journal_days`); the rest of the file is checked. The script compares every
+  skipped range that Semgrep reports with the text `10#`; if Semgrep skips anything else in the
+  file, the job fails.
+- **zizmor** (GitHub Actions): `.github/workflows/` and `.github/dependabot.yml`, offline (without
+  a token and without the online audits), persona `auditor` (all audits); every finding, even an
+  `informational` one, makes the job fail. Configuration: `.github/zizmor.yml`.
 
-**Unterdrückungen** stehen an der Fundstelle, mit Regel-ID und Begründung:
+**Suppressions** are placed where the finding is, with the rule ID and a justification:
 
-- Bandit: `# nosec B603  # <Grund>`, der Grund nach einem zweiten `#`, sonst liest Bandit seine
-  Wörter als Test-IDs. Ein `# nosec` gilt nicht nur für seine Zeile, sondern für das ganze Dict
-  oder den ganzen Aufruf, der den Wert enthält. Test-IDs, die Bandit nicht kennt, lässt es weg,
-  und ein `# nosec` ohne verbliebene ID schaltet alle Tests für alles ab, was es abdeckt. Deshalb steht es in
-  der Zeile seines Findings und nennt genau deren Test-IDs, durch Leerzeichen getrennt (aus
-  `B603,B607` liest Bandit nur B607); ein unterdrücktes Literal steht in einer kurzen eigenen
-  Anweisung, nicht in einem mehrzeiligen Dict oder Aufruf. Ein Finding in einem mehrzeiligen
-  String wird in der Zeile unterdrückt, in der der String endet, wenn Bandits Bereich für das
-  Finding bis dorthin reicht und davor in diesem Bereich kein anderes `# nosec` steht (Bandit
-  liest dort nur das erste). `scripts/check-bandit-suppressions.py` prüft das im Job `sast`
-  gegen den Lauf ohne Unterdrückungen und meldet auch ein überflüssiges `# nosec`. B106 meldet je
-  Aufruf nur das erste passwortähnliche Argument, B107 je Funktion nur den ersten
-  passwortähnlichen Standardwert; beide bekommen deshalb höchstens ein Passwort als Literal
+- Bandit: `# nosec B603  # <reason>`, with the reason after a second `#`, otherwise Bandit reads its
+  words as test IDs. A `# nosec` applies not only to its own line but to the whole dict or the
+  whole call that contains the value. Bandit drops test IDs it does not know, and a `# nosec` with
+  no remaining ID switches off all tests for everything it covers. That is why it sits on the line
+  of its finding and names exactly that line's test IDs, separated by spaces (from `B603,B607`
+  Bandit reads only B607); a suppressed literal stands in a short statement of its own, not in a
+  multi-line dict or call. A finding in a multi-line string is suppressed on the line where the
+  string ends, if Bandit's range for the finding extends that far and no other `# nosec` comes
+  before it in that range (Bandit reads only the first one there).
+  `scripts/check-bandit-suppressions.py` checks this in the job `sast` against the run without
+  suppressions and also reports a superfluous `# nosec`. B106 reports only the first password-like
+  argument per call, B107 only the first password-like default value per function; each call and
+  each function therefore gets at most one password as a literal
   (`backend/tests/test_sast_suppressions.py`).
-- Semgrep: `# nosemgrep: <Regel-ID>` in der Zeile oder als eigene Zeile direkt darüber, mit dem
-  Grund im Kommentar davor; in Dockerfiles immer als eigene Zeile, denn ein Kommentar hinter
-  `CMD [...]` machte aus der Exec- eine Shell-Form. Semgrep erkennt die Markierung ohne Rücksicht
-  auf Groß- und Kleinschreibung, auch als Teil eines längeren Worts und mitten in Prosa, und liest
-  Regel-IDs nur direkt dahinter; ohne sie gilt sie für alle Regeln.
-  `backend/tests/test_sast_suppressions.py` verlangt deshalb in jeder versionierten Datei genau
-  die Form `# nosemgrep: <Regel-ID>`.
+- Semgrep: `# nosemgrep: <rule-id>` on the line or as a separate line directly above it, with the
+  reason in the comment before it; in Dockerfiles always as a separate line, because a comment
+  after `CMD [...]` would turn the exec form into a shell form. Semgrep recognises the marker
+  regardless of case, also as part of a longer word and in the middle of prose, and reads rule IDs
+  only directly after it; without them it applies to all rules.
+  `backend/tests/test_sast_suppressions.py` therefore requires exactly the form
+  `# nosemgrep: <rule-id>` in every versioned file.
 - zizmor: `# zizmor: ignore[<Audit>]`.
 
-Zulässig ist das nur für einen geprüften Fehlalarm oder ein hier beschriebenes, akzeptiertes Risiko
-(etwa die root-Container unter „Bekannte Einschränkungen“, „Container“): Der Grund sagt, warum die
-Stelle nicht ausnutzbar ist („feste argv-Liste, keine Shell“, „Testwert“), und jede neue
-Unterdrückung wird im Review geprüft. Ausnahmen per Konfiguration gibt es nur für systematische
-Fälle, mit Begründung in der Datei: `assert` (B101) in `backend/tests` (`backend/pyproject.toml`)
-und zizmors `anonymous-definition` (`.github/zizmor.yml`: Die Job-IDs sind die Namen der
-Statuschecks).
+This is permitted only for a verified false positive or for an accepted risk described here (for
+example the root containers under "Known limitations", "Containers"): the reason says why the spot
+cannot be exploited ("fixed argv list, no shell", "test value"), and every new suppression is
+checked in review. Exceptions by configuration exist only for systematic cases, with a
+justification in the file: `assert` (B101) in `backend/tests` (`backend/pyproject.toml`) and
+zizmor's `anonymous-definition` (`.github/zizmor.yml`: the job IDs are the names of the status
+checks).
 
-Lokal ausführen: CONTRIBUTING.md, „Static analysis (SAST)“. Sobald das Repository öffentlich ist,
-kommt CodeQL (GitHub Code Scanning) hinzu; bis dahin lädt die CI keine SARIF-Ergebnisse hoch, denn
-Code Scanning steht diesem privaten Repository nicht zur Verfügung.
+To run it locally: CONTRIBUTING.md, "Static analysis (SAST)". As soon as the repository is public,
+CodeQL (GitHub Code Scanning) will be added; until then CI uploads no SARIF results, because Code
+Scanning is not available to this private repository.
 
-## Bekannte Einschränkungen
+## Known limitations
 
-- **Gebündelte Keycloak** läuft im Produktionsmodus (`start --optimized`, vorgebautes Image aus
-  `keycloak/Dockerfile`, `KC_HOSTNAME_STRICT`), aber als einzelner Knoten ohne Cluster
-  (`KC_CACHE=local`). Das mitgelieferte Realm ist ein Dev-Realm
-  (Callbacks auf `app.localhost`, Demo-Nutzer `sso-admin` mit Admin-Rolle und `sso-user`; Secret und
-  Demo-Passwort füllt Keycloak beim **ersten** Import aus `secrets/`). `scripts/patch-keycloak-realm.py`
-  erzeugt ein eigenes Realm (Callbacks ersetzt, Demo-Nutzer entfernt; `--keep-demo-users` behält sie
-  mit dem Demo-Passwort als SSO-Passwort). Importierte Realms werden nie aktualisiert. Für
-  Produktion: externe Keycloak (OPERATIONS.md).
-- **Früheres Dev-Client-Secret**: `keycloak/realm-skriptor.json` lieferte früher das
-  OIDC-Client-Secret `dev-whisperx-oidc-secret-please-change` mit; es ist öffentlich bekannt. Steht es noch in
-  `secrets/oidc_client_secret`, warnt `make secrets`, und `scripts/patch-keycloak-realm.py` schreibt
-  dort ein neues Zufalls-Secret hinein. Ein bereits importiertes Realm behält das alte Secret, bis es
-  am Client in Keycloak geändert wird (Admin-Konsole oder `kcadm.sh`). `ENVIRONMENT=prod` mit
-  `OIDC_ENABLED=true` startet mit dem alten Wert nicht.
-- **SSO-Rollen und -Sessions**: Die Rolle übernimmt die App nur beim SSO-Login, nicht beim Refresh;
-  wer im IdP die Admin-Rolle verliert, bleibt bis zum nächsten SSO-Login Admin (Session bis 24 h),
-  daher im IdP auch seine Sessions beenden. Logout oder Sperre im IdP beenden die App-Session erst
-  mit Ablauf des Access-Tokens (kein Backchannel-Logout).
-- **TOTP-2FA** wird auch für Admins nicht erzwungen (kein Schalter); keine Recovery-Codes und kein
-  Reset per UI. Bei Verlust des Faktors schaltet nur jemand mit Shell-Zugriff auf den api-Container
-  die 2FA ab (`app.manage reset-totp`); bestehende Sessions des Kontos bleiben dabei gültig. Für
-  SSO-Konten gilt die MFA-Richtlinie des IdP (das mitgelieferte Realm verlangt keine).
-- **Keine nahtlose Rotation von `app_secret_key`**: CSRF-, TOTP- und `email_ref`-Schlüssel sind
-  getrennte HKDF-Subkeys desselben Master-Schlüssels. Ein neuer Master-Schlüssel macht gespeicherte
-  2FA-Secrets unlesbar (diese Konten können sich nicht mehr anmelden) und die CSRF-Tokens offener
-  Sitzungen ungültig, und die `email_ref` älterer Audit-Einträge lassen sich keiner Adresse mehr
-  zuordnen (`audit-ref`); ein Umschlüsseln ist nicht vorgesehen. Die Notfall-Rotation (RUNBOOKS.md,
-  „Secrets rotieren“) schaltet deshalb die 2FA aller Konten ab und beendet alle Sitzungen. Der
-  Lese-Fallback für TOTP-Secrets vor der Schlüsseltrennung bleibt im Code.
-- **Mandantentrennung nur in der Anwendung**: keine Postgres-Row-Level-Security. Ohne
-  `POSTGRES_APP_USER` (Default) nutzen API, Wartungsdienst, Worker und Migrationen ein gemeinsames
-  DB-Konto (`POSTGRES_USER`, im Postgres-Image Superuser); Codeausführung in der api oder im Worker
-  (der fremde Mediendateien dekodiert) reicht dann bis zu DDL und `COPY … TO PROGRAM` im
-  Postgres-Container. Auch mit der eingeschränkten Rolle können api, Wartungsdienst und Worker alle
-  App-Daten lesen und ändern, einschließlich Rollen und Audit-Log (das brauchen Löschläufe und
-  Pseudonymisierung).
-- **Subpath-Modus = geteilte Origin**: Skriptor teilt sich die Origin mit allen Apps hinter demselben
-  äußeren Proxy-Host; `Path=`, Origin-Allowlist, CORS und `SameSite` trennen diese Apps nicht.
-  Skript-Code einer Nachbar-App (oder eine XSS darin) kann im Namen angemeldeter Nutzer handeln.
-  Nur vertrauenswürdige Apps auf dieselbe Origin legen, sonst Multihost-Modus.
-- **Gezielte Kontosperre**: Wer eine E-Mail-Adresse kennt, kann das lokale Konto mit 10
-  Fehlversuchen für 15 min sperren (Entsperren: `app.manage unlock --email …`). Die Sperre gilt
-  auch für Passwortänderung und 2FA an/aus in laufenden Sessions; diese bleiben aber gültig.
-- **Lockout bei parallelen Versuchen**: Der Sperrstatus wird vor der Passwort- bzw. Code-Prüfung
-  gelesen, ein Fehlversuch erst danach gezählt (Login wie Prüfungen in der Session). Versuche, die
-  beim Erreichen der Schwelle schon laufen, werden noch entschieden; wer parallel aus vielen
-  IP-Adressen rät, kommt so um einige Versuche über die Schwelle hinaus.
-- **Audit-Lücken**: nicht auditiert werden `unlock`, beim SSO-Login übernommene Rollenwechsel,
-  abgelehnte SSO-Logins, Per-IP-Limit-Treffer, Uploads, Downloads eigener Transkripte und das
-  Ansehen fremder Aufträge in Liste und Metadaten durch Admins (Dateiname, Status). Jeder Abruf
-  eines fremden Transkripts durch Admins wird dagegen protokolliert (`foreign_artifact_accessed`),
-  der Download ebenso wie die Vorschau auf der Auftragsseite, die das Transkript automatisch lädt. Von den abgelehnten SSO-Logins
-  protokolliert der Callback nur den eines deaktivierten Kontos (`login_failure`); dieses bekommt
-  keine Session. `audit_events` werden nach `audit_days` gelöscht, IP-Adresse und User-Agent darin
-  nach `audit_network_days`, aber nur im Aufbewahrungsmodus `on` (nach einem Update erst nach der
-  Aktivierung durch einen Admin).
-- **Objektspeicher**: API, migrate, maintenance und Worker teilen sich einen MinIO-Service-User mit
-  denselben Rechten (keine Trennung je Dienst, z. B. bräuchte der Worker keine Lifecycle-Rechte);
-  Presigned-URLs enthalten seine Access-Key-ID, nicht das Secret. Im Multihost-Modus ist die S3-API
-  öffentlich und nur per Signatur geschützt. Presigned Upload-URLs sind bis zum Ablauf (1 h)
-  mehrfach beschreibbar (im Proxy-Modus nur einmal): Ein erneuter PUT nach dem Löschen der
-  Originalaufnahme legt sie wieder an, bis der Löschlauf sie als verwaistes Objekt entfernt (nach
-  24 h); parallele Proxy-Uploads und der Speicher pro Nutzer sind nicht begrenzt (nur die
-  Stundenlimits).
-- **Container**: Als root im Container, aber ohne Capabilities außer den in OPERATIONS.md
-  („Container-Härtung“) genannten, laufen Caddy, MinIO, `minio-init`, der Backup-Dienst
-  `pg-backup` (liest das Volume `erasurejournal` nur lesend; `restore-probe` bekommt in seinem
-  einmaligen Container zusätzlich `CHOWN`, `SETUID` und `SETGID`) und der einmalige Kopierjob
-  `frontend` (Images ohne `USER`; bei MinIO und `minio-init` ersetzt `sh -c` den Entrypoint).
-  Außer Caddy selbst verarbeitet von ihnen nur MinIO Anfragen aus dem Internet (über Caddy die
-  S3-API im Multihost-Modus, siehe „Objektspeicher“), und das ungepflegte MinIO-Release hat
-  offene Advisories: Eine Lücke im Server liefe als root, ohne Capabilities, mit
-  read-only-Rootfs und nur im internen Netz `data`. Ein fester Nutzer für MinIO ist offen; er
-  braucht eine Migration der Eigentümer im Volume `miniodata` und einen Rückweg dafür.
-  Ohne root laufen api, migrate, maintenance und Worker (`USER app`, uid 10001), Redis (der
-  Entrypoint wechselt zu uid 999), Postgres und Keycloak-DB (der Entrypoint wechselt zum Nutzer
-  `postgres`), Keycloak (uid 1000) und Prometheus (`nobody`). Keycloak hat kein `read_only`-Rootfs
-  (im Produktionsmodus noch nicht read-only geprüft). Den read-only-Betrieb des GPU-Workers kann die CI nicht
-  prüfen (Rückfall `WORKER_GPU_READ_ONLY=false`); sein Image enthält die Compiler-Toolchain
-  (torch.compile/Triton), und die CI kann es weder bauen noch scannen. Postgres, Redis, MinIO und
-  Keycloak haben kein Speicherlimit. Prometheus hat keinen Healthcheck; ein
-  `unhealthy` Container wird nicht automatisch neu gestartet. `/api/readyz` ist wie `/api/healthz`
-  ohne Anmeldung erreichbar und meldet je Dienst nur `ok` oder den Fehlertyp.
-- **GPU-Speicher bei Unified Memory**: GPU-Allokationen zählen nach Berichten nicht zum
-  cgroup-Limit; dort begrenzen nur `MAX_AUDIO_SECONDS`, `WHISPERX_BATCH_SIZE` (Worker-Default),
-  `USER_MAX_BATCH_SIZE`, die Quoten und ein Job pro Worker den Speicherbedarf.
-- **Ein Host, keine Hochverfügbarkeit**: Postgres, Redis und MinIO laufen je einmal ohne
-  Replikation. Backups (Profil `backup`) sichern App-Datenbank, Bucket `transcripts` und
-  optional die Keycloak-DB, mit age verschlüsselt, nach `./backups/` auf **demselben Host**; eine
-  Kopie außer Haus richtet der Betreiber selbst ein. Nicht gesichert werden der Bucket `uploads`,
-  Redis und `secrets/` (ohne `app_secret_key` sind die TOTP-Secrets eines Restores unlesbar). Der
-  Backup-Dienst liest den Bucket mit dem MinIO-Service-User der App (dessen Rechte auch Schreiben
-  und Löschen in beiden Buckets umfassen); wer den privaten age-Schlüssel hat, kann alle Backups
-  lesen. Während eines Laufs liegt die Kopie des Buckets unverschlüsselt im Container, auf einem
-  tmpfs (Arbeitsspeicher), nach einem harten Abbruch bis zum Stopp des Containers.
-  Gelöschte Daten bleiben in der Regel bis zu `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS` in den
-  Sätzen (Standard 14 Tage; die Admin-Oberfläche zeigt das Fenster und warnt, wenn es das
-  Audit-Protokoll überdauert), bei andauernd ausfallenden Teilen eines Satzes länger (die
-  `BACKUP_KEEP` neuesten vollständigen Sätze bleiben). Geht das Volume `erasurejournal` zusammen
-  mit `pgdata` verloren, enthält die unverschlüsselte Kopie des Löschjournals in `./backups` (nur
-  mit Profil `backup`) alle Löschungen bis auf die der letzten 5 Minuten (während eines
-  Backup-Laufs bis zu dessen Dump der App-Datenbank).
-- **Verschlüsselung ruhender Daten**: nur das TOTP-Secret (Fernet) und die Sätze des Profils
-  `backup` (age). Postgres, MinIO, Redis und Logs liegen im Klartext auf dem Host;
-  Datenträgerverschlüsselung ist Sache des Betreibers ([DATENSCHUTZ.md](DATENSCHUTZ.md),
-  Abschnitt 6).
-- **Lieferkette**: Nicht gehasht, transitive Versionen löst der Build auf: torch (`TORCH_SPEC`) und
-  der `[worker]`-Stack im CPU-Worker (gegen diesen torch aufgelöst, whisperx ohne Abhängigkeiten;
-  ein `pip check` im Build prüft nur, dass alles zusammenpasst), im GPU-Image die
-  Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und ohne
-  Auflösung aus `backend/requirements-gpu.lock`; dessen aktueller Stand ist noch nicht auf der
-  Zielhardware verifiziert, siehe CHANGELOG, Unreleased), überall das Build-Backend setuptools.
-  Dependabot und GitHub-Alerts lesen die beiden Locks nicht; transitive Pins bewegen sich nur mit
-  `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md). pip-audit prüft die beiden Locks, nicht
-  die Pakete, die der CPU-Worker beim Build auflöst, und nicht die übrigen Pakete des NGC-Images.
-  apt-Pakete, NLTK-Daten und Modellgewichte (beim ersten Gebrauch vom HF-Hub) sind nicht versions-
-  bzw. prüfsummengepinnt; `backend/Dockerfile`, `frontend/Dockerfile`, `backup/Dockerfile` und
-  `minio/Dockerfile` spielen beim Build die Debian- bzw. Alpine-Sicherheitsupdates ein (`apt-get
-  upgrade`, `apk upgrade`), `backup/Dockerfile` installiert zudem `age` und den MinIO-Client,
-  `minio/Dockerfile` MinIO-Server und -Client aus Alpine; diese Schichten hängen also vom Stand der
-  Paketquellen ab und sind nicht bitgenau reproduzierbar. Die CI baut sie bei jedem Lauf neu
-  (`OS_UPGRADE_CACHE_BUST`), lokal bleiben sie im Build-Cache, bis ein neuer Wert in der `.env` oder
-  `--no-cache` sie erneuert ([OPERATIONS.md](OPERATIONS.md), „Sicherheitsupdates beim Neubau“); das
-  GPU-Basisimage, das BuildKit-Frontend (`# syntax=` in `backend/Dockerfile`, Dependabot liest die
-  Zeile nicht), torch und der ML-Stack werden von Hand aktualisiert.
-- **MinIO ohne Upstream**: Das Projekt ist archiviert, und seine Images `minio/minio` und `minio/mc`
-  lassen sich nicht mehr laden (Docker Hub: „repository does not exist“); Fixes nach Oktober 2025
-  gibt es nur im kommerziellen Nachfolger. Skriptor baut deshalb `skriptor/minio`
-  (`minio/Dockerfile`) aus den Alpine-3.24-Paketen `minio` (RELEASE.2025-10-15T17-29-55Z, der letzte
-  Community-Stand; behebt GHSA-jjjj-jwhf-8rgr, CVE-2025-62506, hoch: Rechteausweitung über
-  Session-Policies) und `minio-client` (`mcli`, als `mc` verlinkt), unverändert und mit Go 1.26.9
-  gebaut. Diesen Weg haben wir gewählt, weil er den Code-Stand von MinIO kaum ändert und dem Muster
-  von `backup/` folgt; ein Wechsel auf einen gepflegten S3-Server (oder einen gepflegten Fork)
-  bleibt offen, er würde auch die Lücken ohne Fix schließen. Offen für diesen Stand:
-  GHSA-xh8f-g2qw-gcm7 (mittel, Pfad-Traversal in der internen Storage-REST-API, behoben erst in
-  einem Quellstand von April 2026, den kein Community-Release enthält) und ohne Fix
-  GHSA-9c4q-hq6p-c237 und GHSA-hv4r-mvr4-25vw (hoch, Schreiben von Objekten ohne gültige Signatur
-  über Unsigned-Trailer-Uploads), GHSA-3rh2-v3gr-35p9 (hoch, SSE-Metadaten über Replikations-Header)
-  und GHSA-h749-fxx7-pwpg (hoch, Speicher-DoS über S3 Select). Im Multihost-Modus ist die S3-API
-  über Caddy öffentlich (Presigned-PUT); jede Presigned-URL enthält die Access-Key-ID des
-  Service-Users, also kennt sie jeder angemeldete Nutzer. Caddy weist dort deshalb ab, was diese
-  Lücken auslöst und Skriptor nie sendet (die Umgehungen aus den Advisories selbst): Uploads mit
+- **Bundled Keycloak** runs in production mode (`start --optimized`, prebuilt image from
+  `keycloak/Dockerfile`, `KC_HOSTNAME_STRICT`), but as a single node without a cluster
+  (`KC_CACHE=local`). The supplied realm is a dev realm
+  (callbacks to `app.localhost`, demo users `sso-admin` with the admin role and `sso-user`; Keycloak
+  fills in the secret and the demo password from `secrets/` at the **first** import). `scripts/patch-keycloak-realm.py`
+  generates a realm of your own (callbacks replaced, demo users removed; `--keep-demo-users` keeps them
+  with the demo password as their SSO password). Imported realms are never updated. For
+  production: external Keycloak (OPERATIONS.md).
+- **Former dev client secret**: `keycloak/realm-skriptor.json` used to ship the
+  OIDC client secret `dev-whisperx-oidc-secret-please-change`; it is publicly known. If it is still in
+  `secrets/oidc_client_secret`, `make secrets` warns, and `scripts/patch-keycloak-realm.py` writes
+  a new random secret there. A realm that has already been imported keeps the old secret until it is
+  changed on the client in Keycloak (admin console or `kcadm.sh`). `ENVIRONMENT=prod` with
+  `OIDC_ENABLED=true` does not start with the old value.
+- **SSO roles and sessions**: The app adopts the role only at SSO login, not on refresh;
+  anyone who loses the admin role in the IdP remains an admin until the next SSO login (session up to 24 h),
+  so end their sessions in the IdP as well. A logout or an account lock in the IdP ends the app session only
+  when the access token expires (no back-channel logout).
+- **TOTP 2FA** is not enforced, not even for admins (no switch); no recovery codes and no
+  reset via the UI. If the factor is lost, only someone with shell access to the api container
+  can disable 2FA (`app.manage reset-totp`); existing sessions of the account remain valid. For
+  SSO accounts the IdP's MFA policy applies (the supplied realm requires none).
+- **No seamless rotation of `app_secret_key`**: The CSRF, TOTP and `email_ref` keys are
+  separate HKDF subkeys of the same master key. A new master key makes stored
+  2FA secrets unreadable (these accounts can no longer sign in) and invalidates the CSRF tokens of open
+  sessions, and the `email_ref` values of older audit entries can no longer be matched to an address
+  (`audit-ref`); re-encryption is not provided for. The emergency rotation (RUNBOOKS.md,
+  "Rotating secrets") therefore disables 2FA for all accounts and ends all sessions. The
+  read fallback for TOTP secrets from before the key separation remains in the code.
+- **Tenant isolation only in the application**: no Postgres row-level security. Without
+  `POSTGRES_APP_USER` (the default), the API, maintenance service, worker and migrations use one shared
+  DB account (`POSTGRES_USER`, a superuser in the Postgres image); code execution in the api or in the worker
+  (which decodes other users' media files) then reaches as far as DDL and `COPY … TO PROGRAM` in the
+  Postgres container. Even with the restricted role, the api, maintenance service and worker can read and change all
+  app data, including roles and the audit log (deletion runs and pseudonymisation need this).
+- **Subpath mode = shared origin**: Skriptor shares its origin with all apps behind the same
+  outer proxy host; `Path=`, the origin allowlist, CORS and `SameSite` do not separate these apps.
+  Script code of a neighbouring app (or an XSS in it) can act on behalf of signed-in users.
+  Put only trusted apps on the same origin; otherwise use multihost mode.
+- **Targeted account lockout**: Anyone who knows an e-mail address can lock the local account for
+  15 min with 10 failed attempts (unlock: `app.manage unlock --email …`). The lockout also applies
+  to password changes and to turning 2FA on or off in running sessions; these sessions remain valid, however.
+- **Lockout with parallel attempts**: The lockout status is read before the password or code check,
+  and a failed attempt is counted only afterwards (at sign-in as well as for checks within the session).
+  Attempts that are already in progress when the threshold is reached are still decided; someone guessing
+  in parallel from many IP addresses can thus get a few attempts beyond the threshold.
+- **Audit gaps**: not audited are `unlock`, role changes adopted at SSO login,
+  rejected SSO logins, per-IP limit hits, uploads, users downloading their own transcripts, and
+  admins viewing other users' jobs in the list and metadata (file name, status). Every retrieval
+  of another user's transcript by an admin, by contrast, is logged (`foreign_artifact_accessed`):
+  the download as well as the preview on the job page, which loads the transcript automatically. Of the rejected SSO logins,
+  the callback logs only that of a deactivated account (`login_failure`); such an account gets
+  no session. `audit_events` are deleted after `audit_days`, and the IP address and user agent in them
+  after `audit_network_days`, but only in retention mode `on` (after an update, only once an admin
+  has activated retention).
+- **Object storage**: The API, migrate, maintenance and the worker share one MinIO service user with
+  the same privileges (no separation per service; e.g. the worker would not need lifecycle privileges);
+  presigned URLs contain its access key ID, not the secret. In multihost mode the S3 API
+  is public and protected only by the signature. Until they expire (1 h), presigned upload URLs can be
+  written more than once (in proxy mode only once): a repeated PUT after the source recording has been
+  deleted creates it again, until the deletion run removes it as an orphaned object (after
+  24 h); parallel proxy uploads and the storage per user are not limited (only the
+  hourly limits).
+- **Containers**: Caddy, MinIO, `minio-init`, the backup service
+  `pg-backup` (mounts the volume `erasurejournal` read-only; `restore-probe` additionally gets `CHOWN`,
+  `SETUID` and `SETGID` in its one-off container) and the one-off copy job
+  `frontend` (images without `USER`; for MinIO and `minio-init`, `sh -c` replaces the entrypoint) run
+  as root in the container, but without any capabilities except those named in OPERATIONS.md
+  ("Container hardening").
+  Apart from Caddy itself, only MinIO among them processes requests from the internet (the
+  S3 API via Caddy in multihost mode, see "Object storage"), and the unmaintained MinIO release has
+  open advisories: an exploit of a vulnerability in the server would run as root, without capabilities, with a
+  read-only root filesystem and only on the internal network `data`. A fixed user for MinIO is still open; it
+  needs a migration of the file owners in the volume `miniodata` and a way back for it.
+  The api, migrate, maintenance and the worker (`USER app`, uid 10001), Redis (the
+  entrypoint switches to uid 999), Postgres and the Keycloak DB (the entrypoint switches to the user
+  `postgres`), Keycloak (uid 1000) and Prometheus (`nobody`) run without root. Keycloak has no `read_only` root filesystem
+  (not yet tested read-only in production mode). The CI cannot test read-only operation of the GPU worker
+  (fallback `WORKER_GPU_READ_ONLY=false`); its image contains the compiler toolchain
+  (torch.compile/Triton), and the CI can neither build nor scan it. Postgres, Redis, MinIO and
+  Keycloak have no memory limit. Prometheus has no health check; an
+  `unhealthy` container is not restarted automatically. Like `/api/healthz`, `/api/readyz` is
+  reachable without signing in and reports only `ok` or the error type for each service.
+- **GPU memory with unified memory**: According to reports, GPU allocations do not count towards the
+  cgroup limit; there, only `MAX_AUDIO_SECONDS`, `WHISPERX_BATCH_SIZE` (worker default),
+  `USER_MAX_BATCH_SIZE`, the quotas and one job per worker limit the memory demand.
+- **One host, no high availability**: Postgres, Redis and MinIO each run once without
+  replication. Backups (profile `backup`) back up the app database, the bucket `transcripts` and
+  optionally the Keycloak DB, encrypted with age, to `./backups/` on **the same host**; the operator
+  sets up an off-site copy themselves. Not backed up are the bucket `uploads`,
+  Redis and `secrets/` (without `app_secret_key` the TOTP secrets of a restore are unreadable). The
+  backup service reads the bucket with the app's MinIO service user (whose privileges also include writing
+  and deleting in both buckets); anyone who has the private age key can read all backups.
+  During a run the copy of the bucket lies unencrypted in the container, on a
+  tmpfs (RAM), and after a hard abort it stays there until the container is stopped.
+  Deleted data usually remain in the sets for up to `BACKUP_KEEP` × `BACKUP_INTERVAL_SECONDS`
+  (default 14 days; the admin area shows the window and warns if it outlasts the
+  audit log), longer if parts of a set keep failing (the
+  `BACKUP_KEEP` newest complete sets are kept). If the volume `erasurejournal` is lost together
+  with `pgdata`, the unencrypted copy of the erasure journal in `./backups` (only
+  with profile `backup`) contains all deletions except those of the last 5 minutes (during a
+  backup run, until that run's dump of the app database).
+- **Encryption at rest**: only the TOTP secret (Fernet) and the sets of the profile
+  `backup` (age). Postgres, MinIO, Redis and logs are stored in plain text on the host;
+  disk encryption is the operator's responsibility ([PRIVACY.md](PRIVACY.md),
+  section 6).
+- **Supply chain**: Not hashed, with transitive versions resolved by the build: torch (`TORCH_SPEC`) and
+  the `[worker]` stack in the CPU worker (resolved against this torch, whisperx without dependencies;
+  a `pip check` in the build only checks that everything fits together), in the GPU image the
+  base dependencies from `pyproject.toml` (the ML layer, by contrast, is installed hashed and without
+  resolution from `backend/requirements-gpu.lock`; its current version has not yet been verified on the
+  target hardware, see CHANGELOG, Unreleased), and everywhere the build backend setuptools.
+  Dependabot and GitHub alerts do not read the two locks; transitive pins move only with
+  `make lock UV_ARGS=--upgrade` (schedule: CONTRIBUTING.md). pip-audit checks the two locks, not
+  the packages that the CPU worker resolves at build time, and not the remaining packages of the NGC image.
+  apt packages, NLTK data and model weights (from the HF Hub on first use) are not pinned by version
+  or checksum; `backend/Dockerfile`, `frontend/Dockerfile`, `backup/Dockerfile` and
+  `minio/Dockerfile` apply the Debian or Alpine security updates at build time (`apt-get upgrade`,
+  `apk upgrade`), `backup/Dockerfile` also installs `age` and the MinIO client, and
+  `minio/Dockerfile` the MinIO server and client from Alpine; these layers therefore depend on the state of the
+  package sources and are not bit-for-bit reproducible. The CI rebuilds them on every run
+  (`OS_UPGRADE_CACHE_BUST`); locally they stay in the build cache until a new value in `.env` or
+  `--no-cache` renews them ([OPERATIONS.md](OPERATIONS.md), "Security updates on rebuild"); the
+  GPU base image, the BuildKit frontend (`# syntax=` in `backend/Dockerfile`; Dependabot does not read
+  that line), torch and the ML stack are updated by hand.
+- **MinIO without upstream**: The project is archived, and its images `minio/minio` and `minio/mc`
+  can no longer be pulled (Docker Hub: "repository does not exist"); fixes after October 2025
+  exist only in the commercial successor. Skriptor therefore builds `skriptor/minio`
+  (`minio/Dockerfile`) from the Alpine 3.24 packages `minio` (RELEASE.2025-10-15T17-29-55Z, the last
+  community version; fixes GHSA-jjjj-jwhf-8rgr, CVE-2025-62506, high: privilege escalation via
+  session policies) and `minio-client` (`mcli`, linked as `mc`), unmodified and built with Go 1.26.9.
+  We chose this route because it leaves MinIO's code version almost unchanged and follows the pattern
+  of `backup/`; a switch to a maintained S3 server (or a maintained fork)
+  remains open, and it would also close the vulnerabilities without a fix. Open for this version:
+  GHSA-xh8f-g2qw-gcm7 (medium, path traversal in the internal storage REST API, fixed only in
+  a source revision from April 2026 that no community release contains) and, without a fix,
+  GHSA-9c4q-hq6p-c237 and GHSA-hv4r-mvr4-25vw (high, writing objects without a valid signature
+  via unsigned-trailer uploads), GHSA-3rh2-v3gr-35p9 (high, SSE metadata via replication headers)
+  and GHSA-h749-fxx7-pwpg (high, memory DoS via S3 Select). In multihost mode the S3 API is
+  public via Caddy (presigned PUT); every presigned URL contains the access key ID of the
+  service user, so every signed-in user knows it. In this mode Caddy therefore rejects what triggers these
+  vulnerabilities and what Skriptor never sends (the workarounds from the advisories themselves): uploads with
   `X-Amz-Content-Sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER` (GHSA-9c4q-hq6p-c237,
-  GHSA-hv4r-mvr4-25vw), S3 Select (`?select`, `?select-type`; GHSA-h749-fxx7-pwpg), und es entfernt
-  alle `X-Minio-*`-Header, darunter die Replikations-Header (GHSA-3rh2-v3gr-35p9).
-  GHSA-xh8f-g2qw-gcm7 betrifft die interne Storage-REST-API unter `/minio/` (dort `403`) und braucht
-  zudem das Root-JWT. Aus dem internen Netz (api, Worker, `minio-init`, Backup) bleiben die Lücken
-  erreichbar; im Subpath-Modus (`STORAGE_PROXY_MODE=true`) erreicht nur dieses Netz MinIO. Die
-  kritischen GHSA-5cx5-wh4m-82fh (OIDC) und GHSA-jv87-32hw-hh99 (LDAP) betreffen Skriptor nicht,
-  MinIO läuft hier ohne OIDC und LDAP. Die Go-Module, mit denen Alpine MinIO baut (Stand des
-  Releases), haben bekannte Advisories, die Trivy nicht meldet, weil ein Alpine-Paket die Programme
-  installiert: im Server rund 20 Module (die Zahl hängt vom Scanner ab), u. a. golang.org/x/crypto 0.37.0, golang.org/x/net 0.39.0,
-  google.golang.org/grpc 1.72.0, go-jose v4.1.0 und das OpenTelemetry-SDK 1.35.0, im Client (`mcli`,
-  ebenso im Backup-Image) 8 Module, u. a. x/crypto 0.40.0, x/net 0.42.0 und grpc 1.71.0 (darunter
-  das kritische GHSA-p77j-4mvh-x3m3, das gRPC-Server betrifft; `mcli` ist nur Client), dazu
-  GO-2026-6809 und GO-2026-6859 in der Standardbibliothek von Go 1.26.9. Sie schließen sich erst mit
-  einem neuen Alpine-Build (dann `OS_UPGRADE_CACHE_BUST` neu setzen) oder mit dem Wechsel des
-  S3-Servers.
-- **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der Worker
-  nie importiert und die im Container kein Prozess startet (er startet nur Celery): Jupyter
+  GHSA-hv4r-mvr4-25vw), S3 Select (`?select`, `?select-type`; GHSA-h749-fxx7-pwpg), and it removes
+  all `X-Minio-*` headers, including the replication headers (GHSA-3rh2-v3gr-35p9).
+  GHSA-xh8f-g2qw-gcm7 affects the internal storage REST API under `/minio/` (`403` there) and also
+  needs the root JWT. From the internal network (api, worker, `minio-init`, backup) the vulnerabilities remain
+  reachable; in subpath mode (`STORAGE_PROXY_MODE=true`) only this network reaches MinIO. The
+  critical GHSA-5cx5-wh4m-82fh (OIDC) and GHSA-jv87-32hw-hh99 (LDAP) do not affect Skriptor;
+  MinIO runs here without OIDC and LDAP. The Go modules with which Alpine builds MinIO (as of the
+  release) have known advisories that Trivy does not report because an Alpine package installs the programs:
+  in the server about 20 modules (the number depends on the scanner), including golang.org/x/crypto 0.37.0, golang.org/x/net 0.39.0,
+  google.golang.org/grpc 1.72.0, go-jose v4.1.0 and the OpenTelemetry SDK 1.35.0; in the client (`mcli`,
+  also in the backup image) 8 modules, including x/crypto 0.40.0, x/net 0.42.0 and grpc 1.71.0 (among them
+  the critical GHSA-p77j-4mvh-x3m3, which affects gRPC servers; `mcli` is only a client); in addition
+  GO-2026-6809 and GO-2026-6859 in the standard library of Go 1.26.9. They are closed only by
+  a new Alpine build (then set a new `OS_UPGRADE_CACHE_BUST`) or by switching the
+  S3 server.
+- **Packages of the NGC base image (GPU worker)**: The NGC image ships tools that the worker
+  never imports and that no process in the container starts (it starts only Celery): Jupyter
   (jupyter-server, jupyterlab, notebook, nbconvert, mistune, tornado, bleach, soupsieve), black,
-  pytest, werkzeug (TensorBoard), onnx, uv, pip, setuptools, wheel, fonttools, pygments und
-  flash-attn. Für ihre Versionen sind Advisories bekannt, teils ohne Fix (mistune
+  pytest, werkzeug (TensorBoard), onnx, uv, pip, setuptools, wheel, fonttools, pygments and
+  flash-attn. Advisories are known for their versions, some without a fix (mistune
   GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn
-  GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` ersetzt die Pakete, die der Worker lädt (urllib3,
-  certifi, anyio, filelock, fsspec, requests, protobuf, Pillow und msgpack, das kombu beim Start
-  importiert, obwohl Celery hier nur JSON annimmt); die übrigen anzuheben oder zu entfernen ändert
-  die NGC-Schicht und gehört zur nächsten Prüfung auf der Spark. Das NGC-torch 2.9.0a0 hat ebenfalls
-  bekannte Advisories (behoben in torch 2.9.0 bis 2.13, PYSEC-2026-139 ohne Fix; der Worker lädt nur
-  Modelle aus ihren üblichen Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein
-  neues NGC-Image, das auf der Hardware geprüft ist (docs/GPU.md). Die CI kann das GPU-Image weder
-  bauen noch scannen.
-- **Fremd-Images aus Compose** (Stand 2026-12-08): Die CI scannt sie nicht, Dependabot und
-  GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
-  älter als 7 Tage ist (die Karenz, die auch Dependabot einhält); was offen ist, schließt erst ein
-  neuer Upstream-Build oder ein eigener Neubau.
-  - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, der einzige Dienst mit Host-Ports: Das
-    Caddy-Binary ist mit Go 1.27.3 gebaut und hat GO-2026-6859 (CVE-2026-97054): Laut Advisory kann
-    ein Wettlauf im `MaxBytesReader` von `net/http` den HTTP/1-Server abstürzen lassen, und
-    `request_body max_size` setzt diesen Reader auf der S3-Site und für `/api/*` ein, beide aus
-    dem Internet erreichbar, ein Client aus dem Internet kann Caddy also zum Absturz bringen (Docker startet es neu, `restart: unless-stopped`; laufende
-    Uploads brechen ab). Dazu golang.org/x/net 0.60.0 (CVE-2026-78661, GO-2026-6860, GO-2026-6866),
+  GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` replaces the packages that the worker loads (urllib3,
+  certifi, anyio, filelock, fsspec, requests, protobuf, Pillow and msgpack, which kombu imports at
+  start-up although Celery accepts only JSON here); bumping or removing the others changes
+  the NGC layer and is part of the next check on the Spark. The NGC torch 2.9.0a0 also has
+  known advisories (fixed in torch 2.9.0 to 2.13, PYSEC-2026-139 without a fix; the worker loads only
+  models from their usual sources and does not compile TorchScript); a newer torch needs a
+  new NGC image that has been tested on the hardware (docs/GPU.md). The CI can neither build nor scan
+  the GPU image.
+- **Third-party images from Compose** (as of 2026-12-08): The CI does not scan them; Dependabot and
+  GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
+  older than 7 days (the cooling-off period that Dependabot also observes); whatever is open is closed only by a
+  new upstream build or a rebuild of our own.
+  - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, the only service with host ports: The
+    Caddy binary is built with Go 1.27.3 and has GO-2026-6859 (CVE-2026-97054): according to the advisory,
+    a race in the `MaxBytesReader` of `net/http` can crash the HTTP/1 server, and
+    `request_body max_size` uses this reader on the S3 site and for `/api/*`, both reachable from
+    the internet, so a client on the internet can crash Caddy (Docker restarts it, `restart: unless-stopped`; running
+    uploads are aborted). In addition: golang.org/x/net 0.60.0 (CVE-2026-78661, GO-2026-6860, GO-2026-6866),
     klauspost/compress 1.20.1 (GO-2026-6865), OpenTelemetry 1.46.0 (GO-2026-6974, GO-2026-6975),
-    go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) und im
-    Alpine-3.24.4-Basisimage noch nicht eingespielte Updates: OpenSSL 3.5.10 (CVE-2026-107494,
-    CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Ein Caddy 2.11.10 oder ein neu gebautes Image gibt es nicht (letzter Build
-    2026-11-13). Ein selbst gebautes Caddy (offizielles Builder-Image mit Go 1.27.4 und `xcaddy`,
-    darauf `apk upgrade` wie in `backup/`) würde das beheben, ersetzt aber das Upstream-Binary
-    des Ingress und ist nicht umgesetzt; bis dahin kommt der Fix mit dem nächsten Caddy-Release
-    oder Neubau über Dependabot.
-  - **PostgreSQL** `postgres:17.12-alpine@sha256:f9cf3e1f…` (Dienste `postgres` und
-    `keycloak-db`, Testcontainer in `backend/tests/conftest.py`): Im Basisimage fehlen
-    Alpine-Updates, u. a. OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), busybox
-    (CVE-2026-140044), libxml2, xz, zstd, libffi und apk-tools. `gosu` 1.20 ist mit Go 1.24.6
-    gebaut (u. a. das kritische CVE-2025-68121, insgesamt rund 60 Advisories der
-    Standardbibliothek); es läuft nur im Entrypoint, um von root zum Nutzer `postgres` zu wechseln,
-    und verarbeitet keine Eingaben von außen. Beide Dienste hängen nur am internen Netz `data`.
-    Upstream hat den Tag am 2026-12-08 neu gebaut (`sha256:cc4e2396…`, Alpine 3.25 mit OpenSSL
-    3.5.10, libxml2 2.13.9-r5 und busybox 1.38; PostgreSQL bleibt 17.12, ICU 78.1 → 78.3 ohne neue
-    Collation-Version). Er wird nach der Karenz ab 2026-12-15 und nach einem Trivy-Lauf über den
-    neuen Digest (vuln, HIGH/CRITICAL, `--ignore-unfixed`) an allen vier Stellen übernommen
-    (beide Compose-Dienste, `backup/Dockerfile`, `backend/tests/conftest.py`; der Dependabot-PR
-    ändert die Testdatei nicht). gosu ist darin unverändert und bleibt offen, bis ein gosu-Release
-    mit neuerem Go erscheint. `skriptor/backup` spielt die Alpine-Updates selbst ein und entfernt
+    go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) and updates not yet
+    applied in the Alpine 3.24.4 base image: OpenSSL 3.5.10 (CVE-2026-107494,
+    CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Neither a Caddy 2.11.10 nor a rebuilt image exists (last build
+    2026-11-13). A self-built Caddy (official builder image with Go 1.27.4 and `xcaddy`,
+    with `apk upgrade` on top as in `backup/`) would fix this, but would replace the upstream binary
+    of the ingress, and it has not been implemented; until then the fix arrives with the next Caddy release
+    or rebuild via Dependabot.
+  - **PostgreSQL** `postgres:17.12-alpine@sha256:f9cf3e1f…` (services `postgres` and
+    `keycloak-db`, test container in `backend/tests/conftest.py`): The base image lacks
+    Alpine updates, including OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), busybox
+    (CVE-2026-140044), libxml2, xz, zstd, libffi and apk-tools. `gosu` 1.20 is built with Go 1.24.6
+    (including the critical CVE-2025-68121, about 60 standard-library advisories in
+    total); it runs only in the entrypoint to switch from root to the user `postgres`,
+    and it processes no input from outside. Both services are attached only to the internal network `data`.
+    Upstream rebuilt the tag on 2026-12-08 (`sha256:cc4e2396…`, Alpine 3.25 with OpenSSL
+    3.5.10, libxml2 2.13.9-r5 and busybox 1.38; PostgreSQL stays 17.12, ICU 78.1 → 78.3 without a new
+    collation version). It will be adopted after the cooling-off period, from 2026-12-15, and after a Trivy run over the
+    new digest (vuln, HIGH/CRITICAL, `--ignore-unfixed`), in all four places
+    (both Compose services, `backup/Dockerfile`, `backend/tests/conftest.py`; the Dependabot PR
+    does not change the test file). gosu is unchanged in it and remains open until a gosu release
+    built with a newer Go appears. `skriptor/backup` applies the Alpine updates itself and removes
     gosu.
-  - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, gebaut 2026-11-12): Es fehlen
-    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), ein busybox-Update (CVE-2026-140044) und
-    zlib 1.4. Ein Redis 7.4.13 oder einen neueren Build gibt
-    es nicht. Redis hängt nur am internen Netz `data` und verlangt ein Passwort. Schließen: neuer
-    Upstream-Build über Dependabot oder ein dünnes Image `FROM <Pin>` mit `apk upgrade` wie
+  - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, built 2026-11-12): Missing are
+    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), a busybox update (CVE-2026-140044) and
+    zlib 1.4. Neither a Redis 7.4.13 nor a newer build
+    exists. Redis is attached only to the internal network `data` and requires a password. To close: a new
+    upstream build via Dependabot, or a thin image `FROM <Pin>` with `apk upgrade` as in
     `backup/`.
-  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e…` (Profil `keycloak`): Die
-    Distribution bündelt Guava 33.6.0-jre (GHSA-xxph-c9ww-hj94, CVE-2026-102554, hoch:
-    Speicher-DoS beim Deserialisieren bestimmter Guava-Collections; behoben in 33.7.2, das noch
-    kein Keycloak-Release mitbringt), dazu sqlite-libs 3.34.1-11.el9_8 (CVE-2026-119373, CVE-2026-119379, CVE-2026-119586, je hoch)
-    und java-21-openjdk-headless 21.0.13 (CVE-2026-91403, hoch, ohne Fix in UBI 9). Der
-    Neubau 26.8.2-4 (`sha256:b12c63c2…`, 2026-12-07) ändert nur sqlite-libs (3.34.1-12.el9_9) und
-    wird nach der Karenz ab 2026-12-14 übernommen, danach `scripts/test-keycloak-prod.sh`; die
-    Keycloak-Version bleibt 26.8.2, es gibt keine Schema-Migration. Guava bleibt offen bis zu einem
-    Keycloak-Release mit Guava 33.7.2 oder neuer, das OpenJDK-Finding bis zu einem Neubau mit
-    gepatchtem Red-Hat-Paket.
-  - **Prometheus** `prom/prometheus:v3.13.5@sha256:aafa9d69…` (nur Profil `observability`, nur
-    internes Netz): v3.13.6 behebt GO-2026-6859 (Go 1.26.11), golang.org/x/net (GO-2026-6860,
+  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e…` (profile `keycloak`): The
+    distribution bundles Guava 33.6.0-jre (GHSA-xxph-c9ww-hj94, CVE-2026-102554, high:
+    memory DoS when deserialising certain Guava collections; fixed in 33.7.2, which no
+    Keycloak release ships yet), plus sqlite-libs 3.34.1-11.el9_8 (CVE-2026-119373, CVE-2026-119379, CVE-2026-119586, each high)
+    and java-21-openjdk-headless 21.0.13 (CVE-2026-91403, high, without a fix in UBI 9). The
+    rebuild 26.8.2-4 (`sha256:b12c63c2…`, 2026-12-07) only changes sqlite-libs (3.34.1-12.el9_9) and
+    will be adopted after the cooling-off period, from 2026-12-14, followed by `scripts/test-keycloak-prod.sh`; the
+    Keycloak version stays 26.8.2, and there is no schema migration. Guava remains open until a
+    Keycloak release with Guava 33.7.2 or newer, the OpenJDK finding until a rebuild with a
+    patched Red Hat package.
+  - **Prometheus** `prom/prometheus:v3.13.5@sha256:aafa9d69…` (only profile `observability`, only
+    internal network): v3.13.6 fixes GO-2026-6859 (Go 1.26.11), golang.org/x/net (GO-2026-6860,
     GO-2026-6866), OpenTelemetry (GO-2026-6974, GO-2026-6975), klauspost/compress (GO-2026-6865),
-    grpc (GO-2026-6443) und eine offene Weiterleitung in der Web-UI. v3.13.6 gibt es aber nur als
-    `v3.13.6-distroless` (`sha256:87693aa0…`, 2026-12-03): Diese Variante läuft als uid 65532 statt
-    `nobody` und deklariert kein `VOLUME`, braucht also ein benanntes Volume für `/prometheus`
-    (sonst kann die TSDB auf dem read-only Rootfs nicht schreiben). Der Wechsel folgt nach der
-    Karenz ab 2026-12-10 oder mit einem `v3.13.6`-Tag ohne Zusatz; einen Wechsel der Tag-Variante
-    schlägt Dependabot nicht vor.
-  - **Backup-Image** (`skriptor/backup`): `age` 1.3.2 aus Alpine ist mit Go 1.26.9 gebaut und
-    enthält golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355: DoS über SSH-Kanäle; age liest
-    nur SSH-Schlüssel, öffnet aber keine SSH-Verbindung) sowie GO-2026-6809 und GO-2026-6859 der
-    Standardbibliothek; zu `mcli` siehe „MinIO ohne Upstream“. Neuere Pakete haben weder Alpine
-    3.24 noch 3.25. Trivy meldet beides nicht (Alpine-Pakete), das blockierende Gate des Images
-    ist also grün, ohne dass diese Programme frei von Advisories sind.
-- **Debian-Pakete ohne Fix im CPU-Worker**: Für Pakete aus Debian 13 (trixie) gibt es Findings
-  ohne Fix, darunter die kritischen CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 und
-  CVE-2026-6653 in libxml2 sowie mehrere HIGH-Findings. Das Trivy-Gate übergeht Findings ohne Fix
-  absichtlich (`--ignore-unfixed`; der Worker-Scan ist ohnehin nur berichtend), und Dependabot und
-  GitHub-Alerts sehen Debian-Pakete nicht. ffmpeg dekodiert die hochgeladenen Dateien fremder
-  Nutzer; der Worker begrenzt das (`-t`, `-fs` und ein Timeout,
-  `app/transcription/pipeline.py`) und läuft ohne root (uid 10001), ohne Capabilities, mit
-  `no-new-privileges` und read-only Rootfs. Schließen: Sobald trixie-security einen Fix bringt,
-  holt ihn ein Neubau mit neuem `OS_UPGRADE_CACHE_BUST` ([OPERATIONS.md](OPERATIONS.md),
-  „Sicherheitsupdates beim Neubau“); die CI baut so bei jedem Lauf.
-- **Abhängigkeiten der SAST-Werkzeuge** (`ci/requirements-sast.txt`, nur im CI-Job `sast`):
-  Semgrep 1.187.0 pinnt `mcp==1.29.0`, `opentelemetry-api~=1.37.0` und `wcmatch~=8.3`, und für
-  alle drei gibt es Advisories. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
-  GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv): Lücken im OAuth-Client, in der
-  Bearer-Prüfung, den HTTP-Transporten und den Sitzungen des MCP-Servers; `semgrep scan` startet
-  weder einen MCP-Server noch einen MCP-Client. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf):
-  polynomielle Laufzeit beim Abgleich eines präparierten Dateinamens mit Mustern aus mehreren
-  `*`; schlimmstenfalls bremst ein solcher Dateiname in einem Pull Request den Job bis zu seinem
-  Zeitlimit von 15 Minuten. OpenTelemetry 1.37.0 (GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h):
-  Parsen von `traceparent`/`tracestate` aus fremden Anfragen, die das CLI nicht entgegennimmt;
-  Semgrep 1.188.0 bringt 1.45.2 und wird nach der Karenz (ab 2026-12-10) übernommen. mcp 1.30.0
-  und wcmatch 11.2 schließt erst ein Semgrep-Release, das die Pins lockert; die Alerts werden bis
-  dahin mit diesem Grund geschlossen.
-- **Abhängigkeiten in den GitHub Actions**: Die per SHA gepinnten Actions bringen npm-Pakete in
-  ihren Bundles mit, die weder Dependabot-Alerts noch die Audits der CI sehen: actions/checkout
-  v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 und
-  minimatch 10.2.5; actions/setup-node v7.1.0 undici 6.29.0 (u. a. GHSA-2m5v-pch6-74hx, hoch:
-  TLS-Zertifikatsprüfung umgangen); astral-sh/setup-uv v10.4.0 undici 6.24.1 und 8.11.0,
-  fast-xml-parser 5.5.5, brace-expansion, minimatch und smol-toml; docker/setup-buildx-action und
-  docker/build-push-action u. a. tar 6.2.1 bzw. 7.5.15 und undici 6.28.0. Sie laufen nur auf
-  GitHub-Runnern gegen GitHub und die Paket-Registries, mit `contents: read`. Ein neueres Release
-  gibt es bisher nur für setup-node (7.2.0 mit undici 6.29.1; es wird nach der Karenz ab
-  2026-12-09 übernommen, Dependabot schlägt es mit den Action-Updates vor); die übrigen folgen mit
-  neuen Releases der Actions.
+    grpc (GO-2026-6443) and an open redirect in the web UI. However, v3.13.6 exists only as
+    `v3.13.6-distroless` (`sha256:87693aa0…`, 2026-12-03): this variant runs as uid 65532 instead of
+    `nobody` and declares no `VOLUME`, so it needs a named volume for `/prometheus`
+    (otherwise the TSDB cannot write on the read-only root filesystem). The switch follows after the
+    cooling-off period, from 2026-12-10, or with a plain `v3.13.6` tag; Dependabot does not propose
+    a change of tag variant.
+  - **Backup image** (`skriptor/backup`): `age` 1.3.2 from Alpine is built with Go 1.26.9 and
+    contains golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355: DoS via SSH channels; age only
+    reads SSH keys and opens no SSH connection) as well as GO-2026-6809 and GO-2026-6859 of the
+    standard library; for `mcli` see "MinIO without upstream". Neither Alpine
+    3.24 nor 3.25 has newer packages. Trivy reports neither (Alpine packages), so the image's blocking gate
+    is green even though these programs are not free of advisories.
+- **Debian packages without a fix in the CPU worker**: For packages from Debian 13 (trixie) there are findings
+  without a fix, including the critical CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 and
+  CVE-2026-6653 in libxml2, as well as several HIGH findings. The Trivy gate deliberately skips findings without a fix
+  (`--ignore-unfixed`; the worker scan only reports anyway), and Dependabot and
+  GitHub alerts do not see Debian packages. ffmpeg decodes the files uploaded by other
+  users; the worker limits this (`-t`, `-fs` and a timeout,
+  `app/transcription/pipeline.py`) and runs without root (uid 10001), without capabilities, with
+  `no-new-privileges` and a read-only root filesystem. To close: as soon as trixie-security ships a fix,
+  a rebuild with a new `OS_UPGRADE_CACHE_BUST` picks it up ([OPERATIONS.md](OPERATIONS.md),
+  "Security updates on rebuild"); the CI builds this way on every run.
+- **Dependencies of the SAST tools** (`ci/requirements-sast.txt`, only in the CI job `sast`):
+  Semgrep 1.187.0 pins `mcp==1.29.0`, `opentelemetry-api~=1.37.0` and `wcmatch~=8.3`, and there are
+  advisories for all three. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
+  GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv): vulnerabilities in the OAuth client, in the
+  bearer check, the HTTP transports and the sessions of the MCP server; `semgrep scan` starts
+  neither an MCP server nor an MCP client. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf):
+  polynomial runtime when matching a crafted file name against patterns with several
+  `*`; at worst, such a file name in a pull request slows the job down until it reaches its
+  time limit of 15 minutes. OpenTelemetry 1.37.0 (GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h):
+  parsing of `traceparent`/`tracestate` from external requests, which the CLI does not accept;
+  Semgrep 1.188.0 brings 1.45.2 and will be adopted after the cooling-off period (from 2026-12-10). mcp 1.30.0
+  and wcmatch 11.2 will only come with a Semgrep release that loosens the pins; until
+  then the alerts are closed with this reason.
+- **Dependencies in the GitHub Actions**: The actions pinned by SHA bundle npm packages
+  that neither Dependabot alerts nor the CI's audits see: actions/checkout
+  v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 and
+  minimatch 10.2.5; actions/setup-node v7.1.0 undici 6.29.0 (including GHSA-2m5v-pch6-74hx, high:
+  TLS certificate verification bypassed); astral-sh/setup-uv v10.4.0 undici 6.24.1 and 8.11.0,
+  fast-xml-parser 5.5.5, brace-expansion, minimatch and smol-toml; docker/setup-buildx-action and
+  docker/build-push-action, among others, tar 6.2.1 and 7.5.15 respectively, and undici 6.28.0. They run only on
+  GitHub runners against GitHub and the package registries, with `contents: read`. So far a newer release
+  exists only for setup-node (7.2.0 with undici 6.29.1; it will be adopted after the cooling-off period, from
+  2026-12-09, and Dependabot proposes it with the action updates); the others follow with
+  new releases of the actions.
 
-### Übersicht: bekannte, derzeit nicht behebbare Advisories
+### Overview: known advisories that cannot currently be fixed
 
-Stand 2026-12-09; Begründung und Erreichbarkeit stehen in den Punkten oben. Passende
-GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
+As of 2026-12-09; the reasons and reachability are given in the items above. Matching
+GitHub alerts are closed with the reason from this table.
 
-| Komponente | Advisories | Warum offen | Schließt sich mit |
+| Component | Advisories | Why open | Closed by |
 |---|---|---|---|
-| MinIO-Server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (ohne Fix), GHSA-xh8f-g2qw-gcm7 (Fix in keinem Community-Release) | Projekt archiviert, kein Release mit Fix; im Multihost-Modus weist Caddy die auslösenden Anfragen ab, GHSA-xh8f braucht `/minio/` (dort `403`) und das Root-JWT | Wechsel auf einen gepflegten S3-Server |
-| Go-Module der Alpine-Pakete `minio`, `minio-client` (`mcli`), `age` | u. a. golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry-SDK; Go 1.26.9: GO-2026-6809, GO-2026-6859 | neueste Pakete in Alpine 3.24 und 3.25; Trivy meldet sie nicht | neuer Alpine-Build, dann neues `OS_UPGRADE_CACHE_BUST` |
-| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
-| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2; gosu (Go 1.24.6): CVE-2025-68121 u. a. | neuer Digest erst seit 2026-12-08 (Karenz); gosu ohne neueres Release | Digest `sha256:cc4e2396…` ab 2026-12-15; gosu: neues gosu-Release |
-| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (noch nicht eingespielt) | kein Redis 7.4.13 und kein Neubau | Upstream-Neubau oder eigenes Image mit `apk upgrade` |
-| Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); sqlite-libs: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586; OpenJDK: CVE-2026-91403 | kein Keycloak-Release mit Guava 33.7.2; 26.8.2-4 (sqlite) noch in der Karenz; OpenJDK ohne Fix | sqlite: 26.8.2-4 ab 2026-12-14; Guava: Keycloak-Release; OpenJDK: Neubau mit gepatchtem Paket |
-| Prometheus 3.13.5 | GO-2026-6859, GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-6443, offene Weiterleitung in der Web-UI | 3.13.6 nur als `-distroless` (braucht ein benanntes Volume), noch in der Karenz | Wechsel ab 2026-12-10 oder Tag `v3.13.6` |
-| Debian 13 im CPU-Worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) und weitere HIGH-Findings ohne Fix | kein Fix in trixie-security | Neubau mit neuem `OS_UPGRADE_CACHE_BUST` nach dem Debian-Fix |
-| NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |
-| Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
-| whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
-| npm-Pakete in den GitHub Actions | u. a. GHSA-2m5v-pch6-74hx (undici in setup-node 7.1.0) und weitere undici-, fast-xml-parser-, minimatch-, tar-Advisories | keine neueren Action-Releases; setup-node 7.2.0 noch in der Karenz | setup-node 7.2.0 ab 2026-12-09, übrige Action-Releases |
-| Semgrep-Abhängigkeiten im CI-Job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf; OpenTelemetry: GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 pinnt mcp 1.29.0 und wcmatch 8.x; MCP-Code läuft im Scan nicht, wcmatch bremst schlimmstenfalls den Job | OpenTelemetry: Semgrep 1.188.0 ab 2026-12-10; mcp/wcmatch: Semgrep-Release mit gelockerten Pins |
+| MinIO server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (no fix), GHSA-xh8f-g2qw-gcm7 (fix in no community release) | project archived, no release with a fix; in multihost mode Caddy rejects the triggering requests, GHSA-xh8f needs `/minio/` (`403` there) and the root JWT | switch to a maintained S3 server |
+| Go modules of the Alpine packages `minio`, `minio-client` (`mcli`), `age` | including golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry SDK; Go 1.26.9: GO-2026-6809, GO-2026-6859 | newest packages in Alpine 3.24 and 3.25; Trivy does not report them | new Alpine build, then a new `OS_UPGRADE_CACHE_BUST` |
+| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | no Caddy release and no rebuild of the image; self-built Caddy not implemented | Caddy 2.11.10 or a rebuild (Dependabot) |
+| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2; gosu (Go 1.24.6): CVE-2025-68121 and others | new digest only since 2026-12-08 (cooling-off period); gosu without a newer release | digest `sha256:cc4e2396…` from 2026-12-15; gosu: new gosu release |
+| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
+| Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); sqlite-libs: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586; OpenJDK: CVE-2026-91403 | no Keycloak release with Guava 33.7.2; 26.8.2-4 (sqlite) still in the cooling-off period; OpenJDK without a fix | sqlite: 26.8.2-4 from 2026-12-14; Guava: Keycloak release; OpenJDK: rebuild with a patched package |
+| Prometheus 3.13.5 | GO-2026-6859, GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-6443, open redirect in the web UI | 3.13.6 only as `-distroless` (needs a named volume), still in the cooling-off period | switch from 2026-12-10 or tag `v3.13.6` |
+| Debian 13 in the CPU worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
+| NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
+| Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
+| whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |
+| npm packages in the GitHub Actions | including GHSA-2m5v-pch6-74hx (undici in setup-node 7.1.0) and further undici, fast-xml-parser, minimatch and tar advisories | no newer action releases; setup-node 7.2.0 still in the cooling-off period | setup-node 7.2.0 from 2026-12-09, other action releases |
+| Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf; OpenTelemetry: GHSA-mf5v-w3w3-f6cg, GHSA-xcq7-p3pf-p88h | Semgrep 1.187.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | OpenTelemetry: Semgrep 1.188.0 from 2026-12-10; mcp/wcmatch: Semgrep release with loosened pins |
 
-## Adversariale Reviews & Restrisiken
+## Adversarial reviews & residual risks
 
-Zwei mehrstufige, adversariale Security-Reviews (Find → unabhängige Verifikation) wurden gefahren.
-**Runde 1:** 12 bestätigte Findings — alle behoben. **Runde 2** (nach Subpath/Storage-Proxy/OIDC-State):
-6 bestätigte Findings — behoben:
+Two multi-stage adversarial security reviews (find → independent verification) were carried out.
+**Round 1:** 12 confirmed findings — all fixed. **Round 2** (after subpath/storage proxy/OIDC state):
+6 confirmed findings — fixed:
 
-- **OIDC-Login-CSRF/Fixation**: State an den Browser gebunden (HttpOnly-State-Cookie, im Callback geprüft).
-- **X-Forwarded-For-Spoofing**: Edge-Caddy überschreibt XFF mit echter Client-IP; Subpath-Caddy übernimmt XFF
-  nur von `TRUSTED_PROXIES` (Default `private_ranges`, im Betrieb auf das Netz des äußeren Proxys einengen) und
-  reicht genau eine Client-IP (`{client_ip}`) an API/Keycloak weiter; der äußere Proxy überschreibt XFF.
-- **Upload-Größenlimit (TOCTOU)**: Worker lädt gestreamt mit Byte-Limit und bricht beim Überschreiten ab.
-- **TOTP-Replay**: Login-Codes sind einmalig (Redis-Timestep-Tracking).
-- **Poison-Pill**: Redelivery-Zähler bricht Endlos-Crash-Loops nach 3 Versuchen ab.
-- **GPU-Worker**: `cap_drop: ALL` ergänzt.
+- **OIDC login CSRF/fixation**: state bound to the browser (HttpOnly state cookie, checked in the callback).
+- **X-Forwarded-For spoofing**: the edge Caddy overwrites XFF with the real client IP; the subpath Caddy accepts XFF
+  only from `TRUSTED_PROXIES` (default `private_ranges`; in operation, narrow it to the network of the outer proxy) and
+  passes exactly one client IP (`{client_ip}`) on to the API/Keycloak; the outer proxy overwrites XFF.
+- **Upload size limit (TOCTOU)**: the worker downloads as a stream with a byte limit and aborts when the limit is exceeded.
+- **TOTP replay**: sign-in codes are single-use (Redis timestep tracking).
+- **Poison pill**: a redelivery counter aborts endless crash loops after 3 attempts.
+- **GPU worker**: `cap_drop: ALL` added.
 
-**Bewusst akzeptierte Restrisiken (niedrig):**
-- **HF-Token und SMTP-Passwort wahlweise via `.env`** statt Docker-Secret — Compose reicht sie
-  dann als Umgebungsvariable nur dorthin weiter, wo sie gebraucht werden (sichtbar per
-  `docker inspect`; `.env` mit `chmod 600` schützen): den HF-Token an die Worker, das
-  SMTP-Passwort an die Worker und die API (Freigabe-Mails im Pilotmodus). migrate und maintenance
-  erhalten keines von beiden, die API statt des Tokens nur den Schalter `DIARIZATION_ENABLED`. Ohne
-  diese Sichtbarkeit: Werte in `secrets/hf_token` bzw. `secrets/smtp_password` ablegen und die
-  Variablen in `.env` leer lassen. Eine leere Umgebungsvariable gilt als nicht gesetzt
-  (`env_ignore_empty`), eine nicht-leere hat Vorrang vor der Datei. Mit dem Token in der Datei
-  `DIARIZATION_ENABLED=true` setzen, sonst bietet die Oberfläche keine Sprechererkennung an.
-  `SMTP_USER` bleibt in `.env`. Der Mailversand ist best-effort und beeinflusst nie das
-  Job-Ergebnis; die E-Mails enthalten Status und Link (den Dateinamen nur mit
-  `NOTIFY_INCLUDE_FILENAME=true`), keine Transkripte, Zugangsdaten oder Session-Daten, und gehen nur
-  an bestätigte Adressen von Konten, die sie nicht abgeschaltet haben (`app/notifications.py`).
-- **Redis `CONFIG` aktiviert** — Missbrauch erfordert bereits das Redis-Passwort (Secret, internes Netz).
-  Für Prod `rename-command CONFIG ""` (Kommentar in `redis/redis.conf`).
-- **`FORWARDED_ALLOW_IPS`** (Default: private Bereiche statt `*`) — uvicorn übernimmt `X-Forwarded-*` nur von
-  privaten (Docker-)Peers und wählt die rechteste nicht vertrauenswürdige XFF-Adresse; nur ein bereits
-  kompromittierter Container im internen Netz (z. B. Worker) könnte weiterhin direkt spoofen.
+**Deliberately accepted residual risks (low):**
+- **HF token and SMTP password optionally via `.env`** instead of a Docker secret — Compose then passes
+  them as environment variables only to where they are needed (visible via
+  `docker inspect`; protect `.env` with `chmod 600`): the HF token to the workers, the
+  SMTP password to the workers and the API (approval e-mails in pilot mode). migrate and maintenance
+  receive neither of them, and the API receives only the switch `DIARIZATION_ENABLED` instead of the token. To avoid
+  this visibility: put the values in `secrets/hf_token` and `secrets/smtp_password` respectively and leave the
+  variables in `.env` empty. An empty environment variable counts as not set
+  (`env_ignore_empty`); a non-empty one takes precedence over the file. With the token in the file,
+  set `DIARIZATION_ENABLED=true`, otherwise the web interface does not offer speaker recognition.
+  `SMTP_USER` stays in `.env`. Sending e-mail is best-effort and never affects the
+  job result; the e-mails contain the status and a link (the file name only with
+  `NOTIFY_INCLUDE_FILENAME=true`), no transcripts, credentials or session data, and go only
+  to confirmed addresses of accounts that have not turned them off (`app/notifications.py`).
+- **Redis `CONFIG` enabled** — misuse already requires the Redis password (secret, internal network).
+  For prod, `rename-command CONFIG ""` (comment in `redis/redis.conf`).
+- **`FORWARDED_ALLOW_IPS`** (default: private ranges instead of `*`) — uvicorn accepts `X-Forwarded-*` only from
+  private (Docker) peers and picks the rightmost untrusted XFF address; only an already
+  compromised container on the internal network (e.g. the worker) could still spoof directly.
 
 ## Tests & CI
 
-Backend-Tests (`backend/tests/`, pytest) decken die sicherheitskritische Pure-Logik als Unit-Tests ab
-(Passwort-Hashing/-Policy, CSRF-Token, TOTP, Cookie-Scoping/CORS-Ableitung, Prod-Fail-Fast,
-OIDC-Rollenfilter, OIDC-Token-Prüfung (Signatur und Algorithmus, `iss`/`aud`/`exp`, Nonce) gegen einen
-Test-IdP, Security-Header der App, CSP in den Caddyfiles, Proxy-Header-Vertrauen, Schema-Validierung,
-Download-Dateinamen, `ffprobe` und begrenztes Dekodieren, Keycloak-Realm und Caddyfiles, Lock und
-Image-Pins, TLS-Prüfung beim Mailversand gegen ein lokales Test-Relay) und prüfen die API als
-Integrationstests gegen echtes PostgreSQL 17 + Redis 7 (testcontainers, gepinnte Compose-Images; MinIO
-und Celery-Broker als Attrappen): Login/Lockout, Rate-Limits und Entsperr-CLI, CSRF-/Origin-Durchsetzung,
-RBAC, Mandantentrennung (IDOR), Admin-Schutzregeln (letzter Admin, Selbstlöschung, SSO-Rollen),
-SSO-Provisionierung, SSO-Login von Start bis Logout gegen den Test-IdP (State an den Browser gebunden
-und einmalig, PKCE, abgewiesene Tokens, E-Mail-Kollision, Rücksprungpfad, Token-Refresh),
-`create-admin`, Quoten, Jobs-API, der Speicher-Proxy (Upload und Download über die API, auch im
-Subpfad-Modus) und das Löschen von Jobs und Konten (zwei Phasen, laufende Jobs, Speicherfehler,
-Audit-Pseudonymisierung, Redis-Reste; die strikten Löschfunktionen des Speichers als Unit-Tests gegen
-einen nachgebildeten MinIO-Client), das Löschjournal (Eintrag je Löschung, Spiegeln und Kürzen der
-Datei, Wiederholen nach einem Restore, Migration `0007`), die Rechte der eingeschränkten DB-Rolle
-(`POSTGRES_APP_USER`) und den Backup-Dienst (`skriptor-backup` und `restore-probe` gegen Stubs:
-Verschlüsselung jeder Datei, Aufbewahrung nach `BACKUP_KEEP` samt vollständiger Sätze, Kopie des
-Löschjournals, Abbruch ohne Klartext-Reste, Healthcheck). Ein weiterer Integrationstest startet
-das gepinnte Redis-Image mit Kommando und Härtung aus `docker-compose.yml`: Redis läuft als `redis`
-ohne Capabilities und übernimmt root-eigene Altdaten. Die Tests decken das Backend (`app/`) und das
-Frontend (`src/`) Zeile für Zeile und Verzweigung für Verzweigung ab; die CI scheitert unter 98 %
-(Backend, Zeilen und Verzweigungen zusammen) bzw. unter 95 % der Zeilen oder der Verzweigungen
-(Frontend). CI (`.github/workflows/ci.yml`): ruff-Lint +
-Format, pytest (Unit + Integration) mit den gelockten Versionen, Frontend-Typecheck, Vitest,
-Frontend-Build, Compose-Validierung über alle Profile (samt Verdrahtung von `POSTGRES_APP_USER`),
-`caddy validate` beider Caddyfiles, `scripts/test-kc-admin-block.sh`,
-`scripts/test-caddy-log-redaction.sh`, CTranslate2-Tag-Prüfung sowie die Scans aus „Lieferkette“
-und die statische Analyse (Job `sast`, „Statische Analyse (SAST)“).
-Der Browser-E2E-Smoke-Test `scripts/e2e_smoke.py` läuft manuell gegen einen laufenden Stack (nicht
+Backend tests (`backend/tests/`, pytest) cover the security-critical pure logic as unit tests
+(password hashing/policy, CSRF tokens, TOTP, cookie scoping/CORS derivation, prod fail-fast,
+OIDC role filter, OIDC token validation (signature and algorithm, `iss`/`aud`/`exp`, nonce) against a
+test IdP, the app's security headers, CSP in the Caddyfiles, proxy header trust, schema validation,
+download file names, `ffprobe` and bounded decoding, Keycloak realm and Caddyfiles, lock and
+image pins, TLS verification when sending e-mail against a local test relay) and test the API in
+integration tests against real PostgreSQL 17 + Redis 7 (testcontainers, pinned Compose images; MinIO
+and the Celery broker as fakes): login/lockout, rate limits and the unlock CLI, CSRF/origin enforcement,
+RBAC, tenant isolation (IDOR), admin protection rules (last admin, self-deletion, SSO roles),
+SSO provisioning, SSO login from start to logout against the test IdP (state bound to the browser
+and single-use, PKCE, rejected tokens, e-mail collision, return path, token refresh),
+`create-admin`, quotas, the jobs API, the storage proxy (upload and download via the API, also in
+subpath mode) and the deletion of jobs and accounts (two phases, running jobs, storage errors,
+audit pseudonymisation, Redis leftovers; the storage's strict deletion functions as unit tests against
+a simulated MinIO client), the erasure journal (one entry per deletion, mirroring and truncating the
+file, replaying after a restore, migration `0007`), the privileges of the restricted DB role
+(`POSTGRES_APP_USER`) and the backup service (`skriptor-backup` and `restore-probe` against stubs:
+encryption of every file, retention according to `BACKUP_KEEP` including complete sets, copy of the
+erasure journal, abort without plain-text leftovers, health check). A further integration test starts
+the pinned Redis image with the command and hardening from `docker-compose.yml`: Redis runs as `redis`
+without capabilities and takes over root-owned legacy data. The tests cover the backend (`app/`) and the
+frontend (`src/`) line by line and branch by branch; the CI fails below 98%
+(backend, lines and branches combined) or below 95% of the lines or of the branches
+(frontend). CI (`.github/workflows/ci.yml`): ruff lint +
+format, pytest (unit + integration) with the locked versions, frontend type check, Vitest,
+frontend build, Compose validation across all profiles (including the wiring of `POSTGRES_APP_USER`),
+`caddy validate` of both Caddyfiles, `scripts/test-kc-admin-block.sh`,
+`scripts/test-caddy-log-redaction.sh`, the CTranslate2 tag check, and the scans from "Supply chain"
+and the static analysis (job `sast`, "Static analysis (SAST)").
+The browser E2E smoke test `scripts/e2e_smoke.py` runs manually against a running stack (not
 in CI).
-**Bekannte Einschränkung:** Automatisiert nicht abgedeckt sind der OIDC-Flow gegen eine echte Keycloak
-(der Test-IdP stellt echte RS256-Tokens aus, ersetzt aber Keycloak selbst), MinIO/Presigned-URLs, die
-Worker-Pipeline und das GPU-Image.
+**Known limitation:** Not covered automatically are the OIDC flow against a real Keycloak
+(the test IdP issues real RS256 tokens but replaces Keycloak itself), MinIO/presigned URLs, the
+worker pipeline and the GPU image.

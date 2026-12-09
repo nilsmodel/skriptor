@@ -21,7 +21,7 @@ name: skriptor
 # Reusable hardening snippet — every service merges it. Services whose image
 # starts as root add back only what their entrypoint needs (cap_add), and run
 # with a read-only rootfs where the image allows (matrix + rollback:
-# docs/OPERATIONS.md "Container-Härtung"; guarded by test_compose_hardening.py).
+# docs/OPERATIONS.md "Container hardening"; guarded by test_compose_hardening.py).
 # ------------------------------------------------------------------ #
 x-hardened: &hardened
   security_opt:
@@ -115,7 +115,7 @@ services:
   caddy:
     <<: *hardened
     # Third-party images are pinned as tag@index-digest (docs/OPERATIONS.md,
-    # "Image-Pinning"); Dependabot bumps both. Skip Caddy 2.11.6: its HTTP/2
+    # "Image pinning"); Dependabot bumps both. Skip Caddy 2.11.6: its HTTP/2
     # regressions hit the h2 hop from an outer proxy (fixed in 2.11.7).
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     depends_on:
@@ -188,16 +188,16 @@ services:
       target: api
       # The images' apt/apk security-upgrade layer stays in the build cache; a new
       # value in .env runs it again (every service built from backend/Dockerfile,
-      # frontend/ and backup/; docs/OPERATIONS.md "Sicherheitsupdates beim Neubau").
+      # frontend/ and backup/; docs/OPERATIONS.md "Security updates on rebuild").
       args:
         OS_UPGRADE_CACHE_BUST: ${OS_UPGRADE_CACHE_BUST:-0}
     # IMAGE_TAG (default: the release version) tags all self-built images alike.
     # Build every update under a new tag: the previous images stay, and a rollback
-    # switches the tag back without a rebuild (docs/OPERATIONS.md "Updates & Rollback").
+    # switches the tag back without a rebuild (docs/OPERATIONS.md "Updates & rollback").
     image: skriptor/api:${IMAGE_TAG:-0.2.0}
     # skriptor/* resolves to Docker Hub, a namespace this project does not own:
     # build these images here, never pull them (every service with a skriptor/*
-    # image; docs/OPERATIONS.md "Image-Pinning").
+    # image; docs/OPERATIONS.md "Image pinning").
     pull_policy: build
     depends_on:
       postgres:
@@ -610,7 +610,7 @@ services:
         # Memory is opt-in, 0 = no limit. On unified-memory GPUs (DGX Spark / GB10)
         # cudaMalloc memory is reportedly not charged to this cgroup limit: it caps only
         # the CPU side and does not protect the host from GPU exhaustion. Measure first
-        # (docs/OPERATIONS.md "Ressourcenlimits").
+        # (docs/OPERATIONS.md "Resource limits").
         limits:
           memory: ${WORKER_GPU_MEM_LIMIT:-0}
           pids: ${WORKER_PIDS_LIMIT:-1024}

@@ -6,7 +6,7 @@ on:
   pull_request:
   # Weekly run, so new advisories (audit, images) and a moved CTranslate2 tag
   # surface without a push. GitHub switches it off in a public repository after
-  # 60 days without activity (docs/SECURITY.md, "Lieferkette").
+  # 60 days without activity (docs/SECURITY.md, "Supply chain").
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -248,7 +248,7 @@ jobs:
         env:
           # The floating tag is the one image CI runs without a digest: only the weekly
           # and manual runs use it, as an early warning before Dependabot's bump of the
-          # pin (docs/SECURITY.md, "Lieferkette"). Pushes and pull requests: pinned only.
+          # pin (docs/SECURITY.md, "Supply chain"). Pushes and pull requests: pinned only.
           LATEST_CADDY: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'caddy:2-alpine' || '' }}
         run: |
           # The pinned image comes from docker-compose.yml, so CI and compose cannot drift.
@@ -368,7 +368,7 @@ jobs:
           # The BuildKit daemon of the docker-container driver builds and caches every
           # image: digest-pinned like the other third-party images (default: the floating
           # moby/buildkit:buildx-stable-1). Dependabot does not read this line; bump it
-          # by hand (docs/OPERATIONS.md, "Image-Pinning").
+          # by hand (docs/OPERATIONS.md, "Image pinning").
           driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       # A new OS_UPGRADE_CACHE_BUST per run (and attempt) re-runs the apt/apk upgrade
       # layer instead of taking it from a cache, so Trivy scans the packages of today,
@@ -413,7 +413,7 @@ jobs:
           ignore-unfixed: true
           exit-code: ${{ matrix.gate }}
 
-  # Static analysis (docs/SECURITY.md, "Statische Analyse (SAST)"): Bandit for the
+  # Static analysis (docs/SECURITY.md, "Static analysis (SAST)"): Bandit for the
   # Python code, Semgrep for the whole repository, zizmor for the workflows. Every
   # finding fails the job; a reviewed false positive is suppressed at its line, with
   # the rule ID and the reason. CONTRIBUTING.md has the same commands for local runs.

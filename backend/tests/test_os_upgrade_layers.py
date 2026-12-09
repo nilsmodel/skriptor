@@ -4,7 +4,7 @@ backend/Dockerfile, frontend/Dockerfile, backup/Dockerfile and minio/Dockerfile
 upgrade the OS packages of their pinned base image. A cached layer keeps the packages of the day
 it was built, so the layer depends on the build argument OS_UPGRADE_CACHE_BUST:
 CI sets a new value per run, compose passes the one from .env
-(docs/OPERATIONS.md, "Sicherheitsupdates beim Neubau").
+(docs/OPERATIONS.md, "Security updates on rebuild").
 """
 
 from __future__ import annotations

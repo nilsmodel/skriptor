@@ -1,8 +1,9 @@
-"""docs/RUNBOOKS.md stays runnable: the services, secrets, volumes, make targets, CLI
-commands, Celery app and queue, Redis keys, database names and table columns its commands
-name exist in this checkout, its tables cover every secret and volume, each shell block
-parses, and a failing step stops the rest of its ``&&`` chain. Runbooks are read in an
-emergency; a renamed service must fail here, not there."""
+"""docs/RUNBOOKS.md and its German copy docs/de/RUNBOOKS.md stay runnable: the services,
+secrets, volumes, make targets, CLI commands, Celery app and queue, Redis keys, database
+names and table columns their commands name exist in this checkout, their tables cover
+every secret and volume, each shell block parses, and a failing step stops the rest of its
+``&&`` chain. Runbooks are read in an emergency; a renamed service must fail here, not
+there. Both languages run the same commands; only prose and comments differ."""
 
 from __future__ import annotations
 
@@ -20,21 +21,33 @@ import yaml
 pytestmark = pytest.mark.unit
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-DOC = (REPO / "docs" / "RUNBOOKS.md").read_text(encoding="utf-8")
+RUNBOOKS = {
+    "en": REPO / "docs" / "RUNBOOKS.md",
+    "de": REPO / "docs" / "de" / "RUNBOOKS.md",
+}
+DOCS = {lang: path.read_text(encoding="utf-8") for lang, path in RUNBOOKS.items()}
+# The headings the checks look up, per language.
+RECOVERY = {"en": "Recovery", "de": "Wiederherstellung"}
+ROTATION = {"en": "Rotating secrets", "de": "Secrets rotieren"}
+LANGS = pytest.mark.parametrize("lang", list(RUNBOOKS))
 COMPOSE = yaml.safe_load((REPO / "docker-compose.yml").read_text(encoding="utf-8"))
 SERVICES = set(COMPOSE["services"])
 
 _FENCE = re.compile(r"^ *```bash\n(.*?)^ *```$", re.M | re.S)
-BLOCKS = _FENCE.findall(DOC)
+BLOCKS = {lang: _FENCE.findall(doc) for lang, doc in DOCS.items()}
 _SEPARATORS = ";&|<>()\n"
 
 
-def _commands() -> list[list[str]]:
+def _code(block: str) -> str:
+    """The block without comments, continuation lines joined."""
+    return re.sub(r"(?m)(^|[ \t])#.*$", "", block.replace("\\\n", " "))
+
+
+def _commands(blocks: list[str]) -> list[list[str]]:
     """Every simple command of the shell blocks as shell words (quotes resolved)."""
     out: list[list[str]] = []
-    for block in BLOCKS:
-        text = re.sub(r"(?m)(^|[ \t])#.*$", "", block.replace("\\\n", " "))
-        lex = shlex.shlex(text, posix=True, punctuation_chars=_SEPARATORS)
+    for block in blocks:
+        lex = shlex.shlex(_code(block), posix=True, punctuation_chars=_SEPARATORS)
         lex.whitespace = " \t\r"  # newlines end a command, like in the shell
         lex.wordchars += ":,@%+$={}"  # word characters for the shell, not separators
         cmd: list[str] = []
@@ -50,12 +63,12 @@ def _commands() -> list[list[str]]:
     return out
 
 
-COMMANDS = _commands()
+COMMANDS = {lang: _commands(blocks) for lang, blocks in BLOCKS.items()}
 
 
-def _section(title: str) -> str:
-    m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", DOC, re.M | re.S)
-    assert m, f"section {title!r} missing"
+def _section(lang: str, title: str) -> str:
+    m = re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", DOCS[lang], re.M | re.S)
+    assert m, f"section {title!r} missing in {lang}"
     return m.group(1)
 
 
@@ -90,10 +103,10 @@ def _compose_services(cmd: list[str]) -> list[str]:
     return [w for w in words if not w.startswith("$")]
 
 
-def _exec_calls() -> list[tuple[str, str]]:
+def _exec_calls(lang: str) -> list[tuple[str, str]]:
     """(service, rest of the command line) of every ``docker compose exec``."""
     calls = []
-    for cmd in COMMANDS:
+    for cmd in COMMANDS[lang]:
         services = _compose_services(cmd)
         if services and "exec" in cmd:
             rest = cmd[cmd.index(services[0], cmd.index("exec")) + 1 :]
@@ -101,36 +114,49 @@ def _exec_calls() -> list[tuple[str, str]]:
     return calls
 
 
-def test_blocks_found():
-    assert len(BLOCKS) >= 10 and len(COMMANDS) >= 40
+@LANGS
+def test_blocks_found(lang):
+    assert len(BLOCKS[lang]) >= 10 and len(COMMANDS[lang]) >= 40
+
+
+def test_both_languages_run_the_same_commands():
+    """The German runbook translates prose and comments, never a command."""
+    assert [_code(b) for b in BLOCKS["de"]] == [_code(b) for b in BLOCKS["en"]]
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
-@pytest.mark.parametrize("block", BLOCKS, ids=lambda b: b.strip().splitlines()[0][:50])
-def test_shell_blocks_parse(block):
+@pytest.mark.parametrize(
+    ("lang", "block"),
+    [(lang, block) for lang, blocks in BLOCKS.items() for block in blocks],
+    ids=lambda v: v if v in RUNBOOKS else v.strip().splitlines()[0][:50],
+)
+def test_shell_blocks_parse(lang, block):
     proc = subprocess.run(["bash", "-n"], input=block, text=True, capture_output=True)  # nosec B603 B607  # test: bash -n only parses a repo doc block
     assert proc.returncode == 0, proc.stderr
 
 
-def test_compose_services_exist():
-    named = {s for cmd in COMMANDS for s in _compose_services(cmd)}
+@LANGS
+def test_compose_services_exist(lang):
+    named = {s for cmd in COMMANDS[lang] for s in _compose_services(cmd)}
     assert {"api", "postgres", "redis", "keycloak", "keycloak-db"} <= named
     assert named <= SERVICES, named - SERVICES
     # "$W" stands for the worker of the active profile.
-    workers = set(re.findall(r"\bW=([\w-]+)", DOC))
+    workers = set(re.findall(r"\bW=([\w-]+)", DOCS[lang]))
     assert workers == {"worker", "worker-gpu"} and workers <= SERVICES
 
 
-def test_worker_variable_is_checked_before_use():
+@LANGS
+def test_worker_variable_is_checked_before_use(lang):
     """A block that uses "$W" aborts first while it is unset: a section opened from a
     link skips the preamble, and ``docker compose stop api ""`` stops nothing."""
-    uses = [b for b in BLOCKS if re.search(r"\$\{?W\b", b)]
+    uses = [b for b in BLOCKS[lang] if re.search(r"\$\{?W\b", b)]
     assert len(uses) >= 3
     for block in uses:
         assert re.search(r"\$\{?W\b.{0,2}", block).group().startswith("${W:?"), block
 
 
-def test_database_names_come_from_the_containers():
+@LANGS
+def test_database_names_come_from_the_containers(lang):
     """The app database commands read role and database from the postgres container
     (.env.subpath.example renames both); the bundled Keycloak's are fixed in compose."""
     env = {s: COMPOSE["services"][s]["environment"] for s in ("postgres", "keycloak-db")}
@@ -141,7 +167,7 @@ def test_database_names_come_from_the_containers():
         "keycloak-db": {"-U": {"keycloak"}, "-d": {"keycloak", "postgres"}},
     }
     seen = set()
-    for service, rest in _exec_calls():
+    for service, rest in _exec_calls(lang):
         for flag, value in re.findall(r"(-[Ud]) (\S+)", rest) if service in allowed else ():
             assert value in allowed[service][flag], (service, rest)
             seen.add((service, flag))
@@ -158,10 +184,12 @@ _STUBS = {
 }
 
 
-def _run_block(tmp_path: pathlib.Path, marker: str, *, fail: str, new: str = "new") -> str:
+def _run_block(
+    tmp_path: pathlib.Path, lang: str, marker: str, *, fail: str, new: str = "new"
+) -> str:
     """Run the block holding ``marker`` with stubbed docker/make (calls matching ``fail``
     exit 1) in a scratch checkout; return the logged docker/make/mv calls."""
-    (block,) = (b for b in BLOCKS if marker in b)
+    (block,) = (b for b in BLOCKS[lang] if marker in b)
     stubs = tmp_path / "bin"
     stubs.mkdir()
     for tool, script in _STUBS.items():
@@ -184,6 +212,7 @@ def _run_block(tmp_path: pathlib.Path, marker: str, *, fail: str, new: str = "ne
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
+@LANGS
 @pytest.mark.parametrize(
     ("marker", "fail", "never"),
     [
@@ -201,17 +230,18 @@ def _run_block(tmp_path: pathlib.Path, marker: str, *, fail: str, new: str = "ne
         ("DROP DATABASE keycloak", "pg_restore -U", "up -d"),
     ],
 )
-def test_failed_step_stops_the_chain(tmp_path, marker, fail, never):
+def test_failed_step_stops_the_chain(tmp_path, lang, marker, fail, never):
     """A pasted block runs on after a failed line, so the steps that change state are
     chained: with ``docker`` failing at one step, nothing behind it runs (no recreate
     with a password the database never got, no DROP without a stopped api and a
     readable dump, no secret swapped in after a failed kcadm call)."""
-    calls = _run_block(tmp_path, marker, fail=fail)
+    calls = _run_block(tmp_path, lang, marker, fail=fail)
     assert fail in calls  # the step was reached
     assert never not in calls, calls
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
+@LANGS
 @pytest.mark.parametrize(
     ("marker", "never"),
     [
@@ -220,63 +250,70 @@ def test_failed_step_stops_the_chain(tmp_path, marker, fail, never):
         ("secrets/app_secret_key.old", "up -d"),
     ],
 )
-def test_empty_new_secret_is_not_applied(tmp_path, marker, never):
+def test_empty_new_secret_is_not_applied(tmp_path, lang, marker, never):
     """``ALTER ROLE … PASSWORD ''`` clears the role's password; an empty file from a
     failed generator (gen-secrets.sh writes one when openssl fails) must stop the chain."""
-    calls = _run_block(tmp_path, marker, fail="-no-such-call-", new="")
+    calls = _run_block(tmp_path, lang, marker, fail="-no-such-call-", new="")
     assert "make secrets" in calls
     assert never not in calls, calls
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash not installed")
-def test_secret_key_rotation_restarts_the_worker(tmp_path):
+@LANGS
+def test_secret_key_rotation_restarts_the_worker(tmp_path, lang):
     """The worker finishes account erasures and derives their ``email_ref`` from
     ``app_secret_key``: left on the old key, it would miss the audit rows and the
     lockout filed under the new one. The rotation stops it with api and maintenance
     and recreates all three on the new key, and the table says so."""
-    calls = _run_block(tmp_path, "secrets/app_secret_key.old", fail="-no-such-call-")
+    calls = _run_block(tmp_path, lang, "secrets/app_secret_key.old", fail="-no-such-call-")
     stop = calls.index("docker compose stop api maintenance worker")
     assert stop < calls.index("mv secrets/app_secret_key")
     assert calls.rstrip().endswith("docker compose up -d --force-recreate api maintenance worker")
-    (row,) = (r for r in DOC.splitlines() if r.startswith("| `app_secret_key` |"))
+    (row,) = (r for r in DOCS[lang].splitlines() if r.startswith("| `app_secret_key` |"))
     assert row.split("|")[2].strip() == '`api maintenance "$W"`'
 
 
-def test_restore_stops_maintenance_migrates_and_replays_erasures():
+@LANGS
+def test_restore_stops_maintenance_migrates_and_replays_erasures(lang):
     """The restore keeps the maintenance service out with api and worker (its runs would
     act on a half-restored database), brings the dump to the current schema before it
     touches jobs, and repeats the deletions made since the dump before the stack starts."""
-    section = _section("Wiederherstellung")
+    section = _section(lang, RECOVERY[lang])
     assert 'docker compose stop api maintenance "${W:?' in section
-    chain = next(b for b in BLOCKS if "DROP DATABASE $POSTGRES_DB" in b)
+    chain = next(b for b in BLOCKS[lang] if "DROP DATABASE $POSTGRES_DB" in b)
     assert chain.index("docker compose run --rm migrate") < chain.index("UPDATE jobs")
     after = section[section.index("UPDATE jobs") :]
     assert after.index("make erasure-replay") < after.index("docker compose up -d")
 
 
-def test_named_secret_files_exist():
-    named = set(re.findall(r"secrets/([a-z_]+)", DOC))
+@LANGS
+def test_named_secret_files_exist(lang):
+    named = set(re.findall(r"secrets/([a-z_]+)", DOCS[lang]))
     assert named and named <= set(COMPOSE["secrets"]), named - set(COMPOSE["secrets"])
 
 
-def test_rotation_table_covers_every_secret():
-    assert _first_column_names(_section("Secrets rotieren")) == set(COMPOSE["secrets"])
+@LANGS
+def test_rotation_table_covers_every_secret(lang):
+    assert _first_column_names(_section(lang, ROTATION[lang])) == set(COMPOSE["secrets"])
 
 
-def test_volume_table_covers_every_volume():
-    assert _first_column_names(_section("Wiederherstellung")) == set(COMPOSE["volumes"])
+@LANGS
+def test_volume_table_covers_every_volume(lang):
+    assert _first_column_names(_section(lang, RECOVERY[lang])) == set(COMPOSE["volumes"])
 
 
-def test_make_targets_exist():
+@LANGS
+def test_make_targets_exist(lang):
     targets = set(re.findall(r"^([A-Za-z][\w-]*):", (REPO / "Makefile").read_text(), re.M))
-    used = set(re.findall(r"\bmake ([a-z][\w-]*)", DOC))
+    used = set(re.findall(r"\bmake ([a-z][\w-]*)", DOCS[lang]))
     assert used and used <= targets, used - targets
 
 
-def test_manage_subcommands_exist():
+@LANGS
+def test_manage_subcommands_exist(lang):
     from app.manage import main
 
-    used = set(re.findall(r"python -m app\.manage ([a-z][\w-]*)", DOC))
+    used = set(re.findall(r"python -m app\.manage ([a-z][\w-]*)", DOCS[lang]))
     assert used
     for sub in used:
         with pytest.raises(SystemExit) as exc:
@@ -284,10 +321,11 @@ def test_manage_subcommands_exist():
         assert exc.value.code == 0, sub
 
 
-def test_celery_app_and_queue_match_the_workers():
+@LANGS
+def test_celery_app_and_queue_match_the_workers(lang):
     from app.transcription.celery_app import QUEUE, celery_app
 
-    calls = re.findall(r"celery -A ([\w.]+) (?:control|inspect) (\w+)(?: (\w+))?", DOC)
+    calls = re.findall(r"celery -A ([\w.]+) (?:control|inspect) (\w+)(?: (\w+))?", DOCS[lang])
     assert {c[1] for c in calls} == {"cancel_consumer", "active", "add_consumer"}
     for path, action, arg in calls:
         module, _, attr = path.rpartition(".")
@@ -300,21 +338,23 @@ def test_celery_app_and_queue_match_the_workers():
         assert f'"-A", "{calls[0][0]}"' in text and f'"-Q", "{QUEUE}"' in text, dockerfile
 
 
-def test_session_cleanup_targets_the_session_keys():
+@LANGS
+def test_session_cleanup_targets_the_session_keys(lang):
     from app.config import Settings
     from app.security.sessions import SESSION_PREFIX, USER_INDEX_PREFIX
 
-    assert f'for p in "{SESSION_PREFIX}*" "{USER_INDEX_PREFIX}*"' in DOC
-    dbs = set(re.findall(r"redis-cli -n (\d+)", DOC))
+    assert f'for p in "{SESSION_PREFIX}*" "{USER_INDEX_PREFIX}*"' in DOCS[lang]
+    dbs = set(re.findall(r"redis-cli -n (\d+)", DOCS[lang]))
     assert dbs == {str(Settings.model_fields["redis_db_sessions"].default)}
 
 
-def test_sql_uses_existing_columns_and_job_states():
+@LANGS
+def test_sql_uses_existing_columns_and_job_states(lang):
     import app.models  # noqa: F401  (registers the tables)
     from app.db import Base
     from app.models import JobStatus
 
-    statements = re.findall(r'-c\s+(?:\\\n\s*)?"((?:SELECT|UPDATE) [^"]+)"', DOC)
+    statements = re.findall(r'-c\s+(?:\\\n\s*)?"((?:SELECT|UPDATE) [^"]+)"', DOCS[lang])
     assert len(statements) >= 4
     states = {s.value for s in JobStatus}
     for sql in statements:
@@ -331,12 +371,30 @@ def _slug(heading: str) -> str:
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
+def _runbook_links(source: pathlib.Path) -> set[tuple[pathlib.Path, str]]:
+    """(runbook, anchor) of every link into a runbook in ``source``: ``RUNBOOKS.md#…``
+    with its path resolved from ``source``, and ``](#…)`` inside a runbook itself."""
+    text = source.read_text(encoding="utf-8")
+    links = {
+        ((source.parent / f"{prefix}RUNBOOKS.md").resolve(), anchor)
+        for prefix, anchor in re.findall(r"([\w./-]*)RUNBOOKS\.md#([\w-]+)", text)
+    }
+    if source.name == "RUNBOOKS.md":
+        links |= {(source.resolve(), a) for a in re.findall(r"\]\(#([\w-]+)\)", text)}
+    return links
+
+
 def test_links_to_runbook_sections_resolve():
-    anchors = {_slug(h) for h in re.findall(r"^#+ (.+)$", DOC, re.M)}
-    sources = [DOC, *(p.read_text(encoding="utf-8") for p in (REPO / "docs").glob("*.md"))]
-    sources.append((REPO / "README.md").read_text(encoding="utf-8"))
-    links = set()
-    for text in sources:
-        links |= set(re.findall(r"RUNBOOKS\.md#([\w-]+)", text))
-    links |= set(re.findall(r"\]\(#([\w-]+)\)", DOC))
-    assert links and links <= anchors, links - anchors
+    """Each language links to the headings of its own runbook: docs/*.md and README.md
+    to the English ones, docs/de/*.md to the German ones."""
+    anchors = {
+        path.resolve(): {_slug(h) for h in re.findall(r"^#+ (.+)$", DOCS[lang], re.M)}
+        for lang, path in RUNBOOKS.items()
+    }
+    sources = {REPO / "README.md", *(p for r in RUNBOOKS.values() for p in r.parent.glob("*.md"))}
+    links = set().union(*(_runbook_links(p) for p in sources))
+    assert {path for path, _ in links} == set(anchors)  # every runbook is linked to
+    broken = {
+        (os.path.relpath(path, REPO), a) for path, a in links if a not in anchors.get(path, ())
+    }
+    assert not broken, broken

@@ -1,4 +1,4 @@
-"""The rules for suppressing a SAST finding (docs/SECURITY.md, "Statische Analyse (SAST)";
+"""The rules for suppressing a SAST finding (docs/SECURITY.md, "Static analysis (SAST)";
 CONTRIBUTING.md, "Static analysis (SAST)"): scripts/check-bandit-suppressions.py, which
 the sast job runs on a Bandit report without suppressions, and the checks that need no
 scanner."""

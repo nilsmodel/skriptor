@@ -44,7 +44,7 @@ def test_frontend_package_and_lock_carry_the_version():
 def test_compose_images_share_image_tag_defaulting_to_the_version():
     # Every self-built service, and every service reusing such an image, is tagged
     # ${IMAGE_TAG:-<version>}: a new tag per update keeps the previous images for a
-    # rollback without rebuild (docs/OPERATIONS.md, "Updates & Rollback").
+    # rollback without rebuild (docs/OPERATIONS.md, "Updates & rollback").
     # The bundled Keycloak is the exception: built from keycloak/Dockerfile without
     # image:, Compose names it after the project and a rollback rebuilds it from the
     # old checkout (same section).
