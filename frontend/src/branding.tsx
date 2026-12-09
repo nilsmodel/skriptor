@@ -48,7 +48,8 @@ function apply(b: Branding) {
     link.rel = "icon";
     document.head.appendChild(link);
   }
-  if (link.href !== href) link.href = href;
+  // Compare the attribute: the href property is the resolved absolute URL.
+  if (link.getAttribute("href") !== href) link.href = href;
 }
 
 interface BrandingState {

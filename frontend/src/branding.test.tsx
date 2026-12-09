@@ -99,6 +99,25 @@ describe("BrandingProvider", () => {
     expect(icons()[0].type).toBe("image/svg+xml");
   });
 
+  it("leaves an icon link alone that already points at the logo", async () => {
+    // index.html ships <link rel="icon" href="/logo.svg">, the default logo; the
+    // server's branding keeps it. Neither the defaults nor the server's branding
+    // may rewrite the link.
+    document.head.insertAdjacentHTML("beforeend", '<link rel="icon" href="/logo.svg" />');
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((r) => records.push(...r));
+    observer.observe(icons()[0], { attributes: true });
+    branding = async () => json({ ...ACME, logo_light: "logo.svg" });
+
+    renderProbe();
+    await waitFor(() => expect(document.title).toBe("Acme Transcribe"));
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+
+    expect(records.map((r) => r.attributeName)).toEqual([]);
+    expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/logo.svg"]);
+  });
+
   it("keeps the defaults when the branding cannot be loaded", async () => {
     branding = async () => {
       throw new TypeError("Failed to fetch");

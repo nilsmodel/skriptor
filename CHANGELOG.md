@@ -1269,6 +1269,9 @@ installation.
 
 ### Fixed
 
+- The SPA no longer rewrites the tab icon link on every branding update when
+  it already shows the logo: it compared the link's resolved absolute URL
+  with the path it builds, which never matched.
 - Long transcriptions are no longer handed out a second time while they still
   run. The Redis broker put every unacknowledged job back into the queue after
   one hour (kombu's default `visibility_timeout`), while the hard time limit
