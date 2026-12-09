@@ -1,9 +1,5 @@
 <!doctype html>
 <!--
-  PLACEHOLDER: the English text until the French translation replaces it.
-  Structure, links and language attributes are already those of the
-  French page.
-
   Skriptor project website, French version. Published on
   GitHub Pages by .github/workflows/pages.yml; scripts/build-site.sh
   assembles it in _site/ together with the screenshots (docs/img/*.png ->
@@ -23,16 +19,19 @@
   - The commands in the quick-start code block must stay exactly as in the
     README; only the comments after "#" are translated.
   - Claims come from the README and docs/ of the page's language. Nothing
-    about compliance, certification or encryption at rest (README,
-    "Privacy", "Not claimed").
+    the README rules out ("Privacy", "Not claimed"): compliance,
+    certification, encryption at rest, anonymisation, deletion beyond
+    Skriptor itself.
   - No scripts, web fonts, external images, analytics or cookies.
+  - French typography: a no-break space (U+00A0) before : ; ! ? and
+    inside « », the typographic apostrophe ’ in running text.
 -->
 <html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Skriptor: self-hosted transcription with speaker diarization</title>
-  <meta name="description" content="Skriptor is an open-source, self-hosted web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX. Multi-user, with local accounts and Keycloak single sign-on.">
+  <title>Skriptor : transcription auto-hébergée avec diarisation des locuteurs</title>
+  <meta name="description" content="Skriptor est une application web open source et auto-hébergée qui transforme l’audio et la vidéo en transcriptions au niveau du mot, avec étiquettes de locuteurs, grâce à WhisperX. Multi-utilisateur, avec comptes locaux et authentification unique Keycloak.">
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="../assets/site.css">
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -43,7 +42,7 @@
   <link rel="alternate" hreflang="x-default" href="../">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main">Aller au contenu</a>
 
   <header class="site-header">
     <div class="wrap header-inner">
@@ -59,7 +58,7 @@
         <!-- Language switcher: the current page carries aria-current="page".
              The visible code is followed by the language's own name for
              screen readers. -->
-        <ul class="lang-switch" aria-label="Language">
+        <ul class="lang-switch" aria-label="Langue">
           <li><a href="../" hreflang="en" lang="en">EN<span class="visually-hidden"> English</span></a></li>
           <li><a href="../de/" hreflang="de" lang="de">DE<span class="visually-hidden"> Deutsch</span></a></li>
           <li><a href="./" hreflang="fr" lang="fr" aria-current="page">FR<span class="visually-hidden"> Français</span></a></li>
@@ -74,21 +73,22 @@
     <section id="hero" class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-inner">
         <div class="hero-text">
-          <p class="eyebrow">Open source · Apache-2.0 · Self-hosted</p>
-          <h1 id="hero-title">Transcription with speaker diarization, on your own servers</h1>
-          <p class="lead">Skriptor is a multi-user web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX, with local accounts and Keycloak single sign-on, on hardware you run yourself.</p>
+          <p class="eyebrow">Open source · Apache-2.0 · Auto-hébergé</p>
+          <h1 id="hero-title">Transcription avec diarisation des locuteurs, sur vos propres serveurs</h1>
+          <p class="lead">Skriptor est une application web multi-utilisateur, avec comptes locaux et authentification unique Keycloak, qui transforme l’audio et la vidéo en transcriptions au niveau du mot avec étiquettes de locuteurs grâce à WhisperX, sur un matériel que vous exploitez vous-même.</p>
           <p class="cta">
-            <a class="btn btn-primary" href="#quickstart">Get started</a>
-            <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">View on GitHub</a>
+            <a class="btn btn-primary" href="#quickstart">Démarrer</a>
+            <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">Voir sur GitHub</a>
           </p>
         </div>
-        <!-- An excerpt of a TXT export, as the worker writes it. -->
+        <!-- An excerpt of a TXT export, as the worker writes it. The sample
+             stays as on the English page, marked as English text. -->
         <figure class="sample">
-          <pre class="sample-code"><code>[00:01] SPEAKER_00: Welcome back to the product podcast.
-[00:04] SPEAKER_00: Today we talk about self-hosted transcription.
-[00:07] SPEAKER_01: Thanks for having me.
-[00:09] SPEAKER_01: Let's start with the recordings themselves.</code></pre>
-          <figcaption>A transcript as plain text, with timestamps and speaker labels.</figcaption>
+          <pre class="sample-code" lang="en"><code>[00:01] SPEAKER_00: Welcome to the show.
+[00:03] SPEAKER_00: Today: self-hosting.
+[00:06] SPEAKER_01: Glad to be here.
+[00:08] SPEAKER_01: Where do we start?</code></pre>
+          <figcaption>Une transcription en texte brut, avec horodatages et étiquettes de locuteurs.</figcaption>
         </figure>
       </div>
     </section>
@@ -96,20 +96,20 @@
     <!-- 2. What it does: short, three steps. -->
     <section id="what" class="section" aria-labelledby="what-title">
       <div class="wrap">
-        <h2 id="what-title">What it does</h2>
-        <p class="intro">Skriptor is a self-hosted transcription service for teams. It wraps the WhisperX pipeline (faster-whisper, word alignment and pyannote diarization) in a FastAPI backend, a React web app and a Docker Compose stack, so that sensitive audio stays on infrastructure you control.</p>
-        <ol class="steps">
+        <h2 id="what-title">Ce que fait Skriptor</h2>
+        <p class="intro">Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
+        <ol class="steps" role="list">
           <li>
-            <h3>Upload</h3>
-            <p>Users drop an audio or video file into the browser. Large files, up to 5 GB, go straight to object storage.</p>
+            <h3>Téléverser</h3>
+            <p>Les utilisateurs déposent un fichier audio ou vidéo dans le navigateur. Par défaut, les fichiers jusqu’à 5 GB vont directement vers le stockage objet.</p>
           </li>
           <li>
-            <h3>Transcribe</h3>
-            <p>A CPU or GPU worker transcribes the recording with WhisperX, aligns each word to its timestamp and, if asked, identifies who spoke when.</p>
+            <h3>Transcrire</h3>
+            <p>Un worker CPU ou GPU transcrit l’enregistrement avec WhisperX, aligne chaque mot sur son horodatage et, sur demande, identifie qui a parlé à quel moment.</p>
           </li>
           <li>
-            <h3>Download</h3>
-            <p>The transcript is stored for download: as SRT or VTT subtitles, as plain text, TSV or JSON.</p>
+            <h3>Télécharger</h3>
+            <p>La transcription est stockée en vue de son téléchargement : en sous-titres SRT ou VTT, en texte brut, en TSV ou en JSON.</p>
           </li>
         </ol>
       </div>
@@ -118,39 +118,39 @@
     <!-- 3. Features: eight cards, each an h3 with one or two sentences. -->
     <section id="features" class="section section-alt" aria-labelledby="features-title">
       <div class="wrap">
-        <h2 id="features-title">Features</h2>
-        <ul class="cards">
+        <h2 id="features-title">Fonctionnalités</h2>
+        <ul class="cards" role="list">
           <li class="card">
-            <h3>Word-level timestamps and speakers</h3>
-            <p>WhisperX (faster-whisper) transcribes and aligns every word to its timestamp; pyannote labels who spoke when. Speaker diarization needs a Hugging Face token.</p>
+            <h3>Horodatages au mot près et locuteurs</h3>
+            <p>WhisperX (faster-whisper) transcrit chaque mot et l’aligne sur son horodatage ; pyannote indique qui a parlé à quel moment. La diarisation des locuteurs nécessite un jeton Hugging Face.</p>
           </li>
           <li class="card">
-            <h3>Five export formats</h3>
-            <p>SRT and VTT subtitles, plain text, TSV and JSON. Audio (mp3, wav, m4a, flac, ogg, opus …) and video (mp4, mov, mkv, webm …) go in; ffmpeg extracts the audio track.</p>
+            <h3>Cinq formats d’export</h3>
+            <p>Sous-titres SRT et VTT, texte brut, TSV et JSON. En entrée, de l’audio (mp3, wav, m4a, flac, ogg, opus, …) et de la vidéo (mp4, mov, mkv, webm, …) ; ffmpeg en extrait la piste audio.</p>
           </li>
           <li class="card">
-            <h3>Multi-user, with SSO and local accounts</h3>
-            <p>Local Argon2id accounts and Keycloak single sign-on (OIDC) side by side, with optional TOTP two-factor authentication. Every user sees only their own jobs; admins manage all of them.</p>
+            <h3>Multi-utilisateur, avec SSO et comptes locaux</h3>
+            <p>Comptes locaux Argon2id et authentification unique Keycloak (OIDC) côte à côte, avec une authentification à deux facteurs TOTP facultative. Chaque utilisateur ne voit que ses propres tâches ; les administrateurs les gèrent toutes.</p>
           </li>
           <li class="card">
-            <h3>Admin approval in pilot mode</h3>
-            <p>If you switch it on, new SSO accounts wait for an admin's approval and see only a waiting page until then. A required role can limit SSO sign-in further.</p>
+            <h3>Approbation par un administrateur en mode pilote</h3>
+            <p>Si vous activez le mode pilote, les nouveaux comptes SSO attendent l’approbation d’un administrateur et ne voient jusque-là qu’une page d’attente. Un rôle obligatoire peut restreindre davantage la connexion SSO.</p>
           </li>
           <li class="card">
-            <h3>Retention and self-service</h3>
-            <p>Admins set when recordings, transcripts, job records and audit entries are deleted, and see first what a run would delete. Users export their data and delete their account themselves.</p>
+            <h3>Conservation et libre-service</h3>
+            <p>Les administrateurs définissent quand les enregistrements, les transcriptions, les entrées de tâches et les entrées d’audit sont supprimés, et voient d’abord ce qu’une exécution supprimerait. Les utilisateurs exportent leurs données et suppriment eux-mêmes leur compte.</p>
           </li>
           <li class="card">
-            <h3>White-label, in three languages</h3>
-            <p>Name, organisation, logos and accent colours come from <code>BRAND_*</code> settings. The interface speaks English, German and French, in a light, dark or automatic theme.</p>
+            <h3>Marque blanche, en trois langues</h3>
+            <p>Le nom, l’organisation, les logos et les couleurs d’accent proviennent des paramètres <code>BRAND_*</code>. L’interface est disponible en anglais, en allemand et en français, avec un thème clair, sombre ou automatique.</p>
           </li>
           <li class="card">
-            <h3>CPU or NVIDIA GPU</h3>
-            <p>One Compose stack, switched by a profile: a CPU worker for development, for example on a Mac with Apple Silicon, and a CUDA worker on an NVIDIA DGX Spark or any CUDA GPU host.</p>
+            <h3>CPU ou GPU NVIDIA</h3>
+            <p>Une seule pile Compose, avec un profil pour choisir le worker : un worker CPU pour le développement, par exemple sur un Mac avec Apple Silicon, et un worker CUDA sur un NVIDIA DGX Spark ou sur tout hôte doté d’un GPU CUDA.</p>
           </li>
           <li class="card">
-            <h3>A hardened Docker Compose stack</h3>
-            <p>Automatic TLS with Caddy, network segmentation, Docker secrets and non-root app containers; <code>cap_drop: ALL</code> for every service and a read-only root filesystem for all but Keycloak; CSRF protection, rate limits and an audit log.</p>
+            <h3>Une pile Docker Compose durcie</h3>
+            <p>TLS automatique avec Caddy, segmentation du réseau, secrets Docker et conteneurs applicatifs sans root ; <code>cap_drop: ALL</code> pour chaque service et un système de fichiers racine en lecture seule pour tous les services sauf Keycloak ; protection CSRF, limitation de débit et journal d’audit.</p>
           </li>
         </ul>
       </div>
@@ -161,94 +161,96 @@
          images' own sizes, so the layout does not jump. -->
     <section id="screenshots" class="section" aria-labelledby="screenshots-title">
       <div class="wrap">
-        <h2 id="screenshots-title">Screenshots</h2>
-        <ul class="gallery">
+        <h2 id="screenshots-title">Captures d’écran</h2>
+        <ul class="gallery" role="list">
           <li>
             <figure>
-              <a href="../assets/img/dashboard.png"><img src="../assets/img/dashboard.png" width="1440" height="1510" loading="lazy" decoding="async" alt="The dashboard in the light theme: a form for a new transcription with a drop zone for the file, quality, language, speaker recognition and output formats, above a list of seven transcriptions with their status, progress, language and deletion date."></a>
-              <figcaption>Dashboard: upload and job list</figcaption>
+              <a href="../assets/img/dashboard.png"><img src="../assets/img/dashboard.png" width="1440" height="1510" loading="lazy" decoding="async" alt="Le tableau de bord dans le thème clair : un formulaire pour une nouvelle transcription, avec une zone de dépôt pour le fichier, la qualité, la langue, la reconnaissance des locuteurs et les formats de sortie, au-dessus d’une liste de sept transcriptions avec leur statut, leur progression, leur langue et leur date de suppression."></a>
+              <figcaption>Tableau de bord : téléversement et liste des tâches</figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <a href="../assets/img/job-detail.png"><img src="../assets/img/job-detail.png" width="1440" height="1280" loading="lazy" decoding="async" alt="A finished job: its settings and deletion dates, a transcript with timestamps and the speaker labels SPEAKER_00 and SPEAKER_01, and download buttons for text, SRT and VTT."></a>
-              <figcaption>Job detail: speaker-labelled transcript</figcaption>
+              <a href="../assets/img/job-detail.png"><img src="../assets/img/job-detail.png" width="1440" height="1280" loading="lazy" decoding="async" alt="Une tâche terminée : ses paramètres et ses dates de suppression, une transcription avec horodatages et les étiquettes de locuteurs SPEAKER_00 et SPEAKER_01, et des boutons de téléchargement pour le texte, SRT et VTT."></a>
+              <figcaption>Détail d’une tâche : transcription avec étiquettes de locuteurs</figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <a href="../assets/img/dashboard-dark.png"><img src="../assets/img/dashboard-dark.png" width="1440" height="1510" loading="lazy" decoding="async" alt="The same dashboard in the dark theme."></a>
-              <figcaption>Dashboard in the dark theme</figcaption>
+              <a href="../assets/img/dashboard-dark.png"><img src="../assets/img/dashboard-dark.png" width="1440" height="1510" loading="lazy" decoding="async" alt="Le même tableau de bord dans le thème sombre."></a>
+              <figcaption>Tableau de bord dans le thème sombre</figcaption>
             </figure>
           </li>
           <li>
             <figure>
-              <a href="../assets/img/admin.png"><img src="../assets/img/admin.png" width="1440" height="880" loading="lazy" decoding="async" alt="The admin area: user management with four local and SSO accounts, one of them awaiting approval with buttons to approve or reject it, and below it the switch for pilot mode."></a>
-              <figcaption>Admin: user management and approvals</figcaption>
+              <a href="../assets/img/admin.png"><img src="../assets/img/admin.png" width="1440" height="880" loading="lazy" decoding="async" alt="L’interface d’administration : la gestion des utilisateurs avec quatre comptes locaux et SSO, dont un en attente d’approbation avec des boutons pour l’approuver ou le refuser, et en dessous l’interrupteur du mode pilote."></a>
+              <figcaption>Administration : gestion des utilisateurs et approbations</figcaption>
             </figure>
           </li>
         </ul>
       </div>
     </section>
 
-    <!-- 5. Privacy by design: only what README.md, "Privacy", says. -->
+    <!-- 5. Privacy by design: only what docs/fr/README.md, "Protection des données", says. -->
     <section id="privacy" class="section section-alt" aria-labelledby="privacy-title">
       <div class="wrap">
-        <h2 id="privacy-title">Privacy by design</h2>
-        <ul class="cards cards-wide">
+        <h2 id="privacy-title">Pensé pour la protection des données</h2>
+        <ul class="cards cards-wide" role="list">
           <li class="card">
-            <h3>Your infrastructure</h3>
-            <p>Recordings and transcripts are processed and stored on your own servers; no external transcription service is used. Skriptor connects out to download models and, if you configure them, to your identity provider, mail relay, the breached-password check and for TLS certificates.</p>
+            <h3>Votre infrastructure</h3>
+            <p>Les enregistrements et les transcriptions sont traités et stockés sur vos propres serveurs ; aucun service de transcription externe n’est utilisé. Skriptor établit des connexions sortantes pour télécharger les modèles et, si vous les configurez, vers votre fournisseur d’identité, votre relais e-mail, le contrôle des mots de passe compromis et pour les certificats TLS.</p>
           </li>
           <li class="card">
-            <h3>No tracking</h3>
-            <p>No analytics, no third-party fonts or CDNs. Cookies only for the session, CSRF protection and SSO sign-in. The telemetry of the machine-learning libraries is switched off in the workers.</p>
+            <h3>Aucun pistage</h3>
+            <p>Pas d’outil d’analyse d’audience, pas de polices ni de CDN tiers. Des cookies uniquement pour la session, la protection CSRF et la connexion SSO. La télémétrie des bibliothèques d’apprentissage automatique est désactivée dans les workers.</p>
           </li>
           <li class="card">
-            <h3>Retention you configure</h3>
-            <p>Admins decide when recordings, transcripts, job records and audit entries are deleted. With retention active, a recording is deleted as soon as its job ends, and users see when their transcripts go.</p>
+            <h3>Une conservation que vous configurez</h3>
+            <p>Les administrateurs décident quand les enregistrements, les transcriptions, les entrées de tâches et les entrées d’audit sont supprimés. Lorsque la conservation est active, un enregistrement est supprimé dès que sa tâche se termine, et les utilisateurs voient quand leurs transcriptions seront supprimées.</p>
           </li>
           <li class="card">
-            <h3>Self-service export and deletion</h3>
-            <p>Users download their data as JSON together with their transcripts, and delete their account with all its jobs and files.</p>
+            <h3>Export et suppression en libre-service</h3>
+            <p>Les utilisateurs téléchargent leurs données au format JSON avec leurs transcriptions, et suppriment leur compte avec toutes ses tâches et tous ses fichiers.</p>
           </li>
           <li class="card">
-            <h3>Minimal logs</h3>
-            <p>With retention active, IP addresses in the audit log are removed after a period you set; e-mail addresses appear there only as a pseudonymous reference. Diarization stores speaker labels, no speaker embeddings.</p>
+            <h3>Journaux minimaux</h3>
+            <p>Lorsque la conservation est active, les adresses IP du journal d’audit sont supprimées après une durée que vous fixez ; les adresses e-mail n’y figurent que sous forme de référence pseudonyme. La diarisation stocke des étiquettes de locuteurs, pas d’embeddings de locuteurs.</p>
           </li>
         </ul>
-        <p class="note">Skriptor helps operators with data minimisation, storage limitation and the rights of data subjects; the legal responsibility stays with the operator. It claims no compliance or certification and no encryption at rest (only TOTP secrets and backups are encrypted). The <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">privacy guide</a> has the data map, the residual copies and a checklist of operator duties.</p>
+        <p class="note">Skriptor aide les exploitants en matière de minimisation des données, de limitation de la conservation et de droits des personnes concernées ; la responsabilité juridique reste celle de l’exploitant. Il ne revendique ni conformité ni certification, ni chiffrement au repos (seuls les secrets TOTP et les sauvegardes sont chiffrés), ni anonymisation (les entrées d’audit des comptes supprimés sont pseudonymisées), ni suppression au-delà de Skriptor lui-même (sauvegardes jusqu’à leur rotation, fournisseur d’identité, boîtes aux lettres, journaux des conteneurs). Le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">guide de protection des données</a> contient la cartographie des données, les copies résiduelles et une liste de contrôle des obligations de l’exploitant.</p>
       </div>
     </section>
 
     <!-- 6. Quick start: the commands of README.md, "Quick start"; a test
-         keeps them identical (comments may be translated). -->
+         keeps them identical (comments may be translated; these are the
+         ones of docs/fr/README.md). -->
     <section id="quickstart" class="section" aria-labelledby="quickstart-title">
       <div class="wrap">
-        <h2 id="quickstart-title">Quick start</h2>
+        <h2 id="quickstart-title">Démarrage rapide</h2>
         <div class="quickstart">
           <div class="requirements">
-            <h3>Requirements</h3>
+            <h3>Prérequis</h3>
             <ul>
-              <li><strong>Docker Desktop</strong> for the local stack, which runs on macOS with the CPU worker.</li>
-              <li>For speaker diarization: a Hugging Face read token, after accepting the conditions of the pyannote models once.</li>
-              <li>For production on an NVIDIA DGX Spark or another CUDA GPU host: the <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">GPU guide</a> and the <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">operations guide</a>.</li>
+              <li><strong>Docker Desktop</strong> pour la pile locale, qui fonctionne sous macOS avec le worker CPU.</li>
+              <li><strong>git</strong> et <strong>make</strong> ; <code>make secrets</code> a aussi besoin d’<strong>openssl</strong>.</li>
+              <li>Pour la diarisation des locuteurs : un jeton de lecture Hugging Face, après avoir accepté une fois pour toutes les conditions d’utilisation des modèles pyannote.</li>
+              <li>Pour la production sur un NVIDIA DGX Spark ou un autre hôte doté d’un GPU CUDA : le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">guide GPU</a> et le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">guide d’exploitation</a>.</li>
             </ul>
           </div>
-          <ol class="howto">
+          <ol class="howto" role="list">
             <li>
-              <h3>Get the code</h3>
-              <p>Clone the repository with <code>git clone https://github.com/nilsmodel/skriptor.git</code> and change into its folder.</p>
+              <h3>Récupérer le code</h3>
+              <p>Clonez le dépôt avec <code>git clone https://github.com/nilsmodel/skriptor.git</code> et placez-vous dans son dossier.</p>
             </li>
             <li>
-              <h3>Start the stack</h3>
-              <pre class="code"><code>make secrets       # generate strong local secrets into ./secrets/ (also run by `make up`)
-make up            # create .env from .env.example, build &amp; start the stack
-make trust-ca      # (macOS, once) trust Caddy's dev root CA so *.localhost has no TLS warning</code></pre>
+              <h3>Démarrer la pile</h3>
+              <pre class="code"><code>make secrets       # générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)
+make up            # créer .env à partir de .env.example, construire et démarrer la pile
+make trust-ca      # (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</code></pre>
             </li>
             <li>
-              <h3>Sign in</h3>
-              <p>Open <code>https://app.localhost</code> and sign in as the local admin: the e-mail address is in <code>.env</code>, the password in <code>secrets/bootstrap_admin_password</code>. You set a new password at the first sign-in.</p>
+              <h3>Se connecter</h3>
+              <p>Ouvrez <code>https://app.localhost</code> et connectez-vous en tant qu’administrateur local : l’adresse e-mail se trouve dans <code>.env</code>, le mot de passe dans <code>secrets/bootstrap_admin_password</code>. Vous définissez un nouveau mot de passe lors de la première connexion.</p>
             </li>
           </ol>
         </div>
@@ -259,34 +261,34 @@ make trust-ca      # (macOS, once) trust Caddy's dev root CA so *.localhost has 
     <section id="docs" class="section section-alt" aria-labelledby="docs-title">
       <div class="wrap">
         <h2 id="docs-title">Documentation</h2>
-        <ul class="cards docs">
+        <ul class="cards docs" role="list">
           <li class="card">
-            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/README.md">Overview</a></h3>
-            <p>Features, configuration, deployment modes and the testing setup at a glance.</p>
+            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/README.md">Vue d’ensemble</a></h3>
+            <p>Fonctionnalités, configuration, modes de déploiement et tests en un coup d’œil.</p>
           </li>
           <li class="card">
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/ARCHITECTURE.md">Architecture</a></h3>
-            <p>The services and networks, the sign-in design, the data model and the pipeline stages.</p>
+            <p>Les services et les réseaux, la conception de l’authentification, le modèle de données et les étapes de la chaîne de traitement.</p>
           </li>
           <li class="card">
-            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">Operations</a></h3>
-            <p>Production Keycloak, TLS domains, backups, image pinning, updates and the way back.</p>
+            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">Exploitation</a></h3>
+            <p>Keycloak de production, domaines TLS, sauvegardes, épinglage des images, mises à jour et retour arrière.</p>
           </li>
           <li class="card">
-            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/RUNBOOKS.md">Runbooks</a></h3>
-            <p>Step by step: draining the worker, rotating secrets, restoring and operating limits.</p>
+            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/RUNBOOKS.md">Procédures d’exploitation</a></h3>
+            <p>Étape par étape : drainer le worker, rotation des secrets, restauration et limites d’exploitation.</p>
           </li>
           <li class="card">
-            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/SECURITY.md">Security</a></h3>
-            <p>The security controls, the known limitations and the history of the reviews.</p>
+            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/SECURITY.md">Sécurité</a></h3>
+            <p>Les mesures de sécurité, les limitations connues et l’historique des revues.</p>
           </li>
           <li class="card">
-            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">Privacy</a></h3>
-            <p>The data map, residual copies, technical and organisational measures and the operator's checklist.</p>
+            <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">Protection des données</a></h3>
+            <p>La cartographie des données, les copies résiduelles, les mesures techniques et organisationnelles et la liste de contrôle de l’exploitant.</p>
           </li>
           <li class="card">
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">GPU</a></h3>
-            <p>How the CUDA worker runs on the NVIDIA DGX Spark, and how to tune it.</p>
+            <p>Comment le worker CUDA fonctionne sur le NVIDIA DGX Spark, et comment le régler.</p>
           </li>
         </ul>
       </div>
@@ -295,11 +297,11 @@ make trust-ca      # (macOS, once) trust Caddy's dev root CA so *.localhost has 
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Skriptor is open source under the <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE">Apache License 2.0</a>. Copyright 2026 Skriptor contributors.</p>
-      <p>What changed: <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md">changelog</a> and <a href="https://github.com/nilsmodel/skriptor/releases">releases</a>.</p>
-      <p>Found a vulnerability? Please report it privately through GitHub's <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">private vulnerability reporting</a>, as the <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md">security policy</a> describes.</p>
-      <p>Built on <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> and many other open-source projects; see the <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md">credits</a>.</p>
-      <p>This page loads no scripts, web fonts or trackers.</p>
+      <p>Skriptor est un logiciel open source distribué sous la <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE" hreflang="en">licence Apache 2.0</a>. Copyright 2026 <span lang="en">Skriptor contributors</span>.</p>
+      <p>Ce qui a changé : le <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md" hreflang="en">journal des modifications</a> et les <a href="https://github.com/nilsmodel/skriptor/tags">versions étiquetées</a>. La licence, le journal des modifications, la politique de sécurité et les crédits n’existent qu’en anglais.</p>
+      <p>Vous avez trouvé une vulnérabilité ? Merci de la signaler de manière confidentielle via le <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">signalement privé des vulnérabilités</a> de GitHub, comme le décrit la <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md" hreflang="en">politique de sécurité</a>.</p>
+      <p>Skriptor s’appuie sur <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> et de nombreux autres projets open source ; voir les <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md" hreflang="en">crédits</a>.</p>
+      <p>Cette page ne charge ni script, ni police web, ni traceur.</p>
     </div>
   </footer>
 </body>
