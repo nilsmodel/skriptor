@@ -7,11 +7,6 @@ const el = (tag, props) => Object.assign(d.createElement(tag), props);
 let layer, raf, first = 1;
 
 // 1. The alignment pass: the h1's words, measured in place, marked on a layer.
-const mark = (c, x, y) => {
-  const e = layer.appendChild(el('i', { className: c }));
-  Object.assign(e.style, { left: x + 'px', top: y + 'px' });
-  return e;
-};
 const align = (play) => {
   layer.textContent = '';
   const f = parseFloat(getComputedStyle(h1).fontSize), o = layer.getBoundingClientRect(),
@@ -31,19 +26,19 @@ const align = (play) => {
         else if (q.width > 1) qs.push(q);
       }
       for (const q of qs) {
-        // Corners in the gap under the descenders, drawn as the cursor
-        // leaves; it stays 60 ms + 22 ms a letter.
         const x = q.left - o.left, y = q.bottom - o.top - .05 * f;
-        const c = [mark('ap-c', x - .03 * f, y - .035 * f), mark('ap-c ap-r', q.right - o.left - .11 * f, y - .035 * f)];
-        if (!play) continue;
-        at.push(t += 60 + 22 * m[0].length / qs.length);
-        k.push(`translate(${x - .06 * f}px,${y}px) scaleX(${(q.width + .12 * f) / 100})`);
-        for (const e of c) e.animate([{ transform: 'scale(0)' }, {}], { duration: 420, delay: t, easing: OUT, fill: 'backwards' });
+        if (play) at.push(t += 60 + 22 * m[0].length / qs.length), k.push(`translate(${x - .06 * f}px,${y}px) scaleX(${(q.width + .12 * f) / 100})`);
+        // Corners between the descenders and the next line's ascenders.
+        for (const [c, cx] of [['ap-c', x - .03 * f], ['ap-c ap-r', x + q.width - .11 * f]]) {
+          const e = layer.appendChild(el('i', { className: c }));
+          Object.assign(e.style, { left: cx + 'px', top: y - .021 * f + 'px' });
+          if (play) e.animate([{ transform: 'scale(0)' }, {}], { duration: 420, delay: t, easing: OUT, fill: 'backwards' });
+        }
       }
     }
   }
   if (!t) return;
-  // The cursor, box and rule: n + 2 keyframes, in on the first word, out on the last.
+  // The cursor and its rule: n + 2 keyframes.
   const T = t + 300, offset = [0, ...at.map((v) => v / T), 1];
   for (const [c, dy] of [['ap-box', 1.04 * f], ['ap-rule', 1]]) {
     const e = el('i', { className: c }), tf = k.map((v) => `translateY(-${dy}px) ${v}`);

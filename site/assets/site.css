@@ -727,10 +727,12 @@ h1 em {
   display: block;
 }
 
-/* Between the descenders (.215em) and the next line's ascenders (.312em). */
+/* In the channel between the descenders (down to .216em under the
+   baseline, the italic "y" included) and the next line's ascenders (from
+   .312em): .239em to .289em, so a corner keeps .023em clear of both. */
 .ap-c {
   width: 0.14em;
-  height: 0.075em;
+  height: 0.05em;
   border: 0 solid var(--mark);
   border-bottom-width: 1.5px;
   border-left-width: 1.5px;
