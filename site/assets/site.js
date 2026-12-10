@@ -14,7 +14,7 @@ const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'
  once=(t,f)=>(cbs.set(t,f),io.observe(t)),
  ro=new ResizeObserver(()=>first?first=0:redo()),
  pre=$('pre[data-copy]'),L=el('div','ap',{ariaHidden:'true'});
-let raf,tm,first=1,spec,done,hand=()=>{};
+let raf,tm,first=1,spec,ty,done,hand=()=>{};
 
 // 1. The alignment pass: the h1's words, measured in place, marked on a layer. The box grows
 // into the first word and hops to the last within 1.65 s; returns when it gets there.
@@ -48,7 +48,7 @@ const align=play=>{
  }
  return t;
 };
-const redo=()=>{cancelAnimationFrame(raf);raf=rf(()=>(done&&align(),spec?.()))};
+const redo=()=>{cancelAnimationFrame(raf);raf=rf(()=>(done&&align(),spec?.(),ty?.()))};
 if(h1){
  h1.after(L);ro.observe(h1);ro.observe(L);
  void h1.offsetWidth; // lay out, so the fonts load
@@ -73,7 +73,7 @@ if(pre&&cb){
 }
 
 // 4. The voice lane: the excerpt at 1:4 from the hand-off, each line on its stamp; then the
-// pointer scrubs it. S: from, to, speaker (ink), syllables. The same picture on every load.
+// pointer scrubs it. S: from, to, ink, syllables (a fixed model).
 const fig=$('.sample'),lns=$$('.ln');
 if(fig&&lns[0]){
  const cv=el('canvas','spec',{ariaHidden:'true'}),x=cv.getContext('2d'),S=[[1,2.6,2,5],[3,5,2,5],[6,7.4,1,4],[8,9.6,1,4]],
@@ -136,6 +136,24 @@ if(fig&&lns[0]){
   };
   cv.onpointerleave=()=>{P=-1;mark();wake()};
  }
+}
+
+// 5. Typing: slab-coloured covers step off once in view; the text stays whole underneath.
+if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
+ const T=pre.appendChild(el('span','ty',{ariaHidden:'true'})),o=bb(T),g=d.createRange(),all=[],w=pre.clientWidth,
+  cover=r=>at(T.appendChild(el('i','')),r.left-o.left,r.top-o.top-1,o.right-r.left,r.height+2);
+ let t=450;
+ for(const l of pre.querySelectorAll('.cl')){
+  const n=l.firstChild,m=n.data.match(/\S.*?(?=\s*$)/),N=m[0].length;
+  g.setStart(n,m.index);g.setEnd(n,m.index+N);
+  const q=bb(g);
+  all.push([cover(q),{transform:['none',`translateX(${q.width}px)`]},{duration:N*25,delay:t,easing:`steps(${N})`,fill:'both'}]);
+  t+=N*25;
+  for(const r of l.lastChild.getClientRects())cover(r);
+ }
+ // stale at a new width
+ ty=()=>pre.clientWidth!=w&&T.remove();
+ once(pre,()=>{for(const[e,k,o]of all)e.animate(k,o);T.animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'forwards'}).finished.then(()=>T.remove())});
 }
 
 still.onchange=()=>{fin(d);for(const e of $$('.rv'))e.classList.add('in');spec?.()};

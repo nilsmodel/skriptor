@@ -2,8 +2,8 @@
 
 Three pages, English (the default) at site/index.html and the German and French ones in
 site/de/ and site/fr/, share one stylesheet, one small script (assets/site.js: the alignment
-pass of the headline, the voice lane of the sample, reveals and a copy button; each page is
-complete without it) and the two
+pass of the headline, the voice lane of the sample, reveals, the typed quick-start commands and a
+copy button; each page is complete without it) and the two
 Instrument Serif files in assets/fonts/. scripts/build-site.sh assembles them with the
 screenshots (docs/img/*.png) and the logos (frontend/public/logo*.svg), so these tests check the
 assembled site: the pages have the same sections in the same order, language attributes and the
@@ -781,10 +781,10 @@ def test_without_the_script_nothing_is_hidden():
     # Text only for screen readers; the hover fill of the primary button and the hover rule of
     # the documentation rows, drawn to nothing until hovered; the voice lane, which the script
     # draws, outside the screens it is made for; the playhead, which only scroll-driven motion
-    # shows; the alignment cursor and its rule, unseen until the script moves them; the
-    # decoration (the script's layers, the playhead, the speaker bars, the ruler and the
-    # documentation's corners) in forced colours, and the script's layers, the playhead and
-    # the speaker bars in print.
+    # shows; the alignment cursor and its rule, unseen until the script moves them; the typing
+    # covers under reduced motion; the decoration (the script's layers, the playhead, the
+    # speaker bars, the covers, the wordmark's echo, the ruler and the documentation's corners)
+    # in forced colours, and all but the last two in print.
     assert hidden == [
         ".visually-hidden",
         ".btn-primary::before",
@@ -792,10 +792,11 @@ def test_without_the_script_nothing_is_hidden():
         ".playhead",
         ".ap-box",
         ".ap-rule",
+        ".ty",
         ".doclist h3 a::before",
-        ".ap, .spec, .playhead, .ledger li::after, .hero-grid::after, .doclist h3::before,"
-        " .doclist h3::after",
-        ".ap, .spec, .playhead, .ledger li::after",
+        ".ap, .spec, .playhead, .ledger li::after, .ty, .wordmark::before, .hero-grid::after,"
+        " .doclist h3::before, .doclist h3::after",
+        ".ap, .spec, .playhead, .ledger li::after, .ty, .wordmark::before",
     ]
     moving = [
         (name, value, rule.inside("@media (prefers-reduced-motion: reduce)"))
