@@ -5,7 +5,8 @@ site/de/ and site/fr/, share one stylesheet and the two Instrument Serif files i
 and no script. scripts/build-site.sh assembles them with the screenshots (docs/img/*.png) and the
 logos (frontend/public/logo*.svg), so these tests check the assembled site: the pages have the
 same sections in the same order, language attributes and the language switcher are right, every
-image has an alt text and its size, every relative link resolves, nothing is loaded from outside the site (the stylesheet loads only the two font
+image has an alt text and its size and every screenshot's title bar states both, every relative
+link resolves, nothing is loaded from outside the site (the stylesheet loads only the two font
 files, which the pages preload), the quick start shows the README's commands, and every link to
 the documentation names a file in the page's language.
 """
@@ -364,6 +365,24 @@ def test_images_have_alt_text_size_and_lazy_loading(built, pages, lang):
     assert [posixpath.basename(i.attrs["src"]) for i in gallery] == SCREENSHOTS
     alts = [i.attrs["alt"] for i in gallery]
     assert len(set(alts)) == len(alts)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_screenshot_title_bars_state_the_file_and_its_size(built, pages, lang):
+    figures = list(_section(pages[lang], "screenshots").iter("figure"))
+    assert len(figures) == len(SCREENSHOTS)
+    for figure in figures:
+        path, _ = _resolve(built, PAGES[lang], _one(figure, "img").attrs["src"])
+        assert path is not None
+        width, height = _png_size(path)
+        assert figure.attrs.get("data-bar") == f"{path.name} · {width} × {height}"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_h1_is_text_and_one_em(pages, lang):
+    # The claim is its one <em>; the alignment pass measures the text where it stands.
+    h1 = _one(pages[lang], "h1")
+    assert [child.tag for child in h1.children if isinstance(child, Node)] == ["em"]
 
 
 # ---- Links and resources ------------------------------------------------------------------

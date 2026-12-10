@@ -7,9 +7,11 @@
 
   For translators (site/de/index.html, site/fr/index.html):
   - Translate the text, the alt texts, the aria-label values and the
-    <title> and <meta name="description">. Keep every id, class, href
-    target and the order of the sections: backend/tests/test_site.py
+    <title> and <meta name="description">. Keep every id, class, data-bar,
+    href target and the order of the sections: backend/tests/test_site.py
     compares the three pages.
+  - The h1 keeps its one <em> (the claim, set on a line of its own); a
+    long word may get a &shy; where it is allowed to break.
   - Paths are relative to the page: the translated pages live one folder
     down and use "../assets/...".
   - Links to the guides go to the GitHub-rendered file in the page's
@@ -50,59 +52,59 @@
   <a class="skip-link" href="#main">Aller au contenu</a>
 
   <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="./">
-        <picture>
-          <source srcset="../assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
-          <img src="../assets/logo.svg" alt="Skriptor" width="32" height="32">
-        </picture>
-        <!-- The logo's alt text already names the link. -->
-        <span class="brand-name" aria-hidden="true">Skriptor</span>
-      </a>
-      <nav class="header-nav" aria-label="Site">
-        <!-- Language switcher: the current page carries aria-current="page".
-             The visible code is followed by the language's own name for
-             screen readers. -->
-        <ul class="lang-switch" aria-label="Langue">
-          <li><a href="../" hreflang="en" lang="en">EN<span class="visually-hidden"> English</span></a></li>
-          <li><a href="../de/" hreflang="de" lang="de">DE<span class="visually-hidden"> Deutsch</span></a></li>
-          <li><a href="./" hreflang="fr" lang="fr" aria-current="page">FR<span class="visually-hidden"> Français</span></a></li>
-        </ul>
-        <a class="btn btn-quiet" href="https://github.com/nilsmodel/skriptor">GitHub</a>
-      </nav>
+    <div class="grid">
+      <div class="bar">
+        <a class="brand" href="./">
+          <picture>
+            <source srcset="../assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+            <img src="../assets/logo.svg" alt="Skriptor" width="32" height="32">
+          </picture>
+          <!-- The logo's alt text already names the link. -->
+          <span class="brand-name" aria-hidden="true">Skriptor</span>
+        </a>
+        <nav class="header-nav" aria-label="Site">
+          <!-- Language switcher: the current page carries aria-current="page".
+               The visible code is followed by the language's own name for
+               screen readers. -->
+          <ul class="lang-switch" aria-label="Langue">
+            <li><a href="../" hreflang="en" lang="en">EN<span class="visually-hidden"> English</span></a></li>
+            <li><a href="../de/" hreflang="de" lang="de">DE<span class="visually-hidden"> Deutsch</span></a></li>
+            <li><a href="./" hreflang="fr" lang="fr" aria-current="page">FR<span class="visually-hidden"> Français</span></a></li>
+          </ul>
+          <a class="out" href="https://github.com/nilsmodel/skriptor">GitHub</a>
+        </nav>
+      </div>
     </div>
   </header>
 
   <main id="main">
     <!-- 1. Hero: the one h1 of the page, the pitch and two calls to action. -->
     <section id="hero" class="hero" aria-labelledby="hero-title">
-      <div class="wrap hero-inner">
-        <div class="hero-text">
-          <p class="eyebrow">Open source · Apache-2.0 · Auto-hébergé</p>
-          <h1 id="hero-title">Transcription avec diarisation des locuteurs, sur vos propres serveurs</h1>
-          <p class="lead">Skriptor est une application web multi-utilisateur, avec comptes locaux et authentification unique Keycloak, qui transforme l’audio et la vidéo en transcriptions au niveau du mot avec étiquettes de locuteurs grâce à WhisperX, sur un matériel que vous exploitez vous-même.</p>
-          <p class="cta">
-            <a class="btn btn-primary" href="#quickstart">Démarrer</a>
-            <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">Voir sur GitHub</a>
-          </p>
-        </div>
+      <div class="grid hero-grid">
+        <p class="eyebrow"><span>Open source</span> · <span>Apache-2.0</span> · <span>Auto-hébergé</span></p>
+        <h1 id="hero-title">Transcription avec diarisation des locuteurs, <em>sur vos propres serveurs</em></h1>
+        <p class="lead">Skriptor est une application web multi-utilisateur, avec comptes locaux et authentification unique Keycloak, qui transforme l’audio et la vidéo en transcriptions au niveau du mot avec étiquettes de locuteurs grâce à WhisperX, sur un matériel que vous exploitez vous-même.</p>
+        <p class="cta">
+          <a class="btn btn-primary" href="#quickstart">Démarrer</a>
+          <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">Voir sur GitHub</a>
+        </p>
         <!-- An excerpt of a TXT export, as the worker writes it. The sample
              stays as on the English page, marked as English text. -->
         <figure class="sample">
-          <pre class="sample-code" lang="en"><code>[00:01] SPEAKER_00: Welcome to the show.
-[00:03] SPEAKER_00: Today: self-hosting.
-[00:06] SPEAKER_01: Glad to be here.
-[00:08] SPEAKER_01: Where do we start?</code></pre>
+          <pre class="sample-code" lang="en"><code><span class="ln"><span class="tc">[00:01]</span> <span class="s0">SPEAKER_00:</span> Welcome to the show.
+</span><span class="ln"><span class="tc">[00:03]</span> <span class="s0">SPEAKER_00:</span> Today: self-hosting.
+</span><span class="ln"><span class="tc">[00:06]</span> <span class="s1">SPEAKER_01:</span> Glad to be here.
+</span><span class="ln"><span class="tc">[00:08]</span> <span class="s1">SPEAKER_01:</span> Where do we start?</span></code></pre>
           <figcaption>Une transcription en texte brut, avec horodatages et étiquettes de locuteurs.</figcaption>
         </figure>
       </div>
     </section>
 
     <!-- 2. What it does: short, three steps. -->
-    <section id="what" class="section" aria-labelledby="what-title">
-      <div class="wrap">
+    <section id="what" class="sec sparse" aria-labelledby="what-title">
+      <div class="grid">
         <h2 id="what-title">Ce que fait Skriptor</h2>
-        <p class="intro">Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
+        <p class="standfirst">Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
         <ol class="steps" role="list">
           <li>
             <h3>Téléverser</h3>
@@ -120,40 +122,41 @@
       </div>
     </section>
 
-    <!-- 3. Features: eight cards, each an h3 with one or two sentences. -->
-    <section id="features" class="section section-alt" aria-labelledby="features-title">
-      <div class="wrap">
+    <!-- 3. Features: a ledger of eight rows, each an h3 with one or two
+         sentences. -->
+    <section id="features" class="sec dense" aria-labelledby="features-title">
+      <div class="grid">
         <h2 id="features-title">Fonctionnalités</h2>
-        <ul class="cards" role="list">
-          <li class="card">
+        <ul class="ledger" role="list">
+          <li>
             <h3>Horodatages au mot près et locuteurs</h3>
             <p>WhisperX (faster-whisper) transcrit chaque mot et l’aligne sur son horodatage ; pyannote indique qui a parlé à quel moment. La diarisation des locuteurs nécessite un jeton Hugging Face.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Cinq formats d’export</h3>
             <p>Sous-titres SRT et VTT, texte brut, TSV et JSON. En entrée, de l’audio (mp3, wav, m4a, flac, ogg, opus, …) et de la vidéo (mp4, mov, mkv, webm, …) ; ffmpeg en extrait la piste audio.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Multi-utilisateur, avec SSO et comptes locaux</h3>
             <p>Comptes locaux Argon2id et authentification unique Keycloak (OIDC) côte à côte, avec une authentification à deux facteurs TOTP facultative. Chaque utilisateur ne voit que ses propres tâches ; les administrateurs les gèrent toutes.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Approbation par un administrateur en mode pilote</h3>
             <p>Si vous activez le mode pilote, les nouveaux comptes SSO attendent l’approbation d’un administrateur et ne voient jusque-là qu’une page d’attente. Un rôle obligatoire peut restreindre davantage la connexion SSO.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Conservation et libre-service</h3>
             <p>Les administrateurs définissent quand les enregistrements, les transcriptions, les entrées de tâches et les entrées d’audit sont supprimés, et voient d’abord ce qu’une exécution supprimerait. Les utilisateurs exportent leurs données et suppriment eux-mêmes leur compte.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Marque blanche, en trois langues</h3>
             <p>Le nom, l’organisation, les logos et les couleurs d’accent proviennent des paramètres <code>BRAND_*</code>. L’interface est disponible en anglais, en allemand et en français, avec un thème clair, sombre ou automatique.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>CPU ou GPU NVIDIA</h3>
             <p>Une seule pile Compose, avec un profil pour choisir le worker : un worker CPU pour le développement, par exemple sur un Mac avec Apple Silicon, et un worker CUDA sur un NVIDIA DGX Spark ou sur tout hôte doté d’un GPU CUDA.</p>
           </li>
-          <li class="card">
+          <li>
             <h3>Une pile Docker Compose durcie</h3>
             <p>TLS automatique avec Caddy, segmentation du réseau, secrets Docker et conteneurs applicatifs sans root ; <code>cap_drop: ALL</code> pour chaque service et un système de fichiers racine en lecture seule pour tous les services sauf Keycloak ; protection CSRF, limitation de débit et journal d’audit.</p>
           </li>
@@ -163,31 +166,32 @@
 
     <!-- 4. Screenshots: each opens the full-size image. Only the first image
          of the page (the logo) loads eagerly; width and height are the
-         images' own sizes, so the layout does not jump. -->
-    <section id="screenshots" class="section" aria-labelledby="screenshots-title">
-      <div class="wrap">
+         images' own sizes, so the layout does not jump. data-bar is the
+         title bar of each frame: the file's name and its size in pixels. -->
+    <section id="screenshots" class="sec sparse" aria-labelledby="screenshots-title">
+      <div class="grid">
         <h2 id="screenshots-title">Captures d’écran</h2>
         <ul class="gallery" role="list">
           <li>
-            <figure>
+            <figure data-bar="dashboard.png · 1440 × 1510">
               <a href="../assets/img/dashboard.png"><img src="../assets/img/dashboard.png" width="1440" height="1510" loading="lazy" decoding="async" alt="Le tableau de bord dans le thème clair : un formulaire pour une nouvelle transcription, avec une zone de dépôt pour le fichier, la qualité, la langue, la reconnaissance des locuteurs et les formats de sortie, au-dessus d’une liste de sept transcriptions avec leur statut, leur progression, leur langue et leur date de suppression."></a>
               <figcaption>Tableau de bord : téléversement et liste des tâches</figcaption>
             </figure>
           </li>
           <li>
-            <figure>
+            <figure data-bar="job-detail.png · 1440 × 1280">
               <a href="../assets/img/job-detail.png"><img src="../assets/img/job-detail.png" width="1440" height="1280" loading="lazy" decoding="async" alt="Une tâche terminée : ses paramètres et ses dates de suppression, une transcription avec horodatages et les étiquettes de locuteurs SPEAKER_00 et SPEAKER_01, et des boutons de téléchargement pour le texte, SRT et VTT."></a>
               <figcaption>Détail d’une tâche : transcription avec étiquettes de locuteurs</figcaption>
             </figure>
           </li>
           <li>
-            <figure>
+            <figure data-bar="dashboard-dark.png · 1440 × 1510">
               <a href="../assets/img/dashboard-dark.png"><img src="../assets/img/dashboard-dark.png" width="1440" height="1510" loading="lazy" decoding="async" alt="Le même tableau de bord dans le thème sombre."></a>
               <figcaption>Tableau de bord dans le thème sombre</figcaption>
             </figure>
           </li>
           <li>
-            <figure>
+            <figure data-bar="admin.png · 1440 × 880">
               <a href="../assets/img/admin.png"><img src="../assets/img/admin.png" width="1440" height="880" loading="lazy" decoding="async" alt="L’interface d’administration : la gestion des utilisateurs avec quatre comptes locaux et SSO, dont un en attente d’approbation avec des boutons pour l’approuver ou le refuser, et en dessous l’interrupteur du mode pilote."></a>
               <figcaption>Administration : gestion des utilisateurs et approbations</figcaption>
             </figure>
@@ -196,32 +200,38 @@
       </div>
     </section>
 
-    <!-- 5. Privacy by design: only what docs/fr/README.md, "Protection des données", says. -->
-    <section id="privacy" class="section section-alt" aria-labelledby="privacy-title">
-      <div class="wrap">
-        <h2 id="privacy-title">Pensé pour la protection des données</h2>
-        <ul class="cards cards-wide" role="list">
-          <li class="card">
-            <h3>Votre infrastructure</h3>
-            <p>Les enregistrements et les transcriptions sont traités et stockés sur vos propres serveurs ; aucun service de transcription externe n’est utilisé. Skriptor établit des connexions sortantes pour télécharger les modèles et, si vous les configurez, vers votre fournisseur d’identité, votre relais e-mail, le contrôle des mots de passe compromis et pour les certificats TLS.</p>
-          </li>
-          <li class="card">
-            <h3>Aucun pistage</h3>
-            <p>Pas d’outil d’analyse d’audience, pas de polices ni de CDN tiers. Des cookies uniquement pour la session, la protection CSRF et la connexion SSO. La télémétrie des bibliothèques d’apprentissage automatique est désactivée dans les workers.</p>
-          </li>
-          <li class="card">
-            <h3>Une conservation que vous configurez</h3>
-            <p>Les administrateurs décident quand les enregistrements, les transcriptions, les entrées de tâches et les entrées d’audit sont supprimés. Lorsque la conservation est active, un enregistrement est supprimé dès que sa tâche se termine, et les utilisateurs voient quand leurs transcriptions seront supprimées.</p>
-          </li>
-          <li class="card">
-            <h3>Export et suppression en libre-service</h3>
-            <p>Les utilisateurs téléchargent leurs données au format JSON avec leurs transcriptions, et suppriment leur compte avec toutes ses tâches et tous ses fichiers.</p>
-          </li>
-          <li class="card">
-            <h3>Journaux minimaux</h3>
-            <p>Lorsque la conservation est active, les adresses IP du journal d’audit sont supprimées après une durée que vous fixez ; les adresses e-mail n’y figurent que sous forme de référence pseudonyme. La diarisation stocke des étiquettes de locuteurs, pas d’embeddings de locuteurs.</p>
-          </li>
-        </ul>
+    <!-- 5. Privacy by design: only what docs/fr/README.md, "Protection des données", says.
+         The five points are drawn as the rooms of a floor plan; the note
+         on what Skriptor does not claim stands outside it. -->
+    <section id="privacy" class="sec peak" aria-labelledby="privacy-title">
+      <div class="chapter">
+        <div class="grid">
+          <h2 id="privacy-title">Pensé pour la protection des données</h2>
+          <ul class="plan" role="list">
+            <li>
+              <h3>Votre infrastructure</h3>
+              <p>Les enregistrements et les transcriptions sont traités et stockés sur vos propres serveurs ; aucun service de transcription externe n’est utilisé. Skriptor établit des connexions sortantes pour télécharger les modèles et, si vous les configurez, vers votre fournisseur d’identité, votre relais e-mail, le contrôle des mots de passe compromis et pour les certificats TLS.</p>
+            </li>
+            <li>
+              <h3>Aucun pistage</h3>
+              <p>Pas d’outil d’analyse d’audience, pas de polices ni de CDN tiers. Des cookies uniquement pour la session, la protection CSRF et la connexion SSO. La télémétrie des bibliothèques d’apprentissage automatique est désactivée dans les workers.</p>
+            </li>
+            <li>
+              <h3>Une conservation que vous configurez</h3>
+              <p>Les administrateurs décident quand les enregistrements, les transcriptions, les entrées de tâches et les entrées d’audit sont supprimés. Lorsque la conservation est active, un enregistrement est supprimé dès que sa tâche se termine, et les utilisateurs voient quand leurs transcriptions seront supprimées.</p>
+            </li>
+            <li>
+              <h3>Export et suppression en libre-service</h3>
+              <p>Les utilisateurs téléchargent leurs données au format JSON avec leurs transcriptions, et suppriment leur compte avec toutes ses tâches et tous ses fichiers.</p>
+            </li>
+            <li>
+              <h3>Journaux minimaux</h3>
+              <p>Lorsque la conservation est active, les adresses IP du journal d’audit sont supprimées après une durée que vous fixez ; les adresses e-mail n’y figurent que sous forme de référence pseudonyme. La diarisation stocke des étiquettes de locuteurs, pas d’embeddings de locuteurs.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="grid">
         <p class="note">Skriptor aide les exploitants en matière de minimisation des données, de limitation de la conservation et de droits des personnes concernées ; la responsabilité juridique reste celle de l’exploitant. Il ne revendique ni conformité ni certification, ni chiffrement au repos (seuls les secrets TOTP et les sauvegardes sont chiffrés), ni anonymisation (les entrées d’audit des comptes supprimés sont pseudonymisées), ni suppression au-delà de Skriptor lui-même (sauvegardes jusqu’à leur rotation, fournisseur d’identité, boîtes aux lettres, journaux des conteneurs). Le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">guide de protection des données</a> contient la cartographie des données, les copies résiduelles et une liste de contrôle des obligations de l’exploitant.</p>
       </div>
     </section>
@@ -229,69 +239,68 @@
     <!-- 6. Quick start: the commands of README.md, "Quick start"; a test
          keeps them identical (comments may be translated; these are the
          ones of docs/fr/README.md). -->
-    <section id="quickstart" class="section" aria-labelledby="quickstart-title">
-      <div class="wrap">
+    <section id="quickstart" class="sec dense" aria-labelledby="quickstart-title">
+      <div class="grid">
         <h2 id="quickstart-title">Démarrage rapide</h2>
-        <div class="quickstart">
-          <div class="requirements">
-            <h3>Prérequis</h3>
-            <ul>
-              <li><strong>Docker Desktop</strong> pour la pile locale, qui fonctionne sous macOS avec le worker CPU.</li>
-              <li><strong>git</strong> et <strong>make</strong> ; <code>make secrets</code> a aussi besoin d’<strong>openssl</strong>.</li>
-              <li>Pour la diarisation des locuteurs : un jeton de lecture Hugging Face, après avoir accepté une fois pour toutes les conditions d’utilisation des modèles pyannote.</li>
-              <li>Pour la production sur un NVIDIA DGX Spark ou un autre hôte doté d’un GPU CUDA : le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">guide GPU</a> et le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">guide d’exploitation</a>.</li>
-            </ul>
-          </div>
-          <ol class="howto" role="list">
-            <li>
-              <h3>Récupérer le code</h3>
-              <p>Clonez le dépôt avec <code>git clone https://github.com/nilsmodel/skriptor.git</code> et placez-vous dans son dossier.</p>
-            </li>
-            <li>
-              <h3>Démarrer la pile</h3>
-              <pre class="code"><code>make secrets       # générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)
-make up            # créer .env à partir de .env.example, construire et démarrer la pile
-make trust-ca      # (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</code></pre>
-            </li>
-            <li>
-              <h3>Se connecter</h3>
-              <p>Ouvrez <code>https://app.localhost</code> et connectez-vous en tant qu’administrateur local : l’adresse e-mail se trouve dans <code>.env</code>, le mot de passe dans <code>secrets/bootstrap_admin_password</code>. Vous définissez un nouveau mot de passe lors de la première connexion.</p>
-            </li>
-          </ol>
+        <div class="req">
+          <h3>Prérequis</h3>
+          <ul>
+            <li><strong>Docker Desktop</strong> pour la pile locale, qui fonctionne sous macOS avec le worker CPU.</li>
+            <li><strong>git</strong> et <strong>make</strong> ; <code>make secrets</code> a aussi besoin d’<strong>openssl</strong>.</li>
+            <li>Pour la diarisation des locuteurs : un jeton de lecture Hugging Face, après avoir accepté une fois pour toutes les conditions d’utilisation des modèles pyannote.</li>
+            <li>Pour la production sur un NVIDIA DGX Spark ou un autre hôte doté d’un GPU CUDA : le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">guide GPU</a> et le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">guide d’exploitation</a>.</li>
+          </ul>
         </div>
+        <ol class="howto" role="list">
+          <li>
+            <h3>Récupérer le code</h3>
+            <p>Clonez le dépôt avec <code>git clone https://github.com/nilsmodel/skriptor.git</code> et placez-vous dans son dossier.</p>
+          </li>
+          <li>
+            <h3>Démarrer la pile</h3>
+            <pre class="code"><code>make secrets       <span class="cm"># générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)</span>
+make up            <span class="cm"># créer .env à partir de .env.example, construire et démarrer la pile</span>
+make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</span></code></pre>
+          </li>
+          <li>
+            <h3>Se connecter</h3>
+            <p>Ouvrez <code>https://app.localhost</code> et connectez-vous en tant qu’administrateur local : l’adresse e-mail se trouve dans <code>.env</code>, le mot de passe dans <code>secrets/bootstrap_admin_password</code>. Vous définissez un nouveau mot de passe lors de la première connexion.</p>
+          </li>
+        </ol>
       </div>
     </section>
 
-    <!-- 7. Documentation: the guides in the page's language. -->
-    <section id="docs" class="section section-alt" aria-labelledby="docs-title">
-      <div class="wrap">
+    <!-- 7. Documentation: the guides in the page's language; each row is
+         one link. -->
+    <section id="docs" class="sec dense" aria-labelledby="docs-title">
+      <div class="grid">
         <h2 id="docs-title">Documentation</h2>
-        <ul class="cards docs" role="list">
-          <li class="card">
+        <ul class="doclist" role="list">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/README.md">Vue d’ensemble</a></h3>
             <p>Fonctionnalités, configuration, modes de déploiement et tests en un coup d’œil.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/ARCHITECTURE.md">Architecture</a></h3>
             <p>Les services et les réseaux, la conception de l’authentification, le modèle de données et les étapes de la chaîne de traitement.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">Exploitation</a></h3>
             <p>Keycloak de production, domaines TLS, sauvegardes, épinglage des images, mises à jour et retour arrière.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/RUNBOOKS.md">Procédures d’exploitation</a></h3>
             <p>Étape par étape : drainer le worker, rotation des secrets, restauration et limites d’exploitation.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/SECURITY.md">Sécurité</a></h3>
             <p>Les mesures de sécurité, les limitations connues et l’historique des revues.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">Protection des données</a></h3>
             <p>La cartographie des données, les copies résiduelles, les mesures techniques et organisationnelles et la liste de contrôle de l’exploitant.</p>
           </li>
-          <li class="card">
+          <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">GPU</a></h3>
             <p>Comment le worker CUDA fonctionne sur le NVIDIA DGX Spark, et comment le régler.</p>
           </li>
@@ -301,13 +310,15 @@ make trust-ca      # (macOS, une seule fois) faire confiance à la CA racine de 
   </main>
 
   <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Skriptor est un logiciel open source distribué sous la <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE" hreflang="en">licence Apache 2.0</a>. Copyright 2026 <span lang="en">Skriptor contributors</span>.</p>
-      <p>Ce qui a changé : le <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md" hreflang="en">journal des modifications</a> et les <a href="https://github.com/nilsmodel/skriptor/tags">versions étiquetées</a>. La licence, le journal des modifications, la politique de sécurité et les crédits n’existent qu’en anglais.</p>
-      <p>Vous avez trouvé une vulnérabilité ? Merci de la signaler de manière confidentielle via le <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">signalement privé des vulnérabilités</a> de GitHub, comme le décrit la <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md" hreflang="en">politique de sécurité</a>.</p>
-      <p>Skriptor s’appuie sur <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> et de nombreux autres projets open source ; voir les <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md" hreflang="en">crédits</a>.</p>
-      <p>Cette page ne charge rien depuis d’autres sites : ses deux fichiers de police viennent d’ici, et elle n’utilise ni script ni traceur.</p>
-      <p>Les titres sont composés en Instrument Serif, une police distribuée sous la <a href="../assets/fonts/OFL.txt" hreflang="en" lang="en">SIL Open Font License</a>.</p>
+    <div class="grid">
+      <div class="foot">
+        <p>Skriptor est un logiciel open source distribué sous la <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE" hreflang="en">licence Apache 2.0</a>. Copyright 2026 <span lang="en">Skriptor contributors</span>.</p>
+        <p>Ce qui a changé : le <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md" hreflang="en">journal des modifications</a> et les <a href="https://github.com/nilsmodel/skriptor/tags">versions étiquetées</a>. La licence, le journal des modifications, la politique de sécurité et les crédits n’existent qu’en anglais.</p>
+        <p>Vous avez trouvé une vulnérabilité ? Merci de la signaler de manière confidentielle via le <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">signalement privé des vulnérabilités</a> de GitHub, comme le décrit la <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md" hreflang="en">politique de sécurité</a>.</p>
+        <p>Skriptor s’appuie sur <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> et de nombreux autres projets open source ; voir les <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md" hreflang="en">crédits</a>.</p>
+        <p>Cette page ne charge rien depuis d’autres sites : ses deux fichiers de police viennent d’ici, et elle n’utilise ni script ni traceur.</p>
+        <p>Les titres sont composés en Instrument Serif, une police distribuée sous la <a href="../assets/fonts/OFL.txt" hreflang="en" lang="en">SIL Open Font License</a>.</p>
+      </div>
     </div>
   </footer>
 </body>
