@@ -181,7 +181,7 @@ def test_sast_job_fails_on_every_finding_of_the_locked_tools():
 
 
 def test_every_dockerfile_semgrep_does_not_detect_gets_the_dockerfile_rules():
-    # Semgrep 1.187 takes a file for a Dockerfile only if its name ends in "Dockerfile" or
+    # Semgrep 1.188 takes a file for a Dockerfile only if its name ends in "Dockerfile" or
     # "dockerfile" (semgrep_interfaces/lang.json, case-sensitive), so Dockerfile.gpu,
     # Dockerfile-<x>, x.DOCKERFILE or a Containerfile needs a place in the scan that
     # names it. The candidates are the files Semgrep would scan: tracked ones and new

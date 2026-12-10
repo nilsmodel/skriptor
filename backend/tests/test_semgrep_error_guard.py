@@ -38,7 +38,7 @@ def _span(path: str, line: int, col: int, end_col: int, *, key: str = "file") ->
 
 
 def _partial(path: str, *spans: tuple[int, int, int]) -> dict:
-    # The shape of a PartialParsing error in Semgrep's JSON report (1.187): one error
+    # The shape of a PartialParsing error in Semgrep's JSON report (1.188): one error
     # per file, every skipped region a span, the message naming only the first one.
     line = spans[0][0] if spans else 1
     return {
