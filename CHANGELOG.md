@@ -63,7 +63,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   in the page's language. It also checks that a page loads nothing else: the
   same policy on every page, one deferred script of the site's own, the two
   preloaded fonts, a stylesheet that loads only those fonts, and a script of
-  at most 8,704 bytes in which a scan finds none of the APIs it knows of
+  at most 9,728 bytes in which a scan finds none of the APIs it knows of
   that could load or send anything, navigate, parse markup or read the
   canvas back, no property reached through a string literal, and only its
   own few kinds of element; that the stylesheet hides nothing without the

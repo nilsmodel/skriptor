@@ -145,7 +145,7 @@ the language morph, the playhead on the ruler, the speaker bars and the
 wordmark's echo are CSS. Every page must stay complete and readable without the
 script, anything that starts by itself must end within 5 s, and with reduced
 motion nothing may move. `backend/tests/test_site.py` checks the pages, the
-policy, the stylesheet and the script, which must stay within 8,704 bytes and use
+policy, the stylesheet and the script, which must stay within 9,728 bytes and use
 no API that could load or send anything. The test finds such APIs by name, a
 scan rather than a proof, so the script writes every property name out (no
 `obj['name']`), parses no markup and makes elements only through its `el()`

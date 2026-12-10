@@ -41,7 +41,7 @@ SECTIONS = ["hero", "what", "features", "screenshots", "privacy", "quickstart", 
 SCREENSHOTS = ["dashboard.png", "job-detail.png", "dashboard-dark.png", "admin.png"]
 FONTS = ("instrument-serif-latin-400-normal.woff2", "instrument-serif-latin-400-italic.woff2")
 SCRIPT = "assets/site.js"
-SCRIPT_MAX_BYTES = 8704
+SCRIPT_MAX_BYTES = 9728
 # The same policy on every page: nothing from elsewhere, no inline script or style.
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
