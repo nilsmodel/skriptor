@@ -118,9 +118,9 @@ if(fig&&lns[0]){
   for(let c=0;c<C;c++)m=M.max(m,E[c]*=.9**((ts-lt)/16.7));
   lt=ts;
   if(k!=col||m>.01)draw(T),col=k;
-  loop=(T<10.2||m>.01)&&rf(tick);
+  loop=C&&(T<10.2||m>.01)&&rf(tick);
  },
- // no frames for a lane not shown, nor before the run
+ // none for a lane not shown, nor before the run
  wake=()=>loop||=C&&t0<1/0&&(lt=performance.now(),rf(tick)),
  // one head at a time: the ruler's waits for the run, then the hero at rest
  rest=r=>(r=bb($('#hero')),onscroll=ph?.offsetWidth&&r.top<0&&r.bottom<innerHeight?rest:hg.remove('playing')),
@@ -131,8 +131,8 @@ if(fig&&lns[0]){
  spec=()=>(size(),Z&&(P=-1,E.fill(0),mark()),draw(sec()),t0<now()&&(fin(cv),wake()));
  ro.observe(cv);
  mm('(prefers-color-scheme: dark)').onchange=redo;
- // hand-off where the pass ends, else on the page's clock; paused while line 1 is below the fold
- hand=a=>vt||(a=a?now()+a:z+2350,bb(lns[0]).top<innerHeight||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
+ // hand-off where the pass ends, else on the page's clock; paused until line 1 is in view
+ hand=(a,r=bb(lns[0]))=>vt||(a=a?now()+a:z+2350,r.top<innerHeight&&r.bottom>0||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
  h1||hand(0);
  if(mm('(hover: hover)').matches){
   cv.onpointermove=e=>{
