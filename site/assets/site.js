@@ -14,7 +14,8 @@ const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'
  once=(t,f)=>(cbs.set(t,f),io.observe(t)),
  ro=new ResizeObserver(()=>first?first=0:redo()),
  pre=$('pre[data-copy]'),L=el('div','ap',{ariaHidden:'true'});
-let raf,tm,first=1,spec,ty,done,hand=()=>{};
+// Z: reduced motion, per its change event (a read of .matches swallows that)
+let raf,tm,first=1,spec,ty,done,Z=still.matches,hand=()=>{};
 
 // 1. The alignment pass: a box hops through the h1's words within 1.65 s, leaving corners;
 // returns when it gets to the last.
@@ -22,7 +23,7 @@ const align=play=>{
  const f=parseFloat(getComputedStyle(h1).fontSize),o=bb(L),r=bb(h1),tw=d.createTreeWalker(h1,4),g=d.createRange(),ws=[],ts=[],ks=[];
  let t=0,s=0,v;
  L.textContent='';
- play&&=!still.matches&&r.top<innerHeight&&r.bottom>0;
+ play&&=!Z&&r.top<innerHeight&&r.bottom>0;
  for(let n;n=tw.nextNode();)for(const m of n.data.matchAll(/\S+/g)){
   g.setStart(n,m.index);g.setEnd(n,m.index+m[0].length);
   // a box per line: a word broken at its soft hyphen has two
@@ -56,13 +57,13 @@ if(h1){
  Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>{
   const go=()=>(done=1,hand(align(won)));
   // after a morph, the pass follows it; still, corners at once
-  vt?vt.finished.then(go):setTimeout(go,won&&!still.matches?M.max(250,700-performance.now()):0);
+  vt?vt.finished.then(go):setTimeout(go,won&&!Z?M.max(250,700-performance.now()):0);
  });
  d.fonts.onloadingdone=redo;
 }
 
 // 2. Below the fold: rise once, in time, when in view.
-if(!still.matches)for(const e of $$('[data-rv], [data-rv-list] > *'))bb(e).top>innerHeight&&(e.classList.add('rv'),once(e,i=>(e.style.setProperty('--i',M.min(i,3)),e.classList.add('in'))));
+if(!Z)for(const e of $$('[data-rv], [data-rv-list] > *'))bb(e).top>innerHeight&&(e.classList.add('rv'),once(e,i=>(e.style.setProperty('--i',M.min(i,3)),e.classList.add('in'))));
 
 // 3. Copy the commands without their comments (zsh may run those).
 const cb=navigator.clipboard;
@@ -80,7 +81,8 @@ if(fig&&lns[0]){
  const cv=el('canvas','spec',{ariaHidden:'true'}),x=cv.getContext('2d'),S=[[1,2.6,2,5],[3,5,2,5],[6,7.4,1,4],[8,9.6,1,4]],
   sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999),hg=fig.parentNode.classList,
   // the lane's, the frame's and the lines' CSS clocks
-  A=()=>[cv,fig,...lns].map(e=>e.getAnimations()[0]);
+  A=()=>[cv,fig,...lns].map(e=>e.getAnimations()[0]),
+  mark=()=>lns.map((l,i)=>l.classList.toggle('on',P>=S[i][0]&&!(P>=S[i+1]?.[0])));
  fig.before(cv);
  let W,H,C,R,ox,oy,ink,t0=vt?-1/0:1/0,P=-1,col,lt,loop;
  const size=()=>{
@@ -91,7 +93,7 @@ if(fig&&lns[0]){
   ink=['ink','s1','s0'].map(v=>cs.getPropertyValue('--'+v));
  },
  // the excerpt's second, at 1:4 from the hand-off (t0 -1/0: no run)
- sec=()=>still.matches?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
+ sec=()=>Z?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
  draw=T=>{
   const Q=[0,0,0].map(()=>new Path2D()),hd=head(T);
   x.clearRect(0,0,W,H);
@@ -120,20 +122,19 @@ if(fig&&lns[0]){
  wake=()=>loop||=C&&t0<1/0&&(lt=performance.now(),rf(tick)),
  // one head at a time: the ruler's waits for the run, then the hero at rest
  rest=r=>(r=bb($('#hero')),onscroll=ph?.offsetWidth&&r.top<0&&r.bottom<innerHeight?rest:hg.remove('playing')),
- go=h=>{still.matches?t0=-1/0:(t0=h,A().map(a=>a&&(a.startTime=h-2350)));h-=now();setTimeout(wake,h);setTimeout(rest,h+2550)};
+ go=h=>{Z?t0=-1/0:(t0=h,A().map(a=>a&&(a.startTime=h-2350)));h-=now();setTimeout(wake,h);setTimeout(rest,h+2550)};
  size();draw(sec());
- still.matches||vt||hg.add('playing');
- // a lane shown again at a new width stands, once handed off
- spec=()=>(size(),draw(sec()),t0<now()&&(fin(cv),wake()));
+ Z||vt||hg.add('playing');
+ // a lane shown again stands, once handed off; reduced motion stops the scrub
+ spec=()=>(size(),Z&&(P=-1,E.fill(0),mark()),draw(sec()),t0<now()&&(fin(cv),wake()));
  ro.observe(cv);
  mm('(prefers-color-scheme: dark)').onchange=redo;
  // lines below the fold: the run waits for the first to come into view, not the last
- hand=a=>vt||(a=a?M.min(now()+a,2450):2350,bb(lns[0]).top<innerHeight||still.matches?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
+ hand=a=>vt||(a=a?M.min(now()+a,2450):2350,bb(lns[0]).top<innerHeight||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
  h1||hand(0);
  if(mm('(hover: hover)').matches){
-  const mark=()=>lns.map((l,i)=>l.classList.toggle('on',P>=S[i][0]&&!(P>=S[i+1]?.[0])));
   cv.onpointermove=e=>{
-   if(still.matches||sec()<10.2)return;
+   if(Z||sec()<10.2)return;
    P=M.min(9.99,M.max(0,(e.clientX-bb(cv).left-ox+5)/C));
    for(let c=0;c<C;c++)E[c]=M.max(E[c],G(c-P*C/10,1.5));
    mark();wake();
@@ -143,7 +144,7 @@ if(fig&&lns[0]){
 }
 
 // 5. Typing: covers step off the commands once in view; the text stays whole.
-if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
+if(pre&&!Z&&!vt&&bb(pre).top>innerHeight){
  const T=pre.appendChild(el('span','ty',{ariaHidden:'true'})),o=bb(T),g=d.createRange(),all=[],w=pre.clientWidth,
   cover=r=>at(T.appendChild(el('i','')),r.left-o.left,r.top-o.top-1,o.right-r.left,r.height+2);
  let t=450;
@@ -157,12 +158,12 @@ if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
   for(const r of l.lastChild.getClientRects())all.push(cover(r).animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'both'}));
  }
  for(const a of all)a.pause();
- // stale at a new width
- ty=()=>pre.clientWidth!=w&&T.remove();
+ // stale at a new width or with reduced motion
+ ty=()=>(Z||pre.clientWidth!=w)&&T.remove();
  once(pre,()=>{for(const a of all)a.play();T.animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'forwards'}).finished.then(()=>T.remove())});
 }
 
-still.onchange=()=>{fin(d);for(const e of $$('.rv'))e.classList.add('in');spec?.()};
+still.onchange=e=>{Z=e.matches;fin(d);for(const x of $$('.rv'))x.classList.add('in');redo()};
 // arrived by a morph: the page stands at once
 if(vt)fin($('header')),fin($('#hero'));
 })();
