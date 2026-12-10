@@ -8,11 +8,11 @@
   Faces: Instrument Serif for the headings, the standfirst, the step words,
   the numerals and the footer wordmark; the system sans for reading; the
   system monospace for labels, timecodes and code. Until the font has
-  loaded, "Instrument Serif Fallback" (Times New Roman or Liberation Serif)
-  or, on Android, "Instrument Serif Fallback Noto" (Noto Serif) stands in,
-  scaled to its ascent, descent and headline widths: the line height is the
-  same and the widths are within about 4 %, so the swap moves little,
-  though at some widths a headline breaks into one line more or less.
+  loaded, Times New Roman (or Liberation Serif) or, on Android, Noto Serif
+  stands in, scaled to its ascent, descent and widths, with one scale per
+  language ("Instrument Serif Fallback", "... DE", "... FR" and the same
+  with "Noto"): the line height is the same and the h1 breaks into as many
+  lines at all but a few widths, so the swap moves almost nothing.
 
   Colours, WCAG contrast (light / dark):
   - ink on paper 15.74 / 15.69, on paper-2 14.28 / 14.40
@@ -61,15 +61,22 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Times New Roman, scaled to Instrument Serif: the overrides are the
-   ascent .99 and descent .31 divided by size-adjust. */
+/* Until Instrument Serif has loaded: Times New Roman (Liberation Serif on
+   Linux), scaled to it. The overrides are the ascent .99 and descent .31
+   divided by size-adjust, so the line boxes are the same. size-adjust
+   matches the widths of each language's own h1, where the headline breaks
+   into lines: the italic claim is 0.86 (French) to 0.90 (German) as wide in
+   Instrument Serif as in Times, too far apart for one value. With these,
+   the h1 breaks into as many lines with either font at every width from
+   320 to 1920 px but English 506, German 344-354 and 1156-1160 and French
+   732 px. */
 @font-face {
   font-family: "Instrument Serif Fallback";
   src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif");
   font-style: normal;
-  size-adjust: 84.5%;
-  ascent-override: 117.2%;
-  descent-override: 36.7%;
+  size-adjust: 85.75%;
+  ascent-override: 115.5%;
+  descent-override: 36.2%;
   line-gap-override: 0%;
 }
 
@@ -77,15 +84,56 @@
   font-family: "Instrument Serif Fallback";
   src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic"), local("LiberationSerif-Italic");
   font-style: italic;
-  size-adjust: 88.5%;
-  ascent-override: 111.9%;
-  descent-override: 35%;
+  size-adjust: 87.5%;
+  ascent-override: 113.1%;
+  descent-override: 35.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback DE";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif");
+  font-style: normal;
+  size-adjust: 86.5%;
+  ascent-override: 114.5%;
+  descent-override: 35.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback DE";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic"), local("LiberationSerif-Italic");
+  font-style: italic;
+  size-adjust: 90%;
+  ascent-override: 110%;
+  descent-override: 34.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback FR";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif");
+  font-style: normal;
+  size-adjust: 85%;
+  ascent-override: 116.5%;
+  descent-override: 36.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback FR";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic"), local("LiberationSerif-Italic");
+  font-style: italic;
+  size-adjust: 86%;
+  ascent-override: 115.1%;
+  descent-override: 36%;
   line-gap-override: 0%;
 }
 
 /* Android has neither: its serif is Noto Serif (Droid Serif before it),
-   scaled the same way. Instrument Serif's headlines are 0.70 to 0.71 as
-   wide as Noto Serif's in roman and 0.73 to 0.79 in italic. */
+   scaled the same way, measured with the Droid Serif files: the h1 then
+   breaks as with Instrument Serif but at English 442, German 344-356, 480
+   and 1156-1178 and French 726-736 px. */
 @font-face {
   font-family: "Instrument Serif Fallback Noto";
   src: local("Noto Serif"), local("NotoSerif-Regular"), local("Droid Serif"), local("DroidSerif");
@@ -100,9 +148,49 @@
   font-family: "Instrument Serif Fallback Noto";
   src: local("Noto Serif Italic"), local("NotoSerif-Italic"), local("Droid Serif Italic"), local("DroidSerif-Italic");
   font-style: italic;
-  size-adjust: 76%;
-  ascent-override: 130.3%;
-  descent-override: 40.8%;
+  size-adjust: 75%;
+  ascent-override: 132%;
+  descent-override: 41.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback Noto DE";
+  src: local("Noto Serif"), local("NotoSerif-Regular"), local("Droid Serif"), local("DroidSerif");
+  font-style: normal;
+  size-adjust: 71%;
+  ascent-override: 139.4%;
+  descent-override: 43.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback Noto DE";
+  src: local("Noto Serif Italic"), local("NotoSerif-Italic"), local("Droid Serif Italic"), local("DroidSerif-Italic");
+  font-style: italic;
+  size-adjust: 79%;
+  ascent-override: 125.3%;
+  descent-override: 39.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback Noto FR";
+  src: local("Noto Serif"), local("NotoSerif-Regular"), local("Droid Serif"), local("DroidSerif");
+  font-style: normal;
+  size-adjust: 70.5%;
+  ascent-override: 140.4%;
+  descent-override: 44%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback Noto FR";
+  src: local("Noto Serif Italic"), local("NotoSerif-Italic"), local("Droid Serif Italic"), local("DroidSerif-Italic");
+  font-style: italic;
+  size-adjust: 73%;
+  ascent-override: 135.6%;
+  descent-override: 42.5%;
   line-gap-override: 0%;
 }
 
@@ -111,7 +199,8 @@
 :root {
   color-scheme: light dark;
 
-  --serif: "Instrument Serif", "Instrument Serif Fallback", "Instrument Serif Fallback Noto", serif;
+  --serif-en: "Instrument Serif", "Instrument Serif Fallback", "Instrument Serif Fallback Noto", serif;
+  --serif: var(--serif-en);
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
@@ -167,6 +256,15 @@
   --code-focus: #8da1fc;
   --code-control: #7d818b;
   --code-hl: #2e3a66;
+}
+
+/* Each language stands in with the fallback scaled to its own words. */
+:root:lang(de) {
+  --serif: "Instrument Serif", "Instrument Serif Fallback DE", "Instrument Serif Fallback Noto DE", serif;
+}
+
+:root:lang(fr) {
+  --serif: "Instrument Serif", "Instrument Serif Fallback FR", "Instrument Serif Fallback Noto FR", serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -457,8 +555,11 @@ strong {
   height: 1.75rem;
 }
 
+/* The name is the same word in every language: the English fallback
+   matches its width (65.55 against 65.58 px), so a header that wraps does
+   so with either font. */
 .brand-name {
-  font-family: var(--serif);
+  font-family: var(--serif-en);
   font-size: 1.5rem;
   line-height: 1;
   letter-spacing: -0.01em;

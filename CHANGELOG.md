@@ -20,9 +20,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   subset, SIL Open Font License, licence in `site/assets/fonts/OFL.txt`) come
   from the site itself and are preloaded; until they have loaded, Times New
   Roman (Liberation Serif on Linux, Noto Serif on Android) stands in, scaled
-  to their height and headline widths, so the swap keeps the layout close,
-  although at some widths a headline then breaks into one line more or
-  fewer. One small script,
+  to their height and, for each language, to the widths of its headline, so
+  the headline breaks into the same lines with either font at almost every
+  width and the swap moves almost nothing. One small script,
   `site/assets/site.js`, marks the headline word by word the way WhisperX
   aligns a transcript (a cursor hops through the words once and leaves
   corner marks at the edges of each word), lets what is below the fold rise
