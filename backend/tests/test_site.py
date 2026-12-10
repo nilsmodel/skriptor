@@ -497,7 +497,8 @@ def test_the_stylesheet_loads_only_the_two_fonts():
     assert text.count("url(") == 2
 
 
-# What a script would need to load or send anything, or to write markup or styles that could.
+# What a script would need to load or send anything, or to write or parse markup or styles that
+# could.
 SCRIPT_BANNED = (
     "fetch(",
     "XMLHttpRequest",
@@ -523,6 +524,16 @@ SCRIPT_BANNED = (
     "location",
     "atob(",
     "fromCharCode",
+    # Markup parsed from a string makes elements without createElement: a <meta http-equiv=
+    # refresh> navigates, and the policy cannot stop that.
+    "createContextualFragment",
+    "DOMParser",
+    "HTMLUnsafe",
+    "srcdoc",
+    "http-equiv",
+    # The window by another name, to reach the names above by a computed property.
+    "defaultView",
+    "globalThis",
     # Not covered by the policy: navigation, the Cache API, the storage manager, and URLs that
     # name another host without a scheme.
     "open(",
@@ -539,15 +550,38 @@ def test_the_script_is_small_and_loads_nothing():
     assert len(data) <= SCRIPT_MAX_BYTES, len(data)
     text = data.decode("utf-8")
     assert [word for word in SCRIPT_BANNED if word in text] == []
+    # A name built at run time escapes the list (window['fe' + 'tch'], d['create' + 'Element']):
+    # no property is read through a string, and no string is joined inside brackets.
+    assert re.search(r"""[\w$)\]]\s*\[\s*['"`]""", text) is None
+    assert re.search(r"""\[[^\[\]]*(?:['"`]\s*\+|\+\s*['"`])""", text) is None
     assert re.search(r"""setAttribute\(\s*['"`]style""", text) is None
     assert re.search(r"""createElement\(\s*['"`](script|link|img)\b""", text, re.I) is None
-    # Elements are made only by the el() helper, and only these four kinds, so no script, link,
-    # image or frame can be made whatever the props or a concatenated attribute name say.
+    # Elements are made only by the el() helper, and only these four kinds, so with no markup
+    # parsed (above) no script, link, image or frame can be made, whatever the props say.
     assert text.count("createElement(") == 1 and "d.createElement(tag)" in text
     tags = re.findall(r"\bel\(\s*([^,)]*)", text)
     assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'"}, tags
     # Escapes could spell any of them.
     assert re.search(r"\\[xu]", text) is None
+
+
+def test_the_script_hides_only_what_is_below_the_fold_and_only_if_it_can_show_it():
+    # Before anything else the script returns unless both observers exist, so a browser without
+    # them never gets .rv; and it tags an element .rv only after it has skipped what starts
+    # above the fold, so the first screen is never hidden.
+    text = (SITE / SCRIPT).read_text(encoding="utf-8")
+    statements = [line.strip() for line in text.splitlines()[1:] if line.strip()]
+    assert statements[:3] == [
+        "(() => {",
+        "const d = document, h1 = d.querySelector('#hero h1');",
+        "if (!(window.IntersectionObserver && window.ResizeObserver)) return;",
+    ]
+    # 'rv' is written once, in the loop over the reveal hooks, after the skip.
+    assert re.findall(r"""['"`]\s*rv\s*['"`]""", text) == ["'rv'"]
+    hooks = "for (const e of d.querySelectorAll('[data-rv], [data-rv-list] > *')) {\n"
+    loop = text.split(hooks, 1)[1].split("\n  }\n", 1)[0].splitlines()
+    assert loop[0].strip() == "if (e.getBoundingClientRect().top < innerHeight) continue;"
+    assert "e.classList.add('rv');" in [line.strip() for line in loop[1:]]
 
 
 # ---- Content --------------------------------------------------------------------------------
@@ -621,8 +655,14 @@ def test_without_the_script_nothing_is_hidden():
             break
     outside = text[:start] + text[end + 1 :]
     rules = re.findall(r"([^{}]+)\{([^{}]*)\}", outside)
-    hidden = [sel.strip() for sel, body in rules if re.search(r"opacity:\s*0\s*;", body)]
-    assert hidden == [".ap-box", ".ap-rule"]
+    hiding = re.compile(
+        r"(?:^|;)\s*(?:opacity\s*:\s*0*\.?0+%?|visibility\s*:\s*(?:hidden|collapse)"
+        r"|display\s*:\s*none|content-visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)"
+    )
+    hidden = [" ".join(sel.split()) for sel, body in rules if hiding.search(body.strip())]
+    # The alignment cursor and its rule start unseen; the alignment layer and the ruler are
+    # hidden in forced colours and in print.
+    assert hidden == [".ap-box", ".ap-rule", ".ap, .hero-grid::after", ".ap"]
     assert "@keyframes" not in outside
     moving = re.findall(r"(?<![-\w])(?:animation|transition)\s*:\s*([^;}]*)", outside)
     assert moving and set(moving) == {"none !important"}

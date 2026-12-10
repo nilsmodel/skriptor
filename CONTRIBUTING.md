@@ -143,7 +143,9 @@ the headline and the reveals below the fold) and the copy button of the quick
 start; every page must stay complete and readable without it, and with reduced
 motion nothing may move. `backend/tests/test_site.py` checks the pages, the
 policy, the stylesheet and the script, which must stay within 4,608 bytes and use
-no API that could load or send anything. `scripts/build-site.sh` assembles the
+no API that could load or send anything. The test finds such APIs by name, so the
+script writes every property name out (no `obj['name']`) and parses no markup.
+`scripts/build-site.sh` assembles the
 site with the screenshots from `docs/img/` and the logos from `frontend/public/`
 in `_site/` (git-ignored):
 

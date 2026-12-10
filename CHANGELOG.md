@@ -48,9 +48,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   in the page's language. It also checks that a page loads nothing else: the
   same policy on every page, one deferred script of the site's own, the two
   preloaded fonts, a stylesheet that loads only those fonts, and a script of
-  at most 4,608 bytes that uses no API able to load or send anything and
-  makes only its own few kinds of element; that without the script nothing
-  is hidden; that the copy button copies exactly the README's commands; and
+  at most 4,608 bytes in which a scan finds no API able to load or send
+  anything or to parse markup, no property reached through a string, and
+  only its own few kinds of element; that the stylesheet hides nothing
+  without the script, and the script nothing above the fold or where it
+  could not show it again; that the copy button copies exactly the
+  README's commands; and
   it checks the workflow's triggers, permissions and pins. The check of
   section references in `backend/tests/test_docs_languages.py` reads only
   the text of an HTML page, not its attributes.
