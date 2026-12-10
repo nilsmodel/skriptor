@@ -7,8 +7,8 @@
 
   For translators (site/de/index.html, site/fr/index.html):
   - Translate the text, the alt texts, the aria-label values, the
-    data-copy and data-copied labels of the quick-start commands and the
-    <title> and <meta name="description">. Keep every id, class, data-rv,
+    data-copy, data-copied and data-copy-failed labels of the quick-start
+    commands and the <title> and <meta name="description">. Keep every id, class, data-rv,
     data-bar, href target and the order of the sections:
     backend/tests/test_site.py compares the three pages.
   - The h1 keeps its one <em> (the claim, set on a line of its own); a
@@ -262,7 +262,7 @@
           </li>
           <li>
             <h3>Start the stack</h3>
-            <pre class="code" data-copy="Copy" data-copied="Copied"><code><span class="cl">make secrets       <span class="cm"># generate strong local secrets into ./secrets/ (also run by `make up`)
+            <pre class="code" data-copy="Copy" data-copied="Copied" data-copy-failed="Not copied"><code><span class="cl">make secrets       <span class="cm"># generate strong local secrets into ./secrets/ (also run by `make up`)
 </span></span><span class="cl">make up            <span class="cm"># create .env from .env.example, build &amp; start the stack
 </span></span><span class="cl">make trust-ca      <span class="cm"># (macOS, once) trust Caddy's dev root CA so *.localhost has no TLS warning</span></span></code></pre>
           </li>

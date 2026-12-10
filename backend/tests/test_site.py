@@ -560,7 +560,24 @@ def test_quickstart_commands_equal_the_readme(pages, lang):
     commands = _commands(code.text())
     assert commands == _readme_quickstart() and commands
     # The labels of the copy button that assets/site.js adds, in the page's language.
-    assert code.attrs["data-copy"].strip() and code.attrs["data-copied"].strip()
+    for label in ("data-copy", "data-copied", "data-copy-failed"):
+        assert code.attrs[label].strip(), label
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_copy_button_copies_only_the_commands(pages, lang):
+    # A zsh without interactivecomments, as macOS ships it, runs a pasted comment: the backticks
+    # in "(also run by `make up`)" would start make. assets/site.js therefore copies the text
+    # without its comments, from the blanks before a "#" to the end of the line.
+    script = (SITE / SCRIPT).read_text(encoding="utf-8")
+    assert "pre.textContent.replace(/ *#.*$/gm, '')" in script
+    (code,) = list(_section(pages[lang], "quickstart").iter("pre"))
+    copied = re.sub(r" *#.*$", "", code.text(), flags=re.M)
+    assert copied.split("\n") == _readme_quickstart()
+    # Each comment is one muted span at the end of its line.
+    comments = [node.text() for node in code.iter("span") if node.attrs.get("class") == "cm"]
+    assert len(comments) == len(_readme_quickstart())
+    assert all(comment.startswith("# ") for comment in comments)
 
 
 def _repository_file(href: str) -> str | None:

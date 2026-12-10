@@ -4,7 +4,7 @@ const d = document, h1 = d.querySelector('#hero h1');
 if (!(window.IntersectionObserver && window.ResizeObserver)) return;
 const OUT = 'cubic-bezier(.16,1,.3,1)', still = matchMedia('(prefers-reduced-motion: reduce)');
 const el = (tag, props) => Object.assign(d.createElement(tag), props);
-let layer, raf, first = 1;
+let layer, raf, tm, first = 1;
 
 // 1. The alignment pass: the h1's words, measured in place, marked on a layer.
 const align = (play) => {
@@ -21,7 +21,7 @@ const align = (play) => {
       // A box per line: a word broken at its soft hyphen has two.
       const qs = [];
       for (const q of g.getClientRects()) {
-        const p = qs.at(-1);
+        const p = qs[qs.length - 1];
         if (p && Math.abs(p.top - q.top) < 1) p.width = q.right - p.left;
         else if (q.width > 1) qs.push(q);
       }
@@ -43,7 +43,7 @@ const align = (play) => {
   for (const [c, dy] of [['ap-box', 1.04 * f], ['ap-rule', 1]]) {
     const e = el('i', { className: c }), tf = k.map((v) => `translateY(-${dy}px) ${v}`);
     layer.prepend(e);
-    e.animate({ transform: [tf[0], ...tf, tf.at(-1)], opacity: [0, ...k.map(() => 1), 0], offset, easing: OUT }, T);
+    e.animate({ transform: [tf[0], ...tf, tf[tf.length - 1]], opacity: [0, ...k.map(() => 1), 0], offset, easing: OUT }, T);
   }
 };
 const redo = () => {
@@ -51,7 +51,8 @@ const redo = () => {
   raf = requestAnimationFrame(() => align(0));
 };
 if (h1) {
-  h1.after(layer = el('div', { className: 'ap', ariaHidden: 'true' }));
+  h1.after(layer = el('div', { className: 'ap' }));
+  layer.setAttribute('aria-hidden', 'true');
   void h1.offsetWidth; // lay out, so the fonts load
   Promise.race([d.fonts.ready.then(() => 1), new Promise((ok) => setTimeout(ok, 900, 0))]).then((won) => setTimeout(() => {
     align(won);
@@ -80,17 +81,17 @@ still.onchange = () => {
   for (const e of d.querySelectorAll('.rv')) e.classList.add('in');
 };
 
-// 3. Copy the commands; labels in the page's language.
+// 3. Copy the commands, not their comments (zsh may run those); labels in the page's language.
 const pre = d.querySelector('pre[data-copy]'), cb = navigator.clipboard;
 if (pre && cb) {
   const l = pre.dataset, b = el('button', { type: 'button', className: 'copy', textContent: l.copy }),
-    st = el('span', { className: 'visually-hidden', role: 'status' });
-  let tm;
-  b.onclick = () => cb.writeText(pre.textContent).then(() => {
-    b.textContent = st.textContent = l.copied;
-    clearTimeout(tm);
-    tm = setTimeout(() => { b.textContent = l.copy; st.textContent = ''; }, 2400);
-  });
+    st = el('span', { className: 'visually-hidden' }), say = (s) => {
+      b.textContent = st.textContent = s;
+      clearTimeout(tm);
+      tm = setTimeout(() => { b.textContent = l.copy; st.textContent = ''; }, 2400);
+    };
+  b.onclick = () => cb.writeText(pre.textContent.replace(/ *#.*$/gm, '')).then(() => say(l.copied), () => say(l.copyFailed));
+  st.setAttribute('role', 'status');
   pre.before(b);
   pre.after(st);
 }
