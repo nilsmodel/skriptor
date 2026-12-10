@@ -1210,6 +1210,20 @@ main {
   line-height: 1.5;
 }
 
+/* On the dark page the three light screenshots would be its brightest
+   surfaces: they are dimmed a little, and lit under the pointer or the
+   focus. */
+@media (prefers-color-scheme: dark) {
+  .gallery img:not([src$="-dark.png"]) {
+    filter: brightness(0.88);
+  }
+
+  .gallery a:hover img,
+  .gallery a:focus-visible img {
+    filter: none;
+  }
+}
+
 /* Below 48rem every frame bleeds to both edges. */
 .gallery figure::before,
 .gallery a {
@@ -1251,24 +1265,33 @@ main {
   }
 
   /* The crops end where the screenshots have room: the dashboard 10 px
-     under the rule of its first job (936 of 1,510 px), the job detail
-     between the logo and "Transcriptions" on the left and after "Sign out"
-     on the right, the dark dashboard above its footer line. */
+     under the rule of its first job (936 of 1,510 px), the dark dashboard
+     above its footer line. */
   .gallery li:nth-child(1) img {
     aspect-ratio: 20 / 13;
     object-fit: cover;
     object-position: 50% 0;
   }
 
-  .gallery li:nth-child(2) img,
   .gallery li:nth-child(3) img {
     aspect-ratio: 1 / 1;
     object-fit: cover;
     object-position: 50% 0;
   }
 
+  /* The job detail is cut down to its cards, so that the transcript shows
+     larger than in the whole window: 910 px from x 265, 8 px clear of the
+     cards on both sides, and from y 70, under the app's navigation, to
+     y 980 (square: 5 px after the transcript card) or 1,207 (4:5, from
+     64rem: after the download card, above the footer). */
+  .gallery li:nth-child(2) a {
+    aspect-ratio: 1 / 1;
+  }
+
   .gallery li:nth-child(2) img {
-    object-position: 91% 0;
+    width: 158.24%;
+    max-width: none;
+    margin: -7.69% 0 0 -29.12%;
   }
 }
 
@@ -1294,6 +1317,10 @@ main {
     grid-column: c9 / c13;
     grid-row: 1;
     margin-top: clamp(4rem, 8vw, 8rem);
+  }
+
+  .gallery li:nth-child(2) a {
+    aspect-ratio: 4 / 5;
   }
 
   .gallery li:nth-child(3) {
