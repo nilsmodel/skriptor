@@ -568,6 +568,46 @@ SCRIPT_BANNED = (
     "toBlob",
     "getImageData",
     "captureStream",
+    # More ways to navigate: the Navigation API's own (navigate, reload, traverseTo; the name
+    # itself is checked below), the session history, a link followed or a form sent by a
+    # made-up event, and a URL with a scheme but without slashes.
+    "navigate(",
+    "reload(",
+    "traverseTo",
+    "history",
+    "dispatchEvent",
+    "Event(",
+    "http:",
+    "https:",
+    "javascript:",
+    # More ways to parse markup: Element.setHTML() and Document.parseHTML() (their Unsafe
+    # twins are caught above), a command that inserts HTML, a document of its own to write
+    # into, and XSLT.
+    "setHTML",
+    "parseHTML",
+    "execCommand",
+    "implementation",
+    "XSLT",
+    # More ways to connect or load: peer connections and data channels (no part of the
+    # policy governs them), WebTransport, worklets, object URLs and fonts made by script.
+    "RTC",
+    "WebTransport",
+    "Worklet",
+    "addModule",
+    "createObjectURL",
+    "FontFace",
+)
+# The same, as whole names or in any case: the Navigation API (read only to ask how the page was
+# reached), opening a window or a document, a click made by script (the page's own onclick
+# handler is a property, not a click), writing into a document under any name, sending a form
+# (submit, requestSubmit) and the location under any name.
+SCRIPT_BANNED_RE = (
+    r"\bnavigation\b(?!\?\.activation\b)",
+    r"\bopen\b",
+    r"\bclick\b",
+    r"\bwrite(?:ln)?\s*\(",
+    r"(?i)submit",
+    r"(?i)location",
 )
 
 
@@ -576,6 +616,7 @@ def test_the_script_is_small_and_loads_nothing():
     assert len(data) <= SCRIPT_MAX_BYTES, len(data)
     text = data.decode("utf-8")
     assert [word for word in SCRIPT_BANNED if word in text] == []
+    assert [rx for rx in SCRIPT_BANNED_RE if re.search(rx, text)] == []
     # The window under another name, to reach the names above through it.
     assert re.search(r"(?<![\w$.])(?:self|top|parent|frames)\s*[.\[]", text) is None
     # A name spelled in a string literal and read as a property (window['fe' + 'tch'],
@@ -617,6 +658,29 @@ def test_the_script_hides_only_what_is_below_the_fold_and_only_if_it_can_show_it
     assert text.count("still.matches") == 1 and "Z=still.matches" in text
     (calm,) = [line for line in statements if line.startswith("still.onchange=")]
     assert calm.startswith("still.onchange=e=>{Z=e.matches;fin(d);")
+    # Two more ways to hide, each only for what is off screen and each undone. The fades of the
+    # voice lane, the sample and its lines are paused at their start only if the first line is
+    # not in view (below the fold, or above it after a jump down the page), and they play when
+    # it comes into view: a start time set on a paused animation plays it. Reduced motion
+    # finishes them instead (fin(d), above).
+    pauses = [line for line in statements if "pause()" in line]
+    assert len(pauses) == 2 and all(line.count("pause()") == 1 for line in pauses)
+    lane, typing = pauses
+    assert lane.startswith("hand=(a,r=bb(lns[0]))=>vt||(")
+    assert (
+        "r.top<innerHeight&&r.bottom>0||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(" in lane
+    )
+    (go,) = [line for line in statements if line.startswith("go=h=>{")]
+    assert go.startswith("go=h=>{Z?t0=-1/0:(t0=h,A().map(a=>a&&(a.startTime=h-2350)));")
+    # The typing covers are made only when the slab is below the fold, wait paused, play when
+    # it is in view and are removed at the end, at a new size of the slab or with reduced
+    # motion.
+    assert "if(pre&&!Z&&!vt&&bb(pre).top>innerHeight){" in statements
+    assert typing == "for(const a of all)a.pause();"
+    (play,) = [line for line in statements if line.startswith("once(pre,")]
+    assert play.startswith("once(pre,()=>{for(const a of all)a.play();")
+    assert play.endswith(".finished.then(()=>T.remove())});")
+    assert "ty=()=>(Z||wh()!=w)&&T.remove();" in statements and "ro.observe(pre);" in statements
 
 
 # ---- Content --------------------------------------------------------------------------------
