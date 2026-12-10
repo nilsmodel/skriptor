@@ -2,8 +2,8 @@
 (()=>{
 const d=document,M=Math,mm=q=>matchMedia(q),$=s=>d.querySelector(s),$$=s=>[...d.querySelectorAll(s)],h1=$('#hero h1');
 if(!(window.IntersectionObserver&&window.ResizeObserver))return;
-// no morph for a switch made away from the top
-addEventListener('pageswap',({viewTransition:v})=>v&&scrollY>innerHeight/2&&(v.ready.catch(()=>0),v.skipTransition()));
+// a morph only from top to top, not back or forward: else the pages are out of register
+for(const n of'pageswap pagereveal'.split(' '))addEventListener(n,({viewTransition:v,activation:a})=>v&&(scrollY||a?.navigationType=='traverse')&&(v.ready.catch(()=>0),v.skipTransition()));
 const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'),vt=d.activeViewTransition,cbs=new Map(),
  el=(tag,c,p)=>Object.assign(d.createElement(tag),{className:c},p),bb=e=>e.getBoundingClientRect(),
  at=(e,x,y,w,h)=>(Object.assign(e.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}),e),

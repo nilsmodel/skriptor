@@ -2301,8 +2301,9 @@ main {
      groups of the page, the headline and the eyebrow stay put (no size or
      position animation), the old lines fade out in 0.2 s and the new ones
      rise from 0.18 s. The [EN] brackets glide to [DE]: their box is
-     44 x 44 px in every language. A switch made away from the top of the
-     page does not morph (assets/site.js). */
+     44 x 44 px in every language. Only a switch from the top of a page to
+     the top of the next morphs, never Back or Forward (assets/site.js):
+     elsewhere the two snapshots would be out of register. */
   @view-transition {
     navigation: auto;
   }
