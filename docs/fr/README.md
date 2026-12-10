@@ -58,7 +58,7 @@ Caractéristiques principales :
 - 👥 **Diarisation des locuteurs** via pyannote (nécessite un jeton HuggingFace).
 - 🎬 **Prise en charge de nombreux formats** : audio (mp3, wav, m4a, flac, ogg, opus, …) et
   vidéo (mp4, mov, mkv, webm, …) — la piste audio est extraite avec ffmpeg.
-- 📤 **Téléversement direct de fichiers volumineux** (présigné, jusqu’à 5 GB) vers le stockage
+- 📤 **Téléversement direct de fichiers volumineux** (présigné, jusqu’à 5 Go) vers le stockage
   objet ; un mode proxy fait passer les téléversements par l’API pour les déploiements à origine
   unique.
 - 📄 **Formats de sortie** : SRT, VTT, TXT, TSV, JSON.
