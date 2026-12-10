@@ -1007,6 +1007,10 @@ def test_the_script_moves_only_transform_and_opacity():
         keys = set(re.findall(r"[{,]\s*([A-Za-z_$][\w$]*)\s*(?=[:,}])", frames))
         assert keys and keys <= {"transform", "opacity", "offset", "easing"}, (frames, keys)
     assert "iterations" not in text and "Infinity" not in text
+    # A hop of the alignment pass to a new line is a cut made as that line's first word's beat
+    # starts; with the default (jump-end) the box would hold the last word of the line through
+    # the next word's beat and skip that word.
+    assert "j?'steps(1,jump-start)':OUT" in text
 
 
 def test_the_language_morph_moves_no_box():

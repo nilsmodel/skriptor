@@ -40,12 +40,12 @@ const align=play=>{
   }
  }
  if(!t)return 0;
- // [box, shown, offset, cut]: a hop to the next line is a cut, not a sweep back
+ // [box, shown, offset, cut]: a new line is a cut, as its first word's beat starts
  const D=t+300,K=[[ks[0],0,0],...ks.map((k,i)=>[k,1,ts[i]/D,M.abs(ks[i+1]?.[1]-k[1])>1]),[ks.at(-1),0,1]];
  for(const[c,dy]of[['ap-box',1.04*f],['ap-rule',1]]){
   const tf=([x,y,w],v=w)=>`translateY(-${dy}px) translate(${x}px,${y}px) scaleX(${v})`;
   L.prepend(el('i',c));
-  L.firstChild.animate(K.map(([k,opacity,offset,j],i)=>({transform:tf(k,i&&k[2]),opacity,offset,easing:j?'steps(1)':OUT})),D);
+  L.firstChild.animate(K.map(([k,opacity,offset,j],i)=>({transform:tf(k,i&&k[2]),opacity,offset,easing:j?'steps(1,jump-start)':OUT})),D);
  }
  return t;
 };
