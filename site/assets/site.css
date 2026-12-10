@@ -363,6 +363,12 @@ p {
   text-wrap: pretty;
 }
 
+/* Captions run to two or three lines at most: even lines, never one word
+   left on the last. */
+figcaption {
+  text-wrap: balance;
+}
+
 img {
   display: block;
   max-width: 100%;
@@ -710,6 +716,21 @@ strong {
 
 .eyebrow span {
   white-space: nowrap;
+}
+
+/* When the eyebrow wraps, the "·" that would open the new line is cut
+   off: every item but the first is pulled back by the width of its "· ",
+   which the gap gives back, so at the start of a line that "· " lies
+   left of the eyebrow, where it is clipped. */
+.eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(3ch + 0.18em);
+  overflow-x: clip;
+}
+
+.eyebrow span + span {
+  margin-left: calc(-2ch - 0.12em);
 }
 
 h1 {

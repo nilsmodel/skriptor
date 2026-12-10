@@ -113,7 +113,7 @@
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
         <h2 id="what-title" data-rv>Was Skriptor macht</h2>
-        <p class="standfirst" data-rv>Skriptor ist ein selbst gehosteter Transkriptionsdienst für Teams. Es verpackt die WhisperX-Pipeline (faster-whisper, Alignment auf Wortebene und Diarization mit pyannote) in ein FastAPI-Backend, eine React-Web-App und einen Docker-Compose-Stack, damit sensible Audiodaten auf Infrastruktur bleiben, die du selbst kontrollierst.</p>
+        <p class="standfirst" data-rv>Skriptor ist ein selbst gehosteter Transkriptionsdienst für Teams. Es verpackt die WhisperX-Pipeline (faster‑whisper, Alignment auf Wortebene und Diarization mit pyannote) in ein FastAPI‑Backend, eine React-Web-App und einen Docker‑Compose‑Stack, damit sensible Audiodaten auf Infrastruktur bleiben, die du selbst kontrollierst.</p>
         <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Hochladen</h3>
@@ -139,11 +139,11 @@
         <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Wortgenaue Zeitstempel und Sprecher</h3>
-            <p>WhisperX (faster-whisper) transkribiert und ordnet jedes Wort seinem Zeitstempel zu; pyannote erkennt, wer wann gesprochen hat. Die Sprechererkennung braucht ein Hugging-Face-Token.</p>
+            <p>WhisperX (faster‑whisper) transkribiert und ordnet jedes Wort seinem Zeitstempel zu; pyannote erkennt, wer wann gesprochen hat. Die Sprechererkennung braucht ein Hugging-Face-Token.</p>
           </li>
           <li>
             <h3>Fünf Ausgabeformate</h3>
-            <p>Untertitel in SRT und VTT, reiner Text, TSV und JSON. Verarbeitet werden Audio (mp3, wav, m4a, flac, ogg, opus …) und Video (mp4, mov, mkv, webm …); die Tonspur extrahiert ffmpeg.</p>
+            <p>Untertitel in SRT und VTT, reiner Text, TSV und JSON. Verarbeitet werden Audio (mp3, wav, m4a, flac, ogg, opus …) und Video (mp4, mov, mkv, webm …); die Tonspur extrahiert ffmpeg.</p>
           </li>
           <li>
             <h3>Mandantenfähig, mit SSO und lokalen Konten</h3>
@@ -166,7 +166,7 @@
             <p>Ein Compose-Stack, umgeschaltet über ein Profil: ein CPU-Worker für die Entwicklung, etwa auf einem Mac mit Apple Silicon, und ein CUDA-Worker auf einer NVIDIA DGX Spark oder jedem anderen Host mit CUDA-GPU.</p>
           </li>
           <li>
-            <h3>Ein gehärteter Docker-Compose-Stack</h3>
+            <h3>Ein gehärteter Docker‑Compose‑Stack</h3>
             <p>Automatisches TLS mit Caddy, Netzsegmentierung, Docker-Secrets und App-Container ohne Root; <code>cap_drop: ALL</code> für jeden Dienst und ein schreibgeschütztes Root-Dateisystem für alle außer Keycloak; CSRF-Schutz, Rate-Limiting und ein Audit-Protokoll.</p>
           </li>
         </ul>

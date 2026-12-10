@@ -109,7 +109,7 @@
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
         <h2 id="what-title" data-rv>What it does</h2>
-        <p class="standfirst" data-rv>Skriptor is a self-hosted transcription service for teams. It wraps the WhisperX pipeline (faster-whisper, word alignment and pyannote diarization) in a FastAPI backend, a React web app and a Docker Compose stack, so that sensitive audio stays on infrastructure you control.</p>
+        <p class="standfirst" data-rv>Skriptor is a self-hosted transcription service for teams. It wraps the WhisperX pipeline (faster‑whisper, word alignment and pyannote diarization) in a FastAPI backend, a React web app and a Docker Compose stack, so that sensitive audio stays on infrastructure you control.</p>
         <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Upload</h3>
@@ -135,11 +135,11 @@
         <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Word-level timestamps and speakers</h3>
-            <p>WhisperX (faster-whisper) transcribes and aligns every word to its timestamp; pyannote labels who spoke when. Speaker diarization needs a Hugging Face token.</p>
+            <p>WhisperX (faster‑whisper) transcribes and aligns every word to its timestamp; pyannote labels who spoke when. Speaker diarization needs a Hugging Face token.</p>
           </li>
           <li>
             <h3>Five export formats</h3>
-            <p>SRT and VTT subtitles, plain text, TSV and JSON. Audio (mp3, wav, m4a, flac, ogg, opus …) and video (mp4, mov, mkv, webm …) go in; ffmpeg extracts the audio track.</p>
+            <p>SRT and VTT subtitles, plain text, TSV and JSON. Audio (mp3, wav, m4a, flac, ogg, opus …) and video (mp4, mov, mkv, webm …) go in; ffmpeg extracts the audio track.</p>
           </li>
           <li>
             <h3>Multi-user, with SSO and local accounts</h3>
@@ -162,7 +162,7 @@
             <p>One Compose stack, switched by a profile: a CPU worker for development, for example on a Mac with Apple Silicon, and a CUDA worker on an NVIDIA DGX Spark or any CUDA GPU host.</p>
           </li>
           <li>
-            <h3>A hardened Docker Compose stack</h3>
+            <h3>A hardened Docker Compose stack</h3>
             <p>Automatic TLS with Caddy, network segmentation, Docker secrets and non-root app containers; <code>cap_drop: ALL</code> for every service and a read-only root filesystem for all but Keycloak; CSRF protection, rate limits and an audit log.</p>
           </li>
         </ul>

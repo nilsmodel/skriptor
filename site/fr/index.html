@@ -111,7 +111,7 @@
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
         <h2 id="what-title" data-rv>Ce que fait Skriptor</h2>
-        <p class="standfirst" data-rv>Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
+        <p class="standfirst" data-rv>Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster‑whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
         <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Téléverser</h3>
@@ -137,11 +137,11 @@
         <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Horodatages au mot près et locuteurs</h3>
-            <p>WhisperX (faster-whisper) transcrit chaque mot et l’aligne sur son horodatage ; pyannote indique qui a parlé à quel moment. La diarisation des locuteurs nécessite un jeton Hugging Face.</p>
+            <p>WhisperX (faster‑whisper) transcrit chaque mot et l’aligne sur son horodatage ; pyannote indique qui a parlé à quel moment. La diarisation des locuteurs nécessite un jeton Hugging Face.</p>
           </li>
           <li>
             <h3>Cinq formats d’export</h3>
-            <p>Sous-titres SRT et VTT, texte brut, TSV et JSON. En entrée, de l’audio (mp3, wav, m4a, flac, ogg, opus, …) et de la vidéo (mp4, mov, mkv, webm, …) ; ffmpeg en extrait la piste audio.</p>
+            <p>Sous-titres SRT et VTT, texte brut, TSV et JSON. En entrée, de l’audio (mp3, wav, m4a, flac, ogg, opus, …) et de la vidéo (mp4, mov, mkv, webm, …) ; ffmpeg en extrait la piste audio.</p>
           </li>
           <li>
             <h3>Multi-utilisateur, avec SSO et comptes locaux</h3>
@@ -164,7 +164,7 @@
             <p>Une seule pile Compose, avec un profil pour choisir le worker : un worker CPU pour le développement, par exemple sur un Mac avec Apple Silicon, et un worker CUDA sur un NVIDIA DGX Spark ou sur tout hôte doté d’un GPU CUDA.</p>
           </li>
           <li>
-            <h3>Une pile Docker Compose durcie</h3>
+            <h3>Une pile Docker Compose durcie</h3>
             <p>TLS automatique avec Caddy, segmentation du réseau, secrets Docker et conteneurs applicatifs sans root ; <code>cap_drop: ALL</code> pour chaque service et un système de fichiers racine en lecture seule pour tous les services sauf Keycloak ; protection CSRF, limitation de débit et journal d’audit.</p>
           </li>
         </ul>
@@ -213,7 +213,7 @@
     <section id="privacy" class="sec peak" aria-labelledby="privacy-title">
       <div class="chapter">
         <div class="grid">
-          <h2 id="privacy-title" data-rv>Pensé pour la protection des données</h2>
+          <h2 id="privacy-title" data-rv>Pensé pour la protection des données</h2>
           <ul class="plan" role="list" data-rv-list>
             <li>
               <h3>Votre infrastructure</h3>
