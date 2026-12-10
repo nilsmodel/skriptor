@@ -17,6 +17,11 @@
       backend/tests/test_site.py compares the three pages.
     - The h1 keeps its one <em> (the claim, set on a line of its own); a
       long word may get a &shy; where it is allowed to break.
+    - The playhead div at the end of the hero is decoration: keep it exactly
+      as it is.
+    - A name that must not break at its hyphen (faster-whisper), or inline
+      code that must keep its full stop, sits in a <span class="nobr">; keep
+      the plain hyphen.
     - Paths are relative to the page: the translated pages live one folder
       down and use "../assets/...".
     - Links to the guides go to the GitHub-rendered file in the page's
@@ -102,6 +107,7 @@
 </span><span class="ln"><span class="tc">[00:08]</span> <span class="s1">SPEAKER_01:</span> Where do we start?</span></code></pre>
           <figcaption>A transcript as plain text, with timestamps and speaker labels.</figcaption>
         </figure>
+        <div class="playhead" aria-hidden="true"><span></span></div>
       </div>
     </section>
 

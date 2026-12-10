@@ -2,10 +2,13 @@
 (()=>{
 const d=document,M=Math,mm=q=>matchMedia(q),$=s=>d.querySelector(s),$$=s=>[...d.querySelectorAll(s)],h1=$('#hero h1');
 if(!(window.IntersectionObserver&&window.ResizeObserver))return;
-const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'),cbs=new Map(),
+// no morph for a switch made away from the top
+addEventListener('pageswap',({viewTransition:v})=>v&&scrollY>innerHeight/2&&(v.ready.catch(()=>0),v.skipTransition()));
+const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'),vt=d.activeViewTransition,cbs=new Map(),
  el=(tag,c,p)=>Object.assign(d.createElement(tag),{className:c},p),bb=e=>e.getBoundingClientRect(),
  at=(e,x,y,w,h)=>(Object.assign(e.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}),e),
  now=()=>d.timeline.currentTime,rf=f=>requestAnimationFrame(f),G=(v,w)=>M.exp(-((v/w)**2)),
+ fin=e=>e.getAnimations({subtree:1}).map(a=>a.timeline==d.timeline&&a.finish()),
  // once in view, in reading order (i: the place in the batch)
  io=new IntersectionObserver(es=>{let i=0;for(const e of es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top))io.unobserve(e.target),cbs.get(e.target)(i++)},{rootMargin:'0px 0px -8% 0px'}),
  once=(t,f)=>(cbs.set(t,f),io.observe(t)),
@@ -49,7 +52,11 @@ const redo=()=>{cancelAnimationFrame(raf);raf=rf(()=>(done&&align(),spec?.()))};
 if(h1){
  h1.after(L);ro.observe(h1);ro.observe(L);
  void h1.offsetWidth; // lay out, so the fonts load
- Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>setTimeout(()=>(done=1,hand(align(won))),won?M.max(250,700-performance.now()):0));
+ Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>{
+  const go=()=>(done=1,hand(align(won)));
+  // after a morph, the pass follows it
+  vt?vt.finished.then(go):setTimeout(go,won?M.max(250,700-performance.now()):0);
+ });
  d.fonts.onloadingdone=redo;
 }
 
@@ -70,7 +77,7 @@ if(pre&&cb){
 const fig=$('.sample'),lns=$$('.ln');
 if(fig&&lns[0]){
  const cv=el('canvas','spec',{ariaHidden:'true'}),x=cv.getContext('2d'),S=[[1,2.6,2,5],[3,5,2,5],[6,7.4,1,4],[8,9.6,1,4]],
-  sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999);
+  sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999),hg=fig.parentNode.classList;
  fig.before(cv);
  // the clocks of the lane, the frame and the lines (site.css)
  const A=[cv,fig,...lns].map(e=>e.getAnimations()[0]);
@@ -82,7 +89,7 @@ if(fig&&lns[0]){
   ink=['ink','s1','s0'].map(v=>cs.getPropertyValue('--'+v));
  },
  // the excerpt's second, at a quarter of its speed from the hand-off
- sec=()=>still.matches?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
+ sec=()=>still.matches||vt?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
  draw=T=>{
   const Q=[0,0,0].map(()=>new Path2D()),hd=head(T);
   x.clearRect(0,0,W,H);
@@ -105,16 +112,19 @@ if(fig&&lns[0]){
   for(let c=0;c<C;c++)m=M.max(m,E[c]*=.9**((ts-lt)/16.7));
   lt=ts;
   if(k!=col||m>.01)draw(T),col=k;
+  T<10.2||hg.remove('playing');
   loop=(T<10.2||m>.01)&&rf(tick);
  },
  wake=()=>loop||=(lt=performance.now(),rf(tick)),
  go=h=>{t0=h;for(const a of A)a&&(a.startTime=h-2350);setTimeout(wake,h-now())};
  size();draw(sec());
+ // one head at a time: the ruler's waits (site.css)
+ still.matches||vt||hg.add('playing');
  spec=()=>(size(),draw(sec()));
  ro.observe(cv);
  mm('(prefers-color-scheme: dark)').onchange=redo;
  // below the fold, the run waits for its lines
- hand=a=>still.matches||(bb(lns[0]).top<innerHeight?go(a?M.min(now()+a,2450):2350):(A.map(a=>a?.pause()),once(lns.at(-1),()=>go(now()+600))));
+ hand=a=>still.matches||vt||(bb(lns[0]).top<innerHeight?go(a?M.min(now()+a,2450):2350):(A.map(a=>a?.pause()),once(lns.at(-1),()=>go(now()+600))));
  h1||hand(0);
  if(mm('(hover: hover)').matches){
   const mark=()=>lns.map((l,i)=>l.classList.toggle('on',P>=S[i][0]&&!(P>=S[i+1]?.[0])));
@@ -128,5 +138,7 @@ if(fig&&lns[0]){
  }
 }
 
-still.onchange=()=>{for(const a of d.getAnimations())a.timeline==d.timeline&&a.finish();for(const e of $$('.rv'))e.classList.add('in');spec?.()};
+still.onchange=()=>{fin(d);for(const e of $$('.rv'))e.classList.add('in');spec?.()};
+// arrived by a morph: the page stands at once
+if(vt)fin($('header')),fin($('#hero'));
 })();

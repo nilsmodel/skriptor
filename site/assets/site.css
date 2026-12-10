@@ -36,10 +36,12 @@
 
   Motion: every animation and transition sits inside
   "prefers-reduced-motion: no-preference" and moves only transform and
-  opacity. The page load is pure CSS; assets/site.js adds the alignment pass
-  of the headline, the voice lane of the sample (a canvas, and a scrub for
-  the pointer), the reveals below the fold and the copy button, and the
-  page is complete without it.
+  opacity. The page load is pure CSS, and so are the language morph (a
+  cross-document view transition), the playhead on the ruler and the
+  speaker bars of the features (scroll-driven where supported);
+  assets/site.js adds the alignment pass of the headline, the voice lane
+  of the sample (a canvas, and a scrub for the pointer), the reveals below
+  the fold and the copy button, and the page is complete without it.
 */
 
 /* ---- Fonts ----------------------------------------------------------- */
@@ -967,6 +969,12 @@ h1 em {
   }
 }
 
+/* The playhead on the ruler (motion block, below): only where scroll-driven
+   animations run. */
+.playhead {
+  display: none;
+}
+
 /* The alignment pass (assets/site.js): a layer behind the h1 with a
    boundary corner at each edge of every word, and a cursor box that hops
    through the words once. The h1 itself is never touched. */
@@ -1255,6 +1263,28 @@ main {
   .ledger p {
     grid-column: c8 / c13;
   }
+}
+
+/* The ledger is diarized: a speaker bar at the left of each row, outside
+   the text, in the two speaker inks by turns, as a transcript marks who
+   is speaking. */
+.ledger li {
+  position: relative;
+}
+
+.ledger li::after {
+  content: "";
+  position: absolute;
+  top: clamp(1.25rem, 2.5vw, 2rem);
+  bottom: clamp(1.25rem, 2.5vw, 2rem);
+  left: calc(-1 * clamp(0.625rem, 1.2vw, 1.125rem));
+  width: 3px;
+  background: var(--s0);
+  transform-origin: 50% 0;
+}
+
+.ledger li:nth-child(even)::after {
+  background: var(--s1);
 }
 
 /* ---- Screenshots ----------------------------------------------------- */
@@ -2198,6 +2228,203 @@ main {
     transition: transform 1.2s var(--out);
   }
 
+  /* A language switch morphs the headline. Only the images move: the
+     groups of the page, the headline and the eyebrow stay put (no size or
+     position animation), the old lines fade out in 0.2 s and the new ones
+     rise from 0.18 s. The [EN] brackets glide to [DE]: their box is
+     44 x 44 px in every language. A switch made away from the top of the
+     page does not morph (assets/site.js). */
+  @view-transition {
+    navigation: auto;
+  }
+
+  .eyebrow {
+    view-transition-name: eyebrow;
+  }
+
+  .hero-grid > h1 {
+    view-transition-name: headline;
+  }
+
+  .lang-switch [aria-current="page"] {
+    view-transition-name: lang;
+  }
+
+  ::view-transition-group(root),
+  ::view-transition-group(headline),
+  ::view-transition-group(eyebrow) {
+    animation: none;
+  }
+
+  ::view-transition-group(lang) {
+    animation-duration: 0.5s;
+    animation-timing-function: var(--out);
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-old(headline),
+  ::view-transition-old(eyebrow),
+  ::view-transition-old(lang) {
+    animation: out 0.2s var(--quart) both;
+  }
+
+  ::view-transition-new(root),
+  ::view-transition-new(lang) {
+    animation: fade 0.35s var(--quart) both;
+  }
+
+  ::view-transition-new(headline),
+  ::view-transition-new(eyebrow) {
+    --rise: 0.5rem;
+    animation: rise 0.6s var(--out) 0.18s both;
+  }
+
+  /* The snapshot of the page being left: the only thing that ends unseen. */
+  @keyframes out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    /* As the hero scrolls out, a head crosses the ruler, which stands for
+       the excerpt's ten seconds. It shows only then, so it never stands
+       beside the lane's own head. Four ticks mark where the transcript's
+       stamps fall (10 % and 30 % in SPEAKER_00's ink, 60 % and 80 % in
+       SPEAKER_01's), and the readout holds the stamp of the line whose
+       segment the head is in: the transcript's own numbers, plus 00:00. */
+    .hero {
+      view-timeline: --hero block;
+    }
+
+    .playhead {
+      position: absolute;
+      grid-column: content;
+      inset: auto 0 0;
+      display: block;
+      height: 2.5rem;
+      overflow: clip;
+      pointer-events: none;
+      user-select: none;
+      background:
+        linear-gradient(var(--s0) 0 0) 10% 100% / 1px 1.25rem no-repeat,
+        linear-gradient(var(--s0) 0 0) 30% 100% / 1px 1.25rem no-repeat,
+        linear-gradient(var(--s1) 0 0) 60% 100% / 1px 1.25rem no-repeat,
+        linear-gradient(var(--s1) 0 0) 80% 100% / 1px 1.25rem no-repeat;
+      animation: ph-on steps(1, jump-end) both;
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 1%;
+    }
+
+    /* Not while the lane plays (assets/site.js): one head at a time. */
+    .playing > .playhead {
+      visibility: hidden;
+    }
+
+    /* The head: a box as wide as the ruler less 1 px, its left border the
+       line, moved by its own width in quarter seconds, never ahead. */
+    .playhead::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: calc(100% - 1px);
+      height: 1.6rem;
+      border-left: 1px solid var(--s0);
+      animation: ph-head steps(40, jump-end) both;
+      animation-timeline: --hero;
+      animation-range: exit;
+    }
+
+    /* The readout: one line of a column of stamps, so letter and line
+       spacing cannot misalign it (--s0-text: 5.59 / 7.89). */
+    .playhead > span {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 1lh;
+      overflow: clip;
+      color: var(--s0-text);
+      font-family: var(--mono);
+      font-size: 0.8125rem;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .playhead > span::before {
+      content: "00:00 00:01 00:03 00:06 00:08";
+      content: "00:00 00:01 00:03 00:06 00:08" / "";
+      display: block;
+      width: min-content;
+      animation: ph-time steps(1, jump-end) both;
+      animation-timeline: --hero;
+      animation-range: exit;
+    }
+
+    /* Each row's speaker bar draws as the row comes into the window and is
+       whole once the row is: a bar rests part-drawn only at the window's
+       edge, where its row is cut too. */
+    .ledger li {
+      view-timeline: --turn block;
+    }
+
+    .ledger li::after {
+      animation: speak var(--pen) both;
+      animation-timeline: --turn;
+      animation-range: entry;
+    }
+
+    @keyframes ph-on {
+      from {
+        opacity: 0;
+      }
+    }
+
+    @keyframes ph-head {
+      to {
+        transform: translateX(100%);
+      }
+    }
+
+    /* Each stamp at its second of the ten: 00:01 at 10 %, and so on. */
+    @keyframes ph-time {
+      10% {
+        transform: translateY(-1lh);
+      }
+
+      30% {
+        transform: translateY(-2lh);
+      }
+
+      60% {
+        transform: translateY(-3lh);
+      }
+
+      80%,
+      to {
+        transform: translateY(-4lh);
+      }
+    }
+  }
+
+  /* Elsewhere the bar draws in time, after its row's reveal. */
+  @supports not (animation-timeline: view()) {
+    .ledger li.rv::after {
+      transform: scaleY(0);
+    }
+
+    .ledger li.rv.in::after {
+      transform: none;
+      transition: transform 0.6s var(--pen) calc(var(--i, 0) * 70ms + 0.15s);
+    }
+  }
+
+  @keyframes speak {
+    from {
+      transform: scaleY(0);
+    }
+  }
+
   @keyframes rise {
     from {
       opacity: 0;
@@ -2240,6 +2467,8 @@ main {
 @media (forced-colors: active) {
   .ap,
   .spec,
+  .playhead,
+  .ledger li::after,
   .hero-grid::after,
   .doclist h3::before,
   .doclist h3::after {
@@ -2263,7 +2492,9 @@ main {
   }
 
   .ap,
-  .spec {
+  .spec,
+  .playhead,
+  .ledger li::after {
     display: none;
   }
 

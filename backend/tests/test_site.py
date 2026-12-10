@@ -761,8 +761,9 @@ def _hides(body: str) -> bool:
 
 
 MOTION = "@media (prefers-reduced-motion: no-preference)"
-# The classes assets/site.js adds, after it has found both observers it needs.
-SCRIPT_CLASSES = ("rv",)
+# The classes assets/site.js adds, after it has found both observers it needs: .rv on what
+# reveals, .playing on the hero while the voice lane plays.
+SCRIPT_CLASSES = ("rv", "playing")
 
 
 def test_without_the_script_nothing_is_hidden():
@@ -779,18 +780,22 @@ def test_without_the_script_nothing_is_hidden():
     hidden = [rule.prelude for rule in outside if _hides(rule.body)]
     # Text only for screen readers; the hover fill of the primary button and the hover rule of
     # the documentation rows, drawn to nothing until hovered; the voice lane, which the script
-    # draws, outside the screens it is made for; the alignment cursor and its rule, unseen until
-    # the script moves them; the script's layers, the ruler and the documentation's corners in
-    # forced colours, the script's layers in print.
+    # draws, outside the screens it is made for; the playhead, which only scroll-driven motion
+    # shows; the alignment cursor and its rule, unseen until the script moves them; the
+    # decoration (the script's layers, the playhead, the speaker bars, the ruler and the
+    # documentation's corners) in forced colours, and the script's layers, the playhead and
+    # the speaker bars in print.
     assert hidden == [
         ".visually-hidden",
         ".btn-primary::before",
         ".spec",
+        ".playhead",
         ".ap-box",
         ".ap-rule",
         ".doclist h3 a::before",
-        ".ap, .spec, .hero-grid::after, .doclist h3::before, .doclist h3::after",
-        ".ap, .spec",
+        ".ap, .spec, .playhead, .ledger li::after, .hero-grid::after, .doclist h3::before,"
+        " .doclist h3::after",
+        ".ap, .spec, .playhead, .ledger li::after",
     ]
     moving = [
         (name, value, rule.inside("@media (prefers-reduced-motion: reduce)"))
@@ -816,11 +821,22 @@ def test_without_the_script_nothing_is_hidden():
         for name, value in _declarations(rule.body).items():
             if name.startswith("animation"):
                 assert not re.search(r"\b(?:reverse|alternate)", value), (rule.prelude, value)
+    # The one exception: the snapshot of the page being left fades out during a language morph.
+    users: dict[str, set[str]] = {}
+    for rule in inside:
+        for name, value in _declarations(rule.body).items():
+            if name in ("animation", "animation-name"):
+                for word in value.split():
+                    users.setdefault(word, set()).add(rule.prelude)
     for frames in (rule for rule in sheet.walk() if rule.prelude.startswith("@keyframes")):
         assert frames.inside(MOTION), frames.prelude
+        name = frames.prelude.split()[1]
         for step in frames.rules:
-            if step.prelude not in ("from", "0%"):
-                assert not _hides(step.body), (frames.prelude, step.prelude)
+            if step.prelude not in ("from", "0%") and _hides(step.body):
+                selectors = {s.strip() for p in users.get(name, ()) for s in p.split(",")}
+                assert selectors and all(
+                    s.startswith("::view-transition-old(") for s in selectors
+                ), (name, selectors)
 
 
 def _repository_file(href: str) -> str | None:
@@ -921,3 +937,88 @@ def test_pages_workflow_steps_are_pinned_and_bounded():
     assert runs == ["bash scripts/build-site.sh"]
     (upload,) = [s for s in jobs["build"]["steps"] if "upload-pages-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "_site"
+
+
+# ---- Motion (the addendum to the design specification) ------------------------------------
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_hero_keeps_the_sample_whole_and_one_playhead_hook(pages, lang):
+    hero = _section(pages[lang], "hero")
+    # The sample is the TXT export it says it is: the voice lane is drawn by the script, beside
+    # it, never inside it.
+    (figure,) = list(hero.iter("figure"))
+    assert [c.tag for c in figure.children if isinstance(c, Node)] == ["pre", "figcaption"]
+    # The playhead is decoration: one empty span in an aria-hidden div, the grid's last child.
+    (playhead,) = [d for d in hero.iter("div") if "playhead" in d.attrs.get("class", "")]
+    assert playhead.attrs == {"class": "playhead", "aria-hidden": "true"}
+    (span,) = [c for c in playhead.children if isinstance(c, Node)]
+    assert span.tag == "span" and span.attrs == {} and span.text() == ""
+    assert [c for c in playhead.parent.children if isinstance(c, Node)][-1] is playhead
+
+
+def _css_without_comments() -> str:
+    raw = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
+
+
+def test_the_motion_moves_only_transform_and_opacity():
+    text = _css_without_comments()
+    rules = set(re.findall(r"@([a-z-]+)", text))
+    assert rules <= {"charset", "font-face", "media", "supports", "keyframes", "view-transition"}
+    for name, body in re.findall(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}", text):
+        props = set(re.findall(r"([a-z-]+)\s*:", body))
+        assert props <= {"transform", "opacity"}, (name, props)
+    # Transitions too, wherever they are declared: each item's first word, the commas inside
+    # brackets left out.
+    for value in re.findall(r"(?<![-\w])transition\s*:\s*([^;}]*)", text):
+        flat = re.sub(r"\([^()]*\)", "", re.sub(r"\([^()]*\)", "", value))
+        for part in flat.split(","):
+            assert part.split()[0] in ("transform", "opacity", "none"), value
+
+
+def test_the_language_morph_moves_no_box():
+    text = _css_without_comments()
+    start, depth = text.index(MOTION), 0
+    for end in range(text.index("{", start), len(text)):
+        depth += {"{": 1, "}": -1}.get(text[end], 0)
+        if depth == 0:
+            break
+    block = text[start:end]
+    # Declared once, under no-preference only, for plain navigations.
+    assert text.count("@view-transition") == block.count("@view-transition") == 1
+    assert re.search(r"@view-transition\s*\{\s*navigation:\s*auto;?\s*\}", block)
+    # A repeated name would abort every transition.
+    names = re.findall(r"view-transition-name:\s*([\w-]+)", text)
+    assert sorted(names) == ["eyebrow", "headline", "lang"]
+    # The page, the headline and the eyebrow keep their place: their groups animate no box.
+    groups = re.search(
+        r"((?:::view-transition-group\([\w-]+\),?\s*)+)\{\s*animation:\s*none;?\s*\}", block
+    )
+    assert groups
+    assert {"root", "headline", "eyebrow"} <= set(re.findall(r"group\(([\w-]+)\)", groups[1]))
+
+
+def test_the_playhead_shows_only_the_samples_own_stamps(pages):
+    text = _css_without_comments()
+    # Every timecode the stylesheet writes is one of the sample's stamps, or 00:00.
+    sample = _section(pages["en"], "hero")
+    stamps = {n.text().strip("[]") for n in sample.iter("span") if n.attrs.get("class") == "tc"}
+    assert stamps == {"00:01", "00:03", "00:06", "00:08"}
+    for lang in LANGS:
+        hero = _section(pages[lang], "hero")
+        assert {
+            n.text().strip("[]") for n in hero.iter("span") if n.attrs.get("class") == "tc"
+        } == (stamps)
+    contents = " ".join(re.findall(r'content:\s*"([^"]*)"', text))
+    assert set(re.findall(r"\b\d\d:\d\d\b", contents)) == stamps | {"00:00"}
+    # The readout turns at each stamp's second of the ten, never before: 10 %, 30 %, 60 %, 80 %.
+    (frames,) = re.findall(r"@keyframes\s+ph-time\s*\{(.*?)\}\s*\}", text, flags=re.S)
+    turns = sorted(int(p) for p in re.findall(r"(\d+)%", frames))
+    assert turns == sorted(int(s[3:]) * 10 for s in stamps)
+    # Floors, not rounding: the head steps quarter seconds and the readout holds until its turn,
+    # both on the hero's own way out of the window.
+    assert "steps(40, jump-end)" in text and "steps(1, jump-end)" in text
+    assert "jump-none" not in text and "jump-start" not in text
+    assert "view-timeline: --hero block" in text
+    assert text.count("animation-timeline: --hero") == 3
