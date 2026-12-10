@@ -1262,7 +1262,15 @@ main {
     align-self: start;
   }
 
+  /* The first frame bleeds to the left edge of the window; its title bar
+     and caption still start on c1, which lies max(pad, (width - max) / 2)
+     from that edge. */
+  #screenshots > .grid {
+    container-type: inline-size;
+  }
+
   .gallery li:nth-child(1) {
+    --inset: max(var(--pad), (100cqi - var(--max)) / 2);
     grid-column: full-start / c9;
     grid-row: 1;
   }
