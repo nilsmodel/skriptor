@@ -1639,7 +1639,12 @@ main {
 
 /* The wordmark, cropped through the descender of its "p" at the page edge.
    It is an empty element's generated text, so that its own top, not the
-   footer's, starts its rise (assets/site.js). */
+   footer's, starts its rise (assets/site.js). Its glyphs reach far above
+   its short line box, over the last footer links: it takes no clicks. */
+.wordmark {
+  pointer-events: none;
+}
+
 .wordmark::after {
   content: "Skriptor";
   content: "Skriptor" / "";
