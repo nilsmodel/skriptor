@@ -818,17 +818,22 @@ h1 em {
   line-height: 1.5;
 }
 
-/* A tick ruler: the time axis the transcript is aligned on. */
+/* A tick ruler: the sample's ten seconds at any width, a tall tick on
+   every second (the stamps' among them, where the playhead marks them)
+   and a short one on every quarter, the steps the playhead takes. The
+   ticks share the playhead's scale, the width less the 1 px of a tick,
+   so the two fall on the same pixels. */
 .hero-grid::after {
   content: "";
   height: 0.8rem;
   margin-top: clamp(3.5rem, 8vw, 7rem);
   border-bottom: 1px solid var(--mark);
   background-image:
-    repeating-linear-gradient(90deg, var(--mark) 0 1px, transparent 1px 4rem),
-    repeating-linear-gradient(90deg, var(--mark) 0 1px, transparent 1px 0.5rem);
-  background-size: 100% 100%, 100% 35%;
-  background-position: 0 0, 0 100%;
+    repeating-linear-gradient(90deg, var(--mark) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(90deg, var(--mark) 0 1px, transparent 1px 2.5%),
+    linear-gradient(var(--mark) 0 0);
+  background-size: calc(100% - 1px) 100%, calc(100% - 1px) 35%, 1px 100%;
+  background-position: 0 0, 0 100%, 100% 0;
   background-repeat: no-repeat;
   transform-origin: 0 50%;
 }
@@ -2368,16 +2373,26 @@ main {
        beside the lane's own head. Four ticks mark where the transcript's
        stamps fall (10 % and 30 % in SPEAKER_00's ink, 60 % and 80 % in
        SPEAKER_01's), and the readout holds the stamp of the line whose
-       segment the head is in: the transcript's own numbers, plus 00:00. */
+       segment the head is in: the transcript's own numbers, plus 00:00.
+       Only where the sample stands beside the lead, at the top of the
+       hero: in one column it stands right above the ruler, so the head
+       would run while the transcript is read. */
     .hero {
       view-timeline: --hero block;
     }
 
+    @media (min-width: 64rem) {
+      .playhead {
+        display: block;
+      }
+    }
+
+    /* Over the ruler, whose ticks its own fall on. */
     .playhead {
       position: absolute;
+      z-index: 1;
       grid-column: content;
       inset: auto 0 0;
-      display: block;
       height: 2.5rem;
       overflow: clip;
       pointer-events: none;
