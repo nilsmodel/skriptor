@@ -142,14 +142,15 @@ allows only the site itself. The script only adds motion (the alignment pass of
 the headline, the voice lane of the sample and its scrub, the reveals below the
 fold and the typed quick-start commands) and the copy button of the quick start;
 the language morph, the playhead on the ruler, the speaker bars and the
-wordmark's echo are CSS. Every page must stay complete and readable without the
-script, anything that starts by itself must end within 5 s, and with reduced
-motion nothing may move. `backend/tests/test_site.py` checks the pages, the
-policy, the stylesheet and the script, which must stay within 9,728 bytes and use
-no API that could load or send anything. The test finds such APIs by name, a
-scan rather than a proof, so the script writes every property name out (no
-`obj['name']`), parses no markup and makes elements only through its `el()`
-helper.
+wordmark's echo are drawn in CSS (the echo, and the bars where scroll-driven
+animations are missing, once the script reveals them). Every page must stay
+complete and readable without the script, anything that starts by itself must
+end within 5 s, and with reduced motion nothing may move.
+`backend/tests/test_site.py` checks the pages, the policy, the stylesheet and
+the script, which must stay within 9,728 bytes and use no API that could load or
+send anything. The test finds such APIs by name, a scan rather than a proof, so
+the script writes every property name out (no `obj['name']`), parses no markup
+and makes elements only through its `el()` helper.
 `scripts/build-site.sh` assembles the
 site with the screenshots from `docs/img/` and the logos from `frontend/public/`
 in `_site/` (git-ignored):

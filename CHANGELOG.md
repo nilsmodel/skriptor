@@ -31,20 +31,24 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   marks the headline word by word the way WhisperX aligns a transcript (a
   cursor hops through the words once and leaves corner marks at the edges
   of each word) and then hands off to a voice lane above the sample
-  transcript: a field of dots, in the two speakers' inks, through which a
-  head plays the excerpt's ten seconds at a quarter of their speed while
+  transcript, on phones and on screens at least 56rem tall: a field of
+  dots in the two speakers' inks, an illustration drawn from a fixed model
+  of the sample's four timestamps, not from audio, through which a head
+  runs over the excerpt's ten seconds at a quarter of their speed while
   each line of the transcript appears on its own timestamp; afterwards the
   pointer can scrub it. The script also lets what is below the fold rise
   once as it comes into view, types the quick-start commands as they come
   into view, and adds a copy button that copies the commands without their
-  comments (a zsh without `interactivecomments` would run those). In CSS
-  alone, a language switch morphs the headline (a cross-document view
-  transition), a playhead crosses the ruler under the hero as it scrolls
-  away, reading only the sample's own timestamps, the speaker bars draw as
-  their rows come into view, and the cursor's box sweeps the footer
-  wordmark once. Every page is complete without the script, all of this
-  ends within 5 s or follows the scroll, and with reduced motion nothing
-  moves. Every page sets the same
+  comments (a zsh without `interactivecomments` would run those). Drawn in
+  CSS: a language switch morphs the headline (a cross-document view
+  transition); where the sample stands beside the lead, a playhead crosses
+  the ruler under the hero as it scrolls away, on ticks of the excerpt's
+  seconds, reading only 00:00 and the sample's own timestamps; the speaker
+  bars draw as their rows come into view (where scroll-driven animations
+  are missing, once the script reveals the rows); and once the script
+  reveals the footer wordmark, the cursor's box sweeps it. Every page is
+  complete without the script, all of this ends within 5 s or follows the
+  scroll, and with reduced motion nothing moves. Every page sets the same
   Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,
   styles, fonts and images) and loads nothing from elsewhere: no analytics,
   cookies or third-party fonts. `scripts/build-site.sh` assembles it in `_site/`
@@ -69,8 +73,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   own few kinds of element; that the stylesheet hides nothing without the
   script (inside the motion block only on classes the script adds, and
   keyframes only where they start), and the script nothing above the fold
-  or where it could not show it again; that the motion moves only
-  transforms and opacity, the morph no box, and the playhead only the
+  or where it could not show it again; that the motion, the stylesheet's
+  and the script's own, moves only transforms and opacity and never runs
+  for ever, the morph no box, and the playhead reads only 00:00 and the
   sample's own timestamps; that the copy button copies exactly the
   README's commands; and
   it checks the workflow's triggers, permissions and pins. The check of
