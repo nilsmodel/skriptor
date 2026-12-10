@@ -151,13 +151,15 @@ if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
   const n=l.firstChild,m=n.data.match(/\S.*?(?=\s*$)/),N=m[0].length;
   g.setStart(n,m.index);g.setEnd(n,m.index+N);
   const q=bb(g);
-  all.push([cover(q),{transform:['none',`translateX(${q.width}px)`]},{duration:N*25,delay:t,easing:`steps(${N})`,fill:'both'}]);
+  all.push(cover(q).animate({transform:['none',`translateX(${q.width}px)`]},{duration:N*25,delay:t,easing:`steps(${N})`,fill:'both'}));
   t+=N*25;
-  for(const r of l.lastChild.getClientRects())cover(r);
+  // then its comment, where it has lines of its own (under 30rem)
+  for(const r of l.lastChild.getClientRects())all.push(cover(r).animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'both'}));
  }
+ for(const a of all)a.pause();
  // stale at a new width
  ty=()=>pre.clientWidth!=w&&T.remove();
- once(pre,()=>{for(const[e,k,o]of all)e.animate(k,o);T.animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'forwards'}).finished.then(()=>T.remove())});
+ once(pre,()=>{for(const a of all)a.play();T.animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'forwards'}).finished.then(()=>T.remove())});
 }
 
 still.onchange=()=>{fin(d);for(const e of $$('.rv'))e.classList.add('in');spec?.()};
