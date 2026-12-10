@@ -1,42 +1,42 @@
 <!doctype html>
-<!--
-  Skriptor project website, French version. Published on
-  GitHub Pages by .github/workflows/pages.yml; scripts/build-site.sh
-  assembles it in _site/ together with the screenshots (docs/img/*.png ->
-  assets/img/) and the logos (frontend/public/logo*.svg -> assets/).
-
-  For translators (site/de/index.html, site/fr/index.html):
-  - Translate the text, the alt texts, the aria-label values, the
-    data-copy, data-copied and data-copy-failed labels of the quick-start
-    commands and the <title> and <meta name="description">. Keep every id, class, data-rv,
-    data-bar, href target and the order of the sections:
-    backend/tests/test_site.py compares the three pages.
-  - The h1 keeps its one <em> (the claim, set on a line of its own); a
-    long word may get a &shy; where it is allowed to break.
-  - Paths are relative to the page: the translated pages live one folder
-    down and use "../assets/...".
-  - Links to the guides go to the GitHub-rendered file in the page's
-    language (docs/de/... or docs/fr/...; the README is docs/de/README.md
-    or docs/fr/README.md). LICENSE, CHANGELOG.md, CREDITS.md and
-    SECURITY.md exist in English only.
-  - The commands in the quick-start code block must stay exactly as in the
-    README; only the comments after "#" are translated.
-  - Claims come from the README and docs/ of the page's language. Nothing
-    the README rules out ("Privacy", "Not claimed"): compliance,
-    certification, encryption at rest, anonymisation, deletion beyond
-    Skriptor itself.
-  - Nothing from other sites: one stylesheet, one script (assets/site.js,
-    which only adds motion and the copy button; the page is complete
-    without it), the two Instrument Serif files in assets/fonts/, and no
-    external images, analytics or cookies. The Content-Security-Policy
-    below is the same on every page.
-  - French typography: a no-break space (U+00A0) before : ; ! ? and
-    inside « », the typographic apostrophe ’ in running text.
--->
 <html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <!--
+    Skriptor project website, French version. Published on
+    GitHub Pages by .github/workflows/pages.yml; scripts/build-site.sh
+    assembles it in _site/ together with the screenshots (docs/img/*.png ->
+    assets/img/) and the logos (frontend/public/logo*.svg -> assets/).
+
+    For translators (site/de/index.html, site/fr/index.html):
+    - Translate the text, the alt texts, the aria-label values, the
+      data-copy, data-copied and data-copy-failed labels of the quick-start
+      commands and the <title> and <meta name="description">. Keep every id, class, data-rv,
+      data-bar, href target and the order of the sections:
+      backend/tests/test_site.py compares the three pages.
+    - The h1 keeps its one <em> (the claim, set on a line of its own); a
+      long word may get a &shy; where it is allowed to break.
+    - Paths are relative to the page: the translated pages live one folder
+      down and use "../assets/...".
+    - Links to the guides go to the GitHub-rendered file in the page's
+      language (docs/de/... or docs/fr/...; the README is docs/de/README.md
+      or docs/fr/README.md). LICENSE, CHANGELOG.md, CREDITS.md and
+      SECURITY.md exist in English only.
+    - The commands in the quick-start code block must stay exactly as in the
+      README; only the comments after "#" are translated.
+    - Claims come from the README and docs/ of the page's language. Nothing
+      the README rules out ("Privacy", "Not claimed"): compliance,
+      certification, encryption at rest, anonymisation, deletion beyond
+      Skriptor itself.
+    - Nothing from other sites: one stylesheet, one script (assets/site.js,
+      which only adds motion and the copy button; the page is complete
+      without it), the two Instrument Serif files in assets/fonts/, and no
+      external images, analytics or cookies. The Content-Security-Policy
+      above is the same on every page.
+    - French typography: a no-break space (U+00A0) before : ; ! ? and
+      inside « », the typographic apostrophe ’ in running text.
+  -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skriptor : transcription auto-hébergée avec diarisation des locuteurs</title>
   <meta name="description" content="Skriptor est une application web open source et auto-hébergée qui transforme l’audio et la vidéo en transcriptions au niveau du mot, avec étiquettes de locuteurs, grâce à WhisperX. Multi-utilisateur, avec comptes locaux et authentification unique Keycloak.">
@@ -316,7 +316,7 @@
     </section>
   </main>
 
-  <footer class="site-footer" data-rv>
+  <footer class="site-footer">
     <div class="grid">
       <div class="foot">
         <p>Skriptor est un logiciel open source distribué sous la <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE" hreflang="en">licence Apache 2.0</a>. Copyright 2026 <span lang="en">Skriptor contributors</span>.</p>
@@ -327,6 +327,8 @@
         <p>Les titres sont composés en Instrument Serif, une police distribuée sous la <a href="../assets/fonts/OFL.txt" hreflang="en" lang="en">SIL Open Font License</a>.</p>
       </div>
     </div>
+    <!-- The wordmark, drawn by the stylesheet; it rises as it comes into view. -->
+    <div class="wordmark" data-rv></div>
   </footer>
 </body>
 </html>

@@ -269,6 +269,15 @@ def test_page_is_well_formed(built, lang):
 
 
 @pytest.mark.parametrize("lang", LANGS)
+def test_the_encoding_is_declared_in_the_first_1024_bytes(built, lang):
+    # A server that sends no charset (python3 -m http.server, say) leaves the browser to find
+    # <meta charset> in the first 1024 bytes, so nothing long may come before it.
+    data = (built / PAGES[lang]).read_bytes()
+    meta = b'<meta charset="utf-8">'
+    assert data.find(meta) != -1 and data.find(meta) + len(meta) <= 1024
+
+
+@pytest.mark.parametrize("lang", LANGS)
 def test_sections_have_the_same_ids_in_the_same_order(pages, lang):
     sections = list(_one(pages[lang], "main").iter("section"))
     assert [s.attrs.get("id") for s in sections] == SECTIONS

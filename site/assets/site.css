@@ -489,6 +489,16 @@ strong {
   text-decoration: none;
 }
 
+/* The first code lines up with the logo when the header wraps: its 44 px
+   target reaches left by the space around the letters. */
+.lang-switch li:first-child a {
+  margin-left: calc((2ch + 0.12em - 2.75rem) / 2);
+}
+
+.lang-switch li:first-child a[aria-current="page"] {
+  margin-left: calc((4ch + 0.24em - 2.75rem) / 2);
+}
+
 .lang-switch a:hover {
   color: var(--ink);
   text-decoration: underline;
@@ -549,6 +559,8 @@ strong {
 
 .btn-primary {
   background: var(--ink);
+  /* Not under the border, where the fill wipe below would leave a ring. */
+  background-clip: padding-box;
   color: var(--paper);
 }
 
@@ -1257,14 +1269,20 @@ main {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
+  /* The large room takes the height of rooms 2 and 3: half the width each
+     keeps those two from growing tall, and the room's text sits at its foot,
+     level with the end of room 3. */
   .plan li:nth-child(1) {
-    grid-column: span 4;
+    grid-column: span 3;
     grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
 
   .plan li:nth-child(2),
   .plan li:nth-child(3) {
-    grid-column: span 2;
+    grid-column: span 3;
   }
 
   .plan li:nth-child(4),
@@ -1307,7 +1325,7 @@ main {
 }
 
 .req li::marker {
-  color: var(--mark);
+  color: var(--muted);
 }
 
 .howto {
@@ -1619,8 +1637,10 @@ main {
   margin: 0;
 }
 
-/* The wordmark, cropped through the descender of its "p" at the page edge. */
-.site-footer::after {
+/* The wordmark, cropped through the descender of its "p" at the page edge.
+   It is an empty element's generated text, so that its own top, not the
+   footer's, starts its rise (assets/site.js). */
+.wordmark::after {
   content: "Skriptor";
   content: "Skriptor" / "";
   display: block;
@@ -1631,11 +1651,12 @@ main {
   font-synthesis: none;
   line-height: 0.74;
   letter-spacing: -0.03em;
-  text-align: center;
   white-space: nowrap;
-  /* Centres the ink: the tracking after the last letter and the ear of
-     the "r" would push it right. */
-  padding-right: 0.07em;
+  /* Centres the ink, not the word's box, which is a little wider than the
+     footer, so text-align could not centre it: the ink runs from 0.041em
+     (the side bearing of the "S") to 2.602em (the ear of the "r", past the
+     tracking), so its middle is 1.3215em from where the word starts. */
+  margin-left: calc(50cqi - 1.3215em);
 }
 
 @media (min-width: 48rem) {
@@ -1734,8 +1755,10 @@ main {
     animation-delay: 0.44s;
   }
 
+  /* The frame comes just before its first line, so it is never seen
+     empty. */
   .sample {
-    animation: fade 0.6s var(--quart) 0.45s both;
+    animation: fade 0.6s var(--quart) 1.25s both;
   }
 
   .hero-grid::after {
@@ -1777,17 +1800,19 @@ main {
     transform: scale(1.06);
   }
 
-  /* The footer stays; only its wordmark rises. */
-  .site-footer.rv {
+  /* The wordmark does not fade; its text rises out of the page edge. The
+     element itself stays put, so that it still comes into view at the very
+     end of the page. */
+  .wordmark.rv {
     opacity: 1;
     transform: none;
   }
 
-  .site-footer.rv::after {
+  .wordmark.rv::after {
     transform: translateY(40%);
   }
 
-  .site-footer.rv.in::after {
+  .wordmark.rv.in::after {
     transform: none;
     transition: transform 1.2s var(--out);
   }
@@ -1843,6 +1868,14 @@ main {
 }
 
 @media print {
+  /* Printed during the page load, everything is already in place. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
   .ap {
     display: none;
   }
