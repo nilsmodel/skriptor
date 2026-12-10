@@ -88,7 +88,7 @@
       <div class="grid hero-grid">
         <p class="eyebrow"><span>Open source</span> <span>· Apache-2.0</span> <span>· Self-hosted</span></p>
         <h1 id="hero-title">Transcription with speaker diarization, <em>on your own servers</em></h1>
-        <p class="lead">Skriptor is a multi-user web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX, with local accounts and Keycloak single sign‑on, on hardware you run yourself.</p>
+        <p class="lead">Skriptor is a multi-user web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX, with local accounts and Keycloak single <span class="nobr">sign-on</span>, on hardware you run yourself.</p>
         <p class="cta">
           <a class="btn btn-primary" href="#quickstart">Get started</a>
           <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">View on GitHub</a>
@@ -109,7 +109,7 @@
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
         <h2 id="what-title" data-rv>What it does</h2>
-        <p class="standfirst" data-rv>Skriptor is a self-hosted transcription service for teams. It wraps the WhisperX pipeline (faster‑whisper, word alignment and pyannote diarization) in a FastAPI backend, a React web app and a Docker Compose stack, so that sensitive audio stays on infrastructure you control.</p>
+        <p class="standfirst" data-rv>Skriptor is a self-hosted transcription service for teams. It wraps the WhisperX pipeline (<span class="nobr">faster-whisper</span>, word alignment and pyannote diarization) in a FastAPI backend, a React web app and a Docker Compose stack, so that sensitive audio stays on infrastructure you control.</p>
         <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Upload</h3>
@@ -135,7 +135,7 @@
         <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Word-level timestamps and speakers</h3>
-            <p>WhisperX (faster‑whisper) transcribes and aligns every word to its timestamp; pyannote labels who spoke when. Speaker diarization needs a Hugging Face token.</p>
+            <p>WhisperX (<span class="nobr">faster-whisper</span>) transcribes and aligns every word to its timestamp; pyannote labels who spoke when. Speaker diarization needs a Hugging Face token.</p>
           </li>
           <li>
             <h3>Five export formats</h3>
@@ -147,7 +147,7 @@
           </li>
           <li>
             <h3>Admin approval in pilot mode</h3>
-            <p>If you switch it on, new SSO accounts wait for an admin's approval and see only a waiting page until then. A required role can limit SSO sign-in further.</p>
+            <p>If you switch it on, new SSO accounts wait for an admin’s approval and see only a waiting page until then. A required role can limit SSO sign-in further.</p>
           </li>
           <li>
             <h3>Retention and self-service</h3>
@@ -268,7 +268,7 @@
           </li>
           <li>
             <h3>Sign in</h3>
-            <p>Open <code>https://app.localhost</code> and sign in as the local admin: the e-mail address is in <code>.env</code>, the password in <code>secrets/bootstrap_admin_password</code>. You set a new password at the first sign-in.</p>
+            <p>Open <code>https://app.localhost</code> and sign in as the local admin: the e-mail address is in <code>.env</code>, the password in <span class="nobr"><code>secrets/<wbr>bootstrap_admin_password</code>.</span> You set a new password at the first sign-in.</p>
           </li>
         </ol>
       </div>
@@ -302,7 +302,7 @@
           </li>
           <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/PRIVACY.md">Privacy</a></h3>
-            <p>The data map, residual copies, technical and organisational measures and the operator's checklist.</p>
+            <p>The data map, residual copies, technical and organisational measures and the operator’s checklist.</p>
           </li>
           <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/GPU.md">GPU</a></h3>
@@ -318,7 +318,7 @@
       <div class="foot">
         <p>Skriptor is open source under the <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE">Apache License 2.0</a>. Copyright 2026 Skriptor contributors.</p>
         <p>What changed: <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md">changelog</a> and <a href="https://github.com/nilsmodel/skriptor/tags">tagged versions</a>.</p>
-        <p>Found a vulnerability? Please report it privately through GitHub's <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">private vulnerability reporting</a>, as the <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md">security policy</a> describes.</p>
+        <p>Found a vulnerability? Please report it privately through GitHub’s <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">private vulnerability reporting</a>, as the <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md">security policy</a> describes.</p>
         <p>Built on <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> and many other open-source projects; see the <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md">credits</a>.</p>
         <p>This page loads nothing from other sites: its two font files and its one script come from here, and there are no trackers.</p>
         <p>Headlines are set in Instrument Serif, a font under the <a href="assets/fonts/OFL.txt">SIL Open Font License</a>.</p>

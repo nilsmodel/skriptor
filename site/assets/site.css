@@ -444,6 +444,18 @@ strong {
   border: 0;
 }
 
+/* A name that must not break at its hyphen (faster-whisper), or inline code
+   whose full stop must not start the next line: such code may break only
+   where it has a <wbr>, never away from its punctuation. */
+.nobr {
+  white-space: nowrap;
+}
+
+.nobr code {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
 /* The monospace labels: eyebrow, section marks, indexes, title bars. */
 .eyebrow,
 .sec > .grid:first-child::before,
@@ -1160,38 +1172,6 @@ main {
   }
 }
 
-/* Wide enough for two columns of features: a denser block than the rows
-   of the documentation, which close the page in that form. The two
-   features of a row share its two lines, so headings and texts start
-   level. */
-@media (min-width: 80rem) {
-  .ledger li {
-    grid-row: span 2;
-    grid-template-rows: subgrid;
-  }
-
-  .ledger li:nth-child(odd) {
-    grid-column: c3 / c8;
-  }
-
-  .ledger li:nth-child(even) {
-    grid-column: c8 / c13;
-  }
-
-  .ledger li::before {
-    grid-column: 1 / 2;
-  }
-
-  .ledger h3,
-  .ledger p {
-    grid-column: 2 / -1;
-  }
-
-  .ledger p {
-    margin-top: 0.75rem;
-  }
-}
-
 /* ---- Screenshots ----------------------------------------------------- */
 
 .gallery {
@@ -1213,10 +1193,13 @@ main {
   margin: 0;
 }
 
-/* A title bar per frame: its number, the file and its size in pixels. */
+/* A title bar per frame: its number, the file and its size in pixels.
+   The file and the size are facts about the image the link opens, so
+   assistive technology reads them (the alternative text after "/"); the
+   number only repeats the order and stays silent. */
 .gallery figure::before {
   content: counter(fig, decimal-leading-zero) "   " attr(data-bar);
-  content: counter(fig, decimal-leading-zero) "   " attr(data-bar) / "";
+  content: counter(fig, decimal-leading-zero) "   " attr(data-bar) / attr(data-bar);
   display: block;
   padding: 0.55rem var(--inset);
   border: 1px solid var(--rule);
@@ -1291,6 +1274,53 @@ main {
   }
 }
 
+/* On a phone the whole 1,440 px window would show at about a quarter of
+   its size, its text some 3 px tall. Each frame shows instead one part of
+   it at three quarters, from its left edge (x, y in image pixels) and h
+   pixels tall, and as much of its width as the screen has: the job list,
+   the transcript, the form of the dark dashboard, the user table. */
+@media (max-width: 47.99rem) {
+  .gallery li {
+    --s: 0.75;
+  }
+
+  .gallery li:nth-child(1) {
+    --x: 280;
+    --y: 740;
+    --h: 600;
+  }
+
+  .gallery li:nth-child(2) {
+    --x: 280;
+    --y: 470;
+    --h: 490;
+  }
+
+  .gallery li:nth-child(3) {
+    --x: 280;
+    --y: 285;
+    --h: 420;
+  }
+
+  .gallery li:nth-child(4) {
+    --x: 280;
+    --y: 100;
+    --h: 445;
+  }
+
+  .gallery a {
+    height: calc(var(--h) * var(--s) * 1px);
+  }
+
+  .gallery img {
+    width: calc(1440px * var(--s));
+    max-width: none;
+    margin: calc(var(--y) * var(--s) * -1px) 0 0 calc(var(--x) * var(--s) * -1px);
+    /* It settles, and zooms on hover, about the middle of what shows. */
+    transform-origin: calc(var(--x) * var(--s) * 1px + 50vw) calc((var(--y) + var(--h) / 2) * var(--s) * 1px);
+  }
+}
+
 @media (min-width: 48rem) {
   .gallery {
     grid-template-columns: subgrid;
@@ -1328,6 +1358,14 @@ main {
 
   .gallery li:nth-child(3) img {
     aspect-ratio: 1 / 1;
+    object-fit: cover;
+    object-position: 50% 0;
+  }
+
+  /* The admin page ends 9 px under its pilot-mode card (850 of 880 px),
+     before the top of the next card. */
+  .gallery li:nth-child(4) img {
+    aspect-ratio: 144 / 85;
     object-fit: cover;
     object-position: 50% 0;
   }
@@ -1490,22 +1528,31 @@ main {
   }
 }
 
-/* A plan, not a grid of cards: a large room with a small one beside it,
-   then three rooms whose walls do not continue the one above. Room 1's
-   text, a size larger, fills about the height that room 2's needs. Below
-   80rem three rooms in a row would set their text in columns of some 24
-   characters, so the plan keeps two there. */
+/* A floor plan, not a grid of cards: rooms of three sizes on six columns.
+   Room 1 is the hall, four columns by two rows, its text a size larger and
+   set from the top; rooms 2 and 3 are two columns each, one above the
+   other, beside it; rooms 4 and 5 share the bottom row at three columns
+   each, so the only wall there (3 | 4) does not continue the one above
+   (4 | 5). Below 80rem rooms 2 and 3 would set their text in columns of
+   some 24 characters, so the plan keeps two columns there. */
 @media (min-width: 80rem) {
   .plan {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .plan li {
+  .plan li:nth-child(1) {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+
+  .plan li:nth-child(2),
+  .plan li:nth-child(3) {
     grid-column: span 2;
   }
 
-  .plan li:nth-child(1) {
-    grid-column: span 4;
+  .plan li:nth-child(4),
+  .plan li:nth-child(5) {
+    grid-column: span 3;
   }
 
   /* Its larger heading on the same baseline as room 2's: a first baseline
@@ -1714,6 +1761,32 @@ main {
 
 .doclist h3 {
   grid-row: 1;
+}
+
+/* Each title is marked as an aligned word, as the headline's are: a
+   boundary corner under either end, .239em to .289em under the baseline,
+   in the channel between the descenders and the next line. They take no
+   room: each is pulled back by its own width. */
+.doclist h3::before,
+.doclist h3::after {
+  content: "";
+  position: relative;
+  top: 0.289em;
+  display: inline-block;
+  width: 0.14em;
+  height: 0.05em;
+  border: 0 solid var(--mark);
+  border-bottom-width: 1.5px;
+}
+
+.doclist h3::before {
+  margin: 0 -0.11em 0 -0.03em;
+  border-left-width: 1.5px;
+}
+
+.doclist h3::after {
+  margin: 0 -0.03em 0 -0.11em;
+  border-right-width: 1.5px;
 }
 
 /* The whole row is the link. */
@@ -1972,17 +2045,14 @@ main {
     animation-delay: 0.44s;
   }
 
-  /* The frame comes just before its first line, so it is never seen
-     empty. */
-  .sample {
-    animation: fade 0.6s var(--quart) 1.25s both;
-  }
-
   .hero-grid::after {
     animation: draw 1.4s var(--pen) 0.6s both;
   }
 
-  .ln {
+  /* The frame comes with its first line, which it shows from the start,
+     so it is never seen empty; the other lines follow it in. */
+  .sample,
+  .ln + .ln {
     animation: fade 0.5s var(--out) 1.85s both;
   }
 
@@ -2075,7 +2145,9 @@ main {
 
 @media (forced-colors: active) {
   .ap,
-  .hero-grid::after {
+  .hero-grid::after,
+  .doclist h3::before,
+  .doclist h3::after {
     display: none;
   }
 
@@ -2085,7 +2157,9 @@ main {
 }
 
 @media print {
-  /* Printed during the page load, everything is already in place. */
+  /* Printed during the page load, or before scrolling, everything is
+     already in place: no animation, and no starting state of a reveal,
+     not even one that only moves (the wordmark, the screenshots). */
   *,
   *::before,
   *::after {
@@ -2097,7 +2171,10 @@ main {
     display: none;
   }
 
-  .rv {
+  .rv,
+  .rv img,
+  .rv::before,
+  .rv::after {
     opacity: 1 !important;
     transform: none !important;
   }

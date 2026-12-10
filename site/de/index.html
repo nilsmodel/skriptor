@@ -113,7 +113,7 @@
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
         <h2 id="what-title" data-rv>Was Skriptor macht</h2>
-        <p class="standfirst" data-rv>Skriptor ist ein selbst gehosteter Transkriptionsdienst für Teams. Es verpackt die WhisperX-Pipeline (faster‑whisper, Alignment auf Wortebene und Diarization mit pyannote) in ein FastAPI‑Backend, eine React-Web-App und einen Docker‑Compose‑Stack, damit sensible Audiodaten auf Infrastruktur bleiben, die du selbst kontrollierst.</p>
+        <p class="standfirst" data-rv>Skriptor ist ein selbst gehosteter Transkriptionsdienst für Teams. Es verpackt die WhisperX-Pipeline (<span class="nobr">faster-whisper</span>, Alignment auf Wortebene und Diarization mit pyannote) in ein <span class="nobr">FastAPI-Backend</span>, eine React-Web-App und einen <span class="nobr">Docker-Compose-Stack</span>, damit sensible Audiodaten auf Infrastruktur bleiben, die du selbst kontrollierst.</p>
         <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Hochladen</h3>
@@ -139,7 +139,7 @@
         <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Wortgenaue Zeitstempel und Sprecher</h3>
-            <p>WhisperX (faster‑whisper) transkribiert und ordnet jedes Wort seinem Zeitstempel zu; pyannote erkennt, wer wann gesprochen hat. Die Sprechererkennung braucht ein Hugging-Face-Token.</p>
+            <p>WhisperX (<span class="nobr">faster-whisper</span>) transkribiert und ordnet jedes Wort seinem Zeitstempel zu; pyannote erkennt, wer wann gesprochen hat. Die Sprechererkennung braucht ein Hugging-Face-Token.</p>
           </li>
           <li>
             <h3>Fünf Ausgabeformate</h3>
@@ -166,7 +166,7 @@
             <p>Ein Compose-Stack, umgeschaltet über ein Profil: ein CPU-Worker für die Entwicklung, etwa auf einem Mac mit Apple Silicon, und ein CUDA-Worker auf einer NVIDIA DGX Spark oder jedem anderen Host mit CUDA-GPU.</p>
           </li>
           <li>
-            <h3>Ein gehärteter Docker‑Compose‑Stack</h3>
+            <h3>Ein gehärteter <span class="nobr">Docker-Compose-Stack</span></h3>
             <p>Automatisches TLS mit Caddy, Netzsegmentierung, Docker-Secrets und App-Container ohne Root; <code>cap_drop: ALL</code> für jeden Dienst und ein schreibgeschütztes Root-Dateisystem für alle außer Keycloak; CSRF-Schutz, Rate-Limiting und ein Audit-Protokoll.</p>
           </li>
         </ul>
@@ -273,7 +273,7 @@
           </li>
           <li>
             <h3>Anmelden</h3>
-            <p>Öffne <code>https://app.localhost</code> und melde dich als lokaler Admin an: Die E-Mail-Adresse steht in <code>.env</code>, das Passwort in <code>secrets/bootstrap_admin_password</code>. Bei der ersten Anmeldung legst du ein neues Passwort fest.</p>
+            <p>Öffne <code>https://app.localhost</code> und melde dich als lokaler Admin an: Die E-Mail-Adresse steht in <code>.env</code>, das Passwort in <span class="nobr"><code>secrets/<wbr>bootstrap_admin_password</code>.</span> Bei der ersten Anmeldung legst du ein neues Passwort fest.</p>
           </li>
         </ol>
       </div>
@@ -299,7 +299,7 @@
           </li>
           <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/de/RUNBOOKS.md">Runbooks</a></h3>
-            <p>Schritt für Schritt: Worker drainen, Secrets rotieren, aus einem Backup wiederherstellen und die Betriebsgrenzen.</p>
+            <p>Schritt für Schritt: den Worker drainen, Secrets rotieren, aus einem Backup wiederherstellen; dazu die Betriebsgrenzen.</p>
           </li>
           <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/de/SECURITY.md">Sicherheit</a></h3>

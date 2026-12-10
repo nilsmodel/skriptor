@@ -398,6 +398,14 @@ def test_screenshot_title_bars_state_the_file_and_its_size(built, pages, lang):
         assert path is not None
         width, height = _png_size(path)
         assert figure.attrs.get("data-bar") == f"{path.name} · {width} × {height}"
+    # The bar is generated text; its file and size are read out (its alternative text), its
+    # figure number is not.
+    (bar,) = [
+        _declarations(rule.body)["content"]
+        for rule in _stylesheet().walk()
+        if rule.prelude == ".gallery figure::before" and "content" in (rule.body or "")
+    ]
+    assert bar.endswith("attr(data-bar) / attr(data-bar)"), bar
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -497,8 +505,9 @@ def test_the_stylesheet_loads_only_the_two_fonts():
     assert text.count("url(") == 2
 
 
-# What a script would need to load or send anything, or to write or parse markup or styles that
-# could.
+# Names a script would most likely use to load or send something, to navigate, or to make markup,
+# elements or styles that could. This is a scan of the text, not a proof: the Content-Security-
+# Policy is what stops a load at run time, and it does not stop a navigation.
 SCRIPT_BANNED = (
     "fetch(",
     "XMLHttpRequest",
@@ -542,6 +551,17 @@ SCRIPT_BANNED = (
     "'//",
     '"//',
     "`//",
+    # Other ways to make an element, or to follow a link, than the one checked below.
+    "createElementNS",
+    "Image(",
+    "Audio(",
+    "Option(",
+    "cloneNode",
+    "importNode",
+    ".click(",
+    "fetchLater",
+    "opener",
+    "readText",
 )
 
 
@@ -550,14 +570,19 @@ def test_the_script_is_small_and_loads_nothing():
     assert len(data) <= SCRIPT_MAX_BYTES, len(data)
     text = data.decode("utf-8")
     assert [word for word in SCRIPT_BANNED if word in text] == []
-    # A name built at run time escapes the list (window['fe' + 'tch'], d['create' + 'Element']):
-    # no property is read through a string, and no string is joined inside brackets.
+    # The window under another name, to reach the names above through it.
+    assert re.search(r"(?<![\w$.])(?:self|top|parent|frames)\s*[.\[]", text) is None
+    # A name spelled in a string literal and read as a property (window['fe' + 'tch'],
+    # d['createElement']) would escape the list: no string literal opens a bracket after a
+    # name, and no string is joined inside brackets. A name held in a variable (window[k]) is
+    # not caught by this; such reads are left to review.
     assert re.search(r"""[\w$)\]]\s*\[\s*['"`]""", text) is None
     assert re.search(r"""\[[^\[\]]*(?:['"`]\s*\+|\+\s*['"`])""", text) is None
     assert re.search(r"""setAttribute\(\s*['"`]style""", text) is None
     assert re.search(r"""createElement\(\s*['"`](script|link|img)\b""", text, re.I) is None
-    # Elements are made only by the el() helper, and only these four kinds, so with no markup
-    # parsed (above) no script, link, image or frame can be made, whatever the props say.
+    # createElement occurs once, in the el() helper, and every el() call names its tag as one of
+    # these literals. With the other ways to make an element that the list above knows of
+    # banned, the scan finds no script, link, image or frame being made.
     assert text.count("createElement(") == 1 and "d.createElement(tag)" in text
     tags = re.findall(r"\bel\(\s*([^,)]*)", text)
     assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'"}, tags
@@ -622,6 +647,29 @@ def test_quickstart_commands_equal_the_readme(pages, lang):
         assert code.attrs[label].strip(), label
 
 
+def _prose(node: Node):
+    """The visible text outside code, as text nodes."""
+    if node.tag in ("code", "pre", "script", "style"):
+        return
+    for child in node.children:
+        if isinstance(child, str):
+            yield child
+        else:
+            yield from _prose(child)
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_names_and_punctuation_are_typeset_and_still_found(pages, lang):
+    body = _one(pages[lang], "body")
+    text = "".join(_prose(body))
+    # Names keep their ASCII hyphen, so find-in-page and copy give the name people search for;
+    # a span that does not wrap keeps them whole instead of a non-breaking hyphen.
+    assert "\u2011" not in body.text()
+    assert "faster-whisper" in text
+    # Apostrophes and quotes in the prose are typographic; code keeps ASCII.
+    assert re.search(r"""['"]""", text) is None
+
+
 @pytest.mark.parametrize("lang", LANGS)
 def test_the_copy_button_copies_only_the_commands(pages, lang):
     # A zsh without interactivecomments, as macOS ships it, runs a pasted comment: the backticks
@@ -638,34 +686,136 @@ def test_the_copy_button_copies_only_the_commands(pages, lang):
     assert all(comment.startswith("# ") for comment in comments)
 
 
+class _Rule:
+    """A rule or at-rule of the stylesheet: its prelude, and its declarations or its rules."""
+
+    def __init__(self, prelude: str, parent: _Rule | None):
+        self.prelude = " ".join(prelude.split())
+        self.parent = parent
+        self.body: str | None = None
+        self.rules: list[_Rule] = []
+
+    def walk(self):
+        for rule in self.rules:
+            yield rule
+            yield from rule.walk()
+
+    def inside(self, prelude: str) -> bool:
+        node = self.parent
+        while node is not None:
+            if node.prelude.startswith(prelude):
+                return True
+            node = node.parent
+        return False
+
+
+def _stylesheet() -> _Rule:
+    raw = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    text = re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
+    root = _Rule("", None)
+    node, last, opened = root, 0, 0
+    for m in re.finditer(r"[{}]", text):
+        if m[0] == "{":
+            node = _Rule(text[last : m.start()].rsplit(";", 1)[-1], node)
+            node.parent.rules.append(node)
+            opened = m.end()
+        else:
+            if not node.rules:
+                node.body = text[opened : m.start()]
+            node = node.parent
+        last = m.end()
+    assert node is root
+    return root
+
+
+def _declarations(body: str) -> dict[str, str]:
+    pairs = (d.split(":", 1) for d in body.split(";") if ":" in d)
+    return {name.strip().lower(): " ".join(value.split()) for name, value in pairs}
+
+
+def _hides(body: str) -> bool:
+    """Whether these declarations hide what they apply to, or nearly."""
+    for name, value in _declarations(body).items():
+        value = value.removesuffix("!important").strip()
+        if (
+            name == "opacity"
+            and (float(value[:-1]) / 100 if value.endswith("%") else float(value)) < 0.1
+        ):
+            return True
+        if (name, value) in {
+            ("visibility", "hidden"),
+            ("visibility", "collapse"),
+            ("display", "none"),
+            ("content-visibility", "hidden"),
+            ("color", "transparent"),
+        }:
+            return True
+        if name == "clip-path" and value != "none":
+            return True
+        if name == "transform" and re.search(r"scale[XY]?\(\s*0(?:\.0*)?\s*[,)]", value):
+            return True
+    return False
+
+
+MOTION = "@media (prefers-reduced-motion: no-preference)"
+# The classes assets/site.js adds, after it has found both observers it needs.
+SCRIPT_CLASSES = ("rv",)
+
+
 def test_without_the_script_nothing_is_hidden():
     # Only assets/site.js adds .rv, and only to what is below the fold. The stylesheet hides an
     # element for its reveal only under "prefers-reduced-motion: no-preference" and never by the
     # data-rv hooks themselves, so a page without the script shows everything; every animation
     # and transition sits in that block too, apart from the print rule that switches them off.
+    sheet = _stylesheet()
     raw = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
-    text = re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
-    assert "[data-rv" not in text
-    head = "@media (prefers-reduced-motion: no-preference)"
-    assert text.count(head) == 1
-    start, depth = text.index(head), 0
-    for end in range(text.index("{", start), len(text)):
-        depth += {"{": 1, "}": -1}.get(text[end], 0)
-        if depth == 0:
-            break
-    outside = text[:start] + text[end + 1 :]
-    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", outside)
-    hiding = re.compile(
-        r"(?:^|;)\s*(?:opacity\s*:\s*0*\.?0+%?|visibility\s*:\s*(?:hidden|collapse)"
-        r"|display\s*:\s*none|content-visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)"
-    )
-    hidden = [" ".join(sel.split()) for sel, body in rules if hiding.search(body.strip())]
-    # The alignment cursor and its rule start unseen; the alignment layer and the ruler are
-    # hidden in forced colours and in print.
-    assert hidden == [".ap-box", ".ap-rule", ".ap, .hero-grid::after", ".ap"]
-    assert "@keyframes" not in outside
-    moving = re.findall(r"(?<![-\w])(?:animation|transition)\s*:\s*([^;}]*)", outside)
-    assert moving and set(moving) == {"none !important"}
+    assert "[data-rv" not in re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
+    assert [rule.prelude for rule in sheet.walk()].count(MOTION) == 1
+    rules = [rule for rule in sheet.walk() if rule.body is not None]
+    outside = [rule for rule in rules if not rule.inside(MOTION)]
+    hidden = [rule.prelude for rule in outside if _hides(rule.body)]
+    # Text only for screen readers; the hover fill of the primary button and the hover rule of
+    # the documentation rows, drawn to nothing until hovered; the alignment cursor and its rule,
+    # unseen until the script moves them; the alignment layer, the ruler and the
+    # documentation's corners in forced colours, the alignment layer in print.
+    assert hidden == [
+        ".visually-hidden",
+        ".btn-primary::before",
+        ".ap-box",
+        ".ap-rule",
+        ".doclist h3 a::before",
+        ".ap, .hero-grid::after, .doclist h3::before, .doclist h3::after",
+        ".ap",
+    ]
+    moving = [
+        (name, value, rule.inside("@media (prefers-reduced-motion: reduce)"))
+        for rule in outside
+        for name, value in _declarations(rule.body).items()
+        if re.fullmatch(r"(?:animation|transition)(?:-[a-z-]+)?", name)
+    ]
+    # Outside it only print's "none" and the reduce kill switch, which cuts every duration.
+    assert {value for name, value, _ in moving if name in ("animation", "transition")} == {
+        "none !important"
+    }
+    assert all(kill for name, _, kill in moving if name not in ("animation", "transition"))
+    # Inside the block a rule may hide something only on a class the script adds, and never
+    # once that something is in (.in); keyframes hide only where they start (from, 0 %); and no
+    # animation runs backwards, which would end where its keyframes start.
+    inside = [rule for rule in rules if rule.inside(MOTION) and not rule.inside("@keyframes")]
+    for rule in inside:
+        if _hides(rule.body):
+            for selector in rule.prelude.split(","):
+                classes = re.findall(r"\.([\w-]+)", selector)
+                assert set(classes) & set(SCRIPT_CLASSES), selector
+                assert "in" not in classes, selector
+        for name, value in _declarations(rule.body).items():
+            if name.startswith("animation"):
+                assert not re.search(r"\b(?:reverse|alternate)", value), (rule.prelude, value)
+    for frames in (rule for rule in sheet.walk() if rule.prelude.startswith("@keyframes")):
+        assert frames.inside(MOTION), frames.prelude
+        for step in frames.rules:
+            if step.prelude not in ("from", "0%"):
+                assert not _hides(step.body), (frames.prelude, step.prelude)
 
 
 def _repository_file(href: str) -> str | None:
