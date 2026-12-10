@@ -40,14 +40,20 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   once as it comes into view, types the quick-start commands as they come
   into view, and adds a copy button that copies the commands without their
   comments (a zsh without `interactivecomments` would run those). Drawn in
-  CSS: a language switch morphs the headline (a cross-document view
-  transition); where the sample stands beside the lead, a playhead crosses
-  the ruler under the hero as it scrolls away, on ticks of the excerpt's
-  seconds, reading only 00:00 and the sample's own timestamps; each speaker
-  bar draws just after its row as the script reveals the row; and once the script
-  reveals the footer wordmark, the cursor's rule and corners sweep it. Every page is
-  complete without the script, all of this ends within 5 s or follows the
-  scroll, and with reduced motion nothing moves. Every page sets the same
+  CSS: a language switch made from the top of a page morphs the headline (a
+  cross-document view transition); where the sample stands beside the lead,
+  a playhead crosses the ruler under the hero as it scrolls away, on ticks
+  of the excerpt's seconds, reading only 00:00 and the sample's own
+  timestamps; each speaker bar draws just after its row as the script
+  reveals the row; and once the script reveals the footer wordmark, the
+  cursor's rule and corners sweep it. Where the script runs, this CSS
+  motion also depends on it: the script skips the morph on Back and Forward
+  and from or to a scrolled page, keeps the playhead hidden while the voice
+  lane plays, and moves the fades of the lane, the sample and its lines to
+  the hand-off from the headline's cursor (holding them while they are out
+  of view). Every page is complete without the script, all of this ends
+  within 5 s of the page's first frame or follows the scroll, and with
+  reduced motion nothing moves. Every page sets the same
   Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,
   styles, fonts and images) and loads nothing from elsewhere: no analytics,
   cookies or third-party fonts. `scripts/build-site.sh` assembles it in `_site/`
@@ -72,7 +78,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   own few kinds of element; that the stylesheet hides nothing without the
   script (inside the motion block only on classes the script adds, and
   keyframes only where they start), and the script nothing above the fold
-  or where it could not show it again; that the motion, the stylesheet's
+  or where it could not show it again (the reveals, the paused fades of the
+  sample and the typing covers), and that it reads reduced motion once and
+  then follows its change event; that the motion, the stylesheet's
   and the script's own, moves only transforms and opacity and never runs
   for ever, the morph no box, and the playhead reads only 00:00 and the
   sample's own timestamps; that the copy button copies exactly the

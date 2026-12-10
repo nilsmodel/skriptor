@@ -143,14 +143,21 @@ the headline, the voice lane of the sample and its scrub, the reveals below the
 fold and the typed quick-start commands) and the copy button of the quick start;
 the language morph, the playhead on the ruler, the speaker bars and the
 wordmark's echo are drawn in CSS (the bars and the echo once the script reveals
-them). Every page must stay
-complete and readable without the script, anything that starts by itself must
-end within 5 s, and with reduced motion nothing may move.
-`backend/tests/test_site.py` checks the pages, the policy, the stylesheet and
-the script, which must stay within 9,728 bytes and use no API that could load or
-send anything. The test finds such APIs by name, a scan rather than a proof, so
-the script writes every property name out (no `obj['name']`), parses no markup
-and makes elements only through its `el()` helper.
+them). Where the script runs, the CSS motion also depends on it in three more
+places: the script skips the morph on Back and Forward and from or to a
+scrolled page, keeps the playhead hidden (`.playing`) while the voice lane plays
+and until the hero is back at rest, and moves the fades of the lane, the sample
+and its lines (`startTime`) to the hand-off from the alignment pass, holding
+them paused while they are out of view. Every page must stay complete and
+readable without the script, anything that starts by itself must end within
+5 s, and with reduced motion nothing may move; the script reads reduced motion
+once and then follows its change event, since in Chrome a later read can
+swallow that event. `backend/tests/test_site.py` checks the pages, the policy,
+the stylesheet and the script, which must stay within 9,728 bytes and use no
+API that could load or send anything, navigate or parse markup. The test finds
+such APIs by name, a scan rather than a proof, so the script writes every
+property name out (no `obj['name']`), parses no markup and makes elements only
+through its `el()` helper.
 `scripts/build-site.sh` assembles the
 site with the screenshots from `docs/img/` and the logos from `frontend/public/`
 in `_site/` (git-ignored):

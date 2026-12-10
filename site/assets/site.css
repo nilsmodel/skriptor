@@ -39,11 +39,16 @@
   opacity. The page load is pure CSS, and so are the language morph (a
   cross-document view transition) and the playhead on the ruler; the
   speaker bars of the features and the wordmark's echo are drawn here
-  once the script reveals their rows and the wordmark. assets/site.js
-  adds the alignment pass of the headline, the voice lane of the sample
-  (a canvas, and a scrub for the pointer), the reveals below the fold,
-  the typed quick-start commands and the copy button, and the page is
-  complete without it.
+  once the script reveals their rows and the wordmark. Where the script
+  runs, it steers some of the rest: it skips the morph on Back and
+  Forward and from or to a scrolled page, keeps the playhead hidden
+  (.playing) while the voice lane plays and until the hero is back at
+  rest, and moves the fades of the lane, the sample and its lines to its
+  hand-off, holding them paused while they are out of view.
+  assets/site.js adds the alignment pass of the headline, the voice lane
+  of the sample (a canvas, and a scrub for the pointer), the reveals below
+  the fold, the typed quick-start commands and the copy button, and the
+  page is complete without it.
 */
 
 /* ---- Fonts ----------------------------------------------------------- */
