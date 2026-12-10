@@ -2070,8 +2070,6 @@ main {
    footer's, starts its rise (assets/site.js). Its glyphs reach far above
    its short line box, over the last footer links: it takes no clicks. */
 .wordmark {
-  position: relative;
-  isolation: isolate;
   pointer-events: none;
 }
 
@@ -2243,8 +2241,11 @@ main {
 
   /* The wordmark does not fade; its text rises out of the page edge. The
      element itself stays put, so that it still comes into view at the very
-     end of the page. */
+     end of the page. It is a layer of its own only here, where its echo
+     (below) is drawn behind its text. */
   .wordmark.rv {
+    position: relative;
+    isolation: isolate;
     opacity: 1;
     transform: none;
   }
@@ -2547,6 +2548,14 @@ main {
 
   .plan li {
     border: 1px solid CanvasText;
+  }
+
+  /* Without the echo, the wordmark is no layer of its own: as one, its
+     text's backplate, as tall as the glyphs reach, would cover the last
+     footer lines. */
+  .wordmark.rv {
+    position: static;
+    isolation: auto;
   }
 }
 
