@@ -971,11 +971,42 @@ def test_the_motion_moves_only_transform_and_opacity():
         props = set(re.findall(r"([a-z-]+)\s*:", body))
         assert props <= {"transform", "opacity"}, (name, props)
     # Transitions too, wherever they are declared: each item's first word, the commas inside
-    # brackets left out.
+    # brackets left out; and the longhand that names the properties.
     for value in re.findall(r"(?<![-\w])transition\s*:\s*([^;}]*)", text):
         flat = re.sub(r"\([^()]*\)", "", re.sub(r"\([^()]*\)", "", value))
         for part in flat.split(","):
             assert part.split()[0] in ("transform", "opacity", "none"), value
+    for value in re.findall(r"transition-property\s*:\s*([^;}]*)", text):
+        assert {part.strip() for part in value.split(",")} <= {"transform", "opacity"}, value
+    # Nothing runs for ever: it would keep the page busy for as long as it is open, and
+    # Animation.finish(), with which the script makes the page stand, throws on it.
+    assert "infinite" not in text
+
+
+def _call_argument(text: str, start: int) -> str:
+    """The first argument of the call whose opening bracket is at text[start]."""
+    depth = 0
+    for end in range(start, len(text)):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(text[end], 0)
+        if depth == 0 or (depth == 1 and text[end] == ","):
+            return text[start + 1 : end]
+    raise AssertionError("unbalanced call")
+
+
+def test_the_script_moves_only_transform_and_opacity():
+    # What the script animates itself, through the Web Animations API, is held to the same
+    # rule: every .animate() call writes its keyframes out where it is made, and they name
+    # nothing but transform and opacity (with each keyframe's offset and easing). It repeats
+    # nothing for ever either.
+    text = (SITE / SCRIPT).read_text(encoding="utf-8")
+    calls = [m.end() - 1 for m in re.finditer(r"\.animate\(", text)]
+    assert calls
+    for start in calls:
+        frames = _call_argument(text, start)
+        assert frames[:1] in ("{", "[") or frames.startswith("K.map("), frames
+        keys = set(re.findall(r"[{,]\s*([A-Za-z_$][\w$]*)\s*(?=[:,}])", frames))
+        assert keys and keys <= {"transform", "opacity", "offset", "easing"}, (frames, keys)
+    assert "iterations" not in text and "Infinity" not in text
 
 
 def test_the_language_morph_moves_no_box():
