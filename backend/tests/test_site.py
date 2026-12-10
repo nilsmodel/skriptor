@@ -635,6 +635,10 @@ def test_the_script_is_small_and_loads_nothing():
     assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'", "'canvas'"}, tags
     # Escapes could spell any of them.
     assert re.search(r"\\[xu]", text) is None
+    # A conditional whose branch is a number without a leading zero (a?.6:b) is valid
+    # JavaScript, but Semgrep's parser reads "?." as optional chaining and skips the whole
+    # file, which fails the CI's sast job: write 0.6.
+    assert re.search(r"\?\.\d", text) is None
 
 
 def test_the_script_hides_only_what_is_below_the_fold_and_only_if_it_can_show_it():
