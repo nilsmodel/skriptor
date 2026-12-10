@@ -12,11 +12,24 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 - **Project website** (`site/`): a single page in English (the default),
   German and French with what Skriptor does, its features, screenshots,
   privacy by design (only what the README's "Privacy" section says), the
-  quick start and links to the guides in the page's language. One stylesheet
-  with the app's neutral colours, light or dark as the system prefers, no
-  JavaScript, web fonts, analytics or cookies, and nothing loaded from
-  elsewhere. `scripts/build-site.sh` assembles it in `_site/` (git-ignored)
-  with the screenshots from `docs/img/` and the logos from
+  quick start and links to the guides in the page's language. An editorial
+  layout on a twelve-column grid, light or dark as the system prefers: the
+  headings in Instrument Serif, the text in the system's sans serif and the
+  labels in its monospace; the brand blue is kept for links, focus and
+  motion. The two Instrument Serif files (latin subset, SIL Open Font
+  License, licence in `site/assets/fonts/OFL.txt`) come from the site itself
+  and are preloaded, and a fallback made from Times New Roman, scaled to
+  their metrics, keeps the swap from moving the text. One small script,
+  `site/assets/site.js`, marks the headline word by word the way WhisperX
+  aligns a transcript (a cursor hops through the words once and leaves
+  corner marks at the edges of each word), lets what is below the fold rise
+  once as it comes into view, and adds a copy button to the quick-start
+  commands; every page is complete without it, and with reduced motion
+  nothing moves. Every page sets the same Content-Security-Policy
+  (`default-src 'none'`, `'self'` only for scripts, styles, fonts and
+  images) and loads nothing from elsewhere: no analytics, cookies or
+  third-party fonts. `scripts/build-site.sh` assembles it in `_site/`
+  (git-ignored) with the screenshots from `docs/img/` and the logos from
   `frontend/public/`, so no image is kept twice.
   `.github/workflows/pages.yml` publishes it at
   https://nilsmodel.github.io/skriptor/ on every push to `main` that changes
@@ -25,10 +38,14 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   the Pages and ID-token permissions a deployment needs, and the four GitHub
   actions are pinned by commit. `backend/tests/test_site.py` checks the
   assembled site: the same sections in all three pages, the language
-  attributes and switcher, alt texts and image sizes, every relative link,
-  the quick-start commands against the README, and that every link to the
-  documentation names a file in the page's language; it also checks the
-  workflow's triggers, permissions and pins. The check of section
+  attributes and switcher, alt texts and image sizes, the screenshots' title
+  bars against the files, every relative link, the quick-start commands
+  against the README, and that every link to the documentation names a file
+  in the page's language. It also checks that a page loads nothing else: the
+  same policy on every page, one deferred script of the site's own, the two
+  preloaded fonts, a stylesheet that loads only those fonts, and a script of
+  at most 4,608 bytes that uses no API able to load or send anything; and it
+  checks the workflow's triggers, permissions and pins. The check of section
   references in `backend/tests/test_docs_languages.py` reads only the text
   of an HTML page, not its attributes.
 

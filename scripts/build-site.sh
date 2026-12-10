@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Assemble the project website for GitHub Pages (.github/workflows/pages.yml).
 #
-# The pages and the stylesheet live in site/; the screenshots and the logos are
-# not kept twice in git but copied in from where the README and the app use them:
+# The pages, the stylesheet, the script and the self-hosted fonts live in site/;
+# the screenshots and the logos are not kept twice in git but copied in from
+# where the README and the app use them:
 #   site/**                          -> <out>/
 #   docs/img/*.png                   -> <out>/assets/img/
 #   frontend/public/logo.svg         -> <out>/assets/logo.svg

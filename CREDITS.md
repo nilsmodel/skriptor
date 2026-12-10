@@ -77,6 +77,12 @@ the authoritative license text, so always consult the version you ship.
 | Vitest | `MIT` | https://github.com/vitest-dev/vitest |
 | Testing Library (`@testing-library/*`) | `MIT` | https://github.com/testing-library |
 
+## Project website (`site/`)
+
+| Component | License (SPDX) | Project |
+|---|---|---|
+| Instrument Serif (the latin subset in `site/assets/fonts/`, with its licence in `OFL.txt`) | `OFL-1.1` | https://github.com/Instrument/instrument-serif |
+
 ## Infrastructure services (run UNMODIFIED)
 
 These are **separate network services**. Skriptor does not link against them or

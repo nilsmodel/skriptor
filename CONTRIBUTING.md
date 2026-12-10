@@ -134,10 +134,18 @@ npm run dev                    # Vite dev server
 
 ### Project website
 
-The pages in `site/` share one stylesheet and load nothing from elsewhere;
-`backend/tests/test_site.py` checks them. `scripts/build-site.sh` assembles them
-with the screenshots from `docs/img/` and the logos from `frontend/public/` in
-`_site/` (git-ignored):
+The pages in `site/` share one stylesheet (`site/assets/site.css`), one small
+script (`site/assets/site.js`) and the two Instrument Serif files in
+`site/assets/fonts/`, whose licence (`OFL.txt`) stays next to them. They load
+nothing from elsewhere: every page sets the same Content-Security-Policy, which
+allows only the site itself. The script only adds motion (the alignment pass of
+the headline and the reveals below the fold) and the copy button of the quick
+start; every page must stay complete and readable without it, and with reduced
+motion nothing may move. `backend/tests/test_site.py` checks the pages, the
+policy, the stylesheet and the script, which must stay within 4,608 bytes and use
+no API that could load or send anything. `scripts/build-site.sh` assembles the
+site with the screenshots from `docs/img/` and the logos from `frontend/public/`
+in `_site/` (git-ignored):
 
 ```bash
 bash scripts/build-site.sh
