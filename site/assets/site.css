@@ -1160,6 +1160,38 @@ main {
   }
 }
 
+/* Wide enough for two columns of features: a denser block than the rows
+   of the documentation, which close the page in that form. The two
+   features of a row share its two lines, so headings and texts start
+   level. */
+@media (min-width: 80rem) {
+  .ledger li {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
+
+  .ledger li:nth-child(odd) {
+    grid-column: c3 / c8;
+  }
+
+  .ledger li:nth-child(even) {
+    grid-column: c8 / c13;
+  }
+
+  .ledger li::before {
+    grid-column: 1 / 2;
+  }
+
+  .ledger h3,
+  .ledger p {
+    grid-column: 2 / -1;
+  }
+
+  .ledger p {
+    margin-top: 0.75rem;
+  }
+}
+
 /* ---- Screenshots ----------------------------------------------------- */
 
 .gallery {
