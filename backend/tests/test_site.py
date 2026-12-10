@@ -2,7 +2,8 @@
 
 Three pages, English (the default) at site/index.html and the German and French ones in
 site/de/ and site/fr/, share one stylesheet, one small script (assets/site.js: the alignment
-pass of the headline, reveals and a copy button; each page is complete without it) and the two
+pass of the headline, the voice lane of the sample, reveals and a copy button; each page is
+complete without it) and the two
 Instrument Serif files in assets/fonts/. scripts/build-site.sh assembles them with the
 screenshots (docs/img/*.png) and the logos (frontend/public/logo*.svg), so these tests check the
 assembled site: the pages have the same sections in the same order, language attributes and the
@@ -40,7 +41,7 @@ SECTIONS = ["hero", "what", "features", "screenshots", "privacy", "quickstart", 
 SCREENSHOTS = ["dashboard.png", "job-detail.png", "dashboard-dark.png", "admin.png"]
 FONTS = ("instrument-serif-latin-400-normal.woff2", "instrument-serif-latin-400-italic.woff2")
 SCRIPT = "assets/site.js"
-SCRIPT_MAX_BYTES = 4608
+SCRIPT_MAX_BYTES = 8704
 # The same policy on every page: nothing from elsewhere, no inline script or style.
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
@@ -440,7 +441,7 @@ def test_nothing_is_loaded_from_outside_the_site(pages, lang):
     head = _one(root, "head")
     prefix = "" if lang == "en" else "../"
     banned = {"noscript", "style", "iframe", "frame", "object", "embed", "video"}
-    banned |= {"audio", "track", "base", "form", "svg", "math"}
+    banned |= {"audio", "track", "base", "form", "svg", "math", "canvas"}
     assert [n.tag for n in root.iter(*banned)] == []
     # One script, the site's own, deferred, in the head, with nothing inline.
     (script,) = list(root.iter("script"))
@@ -562,6 +563,11 @@ SCRIPT_BANNED = (
     "fetchLater",
     "opener",
     "readText",
+    # The voice lane is drawn, never read back or streamed.
+    "toDataURL",
+    "toBlob",
+    "getImageData",
+    "captureStream",
 )
 
 
@@ -585,28 +591,25 @@ def test_the_script_is_small_and_loads_nothing():
     # banned, the scan finds no script, link, image or frame being made.
     assert text.count("createElement(") == 1 and "d.createElement(tag)" in text
     tags = re.findall(r"\bel\(\s*([^,)]*)", text)
-    assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'"}, tags
+    assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'", "'canvas'"}, tags
     # Escapes could spell any of them.
     assert re.search(r"\\[xu]", text) is None
 
 
 def test_the_script_hides_only_what_is_below_the_fold_and_only_if_it_can_show_it():
     # Before anything else the script returns unless both observers exist, so a browser without
-    # them never gets .rv; and it tags an element .rv only after it has skipped what starts
-    # above the fold, so the first screen is never hidden.
+    # them never gets .rv; and it tags an element .rv only if its top is below the fold, so the
+    # first screen is never hidden.
     text = (SITE / SCRIPT).read_text(encoding="utf-8")
     statements = [line.strip() for line in text.splitlines()[1:] if line.strip()]
-    assert statements[:3] == [
-        "(() => {",
-        "const d = document, h1 = d.querySelector('#hero h1');",
-        "if (!(window.IntersectionObserver && window.ResizeObserver)) return;",
-    ]
-    # 'rv' is written once, in the loop over the reveal hooks, after the skip.
+    assert statements[0] == "(()=>{"
+    assert statements[1].startswith("const d=document,") and statements[1].endswith(";")
+    assert statements[2] == "if(!(window.IntersectionObserver&&window.ResizeObserver))return;"
+    # 'rv' is written once, in the loop over the reveal hooks, after the fold test.
     assert re.findall(r"""['"`]\s*rv\s*['"`]""", text) == ["'rv'"]
-    hooks = "for (const e of d.querySelectorAll('[data-rv], [data-rv-list] > *')) {\n"
-    loop = text.split(hooks, 1)[1].split("\n  }\n", 1)[0].splitlines()
-    assert loop[0].strip() == "if (e.getBoundingClientRect().top < innerHeight) continue;"
-    assert "e.classList.add('rv');" in [line.strip() for line in loop[1:]]
+    (loop,) = [line for line in statements if "('[data-rv], [data-rv-list] > *')" in line]
+    assert loop.startswith("if(!still.matches)for(const e of ")
+    assert "bb(e).top>innerHeight&&(e.classList.add('rv')," in loop
 
 
 # ---- Content --------------------------------------------------------------------------------
@@ -775,17 +778,19 @@ def test_without_the_script_nothing_is_hidden():
     outside = [rule for rule in rules if not rule.inside(MOTION)]
     hidden = [rule.prelude for rule in outside if _hides(rule.body)]
     # Text only for screen readers; the hover fill of the primary button and the hover rule of
-    # the documentation rows, drawn to nothing until hovered; the alignment cursor and its rule,
-    # unseen until the script moves them; the alignment layer, the ruler and the
-    # documentation's corners in forced colours, the alignment layer in print.
+    # the documentation rows, drawn to nothing until hovered; the voice lane, which the script
+    # draws, outside the screens it is made for; the alignment cursor and its rule, unseen until
+    # the script moves them; the script's layers, the ruler and the documentation's corners in
+    # forced colours, the script's layers in print.
     assert hidden == [
         ".visually-hidden",
         ".btn-primary::before",
+        ".spec",
         ".ap-box",
         ".ap-rule",
         ".doclist h3 a::before",
-        ".ap, .hero-grid::after, .doclist h3::before, .doclist h3::after",
-        ".ap",
+        ".ap, .spec, .hero-grid::after, .doclist h3::before, .doclist h3::after",
+        ".ap, .spec",
     ]
     moving = [
         (name, value, rule.inside("@media (prefers-reduced-motion: reduce)"))
