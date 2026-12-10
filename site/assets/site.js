@@ -1,4 +1,4 @@
-/* Skriptor site: optional motion and a copy button; loads nothing. */
+/* Skriptor site: optional motion and a copy button (see site.css); loads nothing. */
 (() => {
 const d = document, h1 = d.querySelector('#hero h1');
 if (!(window.IntersectionObserver && window.ResizeObserver)) return;
@@ -6,7 +6,6 @@ const OUT = 'cubic-bezier(.16,1,.3,1)', still = matchMedia('(prefers-reduced-mot
 const el = (tag, props) => Object.assign(d.createElement(tag), props);
 let layer, raf, tm, first = 1;
 
-// 1. The alignment pass: the h1's words, measured in place, marked on a layer.
 const align = (play) => {
   layer.textContent = '';
   const f = parseFloat(getComputedStyle(h1).fontSize), o = layer.getBoundingClientRect(),
@@ -18,7 +17,6 @@ const align = (play) => {
     for (const m of n.data.matchAll(/\S+/g)) {
       g.setStart(n, m.index);
       g.setEnd(n, m.index + m[0].length);
-      // A box per line: a word broken at its soft hyphen has two.
       const qs = [];
       for (const q of g.getClientRects()) {
         const p = qs[qs.length - 1];
@@ -28,7 +26,6 @@ const align = (play) => {
       for (const q of qs) {
         const x = q.left - o.left, y = q.bottom - o.top - .05 * f;
         if (play) at.push(t += 60 + 22 * m[0].length / qs.length), k.push(`translate(${x - .06 * f}px,${y}px) scaleX(${(q.width + .12 * f) / 100})`);
-        // Corners between the descenders and the next line's ascenders.
         for (const [c, cx] of [['ap-c', x - .03 * f], ['ap-c ap-r', x + q.width - .11 * f]]) {
           const e = layer.appendChild(el('i', { className: c }));
           Object.assign(e.style, { left: cx + 'px', top: y - .021 * f + 'px' });
@@ -38,7 +35,6 @@ const align = (play) => {
     }
   }
   if (!t) return;
-  // The cursor and its rule: n + 2 keyframes.
   const T = t + 300, offset = [0, ...at.map((v) => v / T), 1];
   for (const [c, dy] of [['ap-box', 1.04 * f], ['ap-rule', 1]]) {
     const e = el('i', { className: c }), tf = k.map((v) => `translateY(-${dy}px) ${v}`);
@@ -53,10 +49,9 @@ const redo = () => {
 if (h1) {
   h1.after(layer = el('div', { className: 'ap' }));
   layer.setAttribute('aria-hidden', 'true');
-  void h1.offsetWidth; // lay out, so the fonts load
+  void h1.offsetWidth;
   Promise.race([d.fonts.ready.then(() => 1), new Promise((ok) => setTimeout(ok, 900, 0))]).then((won) => setTimeout(() => {
     align(won);
-    // From now on a new size or font redraws the corners, still.
     const ro = new ResizeObserver(() => (first ? (first = 0) : redo()));
     ro.observe(h1);
     ro.observe(layer);
@@ -64,7 +59,6 @@ if (h1) {
   }, won ? Math.max(250, 700 - performance.now()) : 0));
 }
 
-// 2. Below the fold: rise once, in time, when in view.
 if (!still.matches) {
   const io = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) io.unobserve(e.target), e.target.classList.add('in');
@@ -81,7 +75,6 @@ still.onchange = () => {
   for (const e of d.querySelectorAll('.rv')) e.classList.add('in');
 };
 
-// 3. Copy the commands, not their comments (zsh may run those); labels in the page's language.
 const pre = d.querySelector('pre[data-copy]'), cb = navigator.clipboard;
 if (pre && cb) {
   const l = pre.dataset, b = el('button', { type: 'button', className: 'copy', textContent: l.copy }),
@@ -90,6 +83,7 @@ if (pre && cb) {
       clearTimeout(tm);
       tm = setTimeout(() => { b.textContent = l.copy; st.textContent = ''; }, 2400);
     };
+  // Commands only: zsh may run a pasted comment.
   b.onclick = () => cb.writeText(pre.textContent.replace(/ *#.*$/gm, '')).then(() => say(l.copied), () => say(l.copyFailed));
   st.setAttribute('role', 'status');
   pre.before(b);
