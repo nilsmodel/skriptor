@@ -591,13 +591,15 @@ strong {
 }
 
 /* The first code lines up with the logo when the header wraps: its 44 px
-   target reaches left by the space around the letters. */
+   target reaches left by the space around the letters, but stays 5 px
+   from the window's edge, so its focus ring (3 px off, 2 px wide) does
+   too. */
 .lang-switch li:first-child a {
-  margin-left: calc((2ch + 0.12em - 2.75rem) / 2);
+  margin-left: max(calc((2ch + 0.12em - 2.75rem) / 2), calc(5px - var(--pad)));
 }
 
 .lang-switch li:first-child a[aria-current="page"] {
-  margin-left: calc((4ch + 0.24em - 2.75rem) / 2);
+  margin-left: max(calc((4ch + 0.24em - 2.75rem) / 2), calc(5px - var(--pad)));
 }
 
 .lang-switch a:hover {
@@ -1173,14 +1175,27 @@ main {
 }
 
 .gallery a {
+  position: relative;
+  isolation: isolate;
   display: block;
   overflow: hidden;
   border: 1px solid var(--rule);
   background: var(--paper-2);
 }
 
-/* Inside the frame: a frame that bleeds would push the ring off the page. */
+/* Inside the frame, as a frame that bleeds would push the ring off the
+   page, and drawn by a layer above the image: the image's own layer, while
+   it zooms on hover or settles after its reveal, would cover the ring. */
 .gallery a:focus-visible {
+  outline: none;
+}
+
+.gallery a:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
