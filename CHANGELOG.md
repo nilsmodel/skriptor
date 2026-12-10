@@ -45,7 +45,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   the ruler under the hero as it scrolls away, on ticks of the excerpt's
   seconds, reading only 00:00 and the sample's own timestamps; each speaker
   bar draws just after its row as the script reveals the row; and once the script
-  reveals the footer wordmark, the cursor's box sweeps it. Every page is
+  reveals the footer wordmark, the cursor's rule and corners sweep it. Every page is
   complete without the script, all of this ends within 5 s or follows the
   scroll, and with reduced motion nothing moves. Every page sets the same
   Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,

@@ -2298,22 +2298,25 @@ main {
   }
 
   /* The echo: once the word has nearly risen (0.6 s into its 1.2 s), the
-     alignment cursor's box sweeps the whole word, its rule on the
-     baseline, and fades; it rests unseen. The box is the word's ink in
+     alignment cursor sweeps the whole word, as its rule on the baseline
+     between two corners, and fades; it rests unseen. No fill: at this
+     size it would read as selected text. The rule is the word's ink in
      em, so nothing is measured: the word starts at 50cqi - 1.3215em (see
-     .wordmark::after), its ink runs from 0.041em to 2.602em, its cap
-     height is 0.72em and its baseline 0.71em under the top of its 0.74em
-     line. */
+     .wordmark::after), its ink runs from 0.041em to 2.602em and its
+     baseline is 0.71em under the top of its 0.74em line; the corners
+     rise 0.05em, as the headline's do. */
   .wordmark.rv::before {
     content: "";
     position: absolute;
     z-index: -1;
-    top: -0.04em;
+    top: 0.66em;
     left: calc(50cqi - 1.3215em + 0.011em);
     width: 2.621em;
-    height: 0.75em;
+    height: 0.05em;
+    border: 0 solid var(--mark);
+    border-right-width: 1.5px;
+    border-left-width: 1.5px;
     border-bottom: 2px solid var(--s0);
-    background: var(--hl);
     font-size: min(calc(100cqi / 2.62), calc(96rem / 2.62));
     transform-origin: 0 0;
     opacity: 0;
