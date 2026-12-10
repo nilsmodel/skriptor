@@ -891,12 +891,14 @@ h1 em {
 }
 
 /* The voice lane (assets/site.js): the sample excerpt as a field of dots,
-   drawn just before the sample figure, never inside it, so the figure stays
-   the TXT export it shows; aria-hidden, no axis, no unit, no number. It is
-   only where it costs the sample nothing: on narrow screens, where the
-   sample is below the fold anyway, and on screens at least 56rem tall,
-   where all four lines stay above the fold. Elsewhere, without scripts, in
-   forced colours and in print, the hero is exactly as without it. */
+   an illustration drawn from a fixed model of its four timestamps, not
+   from audio; just before the sample figure, never inside it, so the
+   figure stays the TXT export it shows; aria-hidden, no axis, no unit, no
+   number. It is only where it costs the sample nothing: on narrow
+   screens, where the sample is below the fold anyway, and on screens at
+   least 56rem tall, where all four lines stay above the fold. Elsewhere,
+   without scripts, in forced colours and in print, the hero is exactly as
+   without it. */
 .spec {
   display: none;
 }
@@ -958,11 +960,15 @@ h1 em {
 }
 
 /* The line the pointer is in while it scrubs the lane, in the alignment
-   cursor's tint. On the tint the muted timecode would fall to 4.28 : 1, so
-   it takes the ink (13.04 / 11.98). */
+   cursor's tint, out to the frame (two shadows as wide as its padding, so
+   nothing moves). On the tint the muted timecode would fall to 4.28 : 1,
+   so it takes the ink (13.04 / 11.98). */
 @media (hover: hover) {
   .ln.on {
     background: var(--hl);
+    box-shadow:
+      calc(-1 * clamp(1rem, 2vw, 1.5rem)) 0 var(--hl),
+      clamp(1rem, 2vw, 1.5rem) 0 var(--hl);
   }
 
   .ln.on .tc {
@@ -2386,7 +2392,9 @@ main {
       animation-range: exit 0% exit 1%;
     }
 
-    /* Not while the lane plays (assets/site.js): one head at a time. */
+    /* Not while the lane plays, nor until the hero is back at rest after
+       it (assets/site.js): one head at a time, and it never pops in
+       half-way. */
     .playing > .playhead {
       visibility: hidden;
     }

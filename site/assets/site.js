@@ -73,24 +73,25 @@ if(pre&&cb){
  pre.before(b);pre.after(st);
 }
 
-// 4. The voice lane: the excerpt at 1:4 from the hand-off, each line on its stamp; then the
-// pointer scrubs it. S: from, to, ink, syllables (a fixed model).
-const fig=$('.sample'),lns=$$('.ln');
+// 4. The voice lane, drawn from a fixed model of the four stamps (S: from, to, ink, syllables):
+// the excerpt at 1:4 from the hand-off, each line on its stamp; then the pointer scrubs it.
+const fig=$('.sample'),lns=$$('.ln'),ph=$('.playhead');
 if(fig&&lns[0]){
  const cv=el('canvas','spec',{ariaHidden:'true'}),x=cv.getContext('2d'),S=[[1,2.6,2,5],[3,5,2,5],[6,7.4,1,4],[8,9.6,1,4]],
-  sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999),hg=fig.parentNode.classList;
+  sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999),hg=fig.parentNode.classList,
+  // the clocks of the lane, the frame and the lines (site.css), as they stand
+  A=()=>[cv,fig,...lns].map(e=>e.getAnimations()[0]);
  fig.before(cv);
- // the clocks of the lane, the frame and the lines (site.css)
- const A=[cv,fig,...lns].map(e=>e.getAnimations()[0]);
- let W,H,C,R,ox,oy,ink,t0=1/0,P=-1,col,lt,loop;
+ let W,H,C,R,ox,oy,ink,t0=vt?-1/0:1/0,P=-1,col,lt,loop;
  const size=()=>{
   const dp=M.min(devicePixelRatio,2),cs=getComputedStyle(fig);
   cv.width=(W=cv.clientWidth)*dp;cv.height=(H=cv.clientHeight)*dp;x.scale(dp,dp);
-  C=W/10|0;R=H/10|0;ox=W/2-C*5+5;oy=H/2+R*5-5;
+  // whole pixels, so the 1 px head is sharp
+  C=W/10|0;R=H/10|0;ox=(W-C*10>>1)+5;oy=H/2+R*5-5;
   ink=['ink','s1','s0'].map(v=>cs.getPropertyValue('--'+v));
  },
- // the excerpt's second, at a quarter of its speed from the hand-off
- sec=()=>still.matches||vt?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
+ // the excerpt's second, at a quarter of its speed from the hand-off (t0 -1/0: no run)
+ sec=()=>still.matches?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
  draw=T=>{
   const Q=[0,0,0].map(()=>new Path2D()),hd=head(T);
   x.clearRect(0,0,W,H);
@@ -113,19 +114,21 @@ if(fig&&lns[0]){
   for(let c=0;c<C;c++)m=M.max(m,E[c]*=.9**((ts-lt)/16.7));
   lt=ts;
   if(k!=col||m>.01)draw(T),col=k;
-  T<10.2||hg.remove('playing');
   loop=(T<10.2||m>.01)&&rf(tick);
  },
- wake=()=>loop||=(lt=performance.now(),rf(tick)),
- go=h=>{t0=h;for(const a of A)a&&(a.startTime=h-2350);setTimeout(wake,h-now())};
+ // no frames for a lane not shown, nor before the run
+ wake=()=>loop||=C&&t0<1/0&&(lt=performance.now(),rf(tick)),
+ // one head at a time: the ruler's waits for the run, then for the hero at rest
+ rest=r=>(r=bb($('#hero')),onscroll=ph?.offsetWidth&&r.top<0&&r.bottom<innerHeight?rest:hg.remove('playing')),
+ go=h=>{still.matches?t0=-1/0:(t0=h,A().map(a=>a&&(a.startTime=h-2350)));h-=now();setTimeout(wake,h);setTimeout(rest,h+2550)};
  size();draw(sec());
- // one head at a time: the ruler's waits (site.css)
  still.matches||vt||hg.add('playing');
- spec=()=>(size(),draw(sec()));
+ // a lane shown again at a new width stands, once handed off
+ spec=()=>(size(),draw(sec()),t0<now()&&(fin(cv),wake()));
  ro.observe(cv);
  mm('(prefers-color-scheme: dark)').onchange=redo;
- // below the fold, the run waits for its lines
- hand=a=>still.matches||vt||(bb(lns[0]).top<innerHeight?go(a?M.min(now()+a,2450):2350):(A.map(a=>a?.pause()),once(lns.at(-1),()=>go(now()+600))));
+ // lines below the fold: the run waits for the first to come into view, not the last
+ hand=a=>vt||(a=a?M.min(now()+a,2450):2350,bb(lns[0]).top<innerHeight||still.matches?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
  h1||hand(0);
  if(mm('(hover: hover)').matches){
   const mark=()=>lns.map((l,i)=>l.classList.toggle('on',P>=S[i][0]&&!(P>=S[i+1]?.[0])));
