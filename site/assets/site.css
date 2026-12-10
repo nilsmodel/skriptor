@@ -225,6 +225,7 @@ h3 {
   font-size: var(--fs-h3);
   line-height: 1.1;
   letter-spacing: -0.005em;
+  text-wrap: balance;
 }
 
 p,
@@ -1337,12 +1338,36 @@ main {
 .code {
   margin-top: 1rem;
   padding: clamp(1rem, 2.2vw, 1.75rem);
+  /* Transparent, so forced colours still frame the commands. */
+  border: 1px solid transparent;
   background: var(--code-bg);
   color: var(--ink);
 }
 
+/* One command per line; its comment starts in column 20 and a long one
+   wraps under its own "#", never back under the commands. */
+.cl {
+  display: block;
+  padding-left: 19ch;
+  text-indent: -19ch;
+}
+
 .cm {
   color: var(--muted);
+}
+
+/* Too narrow for two columns: each comment goes under its command. */
+@media (max-width: 29.99rem) {
+  .cl {
+    padding-left: 0;
+    text-indent: 0;
+  }
+
+  .cm {
+    display: block;
+    padding-left: 2ch;
+    text-indent: -2ch;
+  }
 }
 
 /* The copy button (assets/site.js), at the top right of the slab. */

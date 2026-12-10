@@ -88,7 +88,7 @@
          them on a layer of its own; the h1 itself is never changed. -->
     <section id="hero" class="hero" aria-labelledby="hero-title">
       <div class="grid hero-grid">
-        <p class="eyebrow"><span>Open source</span> · <span>Apache-2.0</span> · <span>Auto-hébergé</span></p>
+        <p class="eyebrow"><span>Open source</span> <span>· Apache-2.0</span> <span>· Auto-hébergé</span></p>
         <h1 id="hero-title">Transcription avec diarisation des locuteurs, <em>sur vos propres serveurs</em></h1>
         <p class="lead">Skriptor est une application web multi-utilisateur, avec comptes locaux et authentification unique Keycloak, qui transforme l’audio et la vidéo en transcriptions au niveau du mot avec étiquettes de locuteurs grâce à WhisperX, sur un matériel que vous exploitez vous-même.</p>
         <p class="cta">
@@ -261,13 +261,13 @@
         <ol class="howto" role="list" data-rv-list>
           <li>
             <h3>Récupérer le code</h3>
-            <p>Clonez le dépôt avec <code>git clone https://github.com/nilsmodel/skriptor.git</code> et placez-vous dans son dossier.</p>
+            <p>Clonez le dépôt avec <code>git clone https://<wbr>github.com/<wbr>nilsmodel/<wbr>skriptor.git</code> et placez-vous dans son dossier.</p>
           </li>
           <li>
             <h3>Démarrer la pile</h3>
-            <pre class="code" data-copy="Copier" data-copied="Copié"><code>make secrets       <span class="cm"># générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)</span>
-make up            <span class="cm"># créer .env à partir de .env.example, construire et démarrer la pile</span>
-make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</span></code></pre>
+            <pre class="code" data-copy="Copier" data-copied="Copié"><code><span class="cl">make secrets       <span class="cm"># générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)
+</span></span><span class="cl">make up            <span class="cm"># créer .env à partir de .env.example, construire et démarrer la pile
+</span></span><span class="cl">make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</span></span></code></pre>
           </li>
           <li>
             <h3>Se connecter</h3>

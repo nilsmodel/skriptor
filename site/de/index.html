@@ -90,7 +90,7 @@
          them on a layer of its own; the h1 itself is never changed. -->
     <section id="hero" class="hero" aria-labelledby="hero-title">
       <div class="grid hero-grid">
-        <p class="eyebrow"><span>Open Source</span> · <span>Apache-2.0</span> · <span>Selbst gehostet</span></p>
+        <p class="eyebrow"><span>Open Source</span> <span>· Apache-2.0</span> <span>· Selbst gehostet</span></p>
         <h1 id="hero-title">Transkription mit Sprecher&shy;erkennung, <em>auf deinen eigenen Servern</em></h1>
         <p class="lead">Skriptor ist eine mandantenfähige Web-App mit lokalen Konten und Keycloak-SSO, die auf deiner eigenen Hardware mit WhisperX aus Audio und Video Transkripte auf Wortebene mit Sprecherbezeichnungen macht.</p>
         <p class="cta">
@@ -263,13 +263,13 @@
         <ol class="howto" role="list" data-rv-list>
           <li>
             <h3>Code holen</h3>
-            <p>Klone das Repository mit <code>git clone https://github.com/nilsmodel/skriptor.git</code> und wechsle in seinen Ordner.</p>
+            <p>Klone das Repository mit <code>git clone https://<wbr>github.com/<wbr>nilsmodel/<wbr>skriptor.git</code> und wechsle in seinen Ordner.</p>
           </li>
           <li>
             <h3>Stack starten</h3>
-            <pre class="code" data-copy="Kopieren" data-copied="Kopiert"><code>make secrets       <span class="cm"># starke lokale Secrets in ./secrets/ erzeugen (läuft auch bei `make up`)</span>
-make up            <span class="cm"># .env aus .env.example anlegen, Stack bauen &amp; starten</span>
-make trust-ca      <span class="cm"># (macOS, einmalig) Caddys Dev-Root-CA vertrauen, damit *.localhost keine TLS-Warnung zeigt</span></code></pre>
+            <pre class="code" data-copy="Kopieren" data-copied="Kopiert"><code><span class="cl">make secrets       <span class="cm"># starke lokale Secrets in ./secrets/ erzeugen (läuft auch bei `make up`)
+</span></span><span class="cl">make up            <span class="cm"># .env aus .env.example anlegen, Stack bauen &amp; starten
+</span></span><span class="cl">make trust-ca      <span class="cm"># (macOS, einmalig) Caddys Dev-Root-CA vertrauen, damit *.localhost keine TLS-Warnung zeigt</span></span></code></pre>
           </li>
           <li>
             <h3>Anmelden</h3>

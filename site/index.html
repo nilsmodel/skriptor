@@ -86,9 +86,9 @@
          them on a layer of its own; the h1 itself is never changed. -->
     <section id="hero" class="hero" aria-labelledby="hero-title">
       <div class="grid hero-grid">
-        <p class="eyebrow"><span>Open source</span> · <span>Apache-2.0</span> · <span>Self-hosted</span></p>
+        <p class="eyebrow"><span>Open source</span> <span>· Apache-2.0</span> <span>· Self-hosted</span></p>
         <h1 id="hero-title">Transcription with speaker diarization, <em>on your own servers</em></h1>
-        <p class="lead">Skriptor is a multi-user web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX, with local accounts and Keycloak single sign-on, on hardware you run yourself.</p>
+        <p class="lead">Skriptor is a multi-user web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX, with local accounts and Keycloak single sign‑on, on hardware you run yourself.</p>
         <p class="cta">
           <a class="btn btn-primary" href="#quickstart">Get started</a>
           <a class="btn btn-secondary" href="https://github.com/nilsmodel/skriptor">View on GitHub</a>
@@ -258,13 +258,13 @@
         <ol class="howto" role="list" data-rv-list>
           <li>
             <h3>Get the code</h3>
-            <p>Clone the repository with <code>git clone https://github.com/nilsmodel/skriptor.git</code> and change into its folder.</p>
+            <p>Clone the repository with <code>git clone https://<wbr>github.com/<wbr>nilsmodel/<wbr>skriptor.git</code> and change into its folder.</p>
           </li>
           <li>
             <h3>Start the stack</h3>
-            <pre class="code" data-copy="Copy" data-copied="Copied"><code>make secrets       <span class="cm"># generate strong local secrets into ./secrets/ (also run by `make up`)</span>
-make up            <span class="cm"># create .env from .env.example, build &amp; start the stack</span>
-make trust-ca      <span class="cm"># (macOS, once) trust Caddy's dev root CA so *.localhost has no TLS warning</span></code></pre>
+            <pre class="code" data-copy="Copy" data-copied="Copied"><code><span class="cl">make secrets       <span class="cm"># generate strong local secrets into ./secrets/ (also run by `make up`)
+</span></span><span class="cl">make up            <span class="cm"># create .env from .env.example, build &amp; start the stack
+</span></span><span class="cl">make trust-ca      <span class="cm"># (macOS, once) trust Caddy's dev root CA so *.localhost has no TLS warning</span></span></code></pre>
           </li>
           <li>
             <h3>Sign in</h3>
