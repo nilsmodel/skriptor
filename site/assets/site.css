@@ -808,6 +808,12 @@ main {
     padding-top: calc(var(--fs-chapter) * 0.17);
   }
 
+  /* The first screenshot bleeds across the rail: there the mark stays by
+     the h2 instead of sliding over the image. */
+  #screenshots > .grid::before {
+    position: static;
+  }
+
   .sec h2 {
     grid-column: c3 / c11;
     grid-row: 1;
@@ -1031,6 +1037,11 @@ main {
   background: var(--paper-2);
 }
 
+/* Inside the frame: a frame that bleeds would push the ring off the page. */
+.gallery a:focus-visible {
+  outline-offset: -2px;
+}
+
 .gallery img {
   width: 100%;
 }
@@ -1082,21 +1093,25 @@ main {
     border-inline-width: 1px;
   }
 
+  /* The crops end where the screenshots have room: the dashboard 10 px
+     under the rule of its first job (936 of 1,510 px), the job detail
+     between the logo and "Transcriptions" on the left and after "Sign out"
+     on the right, the dark dashboard above its footer line. */
   .gallery li:nth-child(1) img {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 20 / 13;
     object-fit: cover;
     object-position: 50% 0;
   }
 
   .gallery li:nth-child(2) img,
   .gallery li:nth-child(3) img {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 1 / 1;
     object-fit: cover;
     object-position: 50% 0;
   }
 
   .gallery li:nth-child(2) img {
-    object-position: 50% 50%;
+    object-position: 91% 0;
   }
 }
 
@@ -1136,10 +1151,6 @@ main {
   .gallery li:nth-child(4) figure::before,
   .gallery li:nth-child(4) a {
     border-left-width: 1px;
-  }
-
-  .gallery li:nth-child(3) img {
-    aspect-ratio: 1 / 1;
   }
 }
 
