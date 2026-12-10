@@ -22,14 +22,29 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   Roman (Liberation Serif on Linux, Noto Serif on Android) stands in, scaled
   to their height and, for each language, to the widths of its headline, so
   the headline breaks into the same lines with either font at almost every
-  width and the swap moves almost nothing. One small script,
-  `site/assets/site.js`, marks the headline word by word the way WhisperX
-  aligns a transcript (a cursor hops through the words once and leaves
-  corner marks at the edges of each word), lets what is below the fold rise
-  once as it comes into view, and adds a copy button that copies the
-  quick-start commands without their comments (a zsh without
-  `interactivecomments` would run those); every page is complete without
-  it, and with reduced motion nothing moves. Every page sets the same
+  width and the swap moves almost nothing. The features are a ledger of
+  eight rows with a speaker bar each, in the two speaker inks by turns;
+  privacy is a floor plan of rooms of three sizes; each guide's title
+  carries the headline's boundary corners. On phones each screenshot shows
+  one readable part of the window; the title bars' file names and sizes are
+  read out to screen readers. One small script, `site/assets/site.js`,
+  marks the headline word by word the way WhisperX aligns a transcript (a
+  cursor hops through the words once and leaves corner marks at the edges
+  of each word) and then hands off to a voice lane above the sample
+  transcript: a field of dots, in the two speakers' inks, through which a
+  head plays the excerpt's ten seconds at a quarter of their speed while
+  each line of the transcript appears on its own timestamp; afterwards the
+  pointer can scrub it. The script also lets what is below the fold rise
+  once as it comes into view, types the quick-start commands as they come
+  into view, and adds a copy button that copies the commands without their
+  comments (a zsh without `interactivecomments` would run those). In CSS
+  alone, a language switch morphs the headline (a cross-document view
+  transition), a playhead crosses the ruler under the hero as it scrolls
+  away, reading only the sample's own timestamps, the speaker bars draw as
+  their rows come into view, and the cursor's box sweeps the footer
+  wordmark once. Every page is complete without the script, all of this
+  ends within 5 s or follows the scroll, and with reduced motion nothing
+  moves. Every page sets the same
   Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,
   styles, fonts and images) and loads nothing from elsewhere: no analytics,
   cookies or third-party fonts. `scripts/build-site.sh` assembles it in `_site/`
@@ -48,11 +63,15 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   in the page's language. It also checks that a page loads nothing else: the
   same policy on every page, one deferred script of the site's own, the two
   preloaded fonts, a stylesheet that loads only those fonts, and a script of
-  at most 4,608 bytes in which a scan finds no API able to load or send
-  anything or to parse markup, no property reached through a string, and
-  only its own few kinds of element; that the stylesheet hides nothing
-  without the script, and the script nothing above the fold or where it
-  could not show it again; that the copy button copies exactly the
+  at most 8,704 bytes in which a scan finds none of the APIs it knows of
+  that could load or send anything, navigate, parse markup or read the
+  canvas back, no property reached through a string literal, and only its
+  own few kinds of element; that the stylesheet hides nothing without the
+  script (inside the motion block only on classes the script adds, and
+  keyframes only where they start), and the script nothing above the fold
+  or where it could not show it again; that the motion moves only
+  transforms and opacity, the morph no box, and the playhead only the
+  sample's own timestamps; that the copy button copies exactly the
   README's commands; and
   it checks the workflow's triggers, permissions and pins. The check of
   section references in `backend/tests/test_docs_languages.py` reads only

@@ -139,12 +139,17 @@ script (`site/assets/site.js`) and the two Instrument Serif files in
 `site/assets/fonts/`, whose licence (`OFL.txt`) stays next to them. They load
 nothing from elsewhere: every page sets the same Content-Security-Policy, which
 allows only the site itself. The script only adds motion (the alignment pass of
-the headline and the reveals below the fold) and the copy button of the quick
-start; every page must stay complete and readable without it, and with reduced
+the headline, the voice lane of the sample and its scrub, the reveals below the
+fold and the typed quick-start commands) and the copy button of the quick start;
+the language morph, the playhead on the ruler, the speaker bars and the
+wordmark's echo are CSS. Every page must stay complete and readable without the
+script, anything that starts by itself must end within 5 s, and with reduced
 motion nothing may move. `backend/tests/test_site.py` checks the pages, the
-policy, the stylesheet and the script, which must stay within 4,608 bytes and use
-no API that could load or send anything. The test finds such APIs by name, so the
-script writes every property name out (no `obj['name']`) and parses no markup.
+policy, the stylesheet and the script, which must stay within 8,704 bytes and use
+no API that could load or send anything. The test finds such APIs by name, a
+scan rather than a proof, so the script writes every property name out (no
+`obj['name']`), parses no markup and makes elements only through its `el()`
+helper.
 `scripts/build-site.sh` assembles the
 site with the screenshots from `docs/img/` and the logos from `frontend/public/`
 in `_site/` (git-ignored):
