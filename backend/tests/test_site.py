@@ -474,13 +474,15 @@ def test_the_stylesheet_loads_only_the_two_fonts():
     for banned in ("@import", "image-set("):
         assert banned not in text, banned
     faces = re.findall(r"@font-face\s*\{([^{}]*)\}", text)
-    assert len(faces) == text.count("@font-face") == 4
+    assert len(faces) == text.count("@font-face") == 6
     sources = [re.search(r"(?:^|;)\s*src\s*:([^;]*)", face)[1].strip() for face in faces]
-    # Two faces are the font files next to the stylesheet, the other two the visitor's own fonts.
+    # Two faces are the font files next to the stylesheet; the other four are the visitor's own
+    # fonts, scaled to stand in until they load (Times New Roman or Liberation Serif, and
+    # Android's Noto Serif), in roman and italic.
     urls = [re.fullmatch(r'url\("([^"]*)"\) format\("woff2"\)', src) for src in sources]
     assert sorted(m[1] for m in urls if m) == sorted(f"fonts/{name}" for name in FONTS)
     local = [src for src, m in zip(sources, urls, strict=True) if not m]
-    assert len(local) == 2
+    assert len(local) == 4
     for src in local:
         assert re.fullmatch(r'local\("[^"]+"\)(\s*,\s*local\("[^"]+"\))*', src), src
     assert text.count("url(") == 2
