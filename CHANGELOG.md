@@ -79,9 +79,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   release also fixes resolving Node versions and GitHub API rate limits.
 - CI job `sast`: Semgrep 1.187.0 → 1.188.0, which brings OpenTelemetry
   1.37.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg: ReDoS in the
-  trace-context header parsers, which the CLI never reads) and no longer
-  needs ruamel.yaml.clib. Semgrep still pins mcp 1.29.0 and wcmatch 8.x; the
-  reasons for those alerts stay in the security notes.
+  trace-context header parsers; Semgrep parses only a `traceparent` it
+  builds itself when tracing is on, which the CI does not use) and no
+  longer needs ruamel.yaml.clib. Semgrep still pins mcp 1.29.0 and
+  wcmatch 8.x; the reasons for those alerts stay in the security notes.
 
 ## [0.3.0] — 2026-12-09
 
