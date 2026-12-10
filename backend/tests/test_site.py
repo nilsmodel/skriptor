@@ -605,11 +605,12 @@ def test_the_script_hides_only_what_is_below_the_fold_and_only_if_it_can_show_it
     assert statements[0] == "(()=>{"
     assert statements[1].startswith("const d=document,") and statements[1].endswith(";")
     assert statements[2] == "if(!(window.IntersectionObserver&&window.ResizeObserver))return;"
-    # 'rv' is written once, in the loop over the reveal hooks, after the fold test.
+    # 'rv' is written once, in the loop over the reveal hooks, after the fold test (all of them
+    # measured before any is marked).
     assert re.findall(r"""['"`]\s*rv\s*['"`]""", text) == ["'rv'"]
     (loop,) = [line for line in statements if "('[data-rv], [data-rv-list] > *')" in line]
     assert loop.startswith("if(!Z)for(const e of ")
-    assert "bb(e).top>innerHeight&&(e.classList.add('rv')," in loop
+    assert ".filter(e=>bb(e).top>innerHeight))e.classList.add('rv')," in loop
     # Reduced motion is read once, when the script starts; after that only the change event
     # says what it is, so the handler that makes everything stand runs even while the voice
     # lane draws (in Chrome, a read of .matches before the event is due swallows the event).

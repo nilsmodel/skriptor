@@ -65,7 +65,7 @@ if(h1){
 }
 
 // 2. Below the fold: rise once, in time, when in view.
-if(!Z)for(const e of $$('[data-rv], [data-rv-list] > *'))bb(e).top>innerHeight&&(e.classList.add('rv'),once(e,i=>(e.style.setProperty('--i',M.min(i,3)),e.classList.add('in'))));
+if(!Z)for(const e of $$('[data-rv], [data-rv-list] > *').filter(e=>bb(e).top>innerHeight))e.classList.add('rv'),once(e,i=>(e.style.setProperty('--i',M.min(i,3)),e.classList.add('in')));
 
 // 3. Copy the commands without their comments (zsh may run those).
 const cb=navigator.clipboard;
