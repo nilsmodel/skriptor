@@ -9,15 +9,15 @@ const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'
  at=(e,x,y,w,h)=>(Object.assign(e.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}),e),
  now=()=>d.timeline.currentTime,rf=f=>requestAnimationFrame(f),G=(v,w)=>M.exp(-((v/w)**2)),
  fin=e=>e.getAnimations({subtree:1}).map(a=>a.timeline==d.timeline&&a.finish()),
- // once in view, in reading order (i: the place in the batch)
+ // once in view, in reading order (i: place in batch)
  io=new IntersectionObserver(es=>{let i=0;for(const e of es.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top))io.unobserve(e.target),cbs.get(e.target)(i++)},{rootMargin:'0px 0px -8% 0px'}),
  once=(t,f)=>(cbs.set(t,f),io.observe(t)),
  ro=new ResizeObserver(()=>first?first=0:redo()),
  pre=$('pre[data-copy]'),L=el('div','ap',{ariaHidden:'true'});
 let raf,tm,first=1,spec,ty,done,hand=()=>{};
 
-// 1. The alignment pass: the h1's words, measured in place, marked on a layer. The box grows
-// into the first word and hops to the last within 1.65 s; returns when it gets there.
+// 1. The alignment pass: a box hops through the h1's words within 1.65 s, leaving corners;
+// returns when it gets to the last.
 const align=play=>{
  const f=parseFloat(getComputedStyle(h1).fontSize),o=bb(L),r=bb(h1),tw=d.createTreeWalker(h1,4),g=d.createRange(),ws=[],ts=[],ks=[];
  let t=0,s=0,v;
@@ -33,7 +33,7 @@ const align=play=>{
  for(const[q,n]of ws){
   const x=q.left-o.left,y=q.bottom-o.top-.05*f;
   if(play)ts.push(t+=(60+22*n)*M.min(1,1650/s)),ks.push([x-.06*f,y,(q.width+.12*f)/100]);
-  // corners between the descenders and the next line's ascenders
+  // corners between descenders and the next line's ascenders
   for(const[c,cx]of[['ap-c',x-.03*f],['ap-c ap-r',x+q.width-.11*f]]){
    const e=at(L.appendChild(el('i',c)),cx,y-.021*f);
    play&&e.animate([{transform:'scale(0)'},{}],{duration:420,delay:t,easing:OUT,fill:'backwards'});
@@ -55,7 +55,7 @@ if(h1){
  void h1.offsetWidth; // lay out, so the fonts load
  Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>{
   const go=()=>(done=1,hand(align(won)));
-  // after a morph, the pass follows it; still, the corners come at once
+  // after a morph, the pass follows it; still, corners at once
   vt?vt.finished.then(go):setTimeout(go,won&&!still.matches?M.max(250,700-performance.now()):0);
  });
  d.fonts.onloadingdone=redo;
@@ -64,7 +64,7 @@ if(h1){
 // 2. Below the fold: rise once, in time, when in view.
 if(!still.matches)for(const e of $$('[data-rv], [data-rv-list] > *'))bb(e).top>innerHeight&&(e.classList.add('rv'),once(e,i=>(e.style.setProperty('--i',M.min(i,3)),e.classList.add('in'))));
 
-// 3. Copy the commands, not their comments (zsh may run those); labels in the page's language.
+// 3. Copy the commands without their comments (zsh may run those).
 const cb=navigator.clipboard;
 if(pre&&cb){
  const l=pre.dataset,b=el('button','copy',{type:'button',textContent:l.copy}),st=el('span','visually-hidden',{role:'status'}),
@@ -73,13 +73,13 @@ if(pre&&cb){
  pre.before(b);pre.after(st);
 }
 
-// 4. The voice lane, drawn from a fixed model of the four stamps (S: from, to, ink, syllables):
-// the excerpt at 1:4 from the hand-off, each line on its stamp; then the pointer scrubs it.
+// 4. The voice lane: a fixed model of the four stamps (S: from, to, ink, syllables) at 1:4,
+// each line on its stamp; then the pointer scrubs it.
 const fig=$('.sample'),lns=$$('.ln'),ph=$('.playhead');
 if(fig&&lns[0]){
  const cv=el('canvas','spec',{ariaHidden:'true'}),x=cv.getContext('2d'),S=[[1,2.6,2,5],[3,5,2,5],[6,7.4,1,4],[8,9.6,1,4]],
   sp=t=>S.find(s=>t>=s[0]&&t<s[1]),E=new Float32Array(999),hg=fig.parentNode.classList,
-  // the clocks of the lane, the frame and the lines (site.css), as they stand
+  // the lane's, the frame's and the lines' CSS clocks
   A=()=>[cv,fig,...lns].map(e=>e.getAnimations()[0]);
  fig.before(cv);
  let W,H,C,R,ox,oy,ink,t0=vt?-1/0:1/0,P=-1,col,lt,loop;
@@ -90,13 +90,13 @@ if(fig&&lns[0]){
   C=W/10|0;R=H/10|0;ox=(W-C*10>>1)+5;oy=H/2+R*5-5;
   ink=['ink','s1','s0'].map(v=>cs.getPropertyValue('--'+v));
  },
- // the excerpt's second, at a quarter of its speed from the hand-off (t0 -1/0: no run)
+ // the excerpt's second, at 1:4 from the hand-off (t0 -1/0: no run)
  sec=()=>still.matches?99:(now()-t0)/250,head=T=>T>=0&&T<10?T:P,
  draw=T=>{
   const Q=[0,0,0].map(()=>new Path2D()),hd=head(T);
   x.clearRect(0,0,W,H);
   for(let i=0;i<C*R;i++){
-   // syllable x gliding band x harmonic; onsets are wideband; fresh ink is larger
+   // syllable x gliding band x harmonic; wideband onsets; fresh ink is larger
    const c=i/R|0,j=i%R,t=(c+.5)*10/C,y=(j+.5)/R,[p,q,s,n]=sp(t)||[0,1,0,0],u=(t-p)/(q-p),w=u*n%1,
     b=.16+.07*M.sin(t*4.7+3-s)+.08*M.sin(M.PI*w),
     e=n&&(t>T?0:T-t<.5?1.5-T+t:1)*(.3+.7*M.sin(M.PI*w)**2)*M.sin(M.PI*u)**.4*(1+.8*E[c]),
@@ -107,7 +107,7 @@ if(fig&&lns[0]){
   Q.map((p,k)=>(x.globalAlpha=k?1:.2,x.fillStyle=ink[k],x.fill(p)));
   if(hd>=0){const c=hd*C/10|0;x.fillStyle=ink[sp((c+.5)*10/C)?.[2]||2];x.fillRect(ox+c*10,0,1,H)}
  },
- // a frame only when the head reaches a new column, or while the voice fades
+ // a frame only at a new column, or while the voice fades
  tick=ts=>{
   const T=sec(),h=head(T),k=h<0?-1:h*C/10|0;
   let m=0;
@@ -118,7 +118,7 @@ if(fig&&lns[0]){
  },
  // no frames for a lane not shown, nor before the run
  wake=()=>loop||=C&&t0<1/0&&(lt=performance.now(),rf(tick)),
- // one head at a time: the ruler's waits for the run, then for the hero at rest
+ // one head at a time: the ruler's waits for the run, then the hero at rest
  rest=r=>(r=bb($('#hero')),onscroll=ph?.offsetWidth&&r.top<0&&r.bottom<innerHeight?rest:hg.remove('playing')),
  go=h=>{still.matches?t0=-1/0:(t0=h,A().map(a=>a&&(a.startTime=h-2350)));h-=now();setTimeout(wake,h);setTimeout(rest,h+2550)};
  size();draw(sec());
@@ -142,7 +142,7 @@ if(fig&&lns[0]){
  }
 }
 
-// 5. Typing: slab-coloured covers step off once in view; the text stays whole underneath.
+// 5. Typing: covers step off the commands once in view; the text stays whole.
 if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
  const T=pre.appendChild(el('span','ty',{ariaHidden:'true'})),o=bb(T),g=d.createRange(),all=[],w=pre.clientWidth,
   cover=r=>at(T.appendChild(el('i','')),r.left-o.left,r.top-o.top-1,o.right-r.left,r.height+2);
@@ -153,7 +153,7 @@ if(pre&&!still.matches&&!vt&&bb(pre).top>innerHeight){
   const q=bb(g);
   all.push(cover(q).animate({transform:['none',`translateX(${q.width}px)`]},{duration:N*25,delay:t,easing:`steps(${N})`,fill:'both'}));
   t+=N*25;
-  // then its comment, where it has lines of its own (under 30rem)
+  // its comment, where on lines of its own (under 30rem)
   for(const r of l.lastChild.getClientRects())all.push(cover(r).animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'both'}));
  }
  for(const a of all)a.pause();
