@@ -523,6 +523,14 @@ SCRIPT_BANNED = (
     "location",
     "atob(",
     "fromCharCode",
+    # Not covered by the policy: navigation, the Cache API, the storage manager, and URLs that
+    # name another host without a scheme.
+    "open(",
+    "caches",
+    ".storage",
+    "'//",
+    '"//',
+    "`//",
 )
 
 
@@ -533,6 +541,11 @@ def test_the_script_is_small_and_loads_nothing():
     assert [word for word in SCRIPT_BANNED if word in text] == []
     assert re.search(r"""setAttribute\(\s*['"`]style""", text) is None
     assert re.search(r"""createElement\(\s*['"`](script|link|img)\b""", text, re.I) is None
+    # Elements are made only by the el() helper, and only these four kinds, so no script, link,
+    # image or frame can be made whatever the props or a concatenated attribute name say.
+    assert text.count("createElement(") == 1 and "d.createElement(tag)" in text
+    tags = re.findall(r"\bel\(\s*([^,)]*)", text)
+    assert tags and set(tags) <= {"'div'", "'i'", "'button'", "'span'"}, tags
     # Escapes could spell any of them.
     assert re.search(r"\\[xu]", text) is None
 
@@ -589,6 +602,30 @@ def test_the_copy_button_copies_only_the_commands(pages, lang):
     comments = [node.text() for node in code.iter("span") if node.attrs.get("class") == "cm"]
     assert len(comments) == len(_readme_quickstart())
     assert all(comment.startswith("# ") for comment in comments)
+
+
+def test_without_the_script_nothing_is_hidden():
+    # Only assets/site.js adds .rv, and only to what is below the fold. The stylesheet hides an
+    # element for its reveal only under "prefers-reduced-motion: no-preference" and never by the
+    # data-rv hooks themselves, so a page without the script shows everything; every animation
+    # and transition sits in that block too, apart from the print rule that switches them off.
+    raw = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    text = re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
+    assert "[data-rv" not in text
+    head = "@media (prefers-reduced-motion: no-preference)"
+    assert text.count(head) == 1
+    start, depth = text.index(head), 0
+    for end in range(text.index("{", start), len(text)):
+        depth += {"{": 1, "}": -1}.get(text[end], 0)
+        if depth == 0:
+            break
+    outside = text[:start] + text[end + 1 :]
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", outside)
+    hidden = [sel.strip() for sel, body in rules if re.search(r"opacity:\s*0\s*;", body)]
+    assert hidden == [".ap-box", ".ap-rule"]
+    assert "@keyframes" not in outside
+    moving = re.findall(r"(?<![-\w])(?:animation|transition)\s*:\s*([^;}]*)", outside)
+    assert moving and set(moving) == {"none !important"}
 
 
 def _repository_file(href: str) -> str | None:
