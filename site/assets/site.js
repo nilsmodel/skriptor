@@ -147,7 +147,8 @@ if(fig&&lns[0]){
 
 // 5. Typing: covers step off the commands once in view; the text stays whole.
 if(pre&&!Z&&!vt&&bb(pre).top>innerHeight){
- const T=pre.appendChild(el('span','ty',{ariaHidden:'true'})),o=bb(T),g=d.createRange(),all=[],w=pre.clientWidth,
+ const T=pre.appendChild(el('span','ty',{ariaHidden:'true'})),o=bb(T),g=d.createRange(),all=[],
+  wh=()=>pre.clientWidth+' '+pre.clientHeight,w=wh(),
   cover=r=>at(T.appendChild(el('i','')),r.left-o.left,r.top-o.top-1,o.right-r.left,r.height+2);
  let t=450;
  for(const l of pre.querySelectorAll('.cl')){
@@ -160,8 +161,9 @@ if(pre&&!Z&&!vt&&bb(pre).top>innerHeight){
   for(const r of l.lastChild.getClientRects())all.push(cover(r).animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'both'}));
  }
  for(const a of all)a.pause();
- // stale at a new width or with reduced motion
- ty=()=>(Z||pre.clientWidth!=w)&&T.remove();
+ // stale at a new size (or text spacing) or with reduced motion
+ ty=()=>(Z||wh()!=w)&&T.remove();
+ ro.observe(pre);
  once(pre,()=>{for(const a of all)a.play();T.animate({opacity:[1,0]},{duration:120,delay:t,easing:OUT,fill:'forwards'}).finished.then(()=>T.remove())});
 }
 
