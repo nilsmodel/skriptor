@@ -40,11 +40,12 @@ const align=play=>{
   }
  }
  if(!t)return 0;
- const D=t+300,offset=[0,...ts.map(v=>v/D),1];
+ // [box, shown, offset, cut]: a hop to the next line is a cut, not a sweep back
+ const D=t+300,K=[[ks[0],0,0],...ks.map((k,i)=>[k,1,ts[i]/D,M.abs(ks[i+1]?.[1]-k[1])>1]),[ks.at(-1),0,1]];
  for(const[c,dy]of[['ap-box',1.04*f],['ap-rule',1]]){
   const tf=([x,y,w],v=w)=>`translateY(-${dy}px) translate(${x}px,${y}px) scaleX(${v})`;
   L.prepend(el('i',c));
-  L.firstChild.animate({transform:[tf(ks[0],0),...ks.map(v=>tf(v)),tf(ks.at(-1))],opacity:[0,...ks.map(()=>1),0],offset,easing:OUT},D);
+  L.firstChild.animate(K.map(([k,opacity,offset,j],i)=>({transform:tf(k,i&&k[2]),opacity,offset,easing:j?'steps(1)':OUT})),D);
  }
  return t;
 };
@@ -54,8 +55,8 @@ if(h1){
  void h1.offsetWidth; // lay out, so the fonts load
  Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>{
   const go=()=>(done=1,hand(align(won)));
-  // after a morph, the pass follows it
-  vt?vt.finished.then(go):setTimeout(go,won?M.max(250,700-performance.now()):0);
+  // after a morph, the pass follows it; still, the corners come at once
+  vt?vt.finished.then(go):setTimeout(go,won&&!still.matches?M.max(250,700-performance.now()):0);
  });
  d.fonts.onloadingdone=redo;
 }
