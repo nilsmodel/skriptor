@@ -1375,32 +1375,14 @@ main {
 
   .plan {
     grid-column: c3 / c13;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  /* The large room takes the height of rooms 2 and 3: half the width each
-     keeps those two from growing tall, and the room's text sits at its foot,
-     level with the end of room 3. */
   .plan li:nth-child(1) {
-    grid-column: span 3;
-    grid-row: span 2;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-
-  .plan li:nth-child(2),
-  .plan li:nth-child(3) {
-    grid-column: span 3;
-  }
-
-  .plan li:nth-child(4),
-  .plan li:nth-child(5) {
-    grid-column: span 3;
+    --room: clamp(1.75rem, 1rem + 2vw, 3rem);
   }
 
   .plan li:nth-child(1) h3 {
-    font-size: clamp(1.75rem, 1rem + 2vw, 3rem);
+    font-size: var(--room);
   }
 
   .plan li:nth-child(1) p {
@@ -1410,6 +1392,32 @@ main {
 
   .note {
     grid-column: c3 / c10;
+  }
+}
+
+/* A plan, not a grid of cards: a large room with a small one beside it,
+   then three rooms whose walls do not continue the one above. Room 1's
+   text, a size larger, fills about the height that room 2's needs. Below
+   80rem three rooms in a row would set their text in columns of some 24
+   characters, so the plan keeps two there. */
+@media (min-width: 80rem) {
+  .plan {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .plan li {
+    grid-column: span 2;
+  }
+
+  .plan li:nth-child(1) {
+    grid-column: span 4;
+  }
+
+  /* Its larger heading on the same baseline as room 2's: a first baseline
+     lies .89em under the top of an h3 (line height 1.1, ascent .99,
+     descent .31). */
+  .plan li:nth-child(1) h3 {
+    margin-top: calc(0.89 * (var(--fs-h3) - var(--room)));
   }
 }
 
