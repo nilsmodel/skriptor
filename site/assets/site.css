@@ -1,7 +1,11 @@
+@charset "utf-8";
 /*
   Skriptor project website: the one stylesheet of all three pages.
-  No web fonts, no images and no url() in here; backend/tests/test_site.py
-  checks that nothing outside the site is loaded.
+  It loads only the two Instrument Serif files next to it (fonts/, SIL Open
+  Font License, see fonts/OFL.txt) for the headlines; every other font is
+  the visitor's own. "Instrument Serif Fallback" is Times New Roman scaled
+  to the same metrics, so the swap moves nothing. No images in here;
+  backend/tests/test_site.py checks that nothing outside the site is loaded.
 
   Colours are the app's neutral tokens (frontend/src/styles.css). Contrast
   (WCAG 2.2 AA), light / dark:
@@ -13,8 +17,51 @@
     --hero-tint included: 3.2 / 3.3 at least
 */
 
+/* ---- Fonts ----------------------------------------------------------- */
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Times New Roman, scaled to Instrument Serif: the overrides are the
+   ascent .99 and descent .31 divided by size-adjust. */
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif");
+  font-style: normal;
+  size-adjust: 84.5%;
+  ascent-override: 117.2%;
+  descent-override: 36.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Liberation Serif Italic"), local("LiberationSerif-Italic");
+  font-style: italic;
+  size-adjust: 88.5%;
+  ascent-override: 111.9%;
+  descent-override: 35%;
+  line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light dark;
+  --serif: "Instrument Serif", "Instrument Serif Fallback", serif;
   --bg: #f7f8fa;
   --surface: #ffffff;
   --surface-2: #f2f3f6;
@@ -94,6 +141,14 @@ h3 {
   /* A long word ("Sprechererkennung") breaks instead of widening the page
      when text is enlarged or spaced (WCAG 1.4.4, 1.4.10, 1.4.12). */
   overflow-wrap: break-word;
+}
+
+/* The headlines, in Instrument Serif: one weight, no synthetic bold. */
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-synthesis: none;
 }
 
 h2 {

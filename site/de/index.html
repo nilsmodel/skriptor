@@ -22,7 +22,9 @@
     the README rules out ("Privacy", "Not claimed"): compliance,
     certification, encryption at rest, anonymisation, deletion beyond
     Skriptor itself.
-  - No scripts, web fonts, external images, analytics or cookies.
+  - Nothing from other sites: one stylesheet, the two Instrument Serif
+    files in assets/fonts/, and no scripts, external images, analytics or
+    cookies.
 
   German wording: terms as in docs/de/README.md and the UI
   (frontend/src/i18n/de.yaml); the reader is addressed as "du", as in
@@ -36,6 +38,9 @@
   <meta name="description" content="Skriptor ist eine selbst gehostete Open-Source-Web-App, die mit WhisperX aus Audio und Video Transkripte auf Wortebene mit Sprecherbezeichnungen macht. Mandantenfähig, mit lokalen Konten und Keycloak-SSO.">
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="../assets/site.css">
+  <!-- The headline's two font files, fetched before the stylesheet asks. -->
+  <link rel="preload" href="../assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
   <!-- The same page in each language; x-default is the English page. -->
   <link rel="alternate" hreflang="en" href="../">
@@ -303,7 +308,8 @@ make trust-ca      # (macOS, einmalig) Caddys Dev-Root-CA vertrauen, damit *.loc
       <p>Was sich geändert hat: <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md" hreflang="en">Changelog</a> und <a href="https://github.com/nilsmodel/skriptor/tags">Versions-Tags</a>. Lizenz, Changelog, Sicherheitsrichtlinie und Danksagung gibt es nur auf Englisch.</p>
       <p>Sicherheitslücke gefunden? Bitte melde sie vertraulich über das <a href="https://github.com/nilsmodel/skriptor/security/advisories/new" lang="en">Private Vulnerability Reporting</a> von GitHub, wie es die <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md" hreflang="en">Sicherheitsrichtlinie</a> beschreibt.</p>
       <p>Skriptor baut auf <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> und vielen weiteren Open-Source-Projekten auf; siehe die <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md" hreflang="en">Danksagung</a>.</p>
-      <p>Diese Seite lädt keine Skripte, Webfonts oder Tracker.</p>
+      <p>Diese Seite lädt nichts von anderen Websites: Die beiden Schriftdateien kommen von hier, Skripte und Tracker gibt es keine.</p>
+      <p>Die Überschriften sind in Instrument Serif gesetzt; die Schrift steht unter der <a href="../assets/fonts/OFL.txt" hreflang="en" lang="en">SIL Open Font License</a>.</p>
     </div>
   </footer>
 </body>

@@ -22,7 +22,9 @@
     the README rules out ("Privacy", "Not claimed"): compliance,
     certification, encryption at rest, anonymisation, deletion beyond
     Skriptor itself.
-  - No scripts, web fonts, external images, analytics or cookies.
+  - Nothing from other sites: one stylesheet, the two Instrument Serif
+    files in assets/fonts/, and no scripts, external images, analytics or
+    cookies.
 -->
 <html lang="en">
 <head>
@@ -32,6 +34,9 @@
   <meta name="description" content="Skriptor is an open-source, self-hosted web app that turns audio and video into word-level, speaker-labelled transcripts with WhisperX. Multi-user, with local accounts and Keycloak single sign-on.">
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="assets/site.css">
+  <!-- The headline's two font files, fetched before the stylesheet asks. -->
+  <link rel="preload" href="assets/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <!-- The same page in each language; x-default is the English page. -->
   <link rel="alternate" hreflang="en" href="./">
@@ -297,7 +302,8 @@ make trust-ca      # (macOS, once) trust Caddy's dev root CA so *.localhost has 
       <p>What changed: <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md">changelog</a> and <a href="https://github.com/nilsmodel/skriptor/tags">tagged versions</a>.</p>
       <p>Found a vulnerability? Please report it privately through GitHub's <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">private vulnerability reporting</a>, as the <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md">security policy</a> describes.</p>
       <p>Built on <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> and many other open-source projects; see the <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md">credits</a>.</p>
-      <p>This page loads no scripts, web fonts or trackers.</p>
+      <p>This page loads nothing from other sites: its two font files come from here, and there are no scripts or trackers.</p>
+      <p>Headlines set in Instrument Serif under the <a href="assets/fonts/OFL.txt">SIL Open Font License</a>.</p>
     </div>
   </footer>
 </body>

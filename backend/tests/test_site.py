@@ -1,12 +1,13 @@
 """The project website (site/, published to GitHub Pages by .github/workflows/pages.yml).
 
 Three pages, English (the default) at site/index.html and the German and French ones in
-site/de/ and site/fr/, share one stylesheet and no script. scripts/build-site.sh assembles them
-with the screenshots (docs/img/*.png) and the logos (frontend/public/logo*.svg), so these tests
-check the assembled site: the pages have the same sections in the same order, language
-attributes and the language switcher are right, every image has an alt text and its size, every
-relative link resolves, nothing is loaded from outside the site, the quick start shows the
-README's commands, and every link to the documentation names a file in the page's language.
+site/de/ and site/fr/, share one stylesheet and the two Instrument Serif files in assets/fonts/,
+and no script. scripts/build-site.sh assembles them with the screenshots (docs/img/*.png) and the
+logos (frontend/public/logo*.svg), so these tests check the assembled site: the pages have the
+same sections in the same order, language attributes and the language switcher are right, every
+image has an alt text and its size, every relative link resolves, nothing is loaded from outside the site (the stylesheet loads only the two font
+files, which the pages preload), the quick start shows the README's commands, and every link to
+the documentation names a file in the page's language.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ LANGS = ("en", "de", "fr")
 PAGES = {"en": "index.html", "de": "de/index.html", "fr": "fr/index.html"}
 SECTIONS = ["hero", "what", "features", "screenshots", "privacy", "quickstart", "docs"]
 SCREENSHOTS = ["dashboard.png", "job-detail.png", "dashboard-dark.png", "admin.png"]
+FONTS = ("instrument-serif-latin-400-normal.woff2", "instrument-serif-latin-400-italic.woff2")
 GUIDES = ("ARCHITECTURE", "GPU", "OPERATIONS", "PRIVACY", "RUNBOOKS", "SECURITY")
 # Links to files of the repository, rendered by GitHub.
 BLOB = "/nilsmodel/skriptor/blob/main/"
@@ -178,14 +180,23 @@ def _page_lang(built: pathlib.Path, path: pathlib.Path) -> str:
 # ---- Files ---------------------------------------------------------------------------------
 
 
-def test_three_pages_one_stylesheet_and_no_copied_images():
+def test_three_pages_one_stylesheet_two_fonts_and_no_copied_images():
     files = [p.relative_to(SITE).as_posix() for p in SITE.rglob("*") if p.is_file()]
     assert sorted(f for f in files if f.endswith(".html")) == sorted(PAGES.values())
     assert [f for f in files if f.endswith(".css")] == ["assets/site.css"]
-    # Images come from docs/img and frontend/public at build time; no scripts, no fonts.
+    fonts = sorted(f for f in files if f.lower().endswith(".woff2"))
+    assert fonts == sorted(f"assets/fonts/{name}" for name in FONTS)
+    for font in fonts:
+        assert (SITE / font).read_bytes()[:4] == b"wOF2", font
+    # Images come from docs/img and frontend/public at build time; no scripts, no other font.
     banned = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".js", ".mjs")
-    banned += (".woff", ".woff2", ".ttf", ".otf")
+    banned += (".cjs", ".woff", ".ttf", ".otf", ".eot")
     assert [f for f in files if f.lower().endswith(banned)] == []
+
+
+def test_the_fonts_come_with_their_licence():
+    licence = (SITE / "assets" / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+    assert "SIL Open Font License" in licence and "Instrument Serif" in licence
 
 
 def test_the_build_output_is_not_committed():
@@ -377,13 +388,27 @@ def test_relative_links_resolve(built, pages, lang):
 @pytest.mark.parametrize("lang", LANGS)
 def test_nothing_is_loaded_from_outside_the_site(pages, lang):
     root = pages[lang]
+    prefix = "" if lang == "en" else "../"
     banned = {"script", "noscript", "style", "iframe", "frame", "object", "embed", "video"}
     banned |= {"audio", "track", "base", "form", "svg", "math"}
     assert [n.tag for n in root.iter(*banned)] == []
-    rels = [link.attrs.get("rel") for link in root.iter("link")]
-    assert set(rels) == {"stylesheet", "icon", "alternate"} and rels.count("stylesheet") == 1
     for meta in root.iter("meta"):
         assert "http-equiv" not in meta.attrs
+    rels = [link.attrs.get("rel") for link in root.iter("link")]
+    assert set(rels) == {"stylesheet", "icon", "alternate", "preload"}
+    assert rels.count("stylesheet") == 1
+    # Only the two font files are preloaded.
+    preloads = [link.attrs for link in root.iter("link") if link.attrs.get("rel") == "preload"]
+    assert preloads == [
+        {
+            "rel": "preload",
+            "href": f"{prefix}assets/fonts/{name}",
+            "as": "font",
+            "type": "font/woff2",
+            "crossorigin": "",
+        }
+        for name in FONTS
+    ]
     external = []
     for node in root.iter():
         for name, value in node.attrs.items():
@@ -398,13 +423,25 @@ def test_nothing_is_loaded_from_outside_the_site(pages, lang):
     assert external == []
 
 
-def test_the_stylesheet_loads_nothing():
+def test_the_stylesheet_loads_only_the_two_fonts():
     (css,) = SITE.rglob("*.css")
-    text = re.sub(r"/\*.*?\*/", "", css.read_text(), flags=re.S).lower()
-    for banned in ("url(", "@import", "@font-face", "image-set("):
+    raw = css.read_text(encoding="utf-8")
+    # A CSS escape could spell any of the names below (\75 rl( is url(); the stylesheet needs none.
+    assert "\\" not in raw
+    text = re.sub(r"/\*.*?\*/", "", raw, flags=re.S).lower()
+    for banned in ("@import", "image-set("):
         assert banned not in text, banned
-    # A CSS escape could spell any of them (\75 rl( is url(); the stylesheet needs none.
-    assert "\\" not in text
+    faces = re.findall(r"@font-face\s*\{([^{}]*)\}", text)
+    assert len(faces) == text.count("@font-face") == 4
+    sources = [re.search(r"(?:^|;)\s*src\s*:([^;]*)", face)[1].strip() for face in faces]
+    # Two faces are the font files next to the stylesheet, the other two the visitor's own fonts.
+    urls = [re.fullmatch(r'url\("([^"]*)"\) format\("woff2"\)', src) for src in sources]
+    assert sorted(m[1] for m in urls if m) == sorted(f"fonts/{name}" for name in FONTS)
+    local = [src for src, m in zip(sources, urls, strict=True) if not m]
+    assert len(local) == 2
+    for src in local:
+        assert re.fullmatch(r'local\("[^"]+"\)(\s*,\s*local\("[^"]+"\))*', src), src
+    assert text.count("url(") == 2
 
 
 # ---- Content --------------------------------------------------------------------------------
