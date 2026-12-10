@@ -1918,28 +1918,31 @@ main {
 }
 
 /* Each title is marked as an aligned word, as the headline's are: a
-   boundary corner under either end, .239em to .289em under the baseline,
-   in the channel between the descenders and the next line. They take no
-   room: each is pulled back by its own width. */
+   boundary corner under either end, its foot .289em under the baseline,
+   in the channel between the descenders and the next line. At this size
+   the headline's proportions would leave specks, so a corner is at least
+   8 px wide with a 3 px leg. They take no room: each is pulled back by
+   its own width. */
 .doclist h3::before,
 .doclist h3::after {
+  --w: max(0.14em, 0.5rem);
   content: "";
   position: relative;
   top: 0.289em;
   display: inline-block;
-  width: 0.14em;
-  height: 0.05em;
+  width: var(--w);
+  height: max(0.05em, 0.1875rem);
   border: 0 solid var(--mark);
   border-bottom-width: 1.5px;
 }
 
 .doclist h3::before {
-  margin: 0 -0.11em 0 -0.03em;
+  margin: 0 calc(0.03em - var(--w)) 0 -0.03em;
   border-left-width: 1.5px;
 }
 
 .doclist h3::after {
-  margin: 0 -0.03em 0 -0.11em;
+  margin: 0 -0.03em 0 calc(0.03em - var(--w));
   border-right-width: 1.5px;
 }
 
