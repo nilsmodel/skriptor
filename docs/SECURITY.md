@@ -783,15 +783,31 @@ code. Three were dismissed:
   and wcmatch 11.2 will only come with a Semgrep release that loosens the pins; until
   then the alerts are closed with this reason.
 - **Dependencies in the GitHub Actions**: The actions pinned by SHA bundle npm packages
-  that neither Dependabot alerts nor the CI's audits see: actions/checkout
-  v7.0.1 undici 6.27.0; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 and
-  minimatch 10.2.5; astral-sh/setup-uv v10.4.0 undici 6.24.1 and 8.11.0,
-  fast-xml-parser 5.5.5, brace-expansion, minimatch and smol-toml; docker/setup-buildx-action and
-  docker/build-push-action, among others, tar 6.2.1 and 7.5.15 respectively, and undici 6.28.0. All of
-  these undici versions are affected by GHSA-2m5v-pch6-74hx (high: TLS certificate verification
-  bypassed). The actions run only on GitHub runners against GitHub and the package registries, with
-  `contents: read`. actions/setup-node is already at 7.2.0 (undici 6.29.1, no known advisory); the
-  others follow with new releases of the actions.
+  that neither Dependabot alerts nor the CI's audits see (checked in each action's built `dist/`
+  code, not only in its lock file). Every JavaScript action among them except actions/setup-node
+  v7.2.0 (undici 6.29.1) bundles an undici affected by GHSA-2m5v-pch6-74hx (high: a function in
+  `Agent`'s `tls` option, such as a custom `checkServerIdentity`, is dropped, while Node's default
+  certificate checks still apply; no bundle contains a custom `checkServerIdentity`):
+  actions/checkout v7.0.1 undici 6.27.0, actions/setup-python v7.1.0 6.29.0, astral-sh/setup-uv
+  v10.4.0 6.24.1 and 8.11.0, docker/setup-buildx-action v4.4.1 and docker/build-push-action v7.4.0
+  6.28.0, and in the Pages workflow, actions/configure-pages v6.0.0 5.28.4, actions/deploy-pages
+  v5.0.1 5.28.2 and 6.19.2, and actions/upload-artifact v7.0.0 6.23.0 (called by the composite
+  action actions/upload-pages-artifact). Every pinned JavaScript action except actions/checkout,
+  setup-node 7.2.0 included, also bundles other packages with advisories of up to high severity,
+  among them fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash and uuid. Critical
+  advisories affect two packages: handlebars 4.7.9 in both Docker actions (GHSA-8r5x-fm3f-whwj,
+  GHSA-p8wg-vrv2-v86f: JavaScript injection through a crafted AST object or, with
+  `allowProtoMethodsByDefault`, a crafted template; build-push-action compiles, without that
+  option, only the template strings of its `context` and `build-contexts` inputs, which come from
+  the workflow file, and setup-buildx-action compiles no input) and form-data 4.0.0 in
+  deploy-pages (GHSA-fjxv-7rqg-78g4: predictable multipart boundary). trivy-action is a composite
+  action without a bundle of its own, and the actions it would call (aquasecurity/setup-trivy,
+  actions/cache) do not run, because the CI sets `skip-setup-trivy: true` and `cache: false`. The
+  actions run only on GitHub runners against GitHub and the package registries: in `ci.yml` with
+  `contents: read`; in `pages.yml` the build job also has `pages: read`, and only the deploy job
+  has `pages: write` and `id-token: write`, which publishing the site requires. No action has a
+  newer release with fixes (astral-sh/setup-uv 10.4.2 bundles the same versions); the fixes will
+  come with new releases of the actions.
 
 ### Overview: known advisories that cannot currently be fixed
 
@@ -811,7 +827,7 @@ GitHub alerts are closed with the reason from this table.
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
 | Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
 | whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |
-| npm packages in the GitHub Actions | including GHSA-2m5v-pch6-74hx (undici in checkout, setup-python, setup-uv and the Docker actions) and further undici, fast-xml-parser, minimatch and tar advisories | no newer action releases with fixes | new action releases |
+| npm packages in the GitHub Actions | GHSA-2m5v-pch6-74hx (undici in every JavaScript action except setup-node 7.2.0); critical: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); further advisories, including fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash and uuid | no newer action releases with fixes; no action passes a custom `checkServerIdentity`; handlebars compiles only template strings from the workflow file | new action releases |
 | Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.188.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |
 
 ## Adversarial reviews & residual risks

@@ -57,13 +57,26 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   the manual E2E test writing a changed bootstrap admin password into its
   Docker secret, `create-admin` printing the password it generated, and the
   SHA-1 that the Pwned Passwords range API requires.
+- docs/SECURITY.md, "Dependencies in the GitHub Actions": the list is now
+  checked against each pinned action's built `dist/` code, not only its
+  lock file.
+  It adds the Pages actions (deploy-pages bundles two undici copies)
+  and the permissions of the Pages deploy job, keeps setup-node 7.2.0 (its
+  undici is fixed, but it still bundles fast-xml-parser, minimatch and
+  smol-toml with advisories), drops tar, which no action bundles, and names
+  the critical advisories, which affect two packages: handlebars 4.7.9 in
+  the Docker actions (which compile no template from outside the workflow
+  file) and form-data 4.0.0 in deploy-pages. It also says that the undici
+  advisory GHSA-2m5v-pch6-74hx only drops functions in `Agent`'s `tls`
+  option, such as a custom `checkServerIdentity`, and that no action passes
+  any.
 
 ### Security
 
 - CI: actions/setup-node 7.1.0 → 7.2.0 (pinned by commit SHA). Its bundled
-  undici 6.29.1 closes GHSA-2m5v-pch6-74hx (TLS certificate verification
-  bypassed); the release also fixes resolving Node versions and GitHub API
-  rate limits.
+  undici 6.29.1 closes GHSA-2m5v-pch6-74hx (a custom `checkServerIdentity`
+  in `Agent`'s `tls` option was dropped; setup-node passes none); the
+  release also fixes resolving Node versions and GitHub API rate limits.
 - CI job `sast`: Semgrep 1.187.0 → 1.188.0, which brings OpenTelemetry
   1.37.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg: ReDoS in the
   trace-context header parsers, which the CLI never reads) and no longer

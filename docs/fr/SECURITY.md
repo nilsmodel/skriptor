@@ -861,16 +861,35 @@ dans le code Python. Trois ont été écartés :
   et wcmatch 11.2 n’arriveront qu’avec une version de Semgrep qui assouplit les épinglages ; d’ici
   là, les alertes sont fermées avec ce motif.
 - **Dépendances dans les GitHub Actions** : les actions épinglées par SHA embarquent des paquets npm
-  que ne voient ni les alertes Dependabot ni les audits de la CI : actions/checkout
-  v7.0.1 undici 6.27.0 ; actions/setup-python v7.1.0 undici 6.29.0, fast-xml-parser 5.11.2 et
-  minimatch 10.2.5 ; astral-sh/setup-uv v10.4.0 undici 6.24.1 et 8.11.0,
-  fast-xml-parser 5.5.5, brace-expansion, minimatch et smol-toml ; docker/setup-buildx-action et
-  docker/build-push-action, entre autres, tar 6.2.1 et 7.5.15 respectivement, et undici 6.28.0. Toutes
-  ces versions d’undici sont concernées par GHSA-2m5v-pch6-74hx (élevée : contournement de la
-  vérification des certificats TLS). Les actions ne s’exécutent que sur des runners GitHub, à
-  destination de GitHub et des registres de paquets, avec `contents: read`. actions/setup-node est
-  déjà en version 7.2.0 (undici 6.29.1, aucun avis connu) ; les autres suivront avec les nouvelles
-  versions des actions.
+  que ne voient ni les alertes Dependabot ni les audits de la CI (vérifié dans le code `dist/`
+  construit de chaque action, pas seulement dans son fichier de verrouillage). Parmi ces actions,
+  toutes les actions JavaScript sauf actions/setup-node v7.2.0 (undici 6.29.1) embarquent un
+  undici concerné par GHSA-2m5v-pch6-74hx (élevée : une fonction passée dans l’option `tls`
+  d’`Agent`, comme un `checkServerIdentity` personnalisé, est perdue, tandis que les vérifications
+  de certificat par défaut de Node restent actives ; aucun bundle ne contient de
+  `checkServerIdentity` personnalisé) : actions/checkout v7.0.1 undici 6.27.0,
+  actions/setup-python v7.1.0 6.29.0, astral-sh/setup-uv v10.4.0 6.24.1 et 8.11.0,
+  docker/setup-buildx-action v4.4.1 et docker/build-push-action v7.4.0 6.28.0, et dans le workflow
+  Pages, actions/configure-pages v6.0.0 5.28.4, actions/deploy-pages v5.0.1 5.28.2 et 6.19.2,
+  ainsi qu’actions/upload-artifact v7.0.0 6.23.0 (appelée par l’action composite
+  actions/upload-pages-artifact). Toutes les actions JavaScript épinglées sauf actions/checkout, y
+  compris setup-node 7.2.0, embarquent aussi d’autres paquets avec des avis de gravité allant
+  jusqu’à élevée, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid. Les
+  avis critiques concernent deux paquets : handlebars 4.7.9 dans les deux actions Docker
+  (GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f : injection de JavaScript via un objet AST forgé ou,
+  avec `allowProtoMethodsByDefault`, via un modèle forgé ; build-push-action ne compile, sans
+  cette option, que les chaînes de modèle de ses entrées `context` et `build-contexts`, qui
+  proviennent du fichier de workflow, et setup-buildx-action ne compile aucune entrée) et
+  form-data 4.0.0 dans deploy-pages (GHSA-fjxv-7rqg-78g4 : délimiteur multipart prévisible).
+  trivy-action est une action composite sans bundle propre, et les actions qu’elle appellerait
+  (aquasecurity/setup-trivy, actions/cache) ne s’exécutent pas, car la CI définit
+  `skip-setup-trivy: true` et `cache: false`. Les actions ne s’exécutent que sur des runners
+  GitHub, à destination de GitHub et des registres de paquets : dans `ci.yml` avec
+  `contents: read` ; dans `pages.yml`, le job de construction a en plus `pages: read`, et seul le
+  job de déploiement a `pages: write` et `id-token: write`, nécessaires pour publier le site.
+  Aucune action n’a de version plus récente avec des correctifs (astral-sh/setup-uv 10.4.2
+  embarque les mêmes versions) ; les correctifs arriveront avec les nouvelles versions des
+  actions.
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 
@@ -890,7 +909,7 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
-| Paquets npm dans les GitHub Actions | dont GHSA-2m5v-pch6-74hx (undici dans checkout, setup-python, setup-uv et les actions Docker) et d’autres avis concernant undici, fast-xml-parser, minimatch et tar | pas de versions plus récentes des actions avec correctif | nouvelles versions des actions |
+| Paquets npm dans les GitHub Actions | GHSA-2m5v-pch6-74hx (undici dans toutes les actions JavaScript sauf setup-node 7.2.0) ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
 | Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.188.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |
 
 ## Revues adverses et risques résiduels
