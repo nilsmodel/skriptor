@@ -15,7 +15,7 @@ const OUT='cubic-bezier(.16,1,.3,1)',still=mm('(prefers-reduced-motion: reduce)'
  ro=new ResizeObserver(()=>first?first=0:redo()),
  pre=$('pre[data-copy]'),L=el('div','ap',{ariaHidden:'true'});
 // Z: reduced motion, per its change event (a read of .matches swallows that)
-let raf,tm,first=1,spec,ty,done,Z=still.matches,hand=()=>{};
+let raf,tm,first=1,spec,ty,done,z=0,Z=still.matches,hand=()=>{};
 
 // 1. The alignment pass: a box hops through the h1's words within 1.65 s, leaving corners;
 // returns when it gets to the last.
@@ -23,7 +23,6 @@ const align=play=>{
  const f=parseFloat(getComputedStyle(h1).fontSize),o=bb(L),r=bb(h1),tw=d.createTreeWalker(h1,4),g=d.createRange(),ws=[],ts=[],ks=[];
  let t=0,s=0,v;
  L.textContent='';
- play&&=!Z&&r.top<innerHeight&&r.bottom>0;
  for(let n;n=tw.nextNode();)for(const m of n.data.matchAll(/\S+/g)){
   g.setStart(n,m.index);g.setEnd(n,m.index+m[0].length);
   // a box per line: a word broken at its soft hyphen has two
@@ -31,6 +30,8 @@ const align=play=>{
   for(const q of g.getClientRects()){const z=qs.at(-1);if(z&&M.abs(z.top-q.top)<1)z.width=q.right-z.left;else if(q.width>1)qs.push(q)}
   for(const q of qs)ws.push([q,v=m[0].length/qs.length]),s+=60+22*v;
  }
+ // on screen, and if the lane can take over by 2.45 s on the page's clock (z)
+ play&&=!Z&&r.top<innerHeight&&r.bottom>0&&now()+M.min(s,1650)<z+2450;
  for(const[q,n]of ws){
   const x=q.left-o.left,y=q.bottom-o.top-.05*f;
   if(play)ts.push(t+=(60+22*n)*M.min(1,1650/s)),ks.push([x-.06*f,y,(q.width+.12*f)/100]);
@@ -46,7 +47,7 @@ const align=play=>{
  for(const[c,dy]of[['ap-box',1.04*f],['ap-rule',1]]){
   const tf=([x,y,w],v=w)=>`translateY(-${dy}px) translate(${x}px,${y}px) scaleX(${v})`;
   L.prepend(el('i',c));
-  L.firstChild.animate(K.map(([k,opacity,offset,j],i)=>({transform:tf(k,i&&k[2]),opacity,offset,easing:j?'steps(1,jump-start)':OUT})),D);
+  L.firstChild.animate(K.map(([k,opacity,offset,j],i)=>({transform:tf(k,i&&k[2]),opacity,offset,easing:j?'steps(1,jump-start)':OUT})),D).startTime=now();
  }
  return t;
 };
@@ -55,7 +56,8 @@ if(h1){
  h1.after(L);ro.observe(h1);ro.observe(L);
  void h1.offsetWidth; // lay out, so the fonts load
  Promise.race([d.fonts.ready.then(()=>1),new Promise(ok=>setTimeout(ok,900,0))]).then(won=>{
-  const go=()=>(done=1,hand(align(won)));
+  // z: when the page's clocks start (the sample's fade)
+  const go=()=>(done=1,z=vt?1/0:fig.getAnimations()[0]?.startTime??now(),hand(align(won)));
   // after a morph, the pass follows it; still, corners at once
   vt?vt.finished.then(go):setTimeout(go,won&&!Z?M.max(250,700-performance.now()):0);
  });
@@ -129,8 +131,8 @@ if(fig&&lns[0]){
  spec=()=>(size(),Z&&(P=-1,E.fill(0),mark()),draw(sec()),t0<now()&&(fin(cv),wake()));
  ro.observe(cv);
  mm('(prefers-color-scheme: dark)').onchange=redo;
- // lines below the fold: the run waits for the first to come into view, not the last
- hand=a=>vt||(a=a?M.min(now()+a,2450):2350,bb(lns[0]).top<innerHeight||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
+ // hand-off where the pass ends, else on the page's clock; paused while line 1 is below the fold
+ hand=a=>vt||(a=a?now()+a:z+2350,bb(lns[0]).top<innerHeight||Z?go(a):(A().map(a=>a?.pause()),once(lns[0],()=>go(M.max(now()+600,a)))));
  h1||hand(0);
  if(mm('(hover: hover)').matches){
   cv.onpointermove=e=>{
