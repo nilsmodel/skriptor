@@ -6,10 +6,11 @@
   assets/img/) and the logos (frontend/public/logo*.svg -> assets/).
 
   For translators (site/de/index.html, site/fr/index.html):
-  - Translate the text, the alt texts, the aria-label values and the
-    <title> and <meta name="description">. Keep every id, class, data-bar,
-    href target and the order of the sections: backend/tests/test_site.py
-    compares the three pages.
+  - Translate the text, the alt texts, the aria-label values, the
+    data-copy and data-copied labels of the quick-start commands and the
+    <title> and <meta name="description">. Keep every id, class, data-rv,
+    data-bar, href target and the order of the sections:
+    backend/tests/test_site.py compares the three pages.
   - The h1 keeps its one <em> (the claim, set on a line of its own); a
     long word may get a &shy; where it is allowed to break.
   - Paths are relative to the page: the translated pages live one folder
@@ -24,15 +25,18 @@
     the README rules out ("Privacy", "Not claimed"): compliance,
     certification, encryption at rest, anonymisation, deletion beyond
     Skriptor itself.
-  - Nothing from other sites: one stylesheet, the two Instrument Serif
-    files in assets/fonts/, and no scripts, external images, analytics or
-    cookies.
+  - Nothing from other sites: one stylesheet, one script (assets/site.js,
+    which only adds motion and the copy button; the page is complete
+    without it), the two Instrument Serif files in assets/fonts/, and no
+    external images, analytics or cookies. The Content-Security-Policy
+    below is the same on every page.
   - French typography: a no-break space (U+00A0) before : ; ! ? and
     inside « », the typographic apostrophe ’ in running text.
 -->
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skriptor : transcription auto-hébergée avec diarisation des locuteurs</title>
   <meta name="description" content="Skriptor est une application web open source et auto-hébergée qui transforme l’audio et la vidéo en transcriptions au niveau du mot, avec étiquettes de locuteurs, grâce à WhisperX. Multi-utilisateur, avec comptes locaux et authentification unique Keycloak.">
@@ -47,6 +51,7 @@
   <link rel="alternate" hreflang="de" href="../de/">
   <link rel="alternate" hreflang="fr" href="./">
   <link rel="alternate" hreflang="x-default" href="../">
+  <script src="../assets/site.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -78,7 +83,9 @@
   </header>
 
   <main id="main">
-    <!-- 1. Hero: the one h1 of the page, the pitch and two calls to action. -->
+    <!-- 1. Hero: the one h1 of the page, the pitch and two calls to action.
+         assets/site.js measures the h1's words where they are and marks
+         them on a layer of its own; the h1 itself is never changed. -->
     <section id="hero" class="hero" aria-labelledby="hero-title">
       <div class="grid hero-grid">
         <p class="eyebrow"><span>Open source</span> · <span>Apache-2.0</span> · <span>Auto-hébergé</span></p>
@@ -103,9 +110,9 @@
     <!-- 2. What it does: short, three steps. -->
     <section id="what" class="sec sparse" aria-labelledby="what-title">
       <div class="grid">
-        <h2 id="what-title">Ce que fait Skriptor</h2>
-        <p class="standfirst">Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
-        <ol class="steps" role="list">
+        <h2 id="what-title" data-rv>Ce que fait Skriptor</h2>
+        <p class="standfirst" data-rv>Skriptor est un service de transcription auto-hébergé destiné aux équipes. Il intègre la chaîne de traitement WhisperX (faster-whisper, alignement des mots et diarisation pyannote) dans un backend FastAPI, une application web React et une pile Docker Compose, afin que les enregistrements audio sensibles restent sur une infrastructure que vous contrôlez.</p>
+        <ol class="steps" role="list" data-rv-list>
           <li>
             <h3>Téléverser</h3>
             <p>Les utilisateurs déposent un fichier audio ou vidéo dans le navigateur. Par défaut, les fichiers jusqu’à 5 GB vont directement vers le stockage objet.</p>
@@ -126,8 +133,8 @@
          sentences. -->
     <section id="features" class="sec dense" aria-labelledby="features-title">
       <div class="grid">
-        <h2 id="features-title">Fonctionnalités</h2>
-        <ul class="ledger" role="list">
+        <h2 id="features-title" data-rv>Fonctionnalités</h2>
+        <ul class="ledger" role="list" data-rv-list>
           <li>
             <h3>Horodatages au mot près et locuteurs</h3>
             <p>WhisperX (faster-whisper) transcrit chaque mot et l’aligne sur son horodatage ; pyannote indique qui a parlé à quel moment. La diarisation des locuteurs nécessite un jeton Hugging Face.</p>
@@ -170,8 +177,8 @@
          title bar of each frame: the file's name and its size in pixels. -->
     <section id="screenshots" class="sec sparse" aria-labelledby="screenshots-title">
       <div class="grid">
-        <h2 id="screenshots-title">Captures d’écran</h2>
-        <ul class="gallery" role="list">
+        <h2 id="screenshots-title" data-rv>Captures d’écran</h2>
+        <ul class="gallery" role="list" data-rv-list>
           <li>
             <figure data-bar="dashboard.png · 1440 × 1510">
               <a href="../assets/img/dashboard.png"><img src="../assets/img/dashboard.png" width="1440" height="1510" loading="lazy" decoding="async" alt="Le tableau de bord dans le thème clair : un formulaire pour une nouvelle transcription, avec une zone de dépôt pour le fichier, la qualité, la langue, la reconnaissance des locuteurs et les formats de sortie, au-dessus d’une liste de sept transcriptions avec leur statut, leur progression, leur langue et leur date de suppression."></a>
@@ -206,8 +213,8 @@
     <section id="privacy" class="sec peak" aria-labelledby="privacy-title">
       <div class="chapter">
         <div class="grid">
-          <h2 id="privacy-title">Pensé pour la protection des données</h2>
-          <ul class="plan" role="list">
+          <h2 id="privacy-title" data-rv>Pensé pour la protection des données</h2>
+          <ul class="plan" role="list" data-rv-list>
             <li>
               <h3>Votre infrastructure</h3>
               <p>Les enregistrements et les transcriptions sont traités et stockés sur vos propres serveurs ; aucun service de transcription externe n’est utilisé. Skriptor établit des connexions sortantes pour télécharger les modèles et, si vous les configurez, vers votre fournisseur d’identité, votre relais e-mail, le contrôle des mots de passe compromis et pour les certificats TLS.</p>
@@ -232,7 +239,7 @@
         </div>
       </div>
       <div class="grid">
-        <p class="note">Skriptor aide les exploitants en matière de minimisation des données, de limitation de la conservation et de droits des personnes concernées ; la responsabilité juridique reste celle de l’exploitant. Il ne revendique ni conformité ni certification, ni chiffrement au repos (seuls les secrets TOTP et les sauvegardes sont chiffrés), ni anonymisation (les entrées d’audit des comptes supprimés sont pseudonymisées), ni suppression au-delà de Skriptor lui-même (sauvegardes jusqu’à leur rotation, fournisseur d’identité, boîtes aux lettres, journaux des conteneurs). Le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">guide de protection des données</a> contient la cartographie des données, les copies résiduelles et une liste de contrôle des obligations de l’exploitant.</p>
+        <p class="note" data-rv>Skriptor aide les exploitants en matière de minimisation des données, de limitation de la conservation et de droits des personnes concernées ; la responsabilité juridique reste celle de l’exploitant. Il ne revendique ni conformité ni certification, ni chiffrement au repos (seuls les secrets TOTP et les sauvegardes sont chiffrés), ni anonymisation (les entrées d’audit des comptes supprimés sont pseudonymisées), ni suppression au-delà de Skriptor lui-même (sauvegardes jusqu’à leur rotation, fournisseur d’identité, boîtes aux lettres, journaux des conteneurs). Le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/PRIVACY.md">guide de protection des données</a> contient la cartographie des données, les copies résiduelles et une liste de contrôle des obligations de l’exploitant.</p>
       </div>
     </section>
 
@@ -241,24 +248,24 @@
          ones of docs/fr/README.md). -->
     <section id="quickstart" class="sec dense" aria-labelledby="quickstart-title">
       <div class="grid">
-        <h2 id="quickstart-title">Démarrage rapide</h2>
+        <h2 id="quickstart-title" data-rv>Démarrage rapide</h2>
         <div class="req">
           <h3>Prérequis</h3>
-          <ul>
+          <ul data-rv-list>
             <li><strong>Docker Desktop</strong> pour la pile locale, qui fonctionne sous macOS avec le worker CPU.</li>
             <li><strong>git</strong> et <strong>make</strong> ; <code>make secrets</code> a aussi besoin d’<strong>openssl</strong>.</li>
             <li>Pour la diarisation des locuteurs : un jeton de lecture Hugging Face, après avoir accepté une fois pour toutes les conditions d’utilisation des modèles pyannote.</li>
             <li>Pour la production sur un NVIDIA DGX Spark ou un autre hôte doté d’un GPU CUDA : le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/GPU.md">guide GPU</a> et le <a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/OPERATIONS.md">guide d’exploitation</a>.</li>
           </ul>
         </div>
-        <ol class="howto" role="list">
+        <ol class="howto" role="list" data-rv-list>
           <li>
             <h3>Récupérer le code</h3>
             <p>Clonez le dépôt avec <code>git clone https://github.com/nilsmodel/skriptor.git</code> et placez-vous dans son dossier.</p>
           </li>
           <li>
             <h3>Démarrer la pile</h3>
-            <pre class="code"><code>make secrets       <span class="cm"># générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)</span>
+            <pre class="code" data-copy="Copier" data-copied="Copié"><code>make secrets       <span class="cm"># générer des secrets locaux robustes dans ./secrets/ (également exécuté par `make up`)</span>
 make up            <span class="cm"># créer .env à partir de .env.example, construire et démarrer la pile</span>
 make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à la CA racine de dev de Caddy pour que *.localhost n’affiche pas d’avertissement TLS</span></code></pre>
           </li>
@@ -274,8 +281,8 @@ make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à
          one link. -->
     <section id="docs" class="sec dense" aria-labelledby="docs-title">
       <div class="grid">
-        <h2 id="docs-title">Documentation</h2>
-        <ul class="doclist" role="list">
+        <h2 id="docs-title" data-rv>Documentation</h2>
+        <ul class="doclist" role="list" data-rv-list>
           <li>
             <h3><a href="https://github.com/nilsmodel/skriptor/blob/main/docs/fr/README.md">Vue d’ensemble</a></h3>
             <p>Fonctionnalités, configuration, modes de déploiement et tests en un coup d’œil.</p>
@@ -309,14 +316,14 @@ make trust-ca      <span class="cm"># (macOS, une seule fois) faire confiance à
     </section>
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer" data-rv>
     <div class="grid">
       <div class="foot">
         <p>Skriptor est un logiciel open source distribué sous la <a href="https://github.com/nilsmodel/skriptor/blob/main/LICENSE" hreflang="en">licence Apache 2.0</a>. Copyright 2026 <span lang="en">Skriptor contributors</span>.</p>
         <p>Ce qui a changé : le <a href="https://github.com/nilsmodel/skriptor/blob/main/CHANGELOG.md" hreflang="en">journal des modifications</a> et les <a href="https://github.com/nilsmodel/skriptor/tags">versions étiquetées</a>. La licence, le journal des modifications, la politique de sécurité et les crédits n’existent qu’en anglais.</p>
         <p>Vous avez trouvé une vulnérabilité ? Merci de la signaler de manière confidentielle via le <a href="https://github.com/nilsmodel/skriptor/security/advisories/new">signalement privé des vulnérabilités</a> de GitHub, comme le décrit la <a href="https://github.com/nilsmodel/skriptor/blob/main/SECURITY.md" hreflang="en">politique de sécurité</a>.</p>
         <p>Skriptor s’appuie sur <a href="https://github.com/m-bain/whisperX">WhisperX</a>, <a href="https://github.com/pyannote/pyannote-audio">pyannote.audio</a> et de nombreux autres projets open source ; voir les <a href="https://github.com/nilsmodel/skriptor/blob/main/CREDITS.md" hreflang="en">crédits</a>.</p>
-        <p>Cette page ne charge rien depuis d’autres sites : ses deux fichiers de police viennent d’ici, et elle n’utilise ni script ni traceur.</p>
+        <p>Cette page ne charge rien depuis d’autres sites : ses deux fichiers de police et son unique script viennent d’ici, et elle n’utilise aucun traceur.</p>
         <p>Les titres sont composés en Instrument Serif, une police distribuée sous la <a href="../assets/fonts/OFL.txt" hreflang="en" lang="en">SIL Open Font License</a>.</p>
       </div>
     </div>

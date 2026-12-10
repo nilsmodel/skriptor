@@ -1,14 +1,19 @@
 """The project website (site/, published to GitHub Pages by .github/workflows/pages.yml).
 
 Three pages, English (the default) at site/index.html and the German and French ones in
-site/de/ and site/fr/, share one stylesheet and the two Instrument Serif files in assets/fonts/,
-and no script. scripts/build-site.sh assembles them with the screenshots (docs/img/*.png) and the
-logos (frontend/public/logo*.svg), so these tests check the assembled site: the pages have the
-same sections in the same order, language attributes and the language switcher are right, every
-image has an alt text and its size and every screenshot's title bar states both, every relative
-link resolves, nothing is loaded from outside the site (the stylesheet loads only the two font
-files, which the pages preload), the quick start shows the README's commands, and every link to
-the documentation names a file in the page's language.
+site/de/ and site/fr/, share one stylesheet, one small script (assets/site.js: the alignment
+pass of the headline, reveals and a copy button; each page is complete without it) and the two
+Instrument Serif files in assets/fonts/. scripts/build-site.sh assembles them with the
+screenshots (docs/img/*.png) and the logos (frontend/public/logo*.svg), so these tests check the
+assembled site: the pages have the same sections in the same order, language attributes and the
+language switcher are right, every image has an alt text and its size and every screenshot's
+title bar states both, every relative link resolves, the quick start shows the README's
+commands, and every link to the documentation names a file in the page's language.
+
+Nothing is loaded from outside the site: each page has the same Content-Security-Policy
+(default-src 'none', and 'self' only for scripts, styles, fonts and images), its one script is
+the site's own, the stylesheet loads only the two font files, and the script reads no URL and
+opens no connection.
 """
 
 from __future__ import annotations
@@ -34,6 +39,13 @@ PAGES = {"en": "index.html", "de": "de/index.html", "fr": "fr/index.html"}
 SECTIONS = ["hero", "what", "features", "screenshots", "privacy", "quickstart", "docs"]
 SCREENSHOTS = ["dashboard.png", "job-detail.png", "dashboard-dark.png", "admin.png"]
 FONTS = ("instrument-serif-latin-400-normal.woff2", "instrument-serif-latin-400-italic.woff2")
+SCRIPT = "assets/site.js"
+SCRIPT_MAX_BYTES = 4608
+# The same policy on every page: nothing from elsewhere, no inline script or style.
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+    "img-src 'self'; base-uri 'none'; form-action 'none'"
+)
 GUIDES = ("ARCHITECTURE", "GPU", "OPERATIONS", "PRIVACY", "RUNBOOKS", "SECURITY")
 # Links to files of the repository, rendered by GitHub.
 BLOB = "/nilsmodel/skriptor/blob/main/"
@@ -181,17 +193,18 @@ def _page_lang(built: pathlib.Path, path: pathlib.Path) -> str:
 # ---- Files ---------------------------------------------------------------------------------
 
 
-def test_three_pages_one_stylesheet_two_fonts_and_no_copied_images():
+def test_three_pages_one_stylesheet_one_script_two_fonts_and_no_copied_images():
     files = [p.relative_to(SITE).as_posix() for p in SITE.rglob("*") if p.is_file()]
     assert sorted(f for f in files if f.endswith(".html")) == sorted(PAGES.values())
     assert [f for f in files if f.endswith(".css")] == ["assets/site.css"]
+    assert [f for f in files if f.lower().endswith(".js")] == [SCRIPT]
     fonts = sorted(f for f in files if f.lower().endswith(".woff2"))
     assert fonts == sorted(f"assets/fonts/{name}" for name in FONTS)
     for font in fonts:
         assert (SITE / font).read_bytes()[:4] == b"wOF2", font
-    # Images come from docs/img and frontend/public at build time; no scripts, no other font.
-    banned = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".js", ".mjs")
-    banned += (".cjs", ".woff", ".ttf", ".otf", ".eot")
+    # Images come from docs/img and frontend/public at build time; no other script or font.
+    banned = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".mjs", ".cjs")
+    banned += (".woff", ".ttf", ".otf", ".eot")
     assert [f for f in files if f.lower().endswith(banned)] == []
 
 
@@ -407,12 +420,22 @@ def test_relative_links_resolve(built, pages, lang):
 @pytest.mark.parametrize("lang", LANGS)
 def test_nothing_is_loaded_from_outside_the_site(pages, lang):
     root = pages[lang]
+    head = _one(root, "head")
     prefix = "" if lang == "en" else "../"
-    banned = {"script", "noscript", "style", "iframe", "frame", "object", "embed", "video"}
+    banned = {"noscript", "style", "iframe", "frame", "object", "embed", "video"}
     banned |= {"audio", "track", "base", "form", "svg", "math"}
     assert [n.tag for n in root.iter(*banned)] == []
-    for meta in root.iter("meta"):
-        assert "http-equiv" not in meta.attrs
+    # One script, the site's own, deferred, in the head, with nothing inline.
+    (script,) = list(root.iter("script"))
+    assert script.parent is head
+    assert script.attrs == {"src": f"{prefix}{SCRIPT}", "defer": ""}
+    assert script.children == []
+    # The policy comes before anything that loads, and it is the same on every page.
+    (policy,) = [meta for meta in root.iter("meta") if "http-equiv" in meta.attrs]
+    assert policy.attrs == {"http-equiv": "Content-Security-Policy", "content": CSP}
+    order = [node for node in head.children if isinstance(node, Node)]
+    loads = [order.index(node) for node in order if node.tag in ("link", "script")]
+    assert order.index(policy) < min(loads)
     rels = [link.attrs.get("rel") for link in root.iter("link")]
     assert set(rels) == {"stylesheet", "icon", "alternate", "preload"}
     assert rels.count("stylesheet") == 1
@@ -463,6 +486,46 @@ def test_the_stylesheet_loads_only_the_two_fonts():
     assert text.count("url(") == 2
 
 
+# What a script would need to load or send anything, or to write markup or styles that could.
+SCRIPT_BANNED = (
+    "fetch(",
+    "XMLHttpRequest",
+    "sendBeacon",
+    "WebSocket",
+    "EventSource",
+    "import",
+    "eval(",
+    "Function(",
+    "innerHTML",
+    "outerHTML",
+    "insertAdjacentHTML",
+    "document.write",
+    "cookie",
+    "Storage",
+    "indexedDB",
+    "://",
+    "cssText",
+    "href",
+    ".src",
+    "Worker",
+    "postMessage",
+    "location",
+    "atob(",
+    "fromCharCode",
+)
+
+
+def test_the_script_is_small_and_loads_nothing():
+    data = (SITE / SCRIPT).read_bytes()
+    assert len(data) <= SCRIPT_MAX_BYTES, len(data)
+    text = data.decode("utf-8")
+    assert [word for word in SCRIPT_BANNED if word in text] == []
+    assert re.search(r"""setAttribute\(\s*['"`]style""", text) is None
+    assert re.search(r"""createElement\(\s*['"`](script|link|img)\b""", text, re.I) is None
+    # Escapes could spell any of them.
+    assert re.search(r"\\[xu]", text) is None
+
+
 # ---- Content --------------------------------------------------------------------------------
 
 
@@ -496,6 +559,8 @@ def test_quickstart_commands_equal_the_readme(pages, lang):
     (code,) = list(_section(pages[lang], "quickstart").iter("pre"))
     commands = _commands(code.text())
     assert commands == _readme_quickstart() and commands
+    # The labels of the copy button that assets/site.js adds, in the page's language.
+    assert code.attrs["data-copy"].strip() and code.attrs["data-copied"].strip()
 
 
 def _repository_file(href: str) -> str | None:
