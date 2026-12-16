@@ -7,145 +7,25 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
+### Upgrading from 0.3.0
 
-- **Project website** (`site/`): a single page in English (the default),
-  German and French with what Skriptor does, its features, screenshots,
-  privacy by design (only what the README's "Privacy" section says), the
-  quick start and links to the guides in the page's language. An editorial
-  layout on a twelve-column grid, light or dark as the system prefers: the
-  headings in Instrument Serif, the text in the system's sans serif and the
-  labels in its monospace; the brand blue is kept for focus and motion,
-  with a deeper shade of it for links. The two Instrument Serif files (latin
-  subset, SIL Open Font License, licence in `site/assets/fonts/OFL.txt`) come
-  from the site itself and are preloaded; until they have loaded, Times New
-  Roman (Liberation Serif on Linux, Noto Serif on Android) stands in, scaled
-  to their height and, for each language, to the widths of its headline, so
-  the headline breaks into the same lines with either font at almost every
-  width and the swap moves almost nothing. The features are a ledger of
-  eight rows with a speaker bar each, in the two speaker inks by turns;
-  privacy is a floor plan of rooms of three sizes; each guide's title
-  carries the headline's boundary corners. On phones each screenshot shows
-  one readable part of the window; the title bars' file names and sizes are
-  read out to screen readers. One small script, `site/assets/site.js`,
-  marks the headline word by word the way WhisperX aligns a transcript (a
-  cursor hops through the words once and leaves corner marks at the edges
-  of each word) and then hands off to a voice lane above the sample
-  transcript, on phones and on screens at least 56rem tall: a field of
-  dots in the two speakers' inks, an illustration drawn from a fixed model
-  of the sample's four timestamps, not from audio, through which a head
-  runs over the excerpt's ten seconds at a quarter of their speed while
-  each line of the transcript appears on its own timestamp; afterwards the
-  pointer can scrub it. The script also lets what is below the fold rise
-  once as it comes into view, types the quick-start commands as they come
-  into view, and adds a copy button that copies the commands without their
-  comments (a zsh without `interactivecomments` would run those). Drawn in
-  CSS: a language switch made from the top of a page morphs the headline (a
-  cross-document view transition); where the sample stands beside the lead,
-  a playhead crosses the ruler under the hero as it scrolls away, on ticks
-  of the excerpt's seconds, reading only 00:00 and the sample's own
-  timestamps; each speaker bar draws just after its row as the script
-  reveals the row; and once the script reveals the footer wordmark, the
-  cursor's rule and corners sweep it. Where the script runs, this CSS
-  motion also depends on it: the script skips the morph on Back and Forward
-  and from or to a scrolled page, keeps the playhead hidden while the voice
-  lane plays, and moves the fades of the lane, the sample and its lines to
-  the hand-off from the headline's cursor (holding them while they are out
-  of view). Every page is complete without the script, all of this ends
-  within 5 s of the page's first frame or follows the scroll, and with
-  reduced motion nothing moves. Every page sets the same
-  Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,
-  styles, fonts and images) and loads nothing from elsewhere: no analytics,
-  cookies or third-party fonts. `scripts/build-site.sh` assembles it in `_site/`
-  (git-ignored) with the screenshots from `docs/img/` and the logos from
-  `frontend/public/`, so no image is kept twice.
-  `.github/workflows/pages.yml` publishes it at
-  https://nilsmodel.github.io/skriptor/ on every push to `main` that changes
-  it, and on demand: the token has no permissions by default, the build job
-  only reads the repository and its Pages settings, the deploy job gets only
-  the Pages and ID-token permissions a deployment needs, and the four GitHub
-  actions are pinned by commit. `backend/tests/test_site.py` checks the
-  assembled site: the same sections in all three pages, the language
-  attributes and switcher, alt texts and image sizes, the screenshots' title
-  bars against the files, every relative link, the quick-start commands
-  against the README, and that every link to the documentation names a file
-  in the page's language. It also checks that a page loads nothing else: the
-  same policy on every page, one deferred script of the site's own, the two
-  preloaded fonts, a stylesheet that loads only those fonts, and a script of
-  at most 9,728 bytes in which a scan finds none of the APIs it knows of
-  that could load or send anything, navigate, parse markup or read the
-  canvas back, no property reached through a string literal, and only its
-  own few kinds of element; that the stylesheet hides nothing without the
-  script (inside the motion block only on classes the script adds, and
-  keyframes only where they start), and the script nothing above the fold
-  or where it could not show it again (the reveals, the paused fades of the
-  sample and the typing covers), and that it reads reduced motion once and
-  then follows its change event; that the motion, the stylesheet's
-  and the script's own, moves only transforms and opacity and never runs
-  for ever, the morph no box, and the playhead reads only 00:00 and the
-  sample's own timestamps; that the copy button copies exactly the
-  README's commands; and
-  it checks the workflow's triggers, permissions and pins. The check of
-  section references in `backend/tests/test_docs_languages.py` reads only
-  the text of an HTML page, not its attributes.
+No database migration and no new service, volume, secret or setting: the
+usual update (docs/OPERATIONS.md, "Updates & rollback") rebuilds the
+images and recreates the containers on their volumes. PostgreSQL stays
+17.12, and the MinIO server and Keycloak keep their versions: their data
+is not migrated, and going back to the previous images needs no restore.
 
-### Changed
-
-- Frontend dev dependency js-yaml 5.5.0 → 5.5.1, with which
-  `vite.config.ts` loads the i18n dictionaries at build time. The release
-  fixes bugs in dumping YAML, which Skriptor does not use, and the loader
-  now rejects content after a document end marker (`...`) on the same
-  line, which none of the dictionaries has. It closes no advisory; nothing
-  of js-yaml ships in `dist`.
-
-### Fixed
-
-- A test of the retention preview looked for the host name `example.com` in
-  audit rows to show that no fixture address was logged there. GitHub's
-  CodeQL scan reported this as incomplete URL sanitization
-  (`py/incomplete-url-substring-sanitization`), a rule that flags any such
-  substring test of a host name, whatever it is for. The test now looks for
-  `@example.com`, which every fixture address contains, and a unit test
-  (`backend/tests/test_sast_suppressions.py`) keeps host names out of
-  substring tests in the Python code. No application code changed.
-- The weekly CI run failed in the job `sast` on code that had not changed:
-  new Semgrep registry rules block RSA keys under 3072 bits
-  (`insufficient-rsa-key-size`) and every elliptic curve but P-384 and
-  P-521 (`insufficient-ec-key-size`), and both flagged keys the tests
-  generate. The fake IdP's RS256 signing keys (`backend/tests/fakes.py`)
-  now have 3072 bits instead of 2048, and the throwaway CA and relay
-  certificates of the SMTP TLS tests use P-384 instead of P-256. The tests
-  check the same as before: neither TLS context pins a curve, and the OIDC
-  code does not depend on the key size. No other key in the repository was
-  flagged, and no application code changed.
-
-### Documentation
-
-- The repository is public on GitHub, with CodeQL code scanning (GitHub's
-  default setup: GitHub Actions, JavaScript/TypeScript and Python, on every
-  push to `main`, on pull requests to `main` other than from forks, and
-  weekly), secret scanning with push
-  protection, and private vulnerability reporting (SECURITY.md).
-  docs/SECURITY.md, "Static analysis (SAST)", no longer says CodeQL will
-  follow: it describes the setup, where its results are, and how a finding
-  is handled (fixed, or dismissed in GitHub with a written reason). It also
-  names the three findings of the first scan that were dismissed, and why:
-  the manual E2E test writing a changed bootstrap admin password into its
-  Docker secret, `create-admin` printing the password it generated, and the
-  SHA-1 that the Pwned Passwords range API requires.
-- docs/SECURITY.md, "Dependencies in the GitHub Actions": the list is now
-  checked against each pinned action's built `dist/` code, not only its
-  lock file.
-  It adds the Pages actions (deploy-pages bundles two undici copies)
-  and the permissions of the Pages deploy job, keeps setup-node 7.2.0 (its
-  undici is fixed, but it still bundles fast-xml-parser, minimatch and
-  smol-toml with advisories), drops tar, which no action bundles, and names
-  the critical advisories, which affect two packages: handlebars 4.7.9 in
-  the Docker actions (which compile no template from outside the workflow
-  file) and form-data 4.0.0 in deploy-pages. It also says that the undici
-  advisory GHSA-2m5v-pch6-74hx only drops functions in `Agent`'s `tls`
-  option, such as a custom `checkServerIdentity`, and that no action passes
-  any.
+- The new base images of `skriptor/frontend`, `skriptor/minio` and
+  `skriptor/backup` renew their upgrade layers by themselves. The CPU
+  worker installs ffmpeg anew, as the backend's locks changed, and so gets
+  7:7.1.6 with the fix of the critical CVE-2026-135736 (DSA-6684-1). The
+  other Debian packages of the api and CPU worker images stay as their
+  cached upgrade layer has them: a new `OS_UPGRADE_CACHE_BUST` in `.env`
+  renews it (docs/OPERATIONS.md, "Security updates on rebuild").
+- With the `backup` profile, switch `BACKUP_AGE_RECIPIENTS` to a
+  post-quantum key: the backup image's age 1.4.0 warns about classic
+  X25519 keys (see Security, PostgreSQL image; docs/OPERATIONS.md,
+  "Backups").
 
 ### Security
 
@@ -160,17 +40,6 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   undici 6.29.1 closes GHSA-2m5v-pch6-74hx (a custom `checkServerIdentity`
   in `Agent`'s `tls` option was dropped; setup-node passes none); the
   release also fixes resolving Node versions and GitHub API rate limits.
-- CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The
-  release no longer ignores `download-from-astral-mirror: false` for the
-  version manifest (the CI does not set it) and knows the checksums of uv
-  0.13.10 to 0.13.12. It closes no advisory: its lock file and built
-  `dist/` code bundle the same npm packages as 10.4.0, among them undici
-  6.24.1 and 8.11.0 (GHSA-2m5v-pch6-74hx). The workflow still passes uv
-  0.13.10's checksum itself, so a uv version the action does not know yet
-  is never checked only against the manifest it downloads.
-  docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
-  every action the workflows pin is now at its latest release, so the
-  bundled advisories stay open until new releases fix them.
 - CI job `sast`: Semgrep 1.187.0 → 1.188.0, which brings OpenTelemetry
   1.37.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg: ReDoS in the
   trace-context header parsers; Semgrep parses only a `traceparent` it
@@ -244,6 +113,167 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   configuration change. The GPU worker installs both versions from
   `pyproject.toml` on its next build; `requirements-gpu.lock` pins
   neither.
+
+### Added
+
+- **Project website** (`site/`): a single page in English (the default),
+  German and French with what Skriptor does, its features, screenshots,
+  privacy by design (only what the README's "Privacy" section says), the
+  quick start and links to the guides in the page's language. An editorial
+  layout on a twelve-column grid, light or dark as the system prefers: the
+  headings in Instrument Serif, the text in the system's sans serif and the
+  labels in its monospace; the brand blue is kept for focus and motion,
+  with a deeper shade of it for links. The two Instrument Serif files (latin
+  subset, SIL Open Font License, licence in `site/assets/fonts/OFL.txt`)
+  come from the site itself and are preloaded; until they have loaded, Times
+  New Roman (Liberation Serif on Linux, Noto Serif on Android) stands in,
+  scaled to their height and, for each language, to the widths of its
+  headline, so the headline breaks into the same lines with either font at
+  almost every width and the swap moves almost nothing. The features are a
+  ledger of eight rows with a speaker bar each, in the two speaker inks by
+  turns; privacy is a floor plan of rooms of three sizes; each guide's title
+  carries the headline's boundary corners. On phones each screenshot shows
+  one readable part of the window; the title bars' file names and sizes are
+  read out to screen readers. One small script, `site/assets/site.js`,
+  marks the headline word by word the way WhisperX aligns a transcript (a
+  cursor hops through the words once and leaves corner marks at the edges
+  of each word) and then hands off to a voice lane above the sample
+  transcript, on phones and on screens at least 56rem tall: a field of
+  dots in the two speakers' inks, an illustration drawn from a fixed model
+  of the sample's four timestamps, not from audio, through which a head
+  runs over the excerpt's ten seconds at a quarter of their speed while
+  each line of the transcript appears on its own timestamp; afterwards the
+  pointer can scrub it. The script also lets what is below the fold rise
+  once as it comes into view, types the quick-start commands as they come
+  into view, and adds a copy button that copies the commands without their
+  comments (a zsh without `interactivecomments` would run those). Drawn in
+  CSS: a language switch made from the top of a page morphs the headline (a
+  cross-document view transition); where the sample stands beside the lead,
+  a playhead crosses the ruler under the hero as it scrolls away, on ticks
+  of the excerpt's seconds, reading only 00:00 and the sample's own
+  timestamps; each speaker bar draws just after its row as the script
+  reveals the row; and once the script reveals the footer wordmark, the
+  cursor's rule and corners sweep it. Where the script runs, this CSS
+  motion also depends on it: the script skips the morph on Back and Forward
+  and from or to a scrolled page, keeps the playhead hidden while the voice
+  lane plays, and moves the fades of the lane, the sample and its lines to
+  the hand-off from the headline's cursor (holding them while they are out
+  of view). Every page is complete without the script, all of this ends
+  within 5 s of the page's first frame or follows the scroll, and with
+  reduced motion nothing moves. Every page sets the same
+  Content-Security-Policy (`default-src 'none'`, `'self'` only for scripts,
+  styles, fonts and images) and loads nothing from elsewhere: no analytics,
+  cookies or third-party fonts. `scripts/build-site.sh` assembles it in
+  `_site/` (git-ignored) with the screenshots from `docs/img/` and the logos
+  from `frontend/public/`, so no image is kept twice.
+  `.github/workflows/pages.yml` publishes it at
+  https://nilsmodel.github.io/skriptor/ on every push to `main` that changes
+  it, and on demand: the token has no permissions by default, the build job
+  only reads the repository and its Pages settings, the deploy job gets only
+  the Pages and ID-token permissions a deployment needs, and the four GitHub
+  actions are pinned by commit. `backend/tests/test_site.py` checks the
+  assembled site: the same sections in all three pages, the language
+  attributes and switcher, alt texts and image sizes, the screenshots' title
+  bars against the files, every relative link, the quick-start commands
+  against the README, and that every link to the documentation names a file
+  in the page's language. It also checks that a page loads nothing else: the
+  same policy on every page, one deferred script of the site's own, the two
+  preloaded fonts, a stylesheet that loads only those fonts, and a script of
+  at most 9,728 bytes in which a scan finds none of the APIs it knows of
+  that could load or send anything, navigate, parse markup or read the
+  canvas back, no property reached through a string literal, and only its
+  own few kinds of element; that the stylesheet hides nothing without the
+  script (inside the motion block only on classes the script adds, and
+  keyframes only where they start), and the script nothing above the fold
+  or where it could not show it again (the reveals, the paused fades of the
+  sample and the typing covers), and that it reads reduced motion once and
+  then follows its change event; that the motion, the stylesheet's
+  and the script's own, moves only transforms and opacity and never runs
+  for ever, the morph no box, and the playhead reads only 00:00 and the
+  sample's own timestamps; that the copy button copies exactly the
+  README's commands; and
+  it checks the workflow's triggers, permissions and pins. The check of
+  section references in `backend/tests/test_docs_languages.py` reads only
+  the text of an HTML page, not its attributes.
+
+### Changed
+
+- Frontend dev dependency js-yaml 5.5.0 → 5.5.1, with which
+  `vite.config.ts` loads the i18n dictionaries at build time. The release
+  fixes bugs in dumping YAML, which Skriptor does not use, and the loader
+  now rejects content after a document end marker (`...`) on the same
+  line, which none of the dictionaries has. It closes no advisory; nothing
+  of js-yaml ships in `dist`.
+- CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The
+  release no longer ignores `download-from-astral-mirror: false` for the
+  version manifest (the CI does not set it) and knows the checksums of uv
+  0.13.10 to 0.13.12. It closes no advisory: its lock file and built
+  `dist/` code bundle the same npm packages as 10.4.0, among them undici
+  6.24.1 and 8.11.0 (GHSA-2m5v-pch6-74hx). The workflow still passes uv
+  0.13.10's checksum itself, so a uv version the action does not know yet
+  is never checked only against the manifest it downloads.
+  docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
+  every action the workflows pin is now at its latest release, so the
+  bundled advisories stay open until new releases fix them.
+
+### Fixed
+
+- A test of the retention preview looked for the host name `example.com` in
+  audit rows to show that no fixture address was logged there. GitHub's
+  CodeQL scan reported this as incomplete URL sanitization
+  (`py/incomplete-url-substring-sanitization`), a rule that flags any such
+  substring test of a host name, whatever it is for. The test now looks for
+  `@example.com`, which every fixture address contains, and a unit test
+  (`backend/tests/test_sast_suppressions.py`) keeps host names out of
+  substring tests in the Python code. No application code changed.
+- The weekly CI run failed in the job `sast` on code that had not changed:
+  new Semgrep registry rules block RSA keys under 3072 bits
+  (`insufficient-rsa-key-size`) and every elliptic curve but P-384 and
+  P-521 (`insufficient-ec-key-size`), and both flagged keys the tests
+  generate. The fake IdP's RS256 signing keys (`backend/tests/fakes.py`)
+  now have 3072 bits instead of 2048, and the throwaway CA and relay
+  certificates of the SMTP TLS tests use P-384 instead of P-256. The tests
+  check the same as before: neither TLS context pins a curve, and the OIDC
+  code does not depend on the key size. No other key in the repository was
+  flagged, and no application code changed.
+
+### Documentation
+
+- The repository is public on GitHub, with CodeQL code scanning (GitHub's
+  default setup: GitHub Actions, JavaScript/TypeScript and Python, on every
+  push to `main`, on pull requests to `main` other than from forks, and
+  weekly), secret scanning with push
+  protection, and private vulnerability reporting (SECURITY.md).
+  docs/SECURITY.md, "Static analysis (SAST)", no longer says CodeQL will
+  follow: it describes the setup, where its results are, and how a finding
+  is handled (fixed, or dismissed in GitHub with a written reason). It also
+  names the three findings of the first scan that were dismissed, and why:
+  the manual E2E test writing a changed bootstrap admin password into its
+  Docker secret, `create-admin` printing the password it generated, and the
+  SHA-1 that the Pwned Passwords range API requires.
+- docs/SECURITY.md, "Dependencies in the GitHub Actions": the list is now
+  checked against each pinned action's built `dist/` code, not only its
+  lock file.
+  It adds the Pages actions (deploy-pages bundles two undici copies)
+  and the permissions of the Pages deploy job, keeps setup-node 7.2.0 (its
+  undici is fixed, but it still bundles fast-xml-parser, minimatch and
+  smol-toml with advisories), drops tar, which no action bundles, and names
+  the critical advisories, which affect two packages: handlebars 4.7.9 in
+  the Docker actions (which compile no template from outside the workflow
+  file) and form-data 4.0.0 in deploy-pages. It also says that the undici
+  advisory GHSA-2m5v-pch6-74hx only drops functions in `Agent`'s `tls`
+  option, such as a custom `checkServerIdentity`, and that no action passes
+  any.
+- docs/SECURITY.md, "Known limitations" and its overview table, as of
+  2026-12-16. The Debian item no longer lists the critical CVE-2026-135736
+  in ffmpeg/libav* of the CPU worker, which Debian fixed on 2026-12-05
+  (DSA-6684-1, 7:7.1.6-0+deb13u1): the CI's builds have the fix, and an
+  installation gets it whenever the worker's ffmpeg layer is rebuilt (see
+  Upgrading from 0.3.0). Other ffmpeg CVEs that Debian postpones for trixie
+  stay open. Caddy now also lists the standard-library advisories that Go
+  1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's), and Caddy
+  and Redis the busybox fixes Alpine made on 2026-12-16 (CVE-2026-38753,
+  CVE-2026-38754), which neither image has yet.
 
 ## [0.3.0] — 2026-12-09
 

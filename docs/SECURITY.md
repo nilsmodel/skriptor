@@ -636,7 +636,7 @@ code. Three were dismissed:
   a `pip check` in the build only checks that everything fits together), in the GPU image the
   base dependencies from `pyproject.toml` (the ML layer, by contrast, is installed hashed and without
   resolution from `backend/requirements-gpu.lock`; its current version has not yet been verified on the
-  target hardware, see CHANGELOG, Unreleased), and everywhere the build backend setuptools.
+  target hardware, see CHANGELOG, 0.3.0), and everywhere the build backend setuptools.
   Dependabot and GitHub alerts do not read the two locks; transitive pins move only with
   `make lock UV_ARGS=--upgrade` (schedule: CONTRIBUTING.md). pip-audit checks the two locks, not
   the packages that the CPU worker resolves at build time, and not the remaining packages of the NGC image.
@@ -700,7 +700,7 @@ code. Three were dismissed:
   models from their usual sources and does not compile TorchScript); a newer torch needs a
   new NGC image that has been tested on the hardware (docs/GPU.md). The CI can neither build nor scan
   the GPU image.
-- **Third-party images from Compose** (as of 2026-12-08): The CI scans only the PostgreSQL image
+- **Third-party images from Compose** (as of 2026-12-16): The CI scans only the PostgreSQL image
   (reporting only, at the pinned digest); Dependabot and GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
   older than 7 days (the cooling-off period that Dependabot also observes); whatever is open is closed only by a
   new upstream build or a rebuild of our own.
@@ -715,7 +715,7 @@ code. Three were dismissed:
     klauspost/compress 1.20.1 (GO-2026-6865), OpenTelemetry 1.46.0 (GO-2026-6974, GO-2026-6975),
     go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) and updates not yet
     applied in the Alpine 3.24.4 base image: OpenSSL 3.5.10 (CVE-2026-107494,
-    CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Neither a Caddy 2.11.10 nor a rebuilt image exists (last build
+    CVE-2026-124709), busybox (CVE-2026-140044, CVE-2026-38753, CVE-2026-38754), zlib 1.4, zstd, apk-tools. Neither a Caddy 2.11.10 nor a rebuilt image exists (last build
     2026-11-13). A self-built Caddy (official builder image with Go 1.27.5 and `xcaddy`,
     with `apk upgrade` on top as in `backup/`) would fix this, but would replace the upstream binary
     of the ingress, and it has not been implemented; until then the fix arrives with the next Caddy release
@@ -742,8 +742,8 @@ code. Three were dismissed:
     busybox 1.38.0-r10 yet. gosu remains open until a gosu release built with a newer Go appears.
     `skriptor/backup` applies the Alpine updates itself and removes gosu.
   - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, built 2026-11-12): Missing are
-    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), a busybox update (CVE-2026-140044) and
-    zlib 1.4. Neither a Redis 7.4.13 nor a newer build
+    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), busybox updates (CVE-2026-140044,
+    CVE-2026-38753, CVE-2026-38754) and zlib 1.4. Neither a Redis 7.4.13 nor a newer build
     exists. Redis is attached only to the internal network `data` and requires a password. To close: a new
     upstream build via Dependabot, or a thin image `FROM <Pin>` with `apk upgrade` as in
     `backup/`.
@@ -778,7 +778,7 @@ code. Three were dismissed:
     packages), so the image's blocking gate is green even though these programs are not free of
     advisories.
 - **Debian packages without a fix in the CPU worker**: For packages from Debian 13 (trixie) there are findings
-  without a fix, including the critical CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 and
+  without a fix, including ffmpeg/libav* CVEs that Debian postpones for trixie (no DSA) and
   CVE-2026-6653 in libxml2, as well as several HIGH findings. The Trivy gate deliberately skips findings without a fix
   (`--ignore-unfixed`; the worker scan only reports anyway), and Dependabot and
   GitHub alerts do not see Debian packages. ffmpeg decodes the files uploaded by other
@@ -786,7 +786,9 @@ code. Three were dismissed:
   `app/transcription/pipeline.py`) and runs without root (uid 10001), without capabilities, with
   `no-new-privileges` and a read-only root filesystem. To close: as soon as trixie-security ships a fix,
   a rebuild with a new `OS_UPGRADE_CACHE_BUST` picks it up ([OPERATIONS.md](OPERATIONS.md),
-  "Security updates on rebuild"); the CI builds this way on every run.
+  "Security updates on rebuild"); the CI builds this way on every run. This is how the critical
+  CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 closes: DSA-6684-1 (2026-12-05) fixed it in
+  7:7.1.6-0+deb13u1.
 - **Dependencies of the SAST tools** (`ci/requirements-sast.txt`, only in the CI job `sast`):
   Semgrep 1.188.0 pins `mcp==1.29.0` and `wcmatch~=8.3`, and there are
   advisories for both. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
@@ -826,19 +828,19 @@ code. Three were dismissed:
 
 ### Overview: known advisories that cannot currently be fixed
 
-As of 2026-12-10; the reasons and reachability are given in the items above. Matching
+As of 2026-12-16; the reasons and reachability are given in the items above. Matching
 GitHub alerts are closed with the reason from this table.
 
 | Component | Advisories | Why open | Closed by |
 |---|---|---|---|
 | MinIO server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (no fix), GHSA-xh8f-g2qw-gcm7 (fix in no community release) | project archived, no release with a fix; in multihost mode Caddy rejects the triggering requests, GHSA-xh8f needs `/minio/` (`403` there) and the root JWT | switch to a maintained S3 server |
 | Go modules of the Alpine packages `minio`, `minio-client` (`mcli`), `age` | including golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry SDK; Go 1.27.3 (`minio`, `mcli`): GO-2026-6859, GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go 1.27.4 (`age`): the same without GO-2026-6859 | newest packages in Alpine 3.25, not yet rebuilt with Go 1.27.5; Trivy does not report them | new Alpine build, then a new `OS_UPGRADE_CACHE_BUST` |
-| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3: GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go modules: GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | no Caddy release and no rebuild of the image; self-built Caddy not implemented | Caddy 2.11.10 or a rebuild (Dependabot) |
+| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3: GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go modules: GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754 (busybox), zlib | no Caddy release and no rebuild of the image; self-built Caddy not implemented | Caddy 2.11.10 or a rebuild (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:cc4e2396…`) | Alpine: krb5 1.22.3 (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716), busybox CVE-2026-38753; gosu (Go 1.24.6): CVE-2025-68121 and others | krb5 1.22.4 only in the rebuild of 2026-12-16 (cooling-off period); no build with busybox 1.38.0-r10 yet; gosu without a newer release | krb5: digest `sha256:af0fdbc8…` from 2026-12-23; busybox: a later rebuild; gosu: new gosu release |
-| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
+| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
 | Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); OpenJDK: CVE-2026-91403 | Keycloak 26.8.3 (Guava 33.7.2) still in the cooling-off period; OpenJDK without a fix | Guava: Keycloak 26.8.3 from 2026-12-22; OpenJDK: rebuild with a patched package |
 | Prometheus 3.13.7 | Go 1.26.11: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (the last two also in golang.org/x/net 0.62.0); go-openapi/swag GHSA-hwp8-w8pv-xq8f | no 3.13 release with these fixes (as of 2026-12-16) | next 3.13 patch release (Dependabot) |
-| Debian 13 in the CPU worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
+| Debian 13 in the CPU worker | ffmpeg/libav*: CVEs that Debian postpones for trixie (no DSA); CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
 | Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
 | whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |

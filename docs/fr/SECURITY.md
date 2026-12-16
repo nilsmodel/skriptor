@@ -716,7 +716,7 @@ dans le code Python. Trois ont été écartés :
   un `pip check` lors de la construction vérifie seulement que l’ensemble est cohérent), dans l’image GPU les
   dépendances de base de `pyproject.toml` (la couche ML, en revanche, est installée avec vérification des empreintes et sans
   résolution à partir de `backend/requirements-gpu.lock` ; sa version actuelle n’a pas encore été vérifiée sur le
-  matériel cible, voir CHANGELOG, Unreleased), et partout le backend de construction setuptools.
+  matériel cible, voir CHANGELOG, 0.3.0), et partout le backend de construction setuptools.
   Dependabot et les alertes GitHub ne lisent pas les deux fichiers de verrouillage ; les épinglages transitifs n’évoluent qu’avec
   `make lock UV_ARGS=--upgrade` (calendrier : CONTRIBUTING.md). pip-audit vérifie les deux fichiers de verrouillage, mais ni
   les paquets que le worker CPU résout lors de la construction, ni les autres paquets de l’image NGC.
@@ -780,7 +780,7 @@ dans le code Python. Trois ont été écartés :
   des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ; un torch plus récent nécessite une
   nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La CI ne peut ni construire ni scanner
   l’image GPU.
-- **Images tierces de Compose** (à la date du 2026-12-08) : la CI ne scanne que l’image PostgreSQL
+- **Images tierces de Compose** (à la date du 2026-12-16) : la CI ne scanne que l’image PostgreSQL
   (à titre informatif seulement, au digest épinglé) ; Dependabot et les alertes GitHub ne voient pas
   leurs paquets. Chacune est épinglée sur le plus récent des digests de son tag qui datent
   de plus de 7 jours (le délai de carence que Dependabot respecte également) ; ce qui reste ouvert n’est corrigé que par une
@@ -796,7 +796,7 @@ dans le code Python. Trois ont été écartés :
     klauspost/compress 1.20.1 (GO-2026-6865), OpenTelemetry 1.46.0 (GO-2026-6974, GO-2026-6975),
     go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) et des mises à jour pas encore
     appliquées dans l’image de base Alpine 3.24.4 : OpenSSL 3.5.10 (CVE-2026-107494,
-    CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Il n’existe ni Caddy 2.11.10 ni image reconstruite (dernière construction
+    CVE-2026-124709), busybox (CVE-2026-140044, CVE-2026-38753, CVE-2026-38754), zlib 1.4, zstd, apk-tools. Il n’existe ni Caddy 2.11.10 ni image reconstruite (dernière construction
     le 2026-11-13). Un Caddy construit localement (image builder officielle avec Go 1.27.5 et `xcaddy`,
     avec `apk upgrade` par-dessus comme dans `backup/`) corrigerait ce problème, mais remplacerait le binaire amont
     du proxy d’entrée, et il n’est pas mis en œuvre ; d’ici là, le correctif arrivera avec la prochaine version de Caddy
@@ -827,8 +827,8 @@ dans le code Python. Trois ont été écartés :
     compilée avec un Go plus récent. `skriptor/backup` applique lui-même les mises à jour Alpine et
     supprime gosu.
   - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, construit le 2026-11-12) : il manque
-    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), une mise à jour de busybox (CVE-2026-140044) et
-    zlib 1.4. Il n’existe ni Redis 7.4.13 ni construction plus récente.
+    OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), des mises à jour de busybox (CVE-2026-140044,
+    CVE-2026-38753, CVE-2026-38754) et zlib 1.4. Il n’existe ni Redis 7.4.13 ni construction plus récente.
     Redis n’est rattaché qu’au réseau interne `data` et exige un mot de passe. Pour y remédier : une nouvelle
     construction en amont via Dependabot, ou une image légère `FROM <Pin>` avec `apk upgrade` comme dans
     `backup/`.
@@ -864,7 +864,7 @@ dans le code Python. Trois ont été écartés :
     Alpine), de sorte que le contrôle bloquant de l’image est au vert alors que ces programmes ne
     sont pas exempts d’avis de sécurité.
 - **Paquets Debian sans correctif dans le worker CPU** : pour les paquets de Debian 13 (trixie), il existe des résultats
-  sans correctif, dont les vulnérabilités critiques CVE-2026-135736 dans ffmpeg/libav* 7:7.1.5-0+deb13u1 et
+  sans correctif, dont des CVE de ffmpeg/libav* que Debian reporte pour trixie (pas de DSA) et
   CVE-2026-6653 dans libxml2, ainsi que plusieurs résultats HIGH. Le contrôle Trivy ignore délibérément les résultats sans correctif
   (`--ignore-unfixed` ; le scan du worker est de toute façon purement informatif), et Dependabot et
   les alertes GitHub ne voient pas les paquets Debian. ffmpeg décode les fichiers téléversés par d’autres
@@ -872,7 +872,9 @@ dans le code Python. Trois ont été écartés :
   `app/transcription/pipeline.py`) et s’exécute sans root (uid 10001), sans capabilities, avec
   `no-new-privileges` et un système de fichiers racine en lecture seule. Pour y remédier : dès que trixie-security publie un correctif,
   une reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` l’intègre ([OPERATIONS.md](OPERATIONS.md),
-  « Mises à jour de sécurité lors de la reconstruction ») ; la CI construit de cette manière à chaque exécution.
+  « Mises à jour de sécurité lors de la reconstruction ») ; la CI construit de cette manière à chaque exécution. C’est ainsi
+  que se ferme la vulnérabilité critique CVE-2026-135736 dans ffmpeg/libav* 7:7.1.5-0+deb13u1 : DSA-6684-1
+  (2026-12-05) l’a corrigée dans 7:7.1.6-0+deb13u1.
 - **Dépendances des outils SAST** (`ci/requirements-sast.txt`, uniquement dans le job CI `sast`) :
   Semgrep 1.188.0 épingle `mcp==1.29.0` et `wcmatch~=8.3`, et des
   avis de sécurité existent pour les deux. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
@@ -916,19 +918,19 @@ dans le code Python. Trois ont été écartés :
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 
-À la date du 2026-12-10 ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
+À la date du 2026-12-16 ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
 alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tableau.
 
 | Composant | Avis de sécurité | Pourquoi encore ouvert | Résolu par |
 |---|---|---|---|
 | Serveur MinIO RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (sans correctif), GHSA-xh8f-g2qw-gcm7 (correctif dans aucune version communautaire) | projet archivé, aucune version avec correctif ; en mode multi-hôte, Caddy rejette les requêtes qui les déclenchent, GHSA-xh8f nécessite `/minio/` (`403` à cet endroit) et le JWT root | passage à un serveur S3 maintenu |
 | Modules Go des paquets Alpine `minio`, `minio-client` (`mcli`), `age` | dont golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, SDK OpenTelemetry ; Go 1.27.3 (`minio`, `mcli`) : GO-2026-6859, GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 ; Go 1.27.4 (`age`) : les mêmes sans GO-2026-6859 | paquets les plus récents dans Alpine 3.25, pas encore recompilés avec Go 1.27.5 ; Trivy ne les signale pas | nouvelle construction Alpine, puis nouvelle valeur de `OS_UPGRADE_CACHE_BUST` |
-| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3 : GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 ; modules Go : GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4 ; x/net : CVE-2026-78661 ; Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | aucune version de Caddy ni reconstruction de l’image ; Caddy construit localement non mis en œuvre | Caddy 2.11.10 ou une reconstruction (Dependabot) |
+| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3 : GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 ; modules Go : GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4 ; x/net : CVE-2026-78661 ; Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754 (busybox), zlib | aucune version de Caddy ni reconstruction de l’image ; Caddy construit localement non mis en œuvre | Caddy 2.11.10 ou une reconstruction (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:cc4e2396…`) | Alpine : krb5 1.22.3 (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716), busybox CVE-2026-38753 ; gosu (Go 1.24.6) : CVE-2025-68121 et autres | krb5 1.22.4 seulement dans la reconstruction du 2026-12-16 (délai de carence) ; busybox 1.38.0-r10 dans aucune construction pour l’instant ; gosu sans version plus récente | krb5 : digest `sha256:af0fdbc8…` à partir du 2026-12-23 ; busybox : une reconstruction ultérieure ; gosu : nouvelle version de gosu |
-| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (pas encore appliqué) | ni Redis 7.4.13 ni reconstruction | reconstruction en amont ou image construite localement avec `apk upgrade` |
+| Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754 (busybox), zlib 1.4 (pas encore appliqué) | ni Redis 7.4.13 ni reconstruction | reconstruction en amont ou image construite localement avec `apk upgrade` |
 | Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava) ; OpenJDK : CVE-2026-91403 | Keycloak 26.8.3 (Guava 33.7.2) encore dans le délai de carence ; OpenJDK sans correctif | Guava : Keycloak 26.8.3 à partir du 2026-12-22 ; OpenJDK : reconstruction avec un paquet corrigé |
 | Prometheus 3.13.7 | Go 1.26.11 : GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (les deux derniers aussi dans golang.org/x/net 0.62.0) ; go-openapi/swag GHSA-hwp8-w8pv-xq8f | aucune version 3.13 avec ces correctifs (au 2026-12-16) | prochaine version corrective 3.13 (Dependabot) |
-| Debian 13 dans le worker CPU | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
+| Debian 13 dans le worker CPU | ffmpeg/libav* : des CVE que Debian reporte pour trixie (pas de DSA) ; CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
