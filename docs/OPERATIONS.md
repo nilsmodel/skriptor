@@ -1248,12 +1248,17 @@ volume (only its copy, see above). Store `secrets/` and `.env` separately and se
 (see [Secrets](#secrets)).
 
 **Encryption:** Every file of a set is encrypted as it is written, with
-[age](https://age-encryption.org) for the public keys in `BACKUP_AGE_RECIPIENTS` (X25519,
+[age](https://age-encryption.org) for the public keys in `BACKUP_AGE_RECIPIENTS` (post-quantum
+keys `age1pq1…`, which `age-keygen` creates since age 1.4, or classic X25519 keys;
 ChaCha20-Poly1305); plaintext never lands in `./backups/` (exception: the copy of the erasure
 journal, only UUIDs and timestamps). The server needs only the public key. Do **not store the
 private key on the server**: whoever has it can read all backups; without it, none can be restored
 any more. Several recipients are possible (e.g. an admin and a copy in the safe, separated by
-spaces). Without a valid `BACKUP_AGE_RECIPIENTS` the service does not start (restart loop with a
+spaces). The age in the image (1.4) warns in the log about every file it encrypts to a classic key,
+and later versions will refuse such keys, so the service would no longer start: switch to a
+post-quantum key (its public key replaces the old one in `BACKUP_AGE_RECIPIENTS`) and keep the old
+private key until the last set encrypted to it has been rotated out.
+Without a valid `BACKUP_AGE_RECIPIENTS` the service does not start (restart loop with a
 message in the log); it never backs up unencrypted. It reads the bucket with the app's MinIO service
 user, not with the root credentials. For the bucket archive it first copies the objects unencrypted
 into a working directory **inside the container** (`/tmp/bucket.*`, with the MinIO client's
@@ -1263,7 +1268,7 @@ stops. Plan for memory the size of the bucket.
 
 ```bash
 # 1. Generate a key pair on an admin machine (package "age"):
-age-keygen -o skriptor-backup-key.txt      # prints "Public key: age1…"
+age-keygen -pq -o skriptor-backup-key.txt  # age 1.3 or later, prints "Public key: age1pq1…"
 #    Without a local age, use the image; afterwards fetch the file from the server and delete it there:
 #    docker compose build pg-backup && docker compose run --rm --no-deps -T pg-backup age-keygen > skriptor-backup-key.txt
 # 2. In .env: add "backup" to COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, with the bundled

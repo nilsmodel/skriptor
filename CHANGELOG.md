@@ -195,6 +195,21 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   (docs/OPERATIONS.md, "Image pinning"). Still open, as docs/SECURITY.md
   lists: Guava GHSA-xxph-c9ww-hj94 (Keycloak 26.8.3 brings Guava 33.7.2,
   but is still in the cooling-off period) and OpenJDK CVE-2026-91403.
+- PostgreSQL image `postgres:17.12-alpine` (services `postgres` and
+  `keycloak-db`, the backup image's base, the test container) →
+  upstream's rebuild of 2026-12-08 (`sha256:cc4e2396…`) on Alpine 3.25.0.
+  It brings the OpenSSL fixes up to 3.5.10 (among them CVE-2026-107494
+  and CVE-2026-124709), busybox CVE-2026-140044 and the libxml2 fixes up
+  to 2.13.9-r5. PostgreSQL stays 17.12, so the data needs no migration:
+  the usual update (docs/OPERATIONS.md, "Updates & rollback") recreates
+  the containers on their volumes and rebuilds the backup image. That
+  image now installs age 1.4.0 from Alpine 3.25 instead of 1.3.2: it
+  warns in the log about every file encrypted to a classic X25519 key,
+  later versions will refuse such keys, and `age-keygen` creates
+  post-quantum keys (docs/OPERATIONS.md, "Backups"). Still open, as
+  docs/SECURITY.md lists: krb5 1.22.4 (upstream's rebuild of 2026-12-16
+  is still in the cooling-off period), busybox CVE-2026-38753 and gosu's
+  Go 1.24.6.
 
 ## [0.3.0] — 2026-12-09
 

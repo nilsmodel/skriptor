@@ -1299,12 +1299,18 @@ volume `erasurejournal` (seule sa copie est sauvegardée, voir ci-dessus). Conse
 (voir [Secrets](#secrets)).
 
 **Chiffrement :** chaque fichier d’un jeu est chiffré dès son écriture, avec
-[age](https://age-encryption.org), pour les clés publiques indiquées dans `BACKUP_AGE_RECIPIENTS` (X25519,
+[age](https://age-encryption.org), pour les clés publiques indiquées dans `BACKUP_AGE_RECIPIENTS` (clés post-quantiques
+`age1pq1…`, telles que `age-keygen` les crée depuis age 1.4, ou clés X25519 classiques ;
 ChaCha20-Poly1305) ; aucune donnée en clair n’arrive jamais dans `./backups/` (exception : la copie du journal des
 effacements, qui ne contient que des UUID et des horodatages). Le serveur n’a besoin que de la clé publique. **Ne stockez pas la
 clé privée sur le serveur** : quiconque la détient peut lire toutes les sauvegardes ; sans elle, plus aucune ne peut être
 restaurée. Plusieurs destinataires sont possibles (p. ex. un administrateur et une copie dans le coffre-fort, séparés par des
-espaces). Sans `BACKUP_AGE_RECIPIENTS` valide, le service ne démarre pas (boucle de redémarrage avec un
+espaces). L’age de l’image (1.4) émet un avertissement dans le journal pour chaque fichier qu’il
+chiffre pour une clé classique, et les versions ultérieures refuseront de telles clés, si bien que
+le service ne démarrerait plus : passez à une clé post-quantique (sa clé publique remplace
+l’ancienne dans `BACKUP_AGE_RECIPIENTS`) et conservez l’ancienne clé privée jusqu’à ce que la
+rotation ait supprimé le dernier jeu chiffré pour elle.
+Sans `BACKUP_AGE_RECIPIENTS` valide, le service ne démarre pas (boucle de redémarrage avec un
 message dans le journal) ; il ne sauvegarde jamais sans chiffrement. Il lit le bucket avec l’utilisateur de service MinIO
 de l’application, et non avec les identifiants root. Pour l’archive du bucket, il copie d’abord les objets en clair
 dans un répertoire de travail **à l’intérieur du conteneur** (`/tmp/bucket.*`, avec la configuration du client MinIO,
@@ -1314,7 +1320,7 @@ conteneur. Prévoyez une mémoire vive équivalente à la taille du bucket.
 
 ```bash
 # 1. Générer une paire de clés sur un poste d’administration (paquet "age") :
-age-keygen -o skriptor-backup-key.txt      # affiche "Public key: age1…"
+age-keygen -pq -o skriptor-backup-key.txt  # age 1.3 ou plus, affiche "Public key: age1pq1…"
 #    Sans age en local, passer par l’image ; récupérer ensuite le fichier depuis le serveur et l’y supprimer :
 #    docker compose build pg-backup && docker compose run --rm --no-deps -T pg-backup age-keygen > skriptor-backup-key.txt
 # 2. Dans .env : ajouter "backup" à COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, avec le Keycloak

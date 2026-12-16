@@ -1256,11 +1256,17 @@ Ohne das **ursprüngliche** `secrets/app_secret_key` sind die TOTP-Secrets eines
 
 **Verschlüsselung:** Jede Datei eines Satzes wird schon beim Schreiben mit
 [age](https://age-encryption.org) für die öffentlichen Schlüssel in `BACKUP_AGE_RECIPIENTS`
-verschlüsselt (X25519, ChaCha20-Poly1305); Klartext landet nie in `./backups/` (Ausnahme: die
+verschlüsselt (Post-Quanten-Schlüssel `age1pq1…`, wie sie `age-keygen` seit age 1.4 erzeugt, oder
+klassische X25519-Schlüssel; ChaCha20-Poly1305); Klartext landet nie in `./backups/` (Ausnahme: die
 Kopie des Löschjournals, nur UUIDs und Zeitpunkte). Der Server braucht nur den öffentlichen
 Schlüssel. Den **privaten Schlüssel nicht auf dem Server** lagern: Wer ihn hat, kann alle Backups
 lesen; ohne ihn lässt sich keines mehr einspielen. Mehrere Empfänger sind möglich (z. B. Admin
-und Kopie im Tresor, durch Leerzeichen getrennt). Ohne gültiges `BACKUP_AGE_RECIPIENTS` startet
+und Kopie im Tresor, durch Leerzeichen getrennt). Das age im Image (1.4) warnt im Log bei jeder
+Datei, die es für einen klassischen Schlüssel verschlüsselt, und spätere Versionen verweigern
+solche Schlüssel, sodass der Dienst dann nicht mehr startet: Wechsle auf einen
+Post-Quanten-Schlüssel (sein öffentlicher Schlüssel ersetzt den alten in `BACKUP_AGE_RECIPIENTS`)
+und heb den alten privaten Schlüssel auf, bis der letzte damit verschlüsselte Satz rotiert ist.
+Ohne gültiges `BACKUP_AGE_RECIPIENTS` startet
 der Dienst nicht (Neustart-Schleife mit Meldung im Log); unverschlüsselt sichert er nie. Den Bucket
 liest er mit dem MinIO-Service-User der App, nicht mit den Root-Zugangsdaten. Für das
 Bucket-Archiv kopiert er die Objekte zuerst unverschlüsselt in ein Arbeitsverzeichnis **im
@@ -1271,7 +1277,7 @@ Arbeitsspeicher in der Größe des Buckets einplanen.
 
 ```bash
 # 1. Schlüsselpaar auf einem Admin-Rechner erzeugen (Paket "age"):
-age-keygen -o skriptor-backup-key.txt      # gibt "Public key: age1…" aus
+age-keygen -pq -o skriptor-backup-key.txt  # ab age 1.3, gibt "Public key: age1pq1…" aus
 #    Ohne lokales age geht es mit dem Image; die Datei danach vom Server holen und dort löschen:
 #    docker compose build pg-backup && docker compose run --rm --no-deps -T pg-backup age-keygen > skriptor-backup-key.txt
 # 2. In .env: "backup" zu COMPOSE_PROFILES, BACKUP_AGE_RECIPIENTS=age1…, mit der gebündelten

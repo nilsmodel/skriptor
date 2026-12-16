@@ -796,21 +796,31 @@ dans le code Python. Trois ont été écartés :
     avec `apk upgrade` par-dessus comme dans `backup/`) corrigerait ce problème, mais remplacerait le binaire amont
     du proxy d’entrée, et il n’est pas mis en œuvre ; d’ici là, le correctif arrivera avec la prochaine version de Caddy
     ou une reconstruction, via Dependabot.
-  - **PostgreSQL** `postgres:17.12-alpine@sha256:f9cf3e1f…` (services `postgres` et
-    `keycloak-db`, conteneur de test dans `backend/tests/conftest.py`) : il manque à l’image de base des
-    mises à jour Alpine, dont OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), busybox
-    (CVE-2026-140044), libxml2, xz, zstd, libffi et apk-tools. `gosu` 1.20 est compilé avec Go 1.24.6
-    (dont la vulnérabilité critique CVE-2025-68121, environ 60 avis de sécurité de la bibliothèque standard au
-    total) ; il ne s’exécute que dans le point d’entrée, pour passer de root à l’utilisateur `postgres`,
-    et ne traite aucune entrée provenant de l’extérieur. Les deux services ne sont rattachés qu’au réseau interne `data`.
-    Le projet amont a reconstruit le tag le 2026-12-08 (`sha256:cc4e2396…`, Alpine 3.25 avec OpenSSL
-    3.5.10, libxml2 2.13.9-r5 et busybox 1.38 ; PostgreSQL reste en 17.12, ICU 78.1 → 78.3 sans nouvelle
-    version de collation). Il sera adopté après le délai de carence, à partir du 2026-12-15, et après une exécution de Trivy sur le
-    nouveau digest (vuln, HIGH/CRITICAL, `--ignore-unfixed`), aux quatre endroits concernés
-    (les deux services Compose, `backup/Dockerfile`, `backend/tests/conftest.py` ; la PR Dependabot
-    ne modifie pas le fichier de test). gosu y est inchangé et le problème reste ouvert jusqu’à la parution d’une version de gosu
-    compilée avec un Go plus récent. `skriptor/backup` applique lui-même les mises à jour Alpine et supprime
-    gosu.
+  - **PostgreSQL** `postgres:17.12-alpine@sha256:cc4e2396…` (services `postgres` et
+    `keycloak-db`, base de `backup/Dockerfile`, conteneur de test dans `backend/tests/conftest.py` ;
+    la CI l’analyse, à titre informatif seulement) : la reconstruction du tag par le projet amont
+    du 2026-12-08, sur Alpine 3.25.0. PostgreSQL reste en 17.12 ; ICU 78.1 → 78.3 ne modifie aucune
+    collation qu’utilisent les bases de données (elles utilisent le fournisseur libc par défaut,
+    qui n’a pas de version de collation sous musl). La reconstruction a corrigé les résultats
+    Alpine du digest précédent : OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709 et autres),
+    busybox 1.38.0-r9 (CVE-2026-140044) et libxml2 2.13.9-r5. Restent ouverts à la date du
+    2026-12-16 (SBOM de l’image comparé à la base de données de sécurité d’Alpine ; l’analyse de la
+    CI montre ce que Trivy signale) : il manque à krb5 1.22.3 les correctifs de 1.22.4
+    (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713,
+    CVE-2026-144714, CVE-2026-144716, dont trois classés élevés par le NVD) ; ils concernent le KDC,
+    kadmind et les règles `auth_to_local`, or l’image n’exécute ni KDC ni kadmind, et les deux
+    services authentifient les clients réseau par mot de passe (`scram-sha-256`), et non par
+    Kerberos. busybox 1.38.0-r9 présente CVE-2026-38753 (utilisation après libération dans `awk`,
+    déni de service au moyen d’un script AWK forgé), et les services n’exécutent aucun script AWK
+    venant de l’extérieur. `gosu` 1.20 est compilé avec Go 1.24.6 (dont la vulnérabilité critique
+    CVE-2025-68121, environ 60 avis de sécurité de la bibliothèque standard au total) ; il ne
+    s’exécute que dans le point d’entrée, pour passer de root à l’utilisateur `postgres`, et ne
+    traite aucune entrée provenant de l’extérieur. Les deux services ne sont rattachés qu’au réseau
+    interne `data`. La reconstruction amont du 2026-12-16 (`sha256:af0fdbc8…`) apporte krb5 1.22.4
+    et pourra suivre après le délai de carence, à partir du 2026-12-23 ; aucune construction ne
+    contient encore busybox 1.38.0-r10. gosu reste ouvert jusqu’à la parution d’une version de gosu
+    compilée avec un Go plus récent. `skriptor/backup` applique lui-même les mises à jour Alpine et
+    supprime gosu.
   - **Redis** `redis:7.4.12-alpine@sha256:7f7d30b7…` (Alpine 3.22.8, construit le 2026-11-12) : il manque
     OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709), une mise à jour de busybox (CVE-2026-140044) et
     zlib 1.4. Il n’existe ni Redis 7.4.13 ni construction plus récente.
@@ -836,12 +846,18 @@ dans le code Python. Trois ont été écartés :
     fichiers montés. Aucune version 3.13 avec ces correctifs n’existe encore ; Dependabot proposera la prochaine
     version corrective. La version 3.13.6 a été sautée : elle n’existe qu’en tant que `v3.13.6-distroless`, dont
     l’index désigne chaque plateforme comme `linux/amd64`, si bien que les hôtes arm64 ne peuvent pas la récupérer.
-  - **Image de sauvegarde** (`skriptor/backup`) : `age` 1.3.2 d’Alpine est compilé avec Go 1.26.9 et
-    contient golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355 : DoS via les canaux SSH ; age ne fait que
-    lire des clés SSH et n’ouvre aucune connexion SSH) ainsi que GO-2026-6809 et GO-2026-6859 de la
-    bibliothèque standard ; pour `mcli`, voir « MinIO sans projet amont ». Ni Alpine
-    3.24 ni 3.25 ne proposent de paquets plus récents. Trivy ne signale ni l’un ni l’autre (paquets Alpine), de sorte que le contrôle bloquant de l’image
-    est au vert alors que ces programmes ne sont pas exempts d’avis de sécurité.
+  - **Image de sauvegarde** (`skriptor/backup`, sur Alpine 3.25 comme sa base PostgreSQL) : `age`
+    1.4.0 d’Alpine est compilé avec Go 1.27.4 et contient golang.org/x/crypto 0.55.0 (GO-2026-6354,
+    GO-2026-6355 : DoS via les canaux SSH ; age ne fait que lire des clés SSH et n’ouvre aucune
+    connexion SSH) ainsi que les avis de sécurité de la bibliothèque standard que corrige Go 1.27.5
+    (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 : net/http,
+    mime/multipart, encoding/json ; age n’ouvre aucune connexion réseau et ne traite que les données
+    de la sauvegarde elle-même). `mcli` a la version de `skriptor/minio` (voir « MinIO sans projet
+    amont »), mais Alpine 3.25 l’a compilé avec une version de Go 1.27 antérieure à 1.27.5, si bien
+    qu’il lui manque les mêmes correctifs de la bibliothèque standard. Alpine 3.25 ne propose pas de
+    paquets plus récents (à la date du 2026-12-16). Trivy ne signale ni l’un ni l’autre (paquets
+    Alpine), de sorte que le contrôle bloquant de l’image est au vert alors que ces programmes ne
+    sont pas exempts d’avis de sécurité.
 - **Paquets Debian sans correctif dans le worker CPU** : pour les paquets de Debian 13 (trixie), il existe des résultats
   sans correctif, dont les vulnérabilités critiques CVE-2026-135736 dans ffmpeg/libav* 7:7.1.5-0+deb13u1 et
   CVE-2026-6653 dans libxml2, ainsi que plusieurs résultats HIGH. Le contrôle Trivy ignore délibérément les résultats sans correctif
@@ -901,9 +917,9 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Composant | Avis de sécurité | Pourquoi encore ouvert | Résolu par |
 |---|---|---|---|
 | Serveur MinIO RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (sans correctif), GHSA-xh8f-g2qw-gcm7 (correctif dans aucune version communautaire) | projet archivé, aucune version avec correctif ; en mode multi-hôte, Caddy rejette les requêtes qui les déclenchent, GHSA-xh8f nécessite `/minio/` (`403` à cet endroit) et le JWT root | passage à un serveur S3 maintenu |
-| Modules Go des paquets Alpine `minio`, `minio-client` (`mcli`), `age` | dont golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, SDK OpenTelemetry ; Go 1.26.9 : GO-2026-6809, GO-2026-6859 | paquets les plus récents dans Alpine 3.24 et 3.25 ; Trivy ne les signale pas | nouvelle construction Alpine, puis nouvelle valeur de `OS_UPGRADE_CACHE_BUST` |
+| Modules Go des paquets Alpine `minio`, `minio-client` (`mcli`), `age` | dont golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, SDK OpenTelemetry ; Go 1.26.9 (`skriptor/minio`) : GO-2026-6809, GO-2026-6859 ; Go 1.27 antérieur à 1.27.5 (image de sauvegarde) : GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 | paquets les plus récents dans Alpine 3.24 et 3.25 ; Trivy ne les signale pas | nouvelle construction Alpine, puis nouvelle valeur de `OS_UPGRADE_CACHE_BUST` |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4 ; x/net : CVE-2026-78661 ; Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | aucune version de Caddy ni reconstruction de l’image ; Caddy construit localement non mis en œuvre | Caddy 2.11.10 ou une reconstruction (Dependabot) |
-| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2 ; gosu (Go 1.24.6) : CVE-2025-68121 et autres | nouveau digest disponible seulement depuis le 2026-12-08 (délai de carence) ; gosu sans version plus récente | digest `sha256:cc4e2396…` à partir du 2026-12-15 ; gosu : nouvelle version de gosu |
+| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:cc4e2396…`) | Alpine : krb5 1.22.3 (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716), busybox CVE-2026-38753 ; gosu (Go 1.24.6) : CVE-2025-68121 et autres | krb5 1.22.4 seulement dans la reconstruction du 2026-12-16 (délai de carence) ; busybox 1.38.0-r10 dans aucune construction pour l’instant ; gosu sans version plus récente | krb5 : digest `sha256:af0fdbc8…` à partir du 2026-12-23 ; busybox : une reconstruction ultérieure ; gosu : nouvelle version de gosu |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (pas encore appliqué) | ni Redis 7.4.13 ni reconstruction | reconstruction en amont ou image construite localement avec `apk upgrade` |
 | Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava) ; OpenJDK : CVE-2026-91403 | Keycloak 26.8.3 (Guava 33.7.2) encore dans le délai de carence ; OpenJDK sans correctif | Guava : Keycloak 26.8.3 à partir du 2026-12-22 ; OpenJDK : reconstruction avec un paquet corrigé |
 | Prometheus 3.13.7 | Go 1.26.11 : GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (les deux derniers aussi dans golang.org/x/net 0.62.0) ; go-openapi/swag GHSA-hwp8-w8pv-xq8f | aucune version 3.13 avec ces correctifs (au 2026-12-16) | prochaine version corrective 3.13 (Dependabot) |
