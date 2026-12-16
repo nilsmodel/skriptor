@@ -714,12 +714,14 @@ heraus. Drei wurden verworfen:
     ein Wettlauf im `MaxBytesReader` von `net/http` den HTTP/1-Server abstürzen lassen, und
     `request_body max_size` setzt diesen Reader auf der S3-Site und für `/api/*` ein, beide aus
     dem Internet erreichbar, ein Client aus dem Internet kann Caddy also zum Absturz bringen (Docker startet es neu, `restart: unless-stopped`; laufende
-    Uploads brechen ab). Dazu golang.org/x/net 0.60.0 (CVE-2026-78661, GO-2026-6860, GO-2026-6866),
+    Uploads brechen ab). Wie `minio` und `mcli` fehlen dem Binary zudem die Fixes der Standardbibliothek von
+    Go 1.27.5 (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052:
+    net/http, mime/multipart, encoding/json). Dazu golang.org/x/net 0.60.0 (CVE-2026-78661, GO-2026-6860, GO-2026-6866),
     klauspost/compress 1.20.1 (GO-2026-6865), OpenTelemetry 1.46.0 (GO-2026-6974, GO-2026-6975),
     go-jose v3.0.5 (GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4) und im
     Alpine-3.24.4-Basisimage noch nicht eingespielte Updates: OpenSSL 3.5.10 (CVE-2026-107494,
     CVE-2026-124709), busybox (CVE-2026-140044), zlib 1.4, zstd, apk-tools. Ein Caddy 2.11.10 oder ein neu gebautes Image gibt es nicht (letzter Build
-    2026-11-13). Ein selbst gebautes Caddy (offizielles Builder-Image mit Go 1.27.4 und `xcaddy`,
+    2026-11-13). Ein selbst gebautes Caddy (offizielles Builder-Image mit Go 1.27.5 und `xcaddy`,
     darauf `apk upgrade` wie in `backup/`) würde das beheben, ersetzt aber das Upstream-Binary
     des Ingress und ist nicht umgesetzt; bis dahin kommt der Fix mit dem nächsten Caddy-Release
     oder Neubau über Dependabot.
@@ -838,7 +840,7 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 |---|---|---|---|
 | MinIO-Server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (ohne Fix), GHSA-xh8f-g2qw-gcm7 (Fix in keinem Community-Release) | Projekt archiviert, kein Release mit Fix; im Multihost-Modus weist Caddy die auslösenden Anfragen ab, GHSA-xh8f braucht `/minio/` (dort `403`) und das Root-JWT | Wechsel auf einen gepflegten S3-Server |
 | Go-Module der Alpine-Pakete `minio`, `minio-client` (`mcli`), `age` | u. a. golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry-SDK; Go 1.27.3 (`minio`, `mcli`): GO-2026-6859, GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go 1.27.4 (`age`): dieselben ohne GO-2026-6859 | neueste Pakete in Alpine 3.25, noch nicht mit Go 1.27.5 neu gebaut; Trivy meldet sie nicht | neuer Alpine-Build, dann neues `OS_UPGRADE_CACHE_BUST` |
-| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
+| Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3: GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go-Module: GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:cc4e2396…`) | Alpine: krb5 1.22.3 (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716), busybox CVE-2026-38753; gosu (Go 1.24.6): CVE-2025-68121 u. a. | krb5 1.22.4 erst im Neubau vom 2026-12-16 (Karenz); busybox 1.38.0-r10 noch in keinem Build; gosu ohne neueres Release | krb5: Digest `sha256:af0fdbc8…` ab 2026-12-23; busybox: ein späterer Neubau; gosu: neues gosu-Release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (noch nicht eingespielt) | kein Redis 7.4.13 und kein Neubau | Upstream-Neubau oder eigenes Image mit `apk upgrade` |
 | Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); OpenJDK: CVE-2026-91403 | Keycloak 26.8.3 (Guava 33.7.2) noch in der Karenz; OpenJDK ohne Fix | Guava: Keycloak 26.8.3 ab 2026-12-22; OpenJDK: Neubau mit gepatchtem Paket |
