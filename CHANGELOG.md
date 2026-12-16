@@ -230,6 +230,20 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   is built with, and the standard-library fixes of Go 1.27.4 and 1.27.5
   (GO-2026-6859, GO-2026-7037 and others); Alpine 3.25 has both Go
   releases but has not rebuilt the two packages with them yet.
+- Backend: fastapi 0.165.1 → 0.165.2 and SQLAlchemy 2.1.9 → 2.1.10
+  (`backend/pyproject.toml`, both locks; no other pin moves). SQLAlchemy
+  now refuses identifiers and inline literal values that contain one of
+  its internal placeholder tokens (such as `__[POSTCOMPILE_name]`): it
+  used to replace that text when executing the statement, so where such
+  a name or value came from untrusted input, SQL could be injected.
+  Skriptor passes values as bound parameters, which this never affected,
+  and builds no SQL identifier from user input. SQLAlchemy also fixes ORM
+  bugs, among them how bulk UPDATE and DELETE keep the objects loaded in
+  the session in step with the database; fastapi fixes logging with
+  OpenTelemetry 1.46 (the lock has 1.45.3). No migration and no
+  configuration change. The GPU worker installs both versions from
+  `pyproject.toml` on its next build; `requirements-gpu.lock` pins
+  neither.
 
 ## [0.3.0] — 2026-12-09
 

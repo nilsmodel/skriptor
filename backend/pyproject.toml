@@ -8,7 +8,7 @@ requires-python = ">=3.11,<3.14"
 # The heavy ML stack (torch / whisperx) lives in the [worker] extra so the API
 # image stays slim and fast to build.
 dependencies = [
-    "fastapi==0.165.1",
+    "fastapi==0.165.2",
     # fastapi 0.165.x declares starlette>=1.6.0 with no upper bound: pin it here so
     # the version is a reviewed choice.
     "starlette==1.10.0",
@@ -16,7 +16,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "email-validator==2.4.0",
-    "sqlalchemy[asyncio]==2.1.9",
+    "sqlalchemy[asyncio]==2.1.10",
     "psycopg[binary]==3.3.9",
     "alembic==1.20.1",
     # celery, kombu and redis-py move together: kombu >= 5.7 refuses redis-py < 6.1
