@@ -824,15 +824,14 @@ dans le code Python. Trois ont été écartés :
     version de Keycloak reste 26.8.2, et il n’y a pas de migration de schéma. Le problème Guava reste ouvert jusqu’à une
     version de Keycloak avec Guava 33.7.2 ou plus récent, le résultat OpenJDK jusqu’à une reconstruction avec un
     paquet Red Hat corrigé.
-  - **Prometheus** `prom/prometheus:v3.13.5@sha256:aafa9d69…` (uniquement avec le profil `observability`, uniquement
-    sur le réseau interne) : v3.13.6 corrige GO-2026-6859 (Go 1.26.11), golang.org/x/net (GO-2026-6860,
-    GO-2026-6866), OpenTelemetry (GO-2026-6974, GO-2026-6975), klauspost/compress (GO-2026-6865),
-    grpc (GO-2026-6443) et une redirection ouverte dans l’interface web. Toutefois, v3.13.6 n’existe qu’en tant que
-    `v3.13.6-distroless` (`sha256:87693aa0…`, 2026-12-03) : cette variante s’exécute avec l’uid 65532 au lieu de
-    `nobody` et ne déclare aucun `VOLUME` ; elle nécessite donc un volume nommé pour `/prometheus`
-    (sinon la TSDB ne peut pas écrire sur le système de fichiers racine en lecture seule). Le changement suivra après le
-    délai de carence, à partir du 2026-12-10, ou avec un tag `v3.13.6` sans suffixe ; Dependabot ne propose pas
-    de changement de variante de tag.
+  - **Prometheus** `prom/prometheus:v3.13.7@sha256:51c6c8c4…` (uniquement avec le profil `observability`, uniquement
+    sur le réseau interne) : comme 3.13.6, cette version est compilée avec Go 1.26.11 et ne contient donc pas les
+    correctifs de Go 1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 ; les deux
+    derniers aussi dans golang.org/x/net 0.62.0). Sa liste de modules contient en outre go-openapi/swag/yamlutils 0.26.0
+    (GHSA-hwp8-w8pv-xq8f : alias YAML développés sans limite) ; Prometheus ne lit du YAML que dans les deux
+    fichiers montés. Aucune version 3.13 avec ces correctifs n’existe encore ; Dependabot proposera la prochaine
+    version corrective. La version 3.13.6 a été sautée : elle n’existe qu’en tant que `v3.13.6-distroless`, dont
+    l’index désigne chaque plateforme comme `linux/amd64`, si bien que les hôtes arm64 ne peuvent pas la récupérer.
   - **Image de sauvegarde** (`skriptor/backup`) : `age` 1.3.2 d’Alpine est compilé avec Go 1.26.9 et
     contient golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355 : DoS via les canaux SSH ; age ne fait que
     lire des clés SSH et n’ouvre aucune connexion SSH) ainsi que GO-2026-6809 et GO-2026-6859 de la
@@ -903,7 +902,7 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2 ; gosu (Go 1.24.6) : CVE-2025-68121 et autres | nouveau digest disponible seulement depuis le 2026-12-08 (délai de carence) ; gosu sans version plus récente | digest `sha256:cc4e2396…` à partir du 2026-12-15 ; gosu : nouvelle version de gosu |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine : CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (pas encore appliqué) | ni Redis 7.4.13 ni reconstruction | reconstruction en amont ou image construite localement avec `apk upgrade` |
 | Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava) ; sqlite-libs : CVE-2026-119373, CVE-2026-119379, CVE-2026-119586 ; OpenJDK : CVE-2026-91403 | aucune version de Keycloak avec Guava 33.7.2 ; 26.8.2-4 (sqlite) encore dans le délai de carence ; OpenJDK sans correctif | sqlite : 26.8.2-4 à partir du 2026-12-14 ; Guava : version de Keycloak ; OpenJDK : reconstruction avec un paquet corrigé |
-| Prometheus 3.13.5 | GO-2026-6859, GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-6443, redirection ouverte dans l’interface web | 3.13.6 uniquement en `-distroless` (nécessite un volume nommé), encore dans le délai de carence | changement à partir du 2026-12-10 ou tag `v3.13.6` |
+| Prometheus 3.13.7 | Go 1.26.11 : GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (les deux derniers aussi dans golang.org/x/net 0.62.0) ; go-openapi/swag GHSA-hwp8-w8pv-xq8f | aucune version 3.13 avec ces correctifs (au 2026-12-16) | prochaine version corrective 3.13 (Dependabot) |
 | Debian 13 dans le worker CPU | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |

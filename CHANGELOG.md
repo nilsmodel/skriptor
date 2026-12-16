@@ -161,6 +161,21 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   builds itself when tracing is on, which the CI does not use) and no
   longer needs ruamel.yaml.clib. Semgrep still pins mcp 1.29.0 and
   wcmatch 8.x; the reasons for those alerts stay in the security notes.
+- Prometheus 3.13.5 → 3.13.7 (LTS line, profile `observability`). It
+  fixes Go `net/http` (GO-2026-6859), golang.org/x/net (GO-2026-6860,
+  GO-2026-6866), OpenTelemetry (GO-2026-6974, GO-2026-6975),
+  klauspost/compress (GO-2026-6865), grpc (GO-2026-6443) and an open
+  redirect in the web UI (`/graph`), plus PromQL, TSDB and remote-write
+  bugs. 3.13.6 brought these fixes, but only as
+  `v3.13.6-distroless`, whose index labels every platform `linux/amd64`,
+  so arm64 hosts cannot pull it. 3.13.7 fixes the image publishing and
+  is a plain tag again, built like 3.13.5: BusyBox, user `nobody`, the
+  TSDB in the image's volume `/prometheus`. Existing installations have
+  nothing to do: the volume keeps its owner, and the usual update
+  (docs/OPERATIONS.md, "Updates & rollback") recreates the container
+  with the metrics collected so far. Still open, as docs/SECURITY.md
+  lists: the fixes of Go 1.26.12, which no 3.13 release is built with
+  yet, and go-openapi/swag GHSA-hwp8-w8pv-xq8f.
 
 ## [0.3.0] — 2026-12-09
 

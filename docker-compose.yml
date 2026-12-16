@@ -981,7 +981,9 @@ services:
     <<: *hardened
     profiles: [observability]
     # LTS line; Dependabot skips Prometheus minors (.github/dependabot.yml).
-    image: prom/prometheus:v3.13.5@sha256:aafa9d694e6a883c02db516d9f6e5b84e14195f49a2a6456a4cca815edda72b9
+    # Plain (BusyBox) tag, not -distroless: that one runs as uid 65532, has
+    # no /prometheus VOLUME for the TSDB and no wget for the alerts query.
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro

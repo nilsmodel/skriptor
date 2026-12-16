@@ -746,15 +746,14 @@ code. Three were dismissed:
     Keycloak version stays 26.8.2, and there is no schema migration. Guava remains open until a
     Keycloak release with Guava 33.7.2 or newer, the OpenJDK finding until a rebuild with a
     patched Red Hat package.
-  - **Prometheus** `prom/prometheus:v3.13.5@sha256:aafa9d69…` (only profile `observability`, only
-    internal network): v3.13.6 fixes GO-2026-6859 (Go 1.26.11), golang.org/x/net (GO-2026-6860,
-    GO-2026-6866), OpenTelemetry (GO-2026-6974, GO-2026-6975), klauspost/compress (GO-2026-6865),
-    grpc (GO-2026-6443) and an open redirect in the web UI. However, v3.13.6 exists only as
-    `v3.13.6-distroless` (`sha256:87693aa0…`, 2026-12-03): this variant runs as uid 65532 instead of
-    `nobody` and declares no `VOLUME`, so it needs a named volume for `/prometheus`
-    (otherwise the TSDB cannot write on the read-only root filesystem). The switch follows after the
-    cooling-off period, from 2026-12-10, or with a plain `v3.13.6` tag; Dependabot does not propose
-    a change of tag variant.
+  - **Prometheus** `prom/prometheus:v3.13.7@sha256:51c6c8c4…` (only profile `observability`, only
+    internal network): like 3.13.6, this release is built with Go 1.26.11 and so lacks the fixes of
+    Go 1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; the last two
+    also in golang.org/x/net 0.62.0). Its module list also contains go-openapi/swag/yamlutils 0.26.0
+    (GHSA-hwp8-w8pv-xq8f: YAML aliases expanded without a limit); Prometheus reads YAML only from the
+    two mounted files. No 3.13 release with these fixes exists yet; Dependabot proposes the next patch
+    release. 3.13.6 was skipped: it exists only as `v3.13.6-distroless`, whose index labels every
+    platform `linux/amd64`, so arm64 hosts cannot pull it.
   - **Backup image** (`skriptor/backup`): `age` 1.3.2 from Alpine is built with Go 1.26.9 and
     contains golang.org/x/crypto 0.55.0 (GO-2026-6354, GO-2026-6355: DoS via SSH channels; age only
     reads SSH keys and opens no SSH connection) as well as GO-2026-6809 and GO-2026-6859 of the
@@ -821,7 +820,7 @@ GitHub alerts are closed with the reason from this table.
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2; gosu (Go 1.24.6): CVE-2025-68121 and others | new digest only since 2026-12-08 (cooling-off period); gosu without a newer release | digest `sha256:cc4e2396…` from 2026-12-15; gosu: new gosu release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
 | Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); sqlite-libs: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586; OpenJDK: CVE-2026-91403 | no Keycloak release with Guava 33.7.2; 26.8.2-4 (sqlite) still in the cooling-off period; OpenJDK without a fix | sqlite: 26.8.2-4 from 2026-12-14; Guava: Keycloak release; OpenJDK: rebuild with a patched package |
-| Prometheus 3.13.5 | GO-2026-6859, GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-6443, open redirect in the web UI | 3.13.6 only as `-distroless` (needs a named volume), still in the cooling-off period | switch from 2026-12-10 or tag `v3.13.6` |
+| Prometheus 3.13.7 | Go 1.26.11: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (the last two also in golang.org/x/net 0.62.0); go-openapi/swag GHSA-hwp8-w8pv-xq8f | no 3.13 release with these fixes (as of 2026-12-16) | next 3.13 patch release (Dependabot) |
 | Debian 13 in the CPU worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
 | Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
