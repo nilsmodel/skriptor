@@ -99,6 +99,16 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   `@example.com`, which every fixture address contains, and a unit test
   (`backend/tests/test_sast_suppressions.py`) keeps host names out of
   substring tests in the Python code. No application code changed.
+- The weekly CI run failed in the job `sast` on code that had not changed:
+  new Semgrep registry rules block RSA keys under 3072 bits
+  (`insufficient-rsa-key-size`) and every elliptic curve but P-384 and
+  P-521 (`insufficient-ec-key-size`), and both flagged keys the tests
+  generate. The fake IdP's RS256 signing keys (`backend/tests/fakes.py`)
+  now have 3072 bits instead of 2048, and the throwaway CA and relay
+  certificates of the SMTP TLS tests use P-384 instead of P-256. The tests
+  check the same as before: neither TLS context pins a curve, and the OIDC
+  code does not depend on the key size. No other key in the repository was
+  flagged, and no application code changed.
 
 ### Documentation
 

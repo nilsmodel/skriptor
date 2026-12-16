@@ -30,7 +30,9 @@ pytestmark = pytest.mark.unit
 
 
 # ---------------------------------------------------------------------------
-# Throwaway PKI (RFC 5280 extensions, so Python 3.13's VERIFY_X509_STRICT passes)
+# Throwaway PKI (RFC 5280 extensions, so Python 3.13's VERIFY_X509_STRICT passes).
+# P-384 keys: Semgrep (insufficient-ec-key-size) blocks P-256. Neither TLS context
+# pins curves or signature algorithms: OpenSSL's defaults accept P-384 certificates.
 # ---------------------------------------------------------------------------
 def _cert(subject: str, issuer: x509.Name | None, key, signing_key, *extensions):
     now = dt.datetime.now(dt.UTC)
@@ -51,7 +53,7 @@ def _cert(subject: str, issuer: x509.Name | None, key, signing_key, *extensions)
 
 
 def _make_ca(cn: str):
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     usage = x509.KeyUsage(
         digital_signature=False,
         content_commitment=False,
@@ -69,7 +71,7 @@ def _make_ca(cn: str):
 
 def _write_leaf(directory, ca_key, ca_cert: x509.Certificate, dns_name: str):
     """Server certificate for `dns_name`, signed by the CA: (cert file, key file)."""
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     cert = _cert(
         dns_name,
         ca_cert.subject,

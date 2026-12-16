@@ -36,7 +36,8 @@ TOKEN_TYPE = "Bearer"  # nosec B105  # OAuth token type, not a token
 @cache
 def rsa_key(name: str) -> rsa.RSAPrivateKey:
     """RSA keys are slow to generate: one per name and test session."""
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # 3072 bits: Semgrep (insufficient-rsa-key-size) blocks 2048 as legacy only.
+    return rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
 
 def s256(verifier: str) -> str:
