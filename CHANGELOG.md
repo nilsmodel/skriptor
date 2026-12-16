@@ -210,6 +210,17 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   docs/SECURITY.md lists: krb5 1.22.4 (upstream's rebuild of 2026-12-16
   is still in the cooling-off period), busybox CVE-2026-38753 and gosu's
   Go 1.24.6.
+- `skriptor/frontend` and `skriptor/minio`: base image Alpine 3.24.4 →
+  3.25.0 (`sha256:69447917…`, published 2026-12-04). `skriptor/minio`
+  installs the same MinIO server (RELEASE.2025-10-15T17-29-55Z) and client
+  from Alpine 3.25, built with Go 1.27.3 instead of 1.26.9, which closes
+  GO-2026-6809 (crypto/x509 now distrusts compromised intermediate
+  certificates). The MinIO data needs no migration: the usual update
+  (docs/OPERATIONS.md, "Updates & rollback") rebuilds both images. Still
+  open, as docs/SECURITY.md lists: the advisories of the Go modules MinIO
+  is built with, and the standard-library fixes of Go 1.27.4 and 1.27.5
+  (GO-2026-6859, GO-2026-7037 and others); Alpine 3.25 has both Go
+  releases but has not rebuilt the two packages with them yet.
 
 ## [0.3.0] — 2026-12-09
 

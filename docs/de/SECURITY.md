@@ -658,9 +658,9 @@ heraus. Drei wurden verworfen:
 - **MinIO ohne Upstream**: Das Projekt ist archiviert, und seine Images `minio/minio` und `minio/mc`
   lassen sich nicht mehr laden (Docker Hub: „repository does not exist“); Fixes nach Oktober 2025
   gibt es nur im kommerziellen Nachfolger. Skriptor baut deshalb `skriptor/minio`
-  (`minio/Dockerfile`) aus den Alpine-3.24-Paketen `minio` (RELEASE.2025-10-15T17-29-55Z, der letzte
+  (`minio/Dockerfile`) aus den Alpine-3.25-Paketen `minio` (RELEASE.2025-10-15T17-29-55Z, der letzte
   Community-Stand; behebt GHSA-jjjj-jwhf-8rgr, CVE-2025-62506, hoch: Rechteausweitung über
-  Session-Policies) und `minio-client` (`mcli`, als `mc` verlinkt), unverändert und mit Go 1.26.9
+  Session-Policies) und `minio-client` (`mcli`, als `mc` verlinkt), unverändert und mit Go 1.27.3
   gebaut. Diesen Weg haben wir gewählt, weil er den Code-Stand von MinIO kaum ändert und dem Muster
   von `backup/` folgt; ein Wechsel auf einen gepflegten S3-Server (oder einen gepflegten Fork)
   bleibt offen, er würde auch die Lücken ohne Fix schließen. Offen für diesen Stand:
@@ -685,7 +685,10 @@ heraus. Drei wurden verworfen:
   google.golang.org/grpc 1.72.0, go-jose v4.1.0 und das OpenTelemetry-SDK 1.35.0, im Client (`mcli`,
   ebenso im Backup-Image) 8 Module, u. a. x/crypto 0.40.0, x/net 0.42.0 und grpc 1.71.0 (darunter
   das kritische GHSA-p77j-4mvh-x3m3, das gRPC-Server betrifft; `mcli` ist nur Client), dazu
-  GO-2026-6809 und GO-2026-6859 in der Standardbibliothek von Go 1.26.9. Sie schließen sich erst mit
+  die Advisories der Standardbibliothek von Go 1.27.3: GO-2026-6859 (behoben in Go 1.27.4) sowie
+  GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 und GO-2026-7052 (behoben in
+  Go 1.27.5). Alpine 3.25 hat Go 1.27.4 seit 2026-11-13 und Go 1.27.5 seit 2026-12-09, hat die
+  beiden Pakete seit Go 1.27.3 aber nicht neu gebaut (Stand 2026-12-16). Sie schließen sich erst mit
   einem neuen Alpine-Build (dann `OS_UPGRADE_CACHE_BUST` neu setzen) oder mit dem Wechsel des
   S3-Servers.
 - **Pakete des NGC-Basisimages (GPU-Worker)**: Das NGC-Image bringt Werkzeuge mit, die der Worker
@@ -773,9 +776,9 @@ heraus. Drei wurden verworfen:
     SSH-Verbindung) sowie die Advisories der Standardbibliothek, die Go 1.27.5 behebt
     (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052: net/http,
     mime/multipart, encoding/json; age öffnet keine Netzwerkverbindung und verarbeitet nur die
-    Daten des Backups selbst). `mcli` hat die Version aus `skriptor/minio` (siehe „MinIO ohne
-    Upstream“), Alpine 3.25 hat es aber mit einem Go-1.27-Release vor 1.27.5 gebaut, ihm fehlen
-    also dieselben Fixes der Standardbibliothek. Neuere Pakete hat Alpine 3.25 nicht (Stand
+    Daten des Backups selbst). `mcli` ist dasselbe Paket wie in `skriptor/minio` (siehe „MinIO ohne
+    Upstream“), mit Go 1.27.3 gebaut: Ihm fehlen dieselben Fixes der Standardbibliothek und zudem
+    der von GO-2026-6859 (behoben in Go 1.27.4). Neuere Pakete hat Alpine 3.25 nicht (Stand
     2026-12-16). Trivy meldet beides nicht (Alpine-Pakete), das blockierende Gate des Images
     ist also grün, ohne dass diese Programme frei von Advisories sind.
 - **Debian-Pakete ohne Fix im CPU-Worker**: Für Pakete aus Debian 13 (trixie) gibt es Findings
@@ -834,7 +837,7 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | Komponente | Advisories | Warum offen | Schließt sich mit |
 |---|---|---|---|
 | MinIO-Server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (ohne Fix), GHSA-xh8f-g2qw-gcm7 (Fix in keinem Community-Release) | Projekt archiviert, kein Release mit Fix; im Multihost-Modus weist Caddy die auslösenden Anfragen ab, GHSA-xh8f braucht `/minio/` (dort `403`) und das Root-JWT | Wechsel auf einen gepflegten S3-Server |
-| Go-Module der Alpine-Pakete `minio`, `minio-client` (`mcli`), `age` | u. a. golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry-SDK; Go 1.26.9 (`skriptor/minio`): GO-2026-6809, GO-2026-6859; Go 1.27 vor 1.27.5 (Backup-Image): GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 | neueste Pakete in Alpine 3.24 und 3.25; Trivy meldet sie nicht | neuer Alpine-Build, dann neues `OS_UPGRADE_CACHE_BUST` |
+| Go-Module der Alpine-Pakete `minio`, `minio-client` (`mcli`), `age` | u. a. golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry-SDK; Go 1.27.3 (`minio`, `mcli`): GO-2026-6859, GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go 1.27.4 (`age`): dieselben ohne GO-2026-6859 | neueste Pakete in Alpine 3.25, noch nicht mit Go 1.27.5 neu gebaut; Trivy meldet sie nicht | neuer Alpine-Build, dann neues `OS_UPGRADE_CACHE_BUST` |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:cc4e2396…`) | Alpine: krb5 1.22.3 (CVE-2026-131917, CVE-2026-131918, CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714, CVE-2026-144716), busybox CVE-2026-38753; gosu (Go 1.24.6): CVE-2025-68121 u. a. | krb5 1.22.4 erst im Neubau vom 2026-12-16 (Karenz); busybox 1.38.0-r10 noch in keinem Build; gosu ohne neueres Release | krb5: Digest `sha256:af0fdbc8…` ab 2026-12-23; busybox: ein späterer Neubau; gosu: neues gosu-Release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (noch nicht eingespielt) | kein Redis 7.4.13 und kein Neubau | Upstream-Neubau oder eigenes Image mit `apk upgrade` |
