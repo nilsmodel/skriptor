@@ -176,6 +176,18 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   with the metrics collected so far. Still open, as docs/SECURITY.md
   lists: the fixes of Go 1.26.12, which no 3.13 release is built with
   yet, and go-openapi/swag GHSA-hwp8-w8pv-xq8f.
+- Bundled Keycloak image 26.8.2-3 → 26.8.2-4 (profile `keycloak`), a
+  rebuild of the same Keycloak 26.8.2 whose only change is sqlite-libs
+  3.34.1-12.el9_9 (RHSA-2026:104830). It closes CVE-2026-119373 (heap
+  overflow in FTS5), CVE-2026-119379 (code execution through crafted
+  session changesets) and CVE-2026-119586 (command execution through
+  `.recover`). The Keycloak version, the image's user, entrypoint and
+  settings stay the same, so the first start migrates no realm data and
+  going back to 26.8.2-3 needs no restore. Rebuild with
+  `docker compose up -d --build keycloak`
+  (docs/OPERATIONS.md, "Image pinning"). Still open, as docs/SECURITY.md
+  lists: Guava GHSA-xxph-c9ww-hj94 (Keycloak 26.8.3 brings Guava 33.7.2,
+  but is still in the cooling-off period) and OpenJDK CVE-2026-91403.
 
 ## [0.3.0] — 2026-12-09
 

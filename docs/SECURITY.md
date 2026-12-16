@@ -736,16 +736,16 @@ code. Three were dismissed:
     exists. Redis is attached only to the internal network `data` and requires a password. To close: a new
     upstream build via Dependabot, or a thin image `FROM <Pin>` with `apk upgrade` as in
     `backup/`.
-  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e…` (profile `keycloak`): The
+  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-4@sha256:b12c63c2…` (profile `keycloak`): The
     distribution bundles Guava 33.6.0-jre (GHSA-xxph-c9ww-hj94, CVE-2026-102554, high:
-    memory DoS when deserialising certain Guava collections; fixed in 33.7.2, which no
-    Keycloak release ships yet), plus sqlite-libs 3.34.1-11.el9_8 (CVE-2026-119373, CVE-2026-119379, CVE-2026-119586, each high)
-    and java-21-openjdk-headless 21.0.13 (CVE-2026-91403, high, without a fix in UBI 9). The
-    rebuild 26.8.2-4 (`sha256:b12c63c2…`, 2026-12-07) only changes sqlite-libs (3.34.1-12.el9_9) and
-    will be adopted after the cooling-off period, from 2026-12-14, followed by `scripts/test-keycloak-prod.sh`; the
-    Keycloak version stays 26.8.2, and there is no schema migration. Guava remains open until a
-    Keycloak release with Guava 33.7.2 or newer, the OpenJDK finding until a rebuild with a
-    patched Red Hat package.
+    memory DoS when deserialising certain Guava collections; fixed in 33.7.2) and
+    java-21-openjdk-headless 21.0.13 (CVE-2026-91403, high, without a fix in UBI 9). The rebuild
+    26.8.2-4 (2026-12-07) changed only sqlite-libs, to 3.34.1-12.el9_9 (RHSA-2026:104830), and so
+    closed CVE-2026-119373, CVE-2026-119379 and CVE-2026-119586 of 26.8.2-3; the Keycloak version
+    stays 26.8.2, and there is no schema migration. Keycloak 26.8.3 (2026-12-15) takes Guava 33.7.2
+    from Quarkus 3.40.2 and fixes further Keycloak advisories; it is still in the cooling-off period
+    and, like every new version, migrates the realm data on its first start. Guava remains open
+    until then, the OpenJDK finding until a rebuild with a patched Red Hat package.
   - **Prometheus** `prom/prometheus:v3.13.7@sha256:51c6c8c4…` (only profile `observability`, only
     internal network): like 3.13.6, this release is built with Go 1.26.11 and so lacks the fixes of
     Go 1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; the last two
@@ -819,7 +819,7 @@ GitHub alerts are closed with the reason from this table.
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`) | GO-2026-6859 (CVE-2026-97054), GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib | no Caddy release and no rebuild of the image; self-built Caddy not implemented | Caddy 2.11.10 or a rebuild (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:f9cf3e1f…`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), libxml2; gosu (Go 1.24.6): CVE-2025-68121 and others | new digest only since 2026-12-08 (cooling-off period); gosu without a newer release | digest `sha256:cc4e2396…` from 2026-12-15; gosu: new gosu release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
-| Keycloak 26.8.2 | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); sqlite-libs: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586; OpenJDK: CVE-2026-91403 | no Keycloak release with Guava 33.7.2; 26.8.2-4 (sqlite) still in the cooling-off period; OpenJDK without a fix | sqlite: 26.8.2-4 from 2026-12-14; Guava: Keycloak release; OpenJDK: rebuild with a patched package |
+| Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava); OpenJDK: CVE-2026-91403 | Keycloak 26.8.3 (Guava 33.7.2) still in the cooling-off period; OpenJDK without a fix | Guava: Keycloak 26.8.3 from 2026-12-22; OpenJDK: rebuild with a patched package |
 | Prometheus 3.13.7 | Go 1.26.11: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (the last two also in golang.org/x/net 0.62.0); go-openapi/swag GHSA-hwp8-w8pv-xq8f | no 3.13 release with these fixes (as of 2026-12-16) | next 3.13 patch release (Dependabot) |
 | Debian 13 in the CPU worker | CVE-2026-135736 (ffmpeg/libav*), CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
