@@ -144,6 +144,17 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   undici 6.29.1 closes GHSA-2m5v-pch6-74hx (a custom `checkServerIdentity`
   in `Agent`'s `tls` option was dropped; setup-node passes none); the
   release also fixes resolving Node versions and GitHub API rate limits.
+- CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The
+  release no longer ignores `download-from-astral-mirror: false` for the
+  version manifest (the CI does not set it) and knows the checksums of uv
+  0.13.10 to 0.13.12. It closes no advisory: its lock file and built
+  `dist/` code bundle the same npm packages as 10.4.0, among them undici
+  6.24.1 and 8.11.0 (GHSA-2m5v-pch6-74hx). The workflow still passes uv
+  0.13.10's checksum itself, so a uv version the action does not know yet
+  is never checked only against the manifest it downloads.
+  docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
+  every action the workflows pin is now at its latest release, so the
+  bundled advisories stay open until new releases fix them.
 - CI job `sast`: Semgrep 1.187.0 → 1.188.0, which brings OpenTelemetry
   1.37.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg: ReDoS in the
   trace-context header parsers; Semgrep parses only a `traceparent` it

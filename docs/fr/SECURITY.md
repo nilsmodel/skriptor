@@ -868,7 +868,7 @@ dans le code Python. Trois ont été écartés :
   d’`Agent`, comme un `checkServerIdentity` personnalisé, est perdue, tandis que les vérifications
   de certificat par défaut de Node restent actives ; aucun bundle ne contient de
   `checkServerIdentity` personnalisé) : actions/checkout v7.0.1 undici 6.27.0,
-  actions/setup-python v7.1.0 6.29.0, astral-sh/setup-uv v10.4.0 6.24.1 et 8.11.0,
+  actions/setup-python v7.1.0 6.29.0, astral-sh/setup-uv v10.4.2 6.24.1 et 8.11.0,
   docker/setup-buildx-action v4.4.1 et docker/build-push-action v7.4.0 6.28.0, et dans le workflow
   Pages, actions/configure-pages v6.0.0 5.28.4, actions/deploy-pages v5.0.1 5.28.2 et 6.19.2,
   ainsi qu’actions/upload-artifact v7.0.0 6.23.0 (appelée par l’action composite
@@ -887,9 +887,8 @@ dans le code Python. Trois ont été écartés :
   GitHub, à destination de GitHub et des registres de paquets : dans `ci.yml` avec
   `contents: read` ; dans `pages.yml`, le job de construction a en plus `pages: read`, et seul le
   job de déploiement a `pages: write` et `id-token: write`, nécessaires pour publier le site.
-  Aucune action n’a de version plus récente avec des correctifs (astral-sh/setup-uv 10.4.2
-  embarque les mêmes versions) ; les correctifs arriveront avec les nouvelles versions des
-  actions.
+  Aucune action n’a de version plus récente avec des correctifs ; les correctifs arriveront avec
+  les nouvelles versions des actions.
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 

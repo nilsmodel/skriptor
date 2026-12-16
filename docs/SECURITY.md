@@ -789,7 +789,7 @@ code. Three were dismissed:
   `Agent`'s `tls` option, such as a custom `checkServerIdentity`, is dropped, while Node's default
   certificate checks still apply; no bundle contains a custom `checkServerIdentity`):
   actions/checkout v7.0.1 undici 6.27.0, actions/setup-python v7.1.0 6.29.0, astral-sh/setup-uv
-  v10.4.0 6.24.1 and 8.11.0, docker/setup-buildx-action v4.4.1 and docker/build-push-action v7.4.0
+  v10.4.2 6.24.1 and 8.11.0, docker/setup-buildx-action v4.4.1 and docker/build-push-action v7.4.0
   6.28.0, and in the Pages workflow, actions/configure-pages v6.0.0 5.28.4, actions/deploy-pages
   v5.0.1 5.28.2 and 6.19.2, and actions/upload-artifact v7.0.0 6.23.0 (called by the composite
   action actions/upload-pages-artifact). Every pinned JavaScript action except actions/checkout,
@@ -806,8 +806,7 @@ code. Three were dismissed:
   actions run only on GitHub runners against GitHub and the package registries: in `ci.yml` with
   `contents: read`; in `pages.yml` the build job also has `pages: read`, and only the deploy job
   has `pages: write` and `id-token: write`, which publishing the site requires. No action has a
-  newer release with fixes (astral-sh/setup-uv 10.4.2 bundles the same versions); the fixes will
-  come with new releases of the actions.
+  newer release with fixes; the fixes will come with new releases of the actions.
 
 ### Overview: known advisories that cannot currently be fixed
 

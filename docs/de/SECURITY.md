@@ -794,7 +794,7 @@ heraus. Drei wurden verworfen:
   (hoch: eine Funktion in der `tls`-Option von `Agent`, etwa ein eigenes `checkServerIdentity`,
   geht verloren, Nodes Standardprüfung der Zertifikate bleibt aber aktiv; kein Bundle enthält ein
   eigenes `checkServerIdentity`): actions/checkout v7.0.1 undici 6.27.0, actions/setup-python
-  v7.1.0 6.29.0, astral-sh/setup-uv v10.4.0 6.24.1 und 8.11.0, docker/setup-buildx-action v4.4.1
+  v7.1.0 6.29.0, astral-sh/setup-uv v10.4.2 6.24.1 und 8.11.0, docker/setup-buildx-action v4.4.1
   und docker/build-push-action v7.4.0 6.28.0, im Pages-Workflow außerdem actions/configure-pages
   v6.0.0 5.28.4, actions/deploy-pages v5.0.1 5.28.2 und 6.19.2 sowie actions/upload-artifact
   v7.0.0 6.23.0 (von der Composite-Action actions/upload-pages-artifact aufgerufen). Jede gepinnte
@@ -812,8 +812,7 @@ heraus. Drei wurden verworfen:
   GitHub-Runnern gegen GitHub und die Paket-Registries: in `ci.yml` mit `contents: read`; in
   `pages.yml` hat der Build-Job zusätzlich `pages: read`, und nur der Deploy-Job hat
   `pages: write` und `id-token: write`, die das Veröffentlichen der Seite braucht. Keine Action
-  hat ein neueres Release mit Fixes (astral-sh/setup-uv 10.4.2 bündelt dieselben Versionen); die
-  Fixes kommen mit neuen Releases der Actions.
+  hat ein neueres Release mit Fixes; die Fixes kommen mit neuen Releases der Actions.
 
 ### Übersicht: bekannte, derzeit nicht behebbare Advisories
 
