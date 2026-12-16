@@ -140,6 +140,13 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- CI job `images`: Trivy now also scans the PostgreSQL image that the
+  services `postgres` and `keycloak-db` run, at the digest
+  docker-compose.yml pins (read from there, so the scan cannot drift from
+  the deployment). Nothing is built for it, and the scan only reports, as
+  the CPU worker's does: its findings close only with a new upstream
+  digest. Redis, Caddy, Prometheus and Keycloak are still not scanned
+  (docs/SECURITY.md, "Third-party images from Compose").
 - CI: actions/setup-node 7.1.0 → 7.2.0 (pinned by commit SHA). Its bundled
   undici 6.29.1 closes GHSA-2m5v-pch6-74hx (a custom `checkServerIdentity`
   in `Agent`'s `tls` option was dropped; setup-node passes none); the

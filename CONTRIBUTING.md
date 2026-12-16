@@ -357,7 +357,8 @@ test enforces key parity) and keep technical jargon out of the UI.
   changed the data model, include the Alembic migration.
 - **CI must be green.** All CI jobs (`locks`, `backend`, `frontend`, `compose`,
   `audit`, `images`, `sast`, `secrets`; see the README's Testing section) must pass;
-  the Trivy scan of the CPU worker image is report-only. Maintainers review
+  the Trivy scans of the CPU worker image and of the PostgreSQL image are
+  report-only. Maintainers review
   after that.
 
 ## Reporting security issues

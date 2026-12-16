@@ -399,7 +399,8 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
   frontend tree, dev dependencies included).
 - **images** — builds the api, CPU worker, frontend, backup and MinIO images (no
   push) and scans them with Trivy (HIGH/CRITICAL with an available fix; the worker
-  is report-only). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
+  is report-only), and also the PostgreSQL image at the digest docker-compose.yml
+  pins (report-only, nothing built). The GPU image is not built in CI ([docs/GPU.md](docs/GPU.md)); its
   lock's hashes are checked against PyPI in the locks job.
 - **sast** — static analysis, every unsuppressed finding fails: Bandit (Python, every check
   at every severity), Semgrep (registry rulesets for Python, React/TypeScript, Dockerfiles,

@@ -402,15 +402,15 @@ implementation; limits are listed under "Known limitations".
 - **Scans** (on push to `main`, on pull requests and weekly): pip-audit over both locks
   (`requirements.lock`, `requirements-gpu.lock`), `npm audit` over the whole frontend tree including
   dev dependencies (`moderate` and above), Trivy over the api, CPU worker, frontend, backup and
-  MinIO images (HIGH/CRITICAL with a fix; api, frontend, backup and MinIO blocking, worker reporting
-  only), gitleaks over the entire Git history (false positives are listed with fingerprint and
+  MinIO images and the PostgreSQL image (HIGH/CRITICAL with a fix; api, frontend, backup and MinIO
+  blocking, worker and PostgreSQL reporting only), gitleaks over the entire Git history (false positives are listed with fingerprint and
   justification in `.gitleaksignore`). CI downloads the Trivy and gitleaks CLIs from the release and
   verifies them against a pinned SHA-256; Trivy takes neither its program nor its database from the
   Actions cache, which code from an earlier run could have written to. Trivy does not check the Go
   modules of programs that an Alpine package installs (MinIO server and client, age): these gates
-  cover only the Alpine packages themselves. The third-party images from Compose (Postgres, Redis,
-  Caddy, Prometheus, Keycloak) are not scanned by CI; their open findings are listed under "Known
-  limitations". CI runs with `contents: read` and actions pinned by SHA, every job with a time
+  cover only the Alpine packages themselves. Of the third-party images from Compose, CI scans only
+  PostgreSQL, at the digest that docker-compose.yml pins; Redis, Caddy, Prometheus and Keycloak are
+  not scanned. Their open findings are listed under "Known limitations". CI runs with `contents: read` and actions pinned by SHA, every job with a time
   limit; a new push to a pull request cancels its older run (never runs on `main`, weekly runs or
   manual runs). The Pages workflow (`.github/workflows/pages.yml`), which publishes the project
   website, gives the token no permissions by default either: its build job reads the repository and
@@ -697,8 +697,8 @@ code. Three were dismissed:
   models from their usual sources and does not compile TorchScript); a newer torch needs a
   new NGC image that has been tested on the hardware (docs/GPU.md). The CI can neither build nor scan
   the GPU image.
-- **Third-party images from Compose** (as of 2026-12-08): The CI does not scan them; Dependabot and
-  GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
+- **Third-party images from Compose** (as of 2026-12-08): The CI scans only the PostgreSQL image
+  (reporting only, at the pinned digest); Dependabot and GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
   older than 7 days (the cooling-off period that Dependabot also observes); whatever is open is closed only by a
   new upstream build or a rebuild of our own.
   - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, the only service with host ports: The

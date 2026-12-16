@@ -412,7 +412,8 @@ La CI (`.github/workflows/ci.yml`) exécute les jobs suivants à chaque push sur
   frontend, dépendances de développement comprises).
 - **images** — construit les images api, worker CPU, frontend, backup et MinIO (sans
   push) et les analyse avec Trivy (HIGH/CRITICAL avec correctif disponible ; pour le worker,
-  rapport uniquement). L’image GPU n’est pas construite dans la CI ([docs/fr/GPU.md](GPU.md)) ;
+  rapport uniquement), ainsi que l’image PostgreSQL au digest qu’épingle docker-compose.yml
+  (rapport uniquement, sans construction). L’image GPU n’est pas construite dans la CI ([docs/fr/GPU.md](GPU.md)) ;
   les hachages de son fichier de verrouillage sont vérifiés par rapport à PyPI dans le job locks.
 - **sast** — analyse statique, tout résultat non exclu fait échouer le job : Bandit (Python,
   toutes les vérifications à tous les niveaux de gravité), Semgrep (jeux de règles du registre

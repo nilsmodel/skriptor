@@ -402,15 +402,15 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 - **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über beide Locks
   (`requirements.lock`, `requirements-gpu.lock`), `npm audit` über den ganzen Frontend-Baum samt
   Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend-, Backup- und
-  MinIO-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO blockierend, Worker nur
-  berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
+  MinIO-Image sowie das PostgreSQL-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO
+  blockierend, Worker und PostgreSQL nur berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
   Begründung in `.gitleaksignore`). Die CLIs von Trivy und gitleaks lädt die CI aus dem Release und
   prüft sie gegen einen gepinnten SHA-256; Trivy nimmt weder sein Programm noch seine Datenbank aus
   dem Actions-Cache, in den Code eines früheren Laufs hätte schreiben können. Trivy prüft die
   Go-Module von Programmen nicht, die ein Alpine-Paket installiert (MinIO-Server und -Client, age):
-  Diese Gates decken nur die Alpine-Pakete selbst ab. Die Fremd-Images aus Compose (Postgres, Redis,
-  Caddy, Prometheus, Keycloak) scannt die
-  CI nicht; ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
+  Diese Gates decken nur die Alpine-Pakete selbst ab. Von den Fremd-Images aus Compose scannt die CI
+  nur PostgreSQL, und zwar den Digest, den docker-compose.yml pinnt; Redis, Caddy, Prometheus und
+  Keycloak scannt sie nicht. Ihre offenen Findings stehen unter „Bekannte Einschränkungen“. Die CI läuft mit
   `contents: read` und per SHA gepinnten Actions, jeder Job mit Zeitlimit; ein neuer Push auf
   einen Pull Request bricht dessen älteren Lauf ab (Läufe auf `main`, wöchentliche und manuelle
   nie). Auch der Pages-Workflow (`.github/workflows/pages.yml`), der die Projekt-Website
@@ -702,8 +702,8 @@ heraus. Drei wurden verworfen:
   Modelle aus ihren üblichen Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein
   neues NGC-Image, das auf der Hardware geprüft ist (docs/de/GPU.md). Die CI kann das GPU-Image weder
   bauen noch scannen.
-- **Fremd-Images aus Compose** (Stand 2026-12-08): Die CI scannt sie nicht, Dependabot und
-  GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
+- **Fremd-Images aus Compose** (Stand 2026-12-08): Die CI scannt nur das PostgreSQL-Image (nur
+  berichtend, am gepinnten Digest), Dependabot und GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
   älter als 7 Tage ist (die Karenz, die auch Dependabot einhält); was offen ist, schließt erst ein
   neuer Upstream-Build oder ein eigener Neubau.
   - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, der einzige Dienst mit Host-Ports: Das

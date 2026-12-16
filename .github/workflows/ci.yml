@@ -351,6 +351,11 @@ jobs:
           - { name: frontend, context: frontend, target: "", gate: "1" }
           - { name: backup, context: backup, target: "", gate: "1" }
           - { name: minio, context: minio, target: "", gate: "1" }
+          # No build context: a third-party image that Compose runs unchanged (services
+          # postgres and keycloak-db), scanned at the digest docker-compose.yml pins for
+          # the service of this name. Report-only: a finding closes only with a new
+          # upstream digest (docs/SECURITY.md, "Third-party images from Compose").
+          - { name: postgres, context: "", target: "", gate: "0" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -366,6 +371,7 @@ jobs:
           docker image prune --all --force
           df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: matrix.context != ''
         with:
           # The BuildKit daemon of the docker-container driver builds and caches every
           # image: digest-pinned like the other third-party images (default: the floating
@@ -378,6 +384,7 @@ jobs:
       # comes right after FROM, so no later run could reuse their layers: only the
       # frontend exports its cache (the node build stage precedes its upgrade layer).
       - name: Build ${{ matrix.name }} image (no push)
+        if: matrix.context != ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
@@ -387,6 +394,19 @@ jobs:
           tags: skriptor/${{ matrix.name }}:ci
           cache-from: ${{ matrix.name == 'frontend' && 'type=gha,scope=frontend' || '' }}
           cache-to: ${{ matrix.name == 'frontend' && 'type=gha,mode=max,scope=frontend' || '' }}
+      # A third-party image comes from docker-compose.yml, like the pinned Caddy and
+      # Prometheus of the compose job, so the scan cannot drift from what Compose runs.
+      # Trivy fetches it from the registry itself (no docker pull, no build).
+      - name: Pinned ${{ matrix.name }} image from docker-compose.yml
+        if: matrix.context == ''
+        id: pin
+        env:
+          SERVICE: ${{ matrix.name }}
+        run: |
+          ref="$(docker compose config --images "$SERVICE")"
+          [[ "$ref" =~ ^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "::error::$SERVICE image in docker-compose.yml is not tag@digest-pinned: '$ref'"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       # The Trivy CLI from its release tarball, checked against a pinned sha256 like
       # gitleaks: the action's installer only compares it with the checksums file of
       # the same release. Dependabot does not track it: change both values together.
@@ -409,7 +429,7 @@ jobs:
         with:
           skip-setup-trivy: true
           cache: false
-          image-ref: skriptor/${{ matrix.name }}:ci
+          image-ref: ${{ steps.pin.outputs.ref || format('skriptor/{0}:ci', matrix.name) }}
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true

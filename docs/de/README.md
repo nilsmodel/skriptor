@@ -386,7 +386,8 @@ wöchentlich aus:
   `npm audit --audit-level=moderate` (der gesamte Frontend-Baum, Dev-Abhängigkeiten
   eingeschlossen).
 - **images** — baut die Images für api, CPU-Worker, Frontend, Backup und MinIO (ohne Push) und
-  scannt sie mit Trivy (HIGH/CRITICAL mit verfügbarem Fix; beim Worker nur als Bericht). Das
+  scannt sie mit Trivy (HIGH/CRITICAL mit verfügbarem Fix; beim Worker nur als Bericht), dazu das
+  PostgreSQL-Image am Digest, den docker-compose.yml pinnt (nur als Bericht, ohne Build). Das
   GPU-Image wird in der CI nicht gebaut ([GPU.md](GPU.md)); die Hashes seines Locks prüft der Job
   locks gegen PyPI.
 - **sast** — statische Analyse, jedes nicht unterdrückte Finding lässt den Job scheitern: Bandit

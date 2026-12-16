@@ -466,16 +466,18 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
 - **Analyses** (lors d’un push sur `main`, sur les pull requests et chaque semaine) : pip-audit sur
   les deux fichiers de verrouillage (`requirements.lock`, `requirements-gpu.lock`), `npm audit` sur
   tout l’arbre du frontend, dépendances de développement comprises (`moderate` et au-delà), Trivy
-  sur les images api, worker CPU, frontend, sauvegarde et MinIO (HIGH/CRITICAL avec correctif ; api,
-  frontend, sauvegarde et MinIO bloquants, worker à titre informatif seulement), gitleaks sur tout
+  sur les images api, worker CPU, frontend, sauvegarde et MinIO ainsi que sur l’image PostgreSQL
+  (HIGH/CRITICAL avec correctif ; api, frontend, sauvegarde et MinIO bloquants, worker et PostgreSQL
+  à titre informatif seulement), gitleaks sur tout
   l’historique Git (les faux positifs sont listés avec leur empreinte et leur justification dans
   `.gitleaksignore`). La CI télécharge les CLI de Trivy et de gitleaks depuis la release et les
   vérifie par rapport à un SHA-256 épinglé ; Trivy ne prend ni son programme ni sa base de données
   dans le cache Actions, dans lequel du code d’une exécution antérieure aurait pu écrire. Trivy ne
   vérifie pas les modules Go des programmes qu’un paquet Alpine installe (serveur et client MinIO,
-  age) : ces contrôles bloquants ne couvrent que les paquets Alpine eux-mêmes. Les images tierces de
-  Compose (Postgres, Redis, Caddy, Prometheus, Keycloak) ne sont pas analysées par la CI ; leurs
-  résultats non résolus sont listés sous « Limitations connues ». La CI s’exécute avec
+  age) : ces contrôles bloquants ne couvrent que les paquets Alpine eux-mêmes. Parmi les images
+  tierces de Compose, la CI n’analyse que PostgreSQL, au digest qu’épingle docker-compose.yml ;
+  Redis, Caddy, Prometheus et Keycloak ne sont pas analysées. Leurs résultats non résolus sont listés
+  sous « Limitations connues ». La CI s’exécute avec
   `contents: read` et des actions épinglées par SHA, chaque job avec une limite de temps ; un
   nouveau push sur une pull request annule son exécution précédente (jamais pour les exécutions sur
   `main`, hebdomadaires ou manuelles). Le workflow Pages (`.github/workflows/pages.yml`),
@@ -775,8 +777,9 @@ dans le code Python. Trois ont été écartés :
   des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ; un torch plus récent nécessite une
   nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La CI ne peut ni construire ni scanner
   l’image GPU.
-- **Images tierces de Compose** (à la date du 2026-12-08) : la CI ne les scanne pas ; Dependabot et
-  les alertes GitHub ne voient pas leurs paquets. Chacune est épinglée sur le plus récent des digests de son tag qui datent
+- **Images tierces de Compose** (à la date du 2026-12-08) : la CI ne scanne que l’image PostgreSQL
+  (à titre informatif seulement, au digest épinglé) ; Dependabot et les alertes GitHub ne voient pas
+  leurs paquets. Chacune est épinglée sur le plus récent des digests de son tag qui datent
   de plus de 7 jours (le délai de carence que Dependabot respecte également) ; ce qui reste ouvert n’est corrigé que par une
   nouvelle construction en amont ou par une reconstruction de notre part.
   - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, le seul service disposant de ports de l’hôte : le

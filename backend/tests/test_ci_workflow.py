@@ -96,6 +96,40 @@ def test_trivy_cli_is_checksum_verified_and_nothing_comes_from_the_cache():
     assert "version" not in scan["with"]
 
 
+def test_third_party_images_are_scanned_at_the_compose_pin():
+    # An entry without a build context builds nothing: Trivy scans the image that
+    # docker-compose.yml pins for the service of that name, and only reports, as a
+    # finding there closes with a new upstream digest, not with a change here.
+    images = JOBS["images"]
+    third_party = [e for e in images["strategy"]["matrix"]["include"] if not e["context"]]
+    assert [(e["name"], e["gate"]) for e in third_party] == [("postgres", "0")]
+    services = yaml.safe_load((REPO / "docker-compose.yml").read_text())["services"]
+    for entry in third_party:
+        assert "build" not in services[entry["name"]]
+        assert re.fullmatch(
+            r"[a-z0-9./_-]+:[\w.-]+@sha256:[0-9a-f]{64}", services[entry["name"]]["image"]
+        )
+    builders = [
+        s
+        for s in images["steps"]
+        if s.get("uses", "").startswith(
+            ("docker/setup-buildx-action@", "docker/build-push-action@")
+        )
+    ]
+    assert len(builders) == 2 and all(s["if"] == "matrix.context != ''" for s in builders)
+    pin = _step("images", "Pinned ")
+    assert (pin["if"], pin["id"], pin["env"]) == (
+        "matrix.context == ''",
+        "pin",
+        {"SERVICE": "${{ matrix.name }}"},
+    )
+    assert 'ref="$(docker compose config --images "$SERVICE")"' in pin["run"]
+    (scan,) = [s for _, s in _steps() if s.get("uses", "").startswith("aquasecurity/trivy-action@")]
+    assert scan["with"]["image-ref"] == (
+        "${{ steps.pin.outputs.ref || format('skriptor/{0}:ci', matrix.name) }}"
+    )
+
+
 def _needs(job: str) -> list[str]:
     needs = JOBS[job].get("needs", [])
     return [needs] if isinstance(needs, str) else needs
