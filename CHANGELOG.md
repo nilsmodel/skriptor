@@ -89,6 +89,15 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   section references in `backend/tests/test_docs_languages.py` reads only
   the text of an HTML page, not its attributes.
 
+### Changed
+
+- Frontend dev dependency js-yaml 5.5.0 → 5.5.1, with which
+  `vite.config.ts` loads the i18n dictionaries at build time. The release
+  fixes bugs in dumping YAML, which Skriptor does not use, and the loader
+  now rejects content after a document end marker (`...`) on the same
+  line, which none of the dictionaries has. It closes no advisory; nothing
+  of js-yaml ships in `dist`.
+
 ### Fixed
 
 - A test of the retention preview looked for the host name `example.com` in
