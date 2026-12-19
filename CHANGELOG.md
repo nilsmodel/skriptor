@@ -340,6 +340,16 @@ is not migrated, and going back to the previous images needs no restore.
   `document.cookie` and use no XPath; they pass unchanged, with the same
   coverage. None of them closes an advisory, and nothing of either
   package ships in `dist`.
+- Frontend: the indirect dev dependencies re-locked with `npm update`,
+  within the ranges the lock already allowed and with releases at least
+  seven days old; no direct dependency and no runtime package moves.
+  Among the 58 moved entries: rollup 4.68.8 → 4.70.2 (and its 26
+  platform builds), with which Vite bundles `dist`, the Babel packages
+  → 7.29.17, 7.29.18 or 7.29.19, postcss 8.5.33 → 8.5.35, tough-cookie's
+  tldts 7.6.1 → 7.6.8, the coverage packages of Vitest and the browser
+  data of caniuse-lite and electron-to-chromium. `dist` stays the same
+  byte for byte, and the type check, the tests and their coverage are
+  unchanged. None of the moves closes an advisory.
 
 ### Fixed
 
