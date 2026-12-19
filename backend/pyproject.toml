@@ -8,8 +8,8 @@ requires-python = ">=3.11,<3.14"
 # The heavy ML stack (torch / whisperx) lives in the [worker] extra so the API
 # image stays slim and fast to build.
 dependencies = [
-    "fastapi==0.165.2",
-    # fastapi 0.165.x declares starlette>=1.6.0 with no upper bound: pin it here so
+    "fastapi==0.168.0",
+    # fastapi 0.168.x declares starlette>=1.6.0 with no upper bound: pin it here so
     # the version is a reviewed choice.
     "starlette==1.10.0",
     "uvicorn[standard]==0.55.0",

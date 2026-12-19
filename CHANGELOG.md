@@ -215,6 +215,16 @@ is not migrated, and going back to the previous images needs no restore.
   docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
   every action the workflows pin is now at its latest release, so the
   bundled advisories stay open until new releases fix them.
+- Backend: fastapi 0.165.2 → 0.168.0 (`backend/pyproject.toml`, both
+  locks; no other pin moves). The three feature releases add lifespan
+  dependencies (`Depends(scope="lifespan")`, set up once at startup),
+  `Annotated` types in `dependencies=` lists and dependencies written
+  with `@contextmanager` or `@asynccontextmanager`. Skriptor uses none of
+  them. At startup the app now looks through its routes' dependencies for
+  lifespan dependencies; it finds none and calls no dependency there, so
+  requests are handled as before. It closes no advisory. No migration and
+  no configuration change; the GPU worker installs the new version from
+  `pyproject.toml` on its next build.
 
 ### Fixed
 
