@@ -8,11 +8,11 @@ requires-python = ">=3.11,<3.14"
 # The heavy ML stack (torch / whisperx) lives in the [worker] extra so the API
 # image stays slim and fast to build.
 dependencies = [
-    "fastapi==0.168.0",
+    "fastapi==0.168.1",
     # fastapi 0.168.x declares starlette>=1.6.0 with no upper bound: pin it here so
     # the version is a reviewed choice.
     "starlette==1.10.0",
-    "uvicorn[standard]==0.56.0",
+    "uvicorn[standard]==0.58.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "email-validator==2.4.0",
@@ -24,7 +24,7 @@ dependencies = [
     # like the lock because Dockerfile.gpu resolves the base deps from this file. The
     # [redis] extra is not optional: kombu 5.7's Redis transport imports `packaging`,
     # which only that extra installs (ModuleNotFoundError at worker start without it).
-    "redis==8.2.0",
+    "redis==8.2.1",
     "celery==5.7.0",
     "kombu[redis]==5.7.0",
     # Celery resolves timezone="UTC" via zoneinfo; since 5.7 it no longer pulls tzdata
@@ -38,7 +38,7 @@ dependencies = [
     "httpx==0.29.0",
     "structlog==26.1.0",
     "minio==7.2.20",
-    "prometheus-client==0.26.0",
+    "prometheus-client==0.27.0",
 ]
 
 [project.optional-dependencies]

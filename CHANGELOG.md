@@ -280,6 +280,21 @@ is not migrated, and going back to the previous images needs no restore.
   is unchanged: the i18n dictionaries that `vite.config.ts` loads at
   build time give the same objects, and `dist` is the same byte for byte.
   It closes no advisory.
+- Backend: fastapi 0.168.0 → 0.168.1, uvicorn 0.56.0 → 0.58.0, redis-py
+  8.2.0 → 8.2.1 and prometheus-client 0.26.0 → 0.27.0
+  (`backend/pyproject.toml`, both locks; no other pin moves). fastapi
+  changes only its documentation. uvicorn adds the opt-in
+  `--timeout-lame-duck`, which the image does not set, and now prefers
+  the zttp and zuvloop packages where they are installed; the images
+  install neither, so the api keeps httptools and uvloop. redis-py fixes
+  bugs, most of them in cluster, Sentinel and re-authentication code,
+  which Skriptor does not use. prometheus-client now refuses, among
+  others, duplicate label names and histogram buckets that do not
+  strictly increase when a metric is created; Skriptor's metrics have
+  neither, and `/api/metrics` returns the same series. None of them
+  closes an advisory. No migration and no configuration change; the GPU
+  worker installs the new versions from `pyproject.toml` on its next
+  build.
 
 ### Fixed
 
