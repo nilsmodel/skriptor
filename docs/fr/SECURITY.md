@@ -775,7 +775,18 @@ dans le code Python. Trois ont été écartés :
   GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` remplace les paquets que le worker charge (urllib3,
   certifi, anyio, filelock, fsspec, requests, protobuf, Pillow et msgpack, que kombu importe au
   démarrage bien que Celery n’accepte ici que du JSON) ; monter la version des autres paquets ou les supprimer modifie
-  la couche NGC et relève de la prochaine vérification sur le DGX Spark. Le torch 2.9.0a0 de NGC présente lui aussi
+  la couche NGC et relève de la prochaine vérification sur le DGX Spark. Son urllib3 est encore en 2.8.0,
+  car le fichier de verrouillage ne change qu’après une vérification sur le GPU : GHSA-3964-798m-7ccq
+  et GHSA-8qhf-47q9-4g2j (gravité élevée : une taille de bloc négative ou une réponse gzip en
+  plusieurs membres fait mettre en mémoire sans limite une lecture en flux, ou en répète les données
+  jusqu’à épuiser la mémoire), que 2.8.1 corrige dans l’API et le worker CPU, restent ouverts dans le
+  worker GPU, qui lit l’audio depuis MinIO par ce biais ; seul MinIO lui-même, ou qui peut modifier
+  le trafic HTTP en clair vers lui dans le réseau Compose, pourrait envoyer une telle réponse. Ses deux
+  autres avis exigent un proxy (GHSA-rhw4-jf8v-p749, gravité élevée), que le worker n’utilise pas, ou brotlicffi
+  (GHSA-c576-wqhc-7pm8, gravité moyenne), que `requirements-gpu.lock` n’installe pas. Dès que les
+  données d’avis de PyPI les contiendront, le pip-audit de la CI sur `requirements-gpu.lock` signalera
+  les quatre jusqu’à cette mise à jour. Le torch 2.9.0a0 de NGC présente
+  lui aussi
   des avis de sécurité connus (corrigés dans torch 2.9.0 à 2.13, PYSEC-2026-139 sans correctif ; le worker ne charge que
   des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ; un torch plus récent nécessite une
   nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La CI ne peut ni construire ni scanner
@@ -857,7 +868,8 @@ dans le code Python. Trois ont été écartés :
     GHSA-xxph-c9ww-hj94 (CVE-2026-102554) avec Guava 33.7.2-jre issu de la BOM de Quarkus 3.40.2,
     ainsi que les avis de jackson-databind 2.21.7, du pilote JDBC PostgreSQL 42.7.13, d’ASM 9.10.1
     et de Vert.x 4.5.35 (CHANGELOG) ; le pilote MariaDB 3.5.11 ferme GHSA-fhx5-2xqw-2cgm,
-    GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x et GHSA-4jq2-8v3c-97w8 de la version 3.5.10, un pilote
+    GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8 et GHSA-wfxr-v78w-p49r
+    de la version 3.5.10, un pilote
     que Keycloak n’utilise pas ici, puisque `keycloak-db` est une base PostgreSQL
     (`KC_DB=postgres`). Ses paquets RHEL sont ceux de la reconstruction 26.8.2-5 (2026-12-14) : par
     rapport à 26.8.2-4, seul glibc change, pour 2.34-290.el9_9.2 (RHSA-2026:110819,
@@ -950,8 +962,28 @@ dans le code Python. Trois ont été écartés :
   docker/setup-buildx-action v4.4.1 et docker/build-push-action v7.4.0 6.28.0, et dans le workflow
   Pages, actions/configure-pages v6.0.0 5.28.4, actions/deploy-pages v5.0.1 5.28.2 et 6.19.2,
   ainsi qu’actions/upload-artifact v7.0.0 6.23.0 (appelée par l’action composite
-  actions/upload-pages-artifact). Toutes les actions JavaScript épinglées sauf actions/checkout, y
-  compris setup-node 7.2.0, embarquent aussi d’autres paquets avec des avis de gravité allant
+  actions/upload-pages-artifact). Aucune de ces copies n’est à jour (corrigées : 6.29.2 et 8.14.1,
+  du 2026-12-04), et chacune entre dans le périmètre d’autres avis undici : ceux de la base de
+  GitHub et, depuis le 2026-11-05, des avis de dépôt de nodejs/undici que la base n’a pas encore.
+  Par copie, le nombre total d’avis undici et ceux de gravité élevée (ceux de gravité moyenne ou
+  faible sont seulement comptés) : 6.29.1 (setup-node) 4, avec GHSA-fgj4-8x8v-fqhm et
+  GHSA-5p8q-mfqp-v63m (une redirection vers une autre origine vérifie le certificat avec le premier
+  nom d’hôte ; `EnvHttpProxyAgent` abandonne les options TLS de la cible) et GHSA-h5rf-4xrf-76mc
+  (une réponse HTTP/1.1 forgée arrête le processus) ; 6.29.0 (setup-python) 9, avec ces trois avis
+  et GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm et GHSA-xjj6-f33q-929c ; 6.27.0 (checkout) 15 et
+  6.28.0 (actions Docker) 12, avec ces six avis et GHSA-rfgv-xxqx-mfg5 ; 6.24.1 (setup-uv) 17, avec
+  GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5,
+  GHSA-vxpw-j846-p89q, GHSA-fgj4-8x8v-fqhm et GHSA-5p8q-mfqp-v63m ; 6.23.0 (upload-artifact) 22 et
+  6.19.2 (deploy-pages) 24, avec GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-rfgv-xxqx-mfg5,
+  GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q,
+  GHSA-fgj4-8x8v-fqhm et GHSA-5p8q-mfqp-v63m, et pour 6.23.0 aussi GHSA-xjj6-f33q-929c ; 5.28.4
+  (configure-pages) 19 et 5.28.2 (deploy-pages) 22, avec GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm,
+  GHSA-vxpw-j846-p89q, GHSA-v9p9-hfj2-hcw8 et GHSA-vrm6-8vpv-qv8q ; 8.11.0 (setup-uv) 25, avec
+  GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-fgj4-8x8v-fqhm,
+  GHSA-5p8q-mfqp-v63m, GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg,
+  GHSA-mf4q-95qj-5v8f et GHSA-w33r-f3gw-3gch. Toutes les actions JavaScript épinglées sauf
+  actions/checkout, y compris setup-node 7.2.0, embarquent aussi d’autres paquets avec des avis de
+  gravité allant
   jusqu’à élevée, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid. Les
   avis critiques concernent deux paquets : handlebars 4.7.9 dans les deux actions Docker
   (GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f : injection de JavaScript via un objet AST forgé ou,
@@ -985,8 +1017,9 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Debian 13 dans le worker CPU | ffmpeg/libav* : des CVE que Debian reporte pour trixie (pas de DSA) ; CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
+| urllib3 2.8.0 de `requirements-gpu.lock` (worker GPU) | GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j, GHSA-rhw4-jf8v-p749 (élevée), GHSA-c576-wqhc-7pm8 (moyenne) | le fichier de verrouillage ne change qu’après une vérification sur le GPU ; seul MinIO, ou qui peut modifier le trafic vers lui dans le réseau Compose, peut envoyer ces réponses ; les deux derniers exigent un proxy ou brotlicffi | mise à jour du fichier de verrouillage avec vérification sur le GPU |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
-| Paquets npm dans les GitHub Actions | GHSA-2m5v-pch6-74hx (undici dans toutes les actions JavaScript sauf setup-node 7.2.0) ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
+| Paquets npm dans les GitHub Actions | undici, gravité élevée (par copie dans l’entrée) : GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (les trois derniers aussi dans setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 de setup-uv), plus des avis de gravité moyenne et faible ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
 | Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |
 
 ## Revues adverses et risques résiduels

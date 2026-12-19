@@ -33,19 +33,21 @@ migrates its realm data on the first start (first bullet).
 
   An `up` without `--build` keeps the old Keycloak image
   (docs/OPERATIONS.md, "Image pinning").
-- Every self-built image changes, and the update rebuilds them all: the
-  api and the CPU worker get the new backend locks, the GPU worker the
-  new versions in `pyproject.toml` (its `requirements-gpu.lock` is
-  unchanged), the frontend is built with Node.js 22.24.0 and the new npm
-  lock, and the new base images of `skriptor/frontend`, `skriptor/minio`
-  (Alpine 3.25.1) and `skriptor/backup` (the PostgreSQL rebuild of
-  2026-12-16) renew their upgrade layers by themselves. `postgres` and
-  `keycloak-db` are recreated from the same PostgreSQL image. The CPU
-  worker installs ffmpeg anew, as the backend's locks changed, and so
-  gets 7:7.1.6 with the fix of the critical CVE-2026-135736 (DSA-6684-1).
-  The other Debian packages of the api and CPU worker images stay as
-  their cached upgrade layer has them: a new `OS_UPGRADE_CACHE_BUST` in
-  `.env` renews it (docs/OPERATIONS.md, "Security updates on rebuild").
+- Every self-built image changes, and the update rebuilds them all: the api
+  and the CPU worker get the new backend locks, the GPU worker the new
+  versions in `pyproject.toml` (its `requirements-gpu.lock` is unchanged, so
+  it keeps urllib3 2.8.0, with two reachable high advisories, until that
+  lock is updated after a check on the GPU; see Security), the frontend is
+  built with Node.js 22.24.0 and the new npm lock, and the new base images
+  of `skriptor/frontend`, `skriptor/minio` (Alpine 3.25.1) and
+  `skriptor/backup` (the PostgreSQL rebuild of 2026-12-16) renew their
+  upgrade layers by themselves. `postgres` and `keycloak-db` are recreated
+  from the same PostgreSQL image. The CPU worker installs ffmpeg anew, as
+  the backend's locks changed, and so gets 7:7.1.6 with the fix of the
+  critical CVE-2026-135736 (DSA-6684-1). The other Debian packages of the
+  api and CPU worker images stay as their cached upgrade layer has them: a
+  new `OS_UPGRADE_CACHE_BUST` in `.env` renews it (docs/OPERATIONS.md,
+  "Security updates on rebuild").
 - On arm64 hosts the renewed Alpine layers still get busybox 1.38.0-r9
   (and, in `skriptor/backup`, krb5 1.22.4): Alpine has not updated its
   aarch64 package index for 3.25 since 2026-12-15 (as of 2026-12-19).
@@ -94,29 +96,29 @@ migrates its realm data on the first start (first bullet).
   with the metrics collected so far. Still open, as docs/SECURITY.md
   lists: the fixes of Go 1.26.12, which no 3.13 release is built with
   yet, and go-openapi/swag GHSA-hwp8-w8pv-xq8f.
-- Bundled Keycloak 26.8.2 → 26.8.3 (image `26.8.3-0`, profile
-  `keycloak`; 0.3.0 has `26.8.2-3`). 26.8.3 fixes 23 Keycloak
-  advisories, among them account takeover after a login through an IdP
-  (CVE-2026-127227, critical; the supplied realm has no IdP), memory
-  exhaustion without authentication through the PAR endpoint
-  (CVE-2026-112206; Caddy passes it on), an identity swap in the WebAuthn
-  passwordless login (CVE-2026-114461), impersonation of administrators
-  of other realms (CVE-2026-133431) and client registration with revoked
-  tokens (CVE-2026-133434). It updates Guava to 33.7.2-jre
-  (GHSA-xxph-c9ww-hj94), jackson-databind to 2.21.8 (CVE-2026-110879),
-  the PostgreSQL JDBC driver to 42.7.14 (CVE-2026-107314,
-  CVE-2026-107315), ASM to 9.11.1, Vert.x to 4.5.36 (CVE-2026-118489)
-  and the MariaDB driver to 3.5.11 (GHSA-fhx5-2xqw-2cgm,
-  GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8), which
-  Keycloak does not use here, as `keycloak-db` is PostgreSQL. The image
-  is built after the rebuilds 26.8.2-4 and 26.8.2-5, so it also has
-  their sqlite-libs 3.34.1-12.el9_9 (RHSA-2026:104830: CVE-2026-119373,
-  CVE-2026-119379, CVE-2026-119586) and glibc 2.34-290.el9_9.2
-  (RHSA-2026:110819: CVE-2026-136270). The first start migrates the
-  realm data: dump `keycloak-db` before the update (Upgrading from
-  0.3.0). Still open, as docs/SECURITY.md lists: RHEL 9 packages that
-  Red Hat has not fixed yet, among them pcre2 (three high findings), and
-  OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m).
+- Bundled Keycloak 26.8.2 → 26.8.3 (image `26.8.3-0`, profile `keycloak`;
+  0.3.0 has `26.8.2-3`). 26.8.3 fixes 23 Keycloak advisories, among them
+  account takeover after a login through an IdP (CVE-2026-127227, critical;
+  the supplied realm has no IdP), memory exhaustion without authentication
+  through the PAR endpoint (CVE-2026-112206; Caddy passes it on), an
+  identity swap in the WebAuthn passwordless login (CVE-2026-114461),
+  impersonation of administrators of other realms (CVE-2026-133431) and
+  client registration with revoked tokens (CVE-2026-133434). It updates
+  Guava to 33.7.2-jre (GHSA-xxph-c9ww-hj94), jackson-databind to 2.21.8
+  (CVE-2026-110879), the PostgreSQL JDBC driver to 42.7.14 (CVE-2026-107314,
+  CVE-2026-107315), ASM to 9.11.1 (CVE-2026-110257, CVE-2026-110258,
+  CVE-2026-110260, CVE-2026-110261, CVE-2026-110263), Vert.x to 4.5.36
+  (CVE-2026-118489) and the MariaDB driver to 3.5.11 (GHSA-fhx5-2xqw-2cgm,
+  GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8,
+  GHSA-wfxr-v78w-p49r), which Keycloak does not use here, as `keycloak-db`
+  is PostgreSQL. The image is built after the rebuilds 26.8.2-4 and
+  26.8.2-5, so it also has their sqlite-libs 3.34.1-12.el9_9
+  (RHSA-2026:104830: CVE-2026-119373, CVE-2026-119379, CVE-2026-119586) and
+  glibc 2.34-290.el9_9.2 (RHSA-2026:110819: CVE-2026-136270). The first
+  start migrates the realm data: dump `keycloak-db` before the update
+  (Upgrading from 0.3.0). Still open, as docs/SECURITY.md lists: RHEL 9
+  packages that Red Hat has not fixed yet, among them pcre2 (three high
+  findings), and OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m).
 - PostgreSQL image `postgres:17.12-alpine` (services `postgres` and
   `keycloak-db`, the backup image's base, the test container) →
   upstream's rebuild of 2026-12-16 (`sha256:af0fdbc8…`) on Alpine 3.25.1.
@@ -207,27 +209,26 @@ migrates its realm data on the first start (first bullet).
   removes jsdom's first; 31.3 supports XPath namespace resolvers and
   fixes XPath, DOM and iframe bugs (the tests use no XPath). The tests
   pass with the same coverage, and nothing of jsdom ships in `dist`.
-- Backend: urllib3 2.8.0 → 2.8.1, PyYAML 6.0.4 → 6.0.5, idna 3.21 →
-  3.22, pycryptodome 4.7.0 → 4.8.0 and opentelemetry-api 1.45.3 →
-  1.46.1, dependencies of minio, uvicorn, httpx and fastapi (both locks;
-  no other pin moves). urllib3, through which the api and the workers
-  read objects from MinIO, closes GHSA-3964-798m-7ccq (a negative chunk
-  size made it buffer a streamed response without limit) and
-  GHSA-8qhf-47q9-4g2j (a gzip response could repeat its data until
-  memory ran out), both high; only MinIO itself, or whoever can alter
-  the plain-HTTP traffic to it inside the Compose network, could send
-  such a response. Its two other advisories need a proxy
-  (GHSA-rhw4-jf8v-p749) or brotlicffi (GHSA-c576-wqhc-7pm8), neither of
-  which Skriptor uses. PyYAML closes CVE-2026-142207 (CPU exhaustion
+- Backend: urllib3 2.8.0 → 2.8.1, PyYAML 6.0.4 → 6.0.5, idna 3.21 → 3.22,
+  pycryptodome 4.7.0 → 4.8.0 and opentelemetry-api 1.45.3 → 1.46.1,
+  dependencies of minio, uvicorn, httpx and fastapi (both locks; no other
+  pin moves). urllib3, through which the api and the CPU worker read objects
+  from MinIO, closes GHSA-3964-798m-7ccq (a negative chunk size made it
+  buffer a streamed response without limit) and GHSA-8qhf-47q9-4g2j (a gzip
+  response could repeat its data until memory ran out), both high; only
+  MinIO itself, or whoever can alter the plain-HTTP traffic to it inside the
+  Compose network, could send such a response. Its two other advisories need
+  a proxy (GHSA-rhw4-jf8v-p749) or brotlicffi (GHSA-c576-wqhc-7pm8), neither
+  of which Skriptor uses. PyYAML closes CVE-2026-142207 (CPU exhaustion
   through long base-60 integers); only uvicorn imports it, to read a
-  `--log-config` file, which the image does not pass. idna now applies
-  the Bidi rule (RFC 5893) to every label of a domain name that has a
-  right-to-left label. pycryptodome is used only by minio's admin
-  client, which Skriptor does not use, and with opentelemetry-api 1.46
-  fastapi's built-in telemetry stays off, as no OpenTelemetry SDK is
-  installed. The GPU worker still installs urllib3 2.8.0, idna 3.21 and
-  opentelemetry-api 1.45.3 from `requirements-gpu.lock`, which changes
-  only after a check on the GPU.
+  `--log-config` file, which the image does not pass. idna now applies the
+  Bidi rule (RFC 5893) to every label of a domain name that has a
+  right-to-left label. pycryptodome is used only by minio's admin client,
+  which Skriptor does not use, and with opentelemetry-api 1.46 fastapi's
+  built-in telemetry stays off, as no OpenTelemetry SDK is installed. The
+  GPU worker still installs urllib3 2.8.0, idna 3.21 and opentelemetry-api
+  1.45.3 from `requirements-gpu.lock`, which changes only after a check on
+  the GPU.
 
 ### Added
 
@@ -322,17 +323,19 @@ migrates its realm data on the first start (first bullet).
   dictionaries has, and otherwise reads them as before: they give the
   same objects. @types/react only reformats its declarations. Neither
   closes an advisory, and nothing of either ships in `dist`.
-- CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The
-  release no longer ignores `download-from-astral-mirror: false` for the
-  version manifest (the CI does not set it) and knows the checksums of uv
-  0.13.10 to 0.13.12. It closes no advisory: its lock file and built
-  `dist/` code bundle the same npm packages as 10.4.0, among them undici
-  6.24.1 and 8.11.0 (GHSA-2m5v-pch6-74hx). The workflow still passes uv
-  0.13.10's checksum itself, so a uv version the action does not know yet
-  is never checked only against the manifest it downloads.
-  docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
-  every action the workflows pin is now at its latest release, so the
-  bundled advisories stay open until new releases fix them.
+- CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The release
+  no longer ignores `download-from-astral-mirror: false` for the version
+  manifest (the CI does not set it) and knows the checksums of uv 0.13.10 to
+  0.13.12. It closes no advisory: its lock file and built `dist/` code
+  bundle the same npm packages as 10.4.0, among them undici 6.24.1 and
+  8.11.0 (GHSA-2m5v-pch6-74hx). The workflow still passes uv 0.13.10's
+  checksum itself, so a uv version the action does not know yet is never
+  checked only against the manifest it downloads. docs/SECURITY.md,
+  "Dependencies in the GitHub Actions", names 10.4.2; every other action the
+  workflows pin is at its latest release; actions/upload-pages-artifact
+  v5.0.1 (2026-12-17, inside the 7-day cooldown) still bundles undici 6.23.0
+  through upload-artifact v7.0.1, so the bundled advisories stay open until
+  new releases fix them.
 - Backend: fastapi 0.165.1 → 0.168.1 (`backend/pyproject.toml`, both
   locks). 0.165.2 fixes logging with OpenTelemetry 1.46, which the locks
   now have (opentelemetry-api 1.46.1, see Security). The feature releases
@@ -429,18 +432,17 @@ migrates its realm data on the first start (first bullet).
   Docker secret, `create-admin` printing the password it generated, and the
   SHA-1 that the Pwned Passwords range API requires.
 - docs/SECURITY.md, "Dependencies in the GitHub Actions": the list is now
-  checked against each pinned action's built `dist/` code, not only its
-  lock file.
-  It adds the Pages actions (deploy-pages bundles two undici copies)
+  checked against each pinned action's built `dist/` code, not only its lock
+  file. It adds the Pages actions (deploy-pages bundles two undici copies)
   and the permissions of the Pages deploy job, keeps setup-node 7.2.0 (its
-  undici is fixed, but it still bundles fast-xml-parser, minimatch and
-  smol-toml with advisories), drops tar, which no action bundles, and names
-  the critical advisories, which affect two packages: handlebars 4.7.9 in
-  the Docker actions (which compile no template from outside the workflow
-  file) and form-data 4.0.0 in deploy-pages. It also says that the undici
-  advisory GHSA-2m5v-pch6-74hx only drops functions in `Agent`'s `tls`
-  option, such as a custom `checkServerIdentity`, and that no action passes
-  any.
+  undici 6.29.1 closes GHSA-2m5v-pch6-74hx, but it still bundles
+  fast-xml-parser, minimatch and smol-toml with advisories), drops tar,
+  which no action bundles, and names the critical advisories, which affect
+  two packages: handlebars 4.7.9 in the Docker actions (which compile no
+  template from outside the workflow file) and form-data 4.0.0 in
+  deploy-pages. It also says that the undici advisory GHSA-2m5v-pch6-74hx
+  only drops functions in `Agent`'s `tls` option, such as a custom
+  `checkServerIdentity`, and that no action passes any.
 - docs/SECURITY.md, "Known limitations" and its overview table, as of
   2026-12-19. The Debian item no longer lists the critical CVE-2026-135736
   in ffmpeg/libav* of the CPU worker, which Debian fixed on 2026-12-05
@@ -448,23 +450,30 @@ migrates its realm data on the first start (first bullet).
   installation gets it whenever the worker's ffmpeg layer is rebuilt (see
   Upgrading from 0.3.0). Other ffmpeg CVEs that Debian postpones for trixie
   stay open. Caddy now also lists the standard-library advisories that Go
-  1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's). Caddy
-  and Redis list the busybox fixes Alpine made on 2026-12-16 and
-  2026-12-17 (CVE-2026-38753, CVE-2026-38754, CVE-2025-60876,
-  CVE-2026-124747, CVE-2026-38755), PostgreSQL those of 2026-12-17 next
-  to CVE-2026-38753; none of the three images has them yet, and the two
-  in busybox `wget` cannot be reached, as only the healthchecks of Caddy
-  and MinIO call it, with a fixed loopback URL. `skriptor/frontend`,
-  `skriptor/minio` and `skriptor/backup` get these fixes with
-  `apk upgrade` when built on amd64; on arm64 only once Alpine updates
-  its aarch64 package index for 3.25, which has not changed since
-  2026-12-15. Keycloak no longer lists OpenJDK CVE-2026-91403 as open.
-  The item promised a rebuild with a patched Red Hat package, but Red Hat
-  marks java-21-openjdk in RHEL 9 "Will not fix": RHEL's OpenJDK takes
-  its trusted CAs from the system store, and the fix is ca-certificates
-  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which 26.8.3-0 has;
-  quay.io's scan of 26.8.2-4, which has the same ca-certificates, lists
-  no OpenJDK finding.
+  1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's). Caddy and
+  Redis list the busybox fixes Alpine made on 2026-12-16 and 2026-12-17
+  (CVE-2026-38753, CVE-2026-38754, CVE-2025-60876, CVE-2026-124747,
+  CVE-2026-38755), PostgreSQL those of 2026-12-17 next to CVE-2026-38753;
+  none of the three images has them yet, and the two in busybox `wget`
+  cannot be reached, as only the healthchecks of Caddy and MinIO call it,
+  with a fixed loopback URL. `skriptor/frontend`, `skriptor/minio` and
+  `skriptor/backup` get these fixes with `apk upgrade` when built on amd64;
+  on arm64 only once Alpine updates its aarch64 package index for 3.25,
+  which has not changed since 2026-12-15. Keycloak no longer lists OpenJDK
+  CVE-2026-91403 as open. The item promised a rebuild with a patched Red Hat
+  package, but Red Hat marks java-21-openjdk in RHEL 9 "Will not fix":
+  RHEL's OpenJDK takes its trusted CAs from the system store, and the fix is
+  ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which
+  26.8.3-0 has; quay.io's scan of 26.8.2-4, which has the same
+  ca-certificates, lists no OpenJDK finding. New are urllib3 2.8.0 in the
+  GPU worker (the reachable GHSA-3964-798m-7ccq and GHSA-8qhf-47q9-4g2j,
+  both high, and GHSA-rhw4-jf8v-p749, high, and GHSA-c576-wqhc-7pm8, medium,
+  which need a proxy or brotlicffi), which `requirements-gpu.lock` keeps
+  until a check on the GPU, and, in the GitHub Actions item, the undici
+  advisories in range of each bundled copy, counted per copy with the high
+  ones by ID; it named only GHSA-2m5v-pch6-74hx before. setup-node 7.2.0 is
+  affected too, by GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m and
+  GHSA-h5rf-4xrf-76mc of 2026-12-04.
 
 ## [0.3.0] — 2026-12-09
 
