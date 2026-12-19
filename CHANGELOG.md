@@ -33,13 +33,24 @@ migrates its realm data on the first start (first bullet).
 
   An `up` without `--build` keeps the old Keycloak image
   (docs/OPERATIONS.md, "Image pinning").
-- The new base images of `skriptor/frontend`, `skriptor/minio` and
-  `skriptor/backup` renew their upgrade layers by themselves. The CPU
-  worker installs ffmpeg anew, as the backend's locks changed, and so gets
-  7:7.1.6 with the fix of the critical CVE-2026-135736 (DSA-6684-1). The
-  other Debian packages of the api and CPU worker images stay as their
-  cached upgrade layer has them: a new `OS_UPGRADE_CACHE_BUST` in `.env`
-  renews it (docs/OPERATIONS.md, "Security updates on rebuild").
+- Every self-built image changes, and the update rebuilds them all: the
+  api and the CPU worker get the new backend locks, the GPU worker the
+  new versions in `pyproject.toml` (its `requirements-gpu.lock` is
+  unchanged), the frontend is built with Node.js 22.24.0 and the new npm
+  lock, and the new base images of `skriptor/frontend`, `skriptor/minio`
+  (Alpine 3.25.1) and `skriptor/backup` (the PostgreSQL rebuild of
+  2026-12-16) renew their upgrade layers by themselves. `postgres` and
+  `keycloak-db` are recreated from the same PostgreSQL image. The CPU
+  worker installs ffmpeg anew, as the backend's locks changed, and so
+  gets 7:7.1.6 with the fix of the critical CVE-2026-135736 (DSA-6684-1).
+  The other Debian packages of the api and CPU worker images stay as
+  their cached upgrade layer has them: a new `OS_UPGRADE_CACHE_BUST` in
+  `.env` renews it (docs/OPERATIONS.md, "Security updates on rebuild").
+- On arm64 hosts the renewed Alpine layers still get busybox 1.38.0-r9
+  (and, in `skriptor/backup`, krb5 1.22.4): Alpine has not updated its
+  aarch64 package index for 3.25 since 2026-12-15 (as of 2026-12-19).
+  Once it has, a new `OS_UPGRADE_CACHE_BUST` brings in the fixes
+  (docs/SECURITY.md, "Backup image").
 - With the `backup` profile, switch `BACKUP_AGE_RECIPIENTS` to a
   post-quantum key: the backup image's age 1.4.0 warns about classic
   X25519 keys (see Security, PostgreSQL image; docs/OPERATIONS.md,
@@ -58,11 +69,15 @@ migrates its realm data on the first start (first bullet).
   undici 6.29.1 closes GHSA-2m5v-pch6-74hx (a custom `checkServerIdentity`
   in `Agent`'s `tls` option was dropped; setup-node passes none); the
   release also fixes resolving Node versions and GitHub API rate limits.
-- CI job `sast`: Semgrep 1.187.0 → 1.188.0, which brings OpenTelemetry
+- CI job `sast`: Semgrep 1.187.0 → 1.189.0. 1.188.0 brings OpenTelemetry
   1.37.0 → 1.45.3 (GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg: ReDoS in the
   trace-context header parsers; Semgrep parses only a `traceparent` it
   builds itself when tracing is on, which the CI does not use) and no
-  longer needs ruamel.yaml.clib. Semgrep still pins mcp 1.29.0 and
+  longer needs ruamel.yaml.clib. 1.189.0's Python parser reads template
+  strings (PEP 750) and `except` lists without parentheses (PEP 758); its
+  other changes concern C#, Python 3.15, `semgrep test` and Supply Chain
+  scans, none of which the job uses, and it moves pywin32 311 → 312,
+  which is installed on Windows only. Semgrep still pins mcp 1.29.0 and
   wcmatch 8.x; the reasons for those alerts stay in the security notes.
 - Prometheus 3.13.5 → 3.13.7 (LTS line, profile `observability`). It
   fixes Go `net/http` (GO-2026-6859), golang.org/x/net (GO-2026-6860,
@@ -147,20 +162,18 @@ migrates its realm data on the first start (first bullet).
   lock's hash, and the Vite build); the image keeps just the built
   files on Alpine, so running installations are not affected. npm stays
   10.9.9.
-- Backend: fastapi 0.165.1 → 0.165.2 and SQLAlchemy 2.1.9 → 2.1.10
-  (`backend/pyproject.toml`, both locks; no other pin moves). SQLAlchemy
-  now refuses identifiers and inline literal values that contain one of
-  its internal placeholder tokens (such as `__[POSTCOMPILE_name]`): it
-  used to replace that text when executing the statement, so where such
-  a name or value came from untrusted input, SQL could be injected.
-  Skriptor passes values as bound parameters, which this never affected,
-  and builds no SQL identifier from user input. SQLAlchemy also fixes ORM
-  bugs, among them how bulk UPDATE and DELETE keep the objects loaded in
-  the session in step with the database; fastapi fixes logging with
-  OpenTelemetry 1.46 (the lock has 1.45.3). No migration and no
-  configuration change. The GPU worker installs both versions from
-  `pyproject.toml` on its next build; `requirements-gpu.lock` pins
-  neither.
+- Backend: SQLAlchemy 2.1.9 → 2.1.10 (`backend/pyproject.toml`, both
+  locks). SQLAlchemy now refuses identifiers and inline literal values
+  that contain one of its internal placeholder tokens (such as
+  `__[POSTCOMPILE_name]`): it used to replace that text when executing
+  the statement, so where such a name or value came from untrusted input,
+  SQL could be injected. Skriptor passes values as bound parameters,
+  which this never affected, and builds no SQL identifier from user
+  input. SQLAlchemy also fixes ORM bugs, among them how bulk UPDATE and
+  DELETE keep the objects loaded in the session in step with the
+  database. No migration and no configuration change. The GPU worker
+  installs it from `pyproject.toml` on its next build;
+  `requirements-gpu.lock` does not pin it.
 - CI job `images`: the BuildKit daemon that builds the images,
   `moby/buildkit` v0.35.1 → v0.35.2 (pinned by digest,
   `sha256:806a47f6…`). It closes GHSA-43mw-2ggh-m759 and
@@ -175,7 +188,7 @@ migrates its realm data on the first start (first bullet).
   Git sources, in a daemon that lives only as long as the job, and
   pushes no image. The pin applies to the CI only: an installation
   builds with the BuildKit of its own Docker Engine.
-- Frontend dev dependency jsdom 31.0.1 → 31.2.0, the browser environment
+- Frontend dev dependency jsdom 31.0.1 → 31.3.0, the browser environment
   of the unit tests. It requires undici 8.14.1 instead of 8.13.1, which
   closes thirteen advisories that undici published on 2026-12-04, seven
   of them high (among them GHSA-fgj4-8x8v-fqhm: after a cross-origin
@@ -184,10 +197,16 @@ migrates its realm data on the first start (first bullet).
   agents, its `stream()` API and its HTTP/2 client. The tests reach no
   server: they replace `fetch` and `XMLHttpRequest`. The advisories are
   not yet in GitHub's advisory database, so neither Dependabot nor the
-  CI's `npm audit` reports them yet. Also moved: whatwg-url 17.3.1,
-  jsdom's lru-cache 11.6.0, bcp-47 3.0.1 and bcp-47-match 3.0.0. jsdom
-  31.1 adds `matchMedia()`, so the theme test for browsers without it
-  now removes jsdom's first. Nothing of jsdom ships in `dist`.
+  CI's `npm audit` reports them yet. It also requires tough-cookie
+  6.1.1, which applies the rules of `__Host-` and `__Secure-` cookies
+  whatever the case of the prefix and no longer overflows the stack on a
+  large serialized cookie jar (the tests replace `document.cookie`).
+  Also moved: whatwg-url 17.3.2, jsdom's lru-cache 11.6.0, bcp-47 3.0.1,
+  bcp-47-match 3.0.0 and the new character-entities 2.0.2. jsdom 31.1
+  adds `matchMedia()`, so the theme test for browsers without it now
+  removes jsdom's first; 31.3 supports XPath namespace resolvers and
+  fixes XPath, DOM and iframe bugs (the tests use no XPath). The tests
+  pass with the same coverage, and nothing of jsdom ships in `dist`.
 - Backend: urllib3 2.8.0 → 2.8.1, PyYAML 6.0.4 → 6.0.5, idna 3.21 →
   3.22, pycryptodome 4.7.0 → 4.8.0 and opentelemetry-api 1.45.3 →
   1.46.1, dependencies of minio, uvicorn, httpx and fastapi (both locks;
@@ -294,12 +313,15 @@ migrates its realm data on the first start (first bullet).
 
 ### Changed
 
-- Frontend dev dependency js-yaml 5.5.0 → 5.5.1, with which
-  `vite.config.ts` loads the i18n dictionaries at build time. The release
-  fixes bugs in dumping YAML, which Skriptor does not use, and the loader
-  now rejects content after a document end marker (`...`) on the same
-  line, which none of the dictionaries has. It closes no advisory; nothing
-  of js-yaml ships in `dist`.
+- Frontend dev dependencies js-yaml 5.5.0 → 5.6.0, with which
+  `vite.config.ts` loads the i18n dictionaries at build time, and
+  @types/react 18.3.32 → 18.3.33. js-yaml fixes bugs in dumping YAML,
+  which Skriptor does not use, and now also quotes strings that look like
+  numbers where the number would overflow. Its loader now rejects content
+  after a document end marker (`...`) on the same line, which none of the
+  dictionaries has, and otherwise reads them as before: they give the
+  same objects. @types/react only reformats its declarations. Neither
+  closes an advisory, and nothing of either ships in `dist`.
 - CI: astral-sh/setup-uv 10.4.0 → 10.4.2 (pinned by commit SHA). The
   release no longer ignores `download-from-astral-mirror: false` for the
   version manifest (the CI does not set it) and knows the checksums of uv
@@ -311,82 +333,55 @@ migrates its realm data on the first start (first bullet).
   docs/SECURITY.md, "Dependencies in the GitHub Actions", names 10.4.2;
   every action the workflows pin is now at its latest release, so the
   bundled advisories stay open until new releases fix them.
-- Backend: fastapi 0.165.2 → 0.168.0 (`backend/pyproject.toml`, both
-  locks; no other pin moves). The three feature releases add lifespan
-  dependencies (`Depends(scope="lifespan")`, set up once at startup),
-  `Annotated` types in `dependencies=` lists and dependencies written
-  with `@contextmanager` or `@asynccontextmanager`. Skriptor uses none of
+- Backend: fastapi 0.165.1 → 0.168.1 (`backend/pyproject.toml`, both
+  locks). 0.165.2 fixes logging with OpenTelemetry 1.46, which the locks
+  now have (opentelemetry-api 1.46.1, see Security). The feature releases
+  0.166.0 to 0.168.0 add lifespan dependencies
+  (`Depends(scope="lifespan")`, set up once at startup), `Annotated`
+  types in `dependencies=` lists and dependencies written with
+  `@contextmanager` or `@asynccontextmanager`. Skriptor uses none of
   them. At startup the app now looks through its routes' dependencies for
   lifespan dependencies; it finds none and calls no dependency there, so
-  requests are handled as before. It closes no advisory. No migration and
-  no configuration change; the GPU worker installs the new version from
+  requests are handled as before. 0.168.1 changes only the
+  documentation. It closes no advisory. No migration and no
+  configuration change; the GPU worker installs the new version from
   `pyproject.toml` on its next build.
-- Backend: uvicorn 0.55.0 → 0.56.0, psycopg 3.3.9 → 3.3.10, pyotp
-  2.12.4 → 2.12.5 and, for development, ruff 0.17.6 → 0.17.7
-  (`backend/pyproject.toml`, both locks; no other pin moves). pyotp now
-  writes a `/` in the label of a new 2FA enrolment's `otpauth://` link
-  (in the brand name or the e-mail address) as `%2F`, as it already did
-  for `@`, `:` and other reserved characters; enrolled secrets keep
-  working. psycopg fixes, among others, prepared statements left on the
-  server after an empty or failing query and wrong values sent for
-  out-of-range numbers in binary format (now an error). uvicorn adds the
-  opt-in `--limit-connection-max-age`, which the image does not set; its
-  other fixes concern HTTP/2, `--uds` and the h11 protocol, none of which
-  the api uses. None of them closes an advisory. No migration and no
-  configuration change; the GPU worker installs the new versions from
-  `pyproject.toml` on its next build.
-- CI job `sast`: Semgrep 1.188.0 → 1.189.0. Its Python parser now reads
-  template strings (PEP 750) and `except` lists without parentheses
-  (PEP 758); its other changes concern C#, Python 3.15, `semgrep test`
-  and Supply Chain scans, none of which the job uses. The re-lock moves
-  only pywin32 311 → 312, which is installed on Windows only. It closes
-  no advisory: Semgrep still pins mcp 1.29.0 and wcmatch 8.x, so those
-  alerts stay open for the reasons in docs/SECURITY.md.
-- Frontend dev dependency js-yaml 5.5.1 → 5.6.0. The release changes only
-  how YAML is written: strings that look like numbers are now quoted even
-  where the number would overflow. Skriptor only reads YAML, and reading
-  is unchanged: the i18n dictionaries that `vite.config.ts` loads at
-  build time give the same objects, and `dist` is the same byte for byte.
-  It closes no advisory.
-- Backend: fastapi 0.168.0 → 0.168.1, uvicorn 0.56.0 → 0.58.0, redis-py
-  8.2.0 → 8.2.1 and prometheus-client 0.26.0 → 0.27.0
-  (`backend/pyproject.toml`, both locks; no other pin moves). fastapi
-  changes only its documentation. uvicorn adds the opt-in
-  `--timeout-lame-duck`, which the image does not set, and now prefers
-  the zttp and zuvloop packages where they are installed; the images
-  install neither, so the api keeps httptools and uvloop. redis-py fixes
-  bugs, most of them in cluster, Sentinel and re-authentication code,
-  which Skriptor does not use. prometheus-client now refuses, among
-  others, duplicate label names and histogram buckets that do not
-  strictly increase when a metric is created; Skriptor's metrics have
-  neither, and `/api/metrics` returns the same series. None of them
-  closes an advisory. No migration and no configuration change; the GPU
-  worker installs the new versions from `pyproject.toml` on its next
-  build.
+- Backend: uvicorn 0.55.0 → 0.58.0, psycopg 3.3.9 → 3.3.10, redis-py
+  8.2.0 → 8.2.1, prometheus-client 0.26.0 → 0.27.0, pyotp 2.12.4 →
+  2.12.5 and, for development, ruff 0.17.6 → 0.17.7
+  (`backend/pyproject.toml`, both locks). uvicorn adds the opt-in
+  `--limit-connection-max-age` and `--timeout-lame-duck`, which the image
+  does not set, and now prefers the zttp and zuvloop packages where they
+  are installed; the images install neither, so the api keeps httptools
+  and uvloop. Its other fixes concern HTTP/2, `--uds` and the h11
+  protocol, none of which the api uses. psycopg fixes, among others,
+  prepared statements left on the server after an empty or failing query
+  and wrong values sent for out-of-range numbers in binary format (now an
+  error). redis-py fixes bugs, most of them in cluster, Sentinel and
+  re-authentication code, which Skriptor does not use. prometheus-client
+  now refuses, among others, duplicate label names and histogram buckets
+  that do not strictly increase when a metric is created; Skriptor's
+  metrics have neither, and `/api/metrics` returns the same series. pyotp
+  now writes a `/` in the label of a new 2FA enrolment's `otpauth://`
+  link (in the brand name or the e-mail address) as `%2F`, as it already
+  did for `@`, `:` and other reserved characters; enrolled secrets keep
+  working. None of them closes an advisory. No migration and no
+  configuration change; the GPU worker installs the new runtime versions
+  from `pyproject.toml` on its next build.
 - CI tools in `ci/`: re-locked with `make lock-ci UV_ARGS=--upgrade`,
-  which takes only releases at least 7 days old. Bandit, Semgrep, zizmor
-  and pip-audit keep their versions; only their dependencies move. Job
-  `sast`: cryptography 50.0.2 → 51.0.1, protobuf 6.33.6 → 7.37.0, wrapt
-  1.17.3 → 2.5.2, pydantic-settings 2.16.3 → 2.16.4, uvicorn 0.55.0 →
-  0.56.0 and idna 3.20 → 3.22. Job `audit`: filelock 4.3.2 → 4.5.2, pip
-  26.3 → 26.3.1, platformdirs 4.14.9 → 4.14.10 and idna 3.20 → 3.22. The
-  three major versions are within the ranges that pyjwt and OpenTelemetry
-  declare, and `semgrep scan` loads all three at startup (its command
-  line imports its MCP and OpenTelemetry modules, but starts no MCP
-  server and does not trace); the jobs `sast` and `audit` pass with them
-  and still find nothing. None of the moves closes an advisory: Semgrep
-  still pins mcp 1.29.0 and wcmatch 8.x (docs/SECURITY.md).
-- Frontend dev dependencies jsdom 31.2.0 → 31.3.0, the browser
-  environment of the unit tests, and @types/react 18.3.32 → 18.3.33.
-  jsdom supports XPath namespace resolvers and fixes XPath, DOM and
-  iframe bugs; it now requires tough-cookie 6.1.1, which applies the
-  rules of `__Host-` and `__Secure-` cookies whatever the case of the
-  prefix and no longer overflows the stack on a large serialized cookie
-  jar, whatwg-url 17.3.2 and the new character-entities 2.0.2.
-  @types/react only reformats its declarations. The tests replace
-  `document.cookie` and use no XPath; they pass unchanged, with the same
-  coverage. None of them closes an advisory, and nothing of either
-  package ships in `dist`.
+  which takes only releases at least 7 days old. Bandit, zizmor and
+  pip-audit keep their versions and Semgrep stays at 1.189.0 (see
+  Security); only their dependencies move. Job `sast`: cryptography
+  50.0.2 → 51.0.1, protobuf 6.33.6 → 7.37.0, wrapt 1.17.3 → 2.5.2,
+  pydantic-settings 2.16.3 → 2.16.4, uvicorn 0.55.0 → 0.56.0 and idna
+  3.20 → 3.22. Job `audit`: filelock 4.3.2 → 4.5.2, pip 26.3 → 26.3.1,
+  platformdirs 4.14.9 → 4.14.10 and idna 3.20 → 3.22. The three major
+  versions are within the ranges that pyjwt and OpenTelemetry declare,
+  and `semgrep scan` loads all three at startup (its command line imports
+  its MCP and OpenTelemetry modules, but starts no MCP server and does
+  not trace); the jobs `sast` and `audit` pass with them and still find
+  nothing. None of the moves closes an advisory: Semgrep still pins mcp
+  1.29.0 and wcmatch 8.x (docs/SECURITY.md).
 - Frontend: the indirect dev dependencies re-locked with `npm update`,
   within the ranges the lock already allowed and with releases at least
   seven days old; no direct dependency and no runtime package moves.
@@ -447,29 +442,29 @@ migrates its realm data on the first start (first bullet).
   option, such as a custom `checkServerIdentity`, and that no action passes
   any.
 - docs/SECURITY.md, "Known limitations" and its overview table, as of
-  2026-12-16. The Debian item no longer lists the critical CVE-2026-135736
+  2026-12-19. The Debian item no longer lists the critical CVE-2026-135736
   in ffmpeg/libav* of the CPU worker, which Debian fixed on 2026-12-05
   (DSA-6684-1, 7:7.1.6-0+deb13u1): the CI's builds have the fix, and an
   installation gets it whenever the worker's ffmpeg layer is rebuilt (see
   Upgrading from 0.3.0). Other ffmpeg CVEs that Debian postpones for trixie
   stay open. Caddy now also lists the standard-library advisories that Go
-  1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's), and Caddy
-  and Redis the busybox fixes Alpine made on 2026-12-16 (CVE-2026-38753,
-  CVE-2026-38754), which neither image has yet.
-- docs/SECURITY.md, "Known limitations" and its overview table, as of
-  2026-12-19. Keycloak no longer lists OpenJDK CVE-2026-91403 as open.
+  1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's). Caddy
+  and Redis list the busybox fixes Alpine made on 2026-12-16 and
+  2026-12-17 (CVE-2026-38753, CVE-2026-38754, CVE-2025-60876,
+  CVE-2026-124747, CVE-2026-38755), PostgreSQL those of 2026-12-17 next
+  to CVE-2026-38753; none of the three images has them yet, and the two
+  in busybox `wget` cannot be reached, as only the healthchecks of Caddy
+  and MinIO call it, with a fixed loopback URL. `skriptor/frontend`,
+  `skriptor/minio` and `skriptor/backup` get these fixes with
+  `apk upgrade` when built on amd64; on arm64 only once Alpine updates
+  its aarch64 package index for 3.25, which has not changed since
+  2026-12-15. Keycloak no longer lists OpenJDK CVE-2026-91403 as open.
   The item promised a rebuild with a patched Red Hat package, but Red Hat
   marks java-21-openjdk in RHEL 9 "Will not fix": RHEL's OpenJDK takes
   its trusted CAs from the system store, and the fix is ca-certificates
-  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which 26.8.2-4 and
-  26.8.3-0 already have; quay.io's scan of 26.8.2-4 lists no OpenJDK
-  finding.
-  Caddy, Redis and PostgreSQL now also list the busybox fixes Alpine made
-  on 2026-12-17 (CVE-2025-60876, CVE-2026-124747, CVE-2026-38755), which
-  none of the three images has yet. `skriptor/frontend`, `skriptor/minio`
-  and `skriptor/backup` get them with `apk upgrade` when built on amd64;
-  on arm64 only once Alpine updates its aarch64 package index for 3.25,
-  which has not changed since 2026-12-15.
+  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which 26.8.3-0 has;
+  quay.io's scan of 26.8.2-4, which has the same ca-certificates, lists
+  no OpenJDK finding.
 
 ## [0.3.0] — 2026-12-09
 
