@@ -141,6 +141,27 @@ is not migrated, and going back to the previous images needs no restore.
   jsdom's lru-cache 11.6.0, bcp-47 3.0.1 and bcp-47-match 3.0.0. jsdom
   31.1 adds `matchMedia()`, so the theme test for browsers without it
   now removes jsdom's first. Nothing of jsdom ships in `dist`.
+- Backend: urllib3 2.8.0 → 2.8.1, PyYAML 6.0.4 → 6.0.5, idna 3.21 →
+  3.22, pycryptodome 4.7.0 → 4.8.0 and opentelemetry-api 1.45.3 →
+  1.46.1, dependencies of minio, uvicorn, httpx and fastapi (both locks;
+  no other pin moves). urllib3, through which the api and the workers
+  read objects from MinIO, closes GHSA-3964-798m-7ccq (a negative chunk
+  size made it buffer a streamed response without limit) and
+  GHSA-8qhf-47q9-4g2j (a gzip response could repeat its data until
+  memory ran out), both high; only MinIO itself, or whoever can alter
+  the plain-HTTP traffic to it inside the Compose network, could send
+  such a response. Its two other advisories need a proxy
+  (GHSA-rhw4-jf8v-p749) or brotlicffi (GHSA-c576-wqhc-7pm8), neither of
+  which Skriptor uses. PyYAML closes CVE-2026-142207 (CPU exhaustion
+  through long base-60 integers); only uvicorn imports it, to read a
+  `--log-config` file, which the image does not pass. idna now applies
+  the Bidi rule (RFC 5893) to every label of a domain name that has a
+  right-to-left label. pycryptodome is used only by minio's admin
+  client, which Skriptor does not use, and with opentelemetry-api 1.46
+  fastapi's built-in telemetry stays off, as no OpenTelemetry SDK is
+  installed. The GPU worker still installs urllib3 2.8.0, idna 3.21 and
+  opentelemetry-api 1.45.3 from `requirements-gpu.lock`, which changes
+  only after a check on the GPU.
 
 ### Added
 
