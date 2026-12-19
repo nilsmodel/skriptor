@@ -876,7 +876,7 @@ dans le code Python. Trois ont été écartés :
   que se ferme la vulnérabilité critique CVE-2026-135736 dans ffmpeg/libav* 7:7.1.5-0+deb13u1 : DSA-6684-1
   (2026-12-05) l’a corrigée dans 7:7.1.6-0+deb13u1.
 - **Dépendances des outils SAST** (`ci/requirements-sast.txt`, uniquement dans le job CI `sast`) :
-  Semgrep 1.188.0 épingle `mcp==1.29.0` et `wcmatch~=8.3`, et des
+  Semgrep 1.189.0 épingle `mcp==1.29.0` et `wcmatch~=8.3`, et des
   avis de sécurité existent pour les deux. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
   GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv) : vulnérabilités dans le client OAuth, dans la
   vérification des jetons bearer, dans les transports HTTP et dans les sessions du serveur MCP ; `semgrep scan` ne lance
@@ -935,7 +935,7 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
 | Paquets npm dans les GitHub Actions | GHSA-2m5v-pch6-74hx (undici dans toutes les actions JavaScript sauf setup-node 7.2.0) ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
-| Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.188.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |
+| Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |
 
 ## Revues adverses et risques résiduels
 

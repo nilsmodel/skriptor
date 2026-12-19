@@ -790,7 +790,7 @@ code. Three were dismissed:
   CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 closes: DSA-6684-1 (2026-12-05) fixed it in
   7:7.1.6-0+deb13u1.
 - **Dependencies of the SAST tools** (`ci/requirements-sast.txt`, only in the CI job `sast`):
-  Semgrep 1.188.0 pins `mcp==1.29.0` and `wcmatch~=8.3`, and there are
+  Semgrep 1.189.0 pins `mcp==1.29.0` and `wcmatch~=8.3`, and there are
   advisories for both. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
   GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv): vulnerabilities in the OAuth client, in the
   bearer check, the HTTP transports and the sessions of the MCP server; `semgrep scan` starts
@@ -845,7 +845,7 @@ GitHub alerts are closed with the reason from this table.
 | Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
 | whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |
 | npm packages in the GitHub Actions | GHSA-2m5v-pch6-74hx (undici in every JavaScript action except setup-node 7.2.0); critical: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); further advisories, including fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash and uuid | no newer action releases with fixes; no action passes a custom `checkServerIdentity`; handlebars compiles only template strings from the workflow file | new action releases |
-| Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.188.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |
+| Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |
 
 ## Adversarial reviews & residual risks
 

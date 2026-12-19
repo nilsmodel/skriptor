@@ -239,6 +239,13 @@ is not migrated, and going back to the previous images needs no restore.
   the api uses. None of them closes an advisory. No migration and no
   configuration change; the GPU worker installs the new versions from
   `pyproject.toml` on its next build.
+- CI job `sast`: Semgrep 1.188.0 → 1.189.0. Its Python parser now reads
+  template strings (PEP 750) and `except` lists without parentheses
+  (PEP 758); its other changes concern C#, Python 3.15, `semgrep test`
+  and Supply Chain scans, none of which the job uses. The re-lock moves
+  only pywin32 311 → 312, which is installed on Windows only. It closes
+  no advisory: Semgrep still pins mcp 1.29.0 and wcmatch 8.x, so those
+  alerts stay open for the reasons in docs/SECURITY.md.
 
 ### Fixed
 
