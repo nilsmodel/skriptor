@@ -316,6 +316,19 @@ is not migrated, and going back to the previous images needs no restore.
   closes an advisory. No migration and no configuration change; the GPU
   worker installs the new versions from `pyproject.toml` on its next
   build.
+- CI tools in `ci/`: re-locked with `make lock-ci UV_ARGS=--upgrade`,
+  which takes only releases at least 7 days old. Bandit, Semgrep, zizmor
+  and pip-audit keep their versions; only their dependencies move. Job
+  `sast`: cryptography 50.0.2 → 51.0.1, protobuf 6.33.6 → 7.37.0, wrapt
+  1.17.3 → 2.5.2, pydantic-settings 2.16.3 → 2.16.4, uvicorn 0.55.0 →
+  0.56.0 and idna 3.20 → 3.22. Job `audit`: filelock 4.3.2 → 4.5.2, pip
+  26.3 → 26.3.1, platformdirs 4.14.9 → 4.14.10 and idna 3.20 → 3.22. The
+  three major versions are within the ranges that pyjwt and OpenTelemetry
+  declare, and `semgrep scan` loads all three at startup (its command
+  line imports its MCP and OpenTelemetry modules, but starts no MCP
+  server and does not trace); the jobs `sast` and `audit` pass with them
+  and still find nothing. None of the moves closes an advisory: Semgrep
+  still pins mcp 1.29.0 and wcmatch 8.x (docs/SECURITY.md).
 
 ### Fixed
 
