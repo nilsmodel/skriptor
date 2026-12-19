@@ -75,20 +75,22 @@ is not migrated, and going back to the previous images needs no restore.
   but is still in the cooling-off period).
 - PostgreSQL image `postgres:17.12-alpine` (services `postgres` and
   `keycloak-db`, the backup image's base, the test container) →
-  upstream's rebuild of 2026-12-08 (`sha256:cc4e2396…`) on Alpine 3.25.0.
+  upstream's rebuild of 2026-12-16 (`sha256:af0fdbc8…`) on Alpine 3.25.1.
   It brings the OpenSSL fixes up to 3.5.10 (among them CVE-2026-107494
-  and CVE-2026-124709), busybox CVE-2026-140044 and the libxml2 fixes up
-  to 2.13.9-r5. PostgreSQL stays 17.12, so the data needs no migration:
+  and CVE-2026-124709), busybox CVE-2026-140044, the libxml2 fixes up
+  to 2.13.9-r5 and krb5 1.22.4 (CVE-2026-131917, CVE-2026-131918,
+  CVE-2026-137717, CVE-2026-138338, CVE-2026-144713, CVE-2026-144714,
+  CVE-2026-144716). PostgreSQL stays 17.12, so the data needs no migration:
   the usual update (docs/OPERATIONS.md, "Updates & rollback") recreates
   the containers on their volumes and rebuilds the backup image. That
   image now installs age 1.4.0 from Alpine 3.25 instead of 1.3.2: it
   warns in the log about every file encrypted to a classic X25519 key,
   later versions will refuse such keys, and `age-keygen` creates
   post-quantum keys (docs/OPERATIONS.md, "Backups"). Still open, as
-  docs/SECURITY.md lists: krb5 1.22.4 (upstream's rebuild of 2026-12-16
-  is still in the cooling-off period), busybox CVE-2026-38753,
-  CVE-2025-60876, CVE-2026-124747 and CVE-2026-38755, and gosu's
-  Go 1.24.6.
+  docs/SECURITY.md lists: busybox CVE-2026-38753, CVE-2025-60876,
+  CVE-2026-124747 and CVE-2026-38755, krb5 CVE-2026-155441 (kadmind,
+  which the image does not run; fixed in krb5 1.22.5 of 2026-12-19) and
+  gosu's Go 1.24.6.
 - `skriptor/frontend` and `skriptor/minio`: base image Alpine 3.24.4 →
   3.25.0 (`sha256:69447917…`, published 2026-12-04). `skriptor/minio`
   installs the same MinIO server (RELEASE.2025-10-15T17-29-55Z) and client

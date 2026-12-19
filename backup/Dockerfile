@@ -2,7 +2,7 @@
 # the PostgreSQL image the stack runs, plus age (encryption) and the MinIO client
 # (mcli) from Alpine. Keep FROM identical to the postgres/keycloak-db pins in
 # docker-compose.yml: pg_dump must not be older than the server it dumps.
-FROM postgres:17.12-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+FROM postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
 
 # Alpine security updates the upstream image has not been rebuilt with yet, then the
 # two tools. gosu only serves the postgres entrypoint, which this image never runs
