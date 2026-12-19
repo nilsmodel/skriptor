@@ -72,7 +72,7 @@ is not migrated, and going back to the previous images needs no restore.
   `docker compose up -d --build keycloak`
   (docs/OPERATIONS.md, "Image pinning"). Still open, as docs/SECURITY.md
   lists: Guava GHSA-xxph-c9ww-hj94 (Keycloak 26.8.3 brings Guava 33.7.2,
-  but is still in the cooling-off period) and OpenJDK CVE-2026-91403.
+  but is still in the cooling-off period).
 - PostgreSQL image `postgres:17.12-alpine` (services `postgres` and
   `keycloak-db`, the backup image's base, the test container) →
   upstream's rebuild of 2026-12-08 (`sha256:cc4e2396…`) on Alpine 3.25.0.
@@ -86,7 +86,8 @@ is not migrated, and going back to the previous images needs no restore.
   later versions will refuse such keys, and `age-keygen` creates
   post-quantum keys (docs/OPERATIONS.md, "Backups"). Still open, as
   docs/SECURITY.md lists: krb5 1.22.4 (upstream's rebuild of 2026-12-16
-  is still in the cooling-off period), busybox CVE-2026-38753 and gosu's
+  is still in the cooling-off period), busybox CVE-2026-38753,
+  CVE-2025-60876, CVE-2026-124747 and CVE-2026-38755, and gosu's
   Go 1.24.6.
 - `skriptor/frontend` and `skriptor/minio`: base image Alpine 3.24.4 →
   3.25.0 (`sha256:69447917…`, published 2026-12-04). `skriptor/minio`
@@ -338,6 +339,19 @@ is not migrated, and going back to the previous images needs no restore.
   1.27.5 fixes (its binary is built with Go 1.27.3, like MinIO's), and Caddy
   and Redis the busybox fixes Alpine made on 2026-12-16 (CVE-2026-38753,
   CVE-2026-38754), which neither image has yet.
+- docs/SECURITY.md, "Known limitations" and its overview table, as of
+  2026-12-19. Keycloak no longer lists OpenJDK CVE-2026-91403 as open.
+  The item promised a rebuild with a patched Red Hat package, but Red Hat
+  marks java-21-openjdk in RHEL 9 "Will not fix": RHEL's OpenJDK takes
+  its trusted CAs from the system store, and the fix is ca-certificates
+  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which the pinned
+  26.8.2-4 already has; quay.io's scan of it lists no OpenJDK finding.
+  Caddy, Redis and PostgreSQL now also list the busybox fixes Alpine made
+  on 2026-12-17 (CVE-2025-60876, CVE-2026-124747, CVE-2026-38755), which
+  none of the three images has yet. `skriptor/frontend`, `skriptor/minio`
+  and `skriptor/backup` get them with `apk upgrade` when built on amd64;
+  on arm64 only once Alpine updates its aarch64 package index for 3.25,
+  which has not changed since 2026-12-15.
 
 ## [0.3.0] — 2026-12-09
 
