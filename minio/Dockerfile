@@ -4,7 +4,7 @@
 # (minio/minio, minio/mc) can no longer be pulled (docs/SECURITY.md, "MinIO without
 # upstream"). Alpine calls the client mcli; the mc link keeps minio-init and the
 # commands in docs/OPERATIONS.md as they were.
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # Alpine security updates the base image has not been rebuilt with yet, then MinIO.
 # A new value of OS_UPGRADE_CACHE_BUST runs this layer again instead of reusing a

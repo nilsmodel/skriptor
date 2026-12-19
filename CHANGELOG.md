@@ -92,7 +92,7 @@ is not migrated, and going back to the previous images needs no restore.
   which the image does not run; fixed in krb5 1.22.5 of 2026-12-19) and
   gosu's Go 1.24.6.
 - `skriptor/frontend` and `skriptor/minio`: base image Alpine 3.24.4 →
-  3.25.0 (`sha256:69447917…`, published 2026-12-04). `skriptor/minio`
+  3.25.1 (`sha256:deacde40…`, published 2026-12-16). `skriptor/minio`
   installs the same MinIO server (RELEASE.2025-10-15T17-29-55Z) and client
   from Alpine 3.25, built with Go 1.27.3 instead of 1.26.9, which closes
   GO-2026-6809 (crypto/x509 now distrusts compromised intermediate

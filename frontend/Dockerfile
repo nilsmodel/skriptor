@@ -16,7 +16,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # Alpine security updates the upstream image has not been rebuilt with yet; the
 # digest pins the base, this layer only upgrades installed packages. A new value
 # of OS_UPGRADE_CACHE_BUST runs it again instead of reusing a cached layer (CI:
