@@ -260,6 +260,12 @@ is not migrated, and going back to the previous images needs no restore.
   only pywin32 311 → 312, which is installed on Windows only. It closes
   no advisory: Semgrep still pins mcp 1.29.0 and wcmatch 8.x, so those
   alerts stay open for the reasons in docs/SECURITY.md.
+- Frontend dev dependency js-yaml 5.5.1 → 5.6.0. The release changes only
+  how YAML is written: strings that look like numbers are now quoted even
+  where the number would overflow. Skriptor only reads YAML, and reading
+  is unchanged: the i18n dictionaries that `vite.config.ts` loads at
+  build time give the same objects, and `dist` is the same byte for byte.
+  It closes no advisory.
 
 ### Fixed
 
