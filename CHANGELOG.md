@@ -127,6 +127,19 @@ is not migrated, and going back to the previous images needs no restore.
   Git sources, in a daemon that lives only as long as the job, and
   pushes no image. The pin applies to the CI only: an installation
   builds with the BuildKit of its own Docker Engine.
+- Frontend dev dependency jsdom 31.0.1 → 31.2.0, the browser environment
+  of the unit tests. It requires undici 8.14.1 instead of 8.13.1, which
+  closes thirteen advisories that undici published on 2026-12-04, seven
+  of them high (among them GHSA-fgj4-8x8v-fqhm: after a cross-origin
+  redirect the target's certificate was checked against the first
+  host's name), in its redirect, retry and cache interceptors, its proxy
+  agents, its `stream()` API and its HTTP/2 client. The tests reach no
+  server: they replace `fetch` and `XMLHttpRequest`. The advisories are
+  not yet in GitHub's advisory database, so neither Dependabot nor the
+  CI's `npm audit` reports them yet. Also moved: whatwg-url 17.3.1,
+  jsdom's lru-cache 11.6.0, bcp-47 3.0.1 and bcp-47-match 3.0.0. jsdom
+  31.1 adds `matchMedia()`, so the theme test for browsers without it
+  now removes jsdom's first. Nothing of jsdom ships in `dist`.
 
 ### Added
 

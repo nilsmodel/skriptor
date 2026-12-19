@@ -4,7 +4,8 @@ import { ThemeProvider, useTheme } from "./theme";
 
 const KEY = "skriptor.theme";
 
-// A controllable prefers-color-scheme query (jsdom has no matchMedia).
+// A controllable prefers-color-scheme query (jsdom's own matchMedia, since 31.1,
+// always prefers light and never changes).
 function fakeMatchMedia(dark: boolean, { listeners = true } = {}) {
   const handlers = new Set<() => void>();
   const mq = {
@@ -67,6 +68,7 @@ describe("ThemeProvider", () => {
   });
 
   it("is light in auto mode without a matchMedia API", () => {
+    vi.stubGlobal("matchMedia", undefined);
     renderProbe();
     expect(shown()).toEqual(["auto", "light"]);
   });
