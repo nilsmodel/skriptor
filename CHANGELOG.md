@@ -225,6 +225,20 @@ is not migrated, and going back to the previous images needs no restore.
   requests are handled as before. It closes no advisory. No migration and
   no configuration change; the GPU worker installs the new version from
   `pyproject.toml` on its next build.
+- Backend: uvicorn 0.55.0 → 0.56.0, psycopg 3.3.9 → 3.3.10, pyotp
+  2.12.4 → 2.12.5 and, for development, ruff 0.17.6 → 0.17.7
+  (`backend/pyproject.toml`, both locks; no other pin moves). pyotp now
+  writes a `/` in the label of a new 2FA enrolment's `otpauth://` link
+  (in the brand name or the e-mail address) as `%2F`, as it already did
+  for `@`, `:` and other reserved characters; enrolled secrets keep
+  working. psycopg fixes, among others, prepared statements left on the
+  server after an empty or failing query and wrong values sent for
+  out-of-range numbers in binary format (now an error). uvicorn adds the
+  opt-in `--limit-connection-max-age`, which the image does not set; its
+  other fixes concern HTTP/2, `--uds` and the h11 protocol, none of which
+  the api uses. None of them closes an advisory. No migration and no
+  configuration change; the GPU worker installs the new versions from
+  `pyproject.toml` on its next build.
 
 ### Fixed
 

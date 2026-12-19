@@ -12,12 +12,12 @@ dependencies = [
     # fastapi 0.168.x declares starlette>=1.6.0 with no upper bound: pin it here so
     # the version is a reviewed choice.
     "starlette==1.10.0",
-    "uvicorn[standard]==0.55.0",
+    "uvicorn[standard]==0.56.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "email-validator==2.4.0",
     "sqlalchemy[asyncio]==2.1.10",
-    "psycopg[binary]==3.3.9",
+    "psycopg[binary]==3.3.10",
     "alembic==1.20.1",
     # celery, kombu and redis-py move together: kombu >= 5.7 refuses redis-py < 6.1
     # (VersionMismatch at worker start) and declares redis>=6.4,<9. kombu is pinned
@@ -33,7 +33,7 @@ dependencies = [
     "tzdata==2026.6",
     "pyjwt[crypto]==2.15.1",
     "pwdlib[argon2]==0.4.2",
-    "pyotp==2.12.4",
+    "pyotp==2.12.5",
     "python-multipart==0.0.34",
     "httpx==0.29.0",
     "structlog==26.1.0",
@@ -70,7 +70,7 @@ worker = [
     "omegaconf==2.3.1",
 ]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     # Line and branch coverage of the test suite (CI: `coverage run -m pytest`).
