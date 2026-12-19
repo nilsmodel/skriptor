@@ -707,9 +707,10 @@ heraus. Drei wurden verworfen:
   bauen noch scannen.
 - **Fremd-Images aus Compose** (Stand 2026-12-19): Die CI scannt nur das PostgreSQL-Image (nur
   berichtend, am gepinnten Digest), Dependabot und GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
-  älter als 7 Tage ist (die Karenz, die auch Dependabot einhält), außer bei PostgreSQL: Dessen Digest
-  vom 2026-12-16 wurde am 2026-12-19 übernommen, vor Ablauf der Karenz (der neuere Digest des Tags vom
-  2026-12-17 unterscheidet sich nur im riscv64-Image). Was offen ist, schließt erst ein
+  älter als 7 Tage ist (die Karenz, die auch Dependabot einhält), außer bei PostgreSQL und Keycloak,
+  beide am 2026-12-19 übernommen, vor Ablauf der Karenz: der Digest von PostgreSQL vom 2026-12-16 (der
+  neuere Digest des Tags vom 2026-12-17 unterscheidet sich nur im riscv64-Image) und Keycloak 26.8.3
+  vom 2026-12-15. Was offen ist, schließt erst ein
   neuer Upstream-Build oder ein eigener Neubau.
   - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, der einzige Dienst mit Host-Ports: Das
     Caddy-Binary ist mit Go 1.27.3 gebaut und hat GO-2026-6859 (CVE-2026-97054): Laut Advisory kann
@@ -768,22 +769,37 @@ heraus. Drei wurden verworfen:
     es nicht. Redis hängt nur am internen Netz `data` und verlangt ein Passwort. Schließen: neuer
     Upstream-Build über Dependabot oder ein dünnes Image `FROM <Pin>` mit `apk upgrade` wie
     `backup/`.
-  - **Keycloak** `quay.io/keycloak/keycloak:26.8.2-4@sha256:b12c63c2…` (Profil `keycloak`): Die
-    Distribution bündelt Guava 33.6.0-jre (GHSA-xxph-c9ww-hj94, CVE-2026-102554, hoch:
-    Speicher-DoS beim Deserialisieren bestimmter Guava-Collections; behoben in 33.7.2). Der Neubau
-    26.8.2-4 (2026-12-07) hat nur sqlite-libs geändert, auf 3.34.1-12.el9_9 (RHSA-2026:104830), und
-    damit CVE-2026-119373, CVE-2026-119379 und CVE-2026-119586 von 26.8.2-3 geschlossen; die
-    Keycloak-Version bleibt 26.8.2, es gibt keine Schema-Migration. Keycloak 26.8.3 (2026-12-15)
-    bringt mit Quarkus 3.40.2 Guava 33.7.2 und behebt weitere Keycloak-Advisories; es ist noch in
-    der Karenz und migriert, wie jede neue Version, beim ersten Start die Realm-Daten. Guava bleibt
-    bis dahin offen. OpenJDK CVE-2026-91403 (Zwischen-CA-Zertifikate von eMudhra mit schwachen
-    Schlüsseln galten weiter als vertrauenswürdig) ist in diesem Image geschlossen: Das OpenJDK von
-    RHEL hat keinen eigenen CA-Speicher, sondern nutzt den Systemspeicher aus ca-certificates, und
-    das Image hat bereits ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459,
-    CVE-2026-114406), das die Stamm-CAs dieser Zwischen-CAs entfernt. Red Hat behebt das Problem für
-    das OpenJDK von RHEL mit diesem Update und stuft java-21-openjdk in RHEL 9 für CVE-2026-91403 als
-    „Will not fix“ ein, java-21-openjdk-headless 21.0.13.1.2-1.2.el9 im Image bleibt also, wie es
-    ist; der Clair-Scan von quay.io für 26.8.2-4 führt kein OpenJDK-Finding.
+  - **Keycloak** `quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b…` (Profil `keycloak`): Keycloak
+    26.8.3 (Image vom 2026-12-15) behebt 23 Keycloak-Advisories, darunter CVE-2026-127227 (kritisch:
+    Kontoübernahme nach einer Anmeldung über einen IdP; der mitgelieferte Realm hat keinen) und
+    CVE-2026-112206 (Speichererschöpfung ohne Anmeldung über den PAR-Endpunkt, den Caddy
+    durchreicht). Seine Bibliotheken schließen mit Guava 33.7.2-jre aus der BOM von Quarkus 3.40.2
+    GHSA-xxph-c9ww-hj94 (CVE-2026-102554) sowie die Advisories von jackson-databind 2.21.7, dem
+    PostgreSQL-JDBC-Treiber 42.7.13, ASM 9.10.1 und Vert.x 4.5.35 (CHANGELOG); der MariaDB-Treiber
+    3.5.11 schließt GHSA-fhx5-2xqw-2cgm, GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x und
+    GHSA-4jq2-8v3c-97w8 von 3.5.10, einem Treiber, den Keycloak hier nicht nutzt, da `keycloak-db`
+    PostgreSQL ist (`KC_DB=postgres`). Seine RHEL-Pakete sind die des Neubaus 26.8.2-5 (2026-12-14):
+    Gegenüber 26.8.2-4 ändert sich nur glibc, auf 2.34-290.el9_9.2 (RHSA-2026:110819,
+    CVE-2026-136270), und sqlite-libs behält den Fix 3.34.1-12.el9_9 (aus der Paketdatenbank des
+    Images gelesen). Wie jede neue Keycloak-Version migriert es beim ersten Start die Realm-Daten;
+    zurück zu 26.8.2 geht es nur mit dem vorher gezogenen Dump (OPERATIONS.md, „Image-Pinning“).
+    OpenJDK CVE-2026-91403 (Zwischen-CA-Zertifikate von eMudhra mit schwachen Schlüsseln galten
+    weiter als vertrauenswürdig) ist in diesem Image geschlossen: Das OpenJDK von RHEL hat keinen
+    eigenen CA-Speicher, sondern nutzt den Systemspeicher aus ca-certificates, und das Image hat
+    ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459, CVE-2026-114406), das die
+    Stamm-CAs dieser Zwischen-CAs entfernt. Red Hat behebt das Problem für das OpenJDK von RHEL mit
+    diesem Update und stuft java-21-openjdk in RHEL 9 für CVE-2026-91403 als „Will not fix“ ein,
+    java-21-openjdk-headless 21.0.13.1.2-1.2.el9 im Image bleibt also, wie es ist. Weiter offen:
+    RHEL-9-Pakete, für die Red Hat noch keinen Fix hat. Clair von quay.io hat 26.8.3 noch nicht
+    gescannt; für 26.8.2-5, das dieselben Pakete hat, führt es pcre2 10.40-7.el9_8 mit drei hohen
+    Findings (CVE-2026-89161, CVE-2026-86145, CVE-2026-103111) sowie mittlere und niedrige in glibc,
+    libgcc, sqlite-libs, coreutils, sed, ncurses und zlib. Nur libselinux bindet pcre2 ein, und
+    coreutils, findutils und sed nutzen libselinux; das Startskript `kc.sh` ruft sie nur mit seiner
+    eigenen Befehlszeile und seinen Einstellungen auf, und die Java-Laufzeit hängt von keiner der
+    beiden Bibliotheken ab. Ebenfalls weiter offen, wie in 26.8.2: OpenTelemetry API 1.62.0
+    (GHSA-ccrj-gw8r-854m, mittel: quadratische CPU-Zeit beim Parsen eines W3C-Headers `tracestate`;
+    behoben in 1.67.0). Das Tracing von Keycloak ist eine Build-Option, die keycloak/Dockerfile auf
+    ihrem Standard lässt, also aus.
   - **Prometheus** `prom/prometheus:v3.13.7@sha256:51c6c8c4…` (nur Profil `observability`, nur
     internes Netz): Wie 3.13.6 ist dieses Release mit Go 1.26.11 gebaut, ihm fehlen also die Fixes
     von Go 1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; die
@@ -877,7 +893,7 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3: GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go-Module: GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755 (busybox), zlib | kein Caddy-Release und kein Neubau des Images; selbst gebautes Caddy nicht umgesetzt | Caddy 2.11.10 oder Neubau (Dependabot) |
 | PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:af0fdbc8…`) | Alpine: busybox CVE-2026-38753, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755; krb5 1.22.4: CVE-2026-155441; gosu (Go 1.24.6): CVE-2025-68121 u. a. | busybox ab 1.38.0-r10 noch in keinem Build; krb5 1.22.5 gibt es erst seit 2026-12-19, noch in keinem Build; gosu ohne neueres Release | busybox und krb5: ein späterer Neubau; gosu: neues gosu-Release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755 (busybox), zlib 1.4 (noch nicht eingespielt) | kein Redis 7.4.13 und kein Neubau | Upstream-Neubau oder eigenes Image mit `apk upgrade` |
-| Keycloak 26.8.2 (`26.8.2-4`) | GHSA-xxph-c9ww-hj94 (CVE-2026-102554, Guava) | Keycloak 26.8.3 (Guava 33.7.2) noch in der Karenz | Keycloak 26.8.3 ab 2026-12-22 |
+| Keycloak 26.8.3 (`26.8.3-0`) | RHEL 9: pcre2 CVE-2026-89161, CVE-2026-86145, CVE-2026-103111 sowie mittlere und niedrige Findings in glibc, libgcc, sqlite-libs, coreutils, sed, ncurses und zlib; OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m) | Red Hat hat noch keine gefixten Pakete; kein Keycloak-Release mit OpenTelemetry 1.67 | Keycloak-Neubau mit gefixten Paketen (Dependabot); Keycloak-Release mit OpenTelemetry 1.67 oder neuer |
 | Prometheus 3.13.7 | Go 1.26.11: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (die letzten beiden auch in golang.org/x/net 0.62.0); go-openapi/swag GHSA-hwp8-w8pv-xq8f | kein 3.13-Release mit diesen Fixes (Stand 2026-12-19) | nächstes 3.13-Patch-Release (Dependabot) |
 | Debian 13 im CPU-Worker | ffmpeg/libav*: CVEs, die Debian für trixie zurückstellt (kein DSA); CVE-2026-6653 (libxml2) und weitere HIGH-Findings ohne Fix | kein Fix in trixie-security | Neubau mit neuem `OS_UPGRADE_CACHE_BUST` nach dem Debian-Fix |
 | NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |

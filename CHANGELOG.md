@@ -9,12 +9,30 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Upgrading from 0.3.0
 
-No database migration and no new service, volume, secret or setting: the
-usual update (docs/OPERATIONS.md, "Updates & rollback") rebuilds the
-images and recreates the containers on their volumes. PostgreSQL stays
-17.12, and the MinIO server and Keycloak keep their versions: their data
+No migration of the app database and no new service, volume, secret or
+setting: the usual update (docs/OPERATIONS.md, "Updates & rollback")
+rebuilds the images and recreates the containers on their volumes.
+PostgreSQL stays 17.12 and the MinIO server keeps its version: their data
 is not migrated, and going back to the previous images needs no restore.
+The bundled Keycloak (profile `keycloak`) moves from 26.8.2 to 26.8.3 and
+migrates its realm data on the first start (first bullet).
 
+- With the `keycloak` profile, dump `keycloak-db` before the update, as
+  the update block in docs/OPERATIONS.md does (`$D-kc.dump`). On its
+  first start Keycloak 26.8.3 migrates the data of every realm
+  (`MigrateTo26_8_3` records the size of existing AES keys; no new tables
+  or columns), and Keycloak does not support going back to 26.8.2 on the
+  migrated database: the way back to 0.3.0 needs that dump
+  ("Updates & rollback", step 3). Outside the update block:
+
+  ```bash
+  docker compose exec -T keycloak-db \
+    pg_dump -U keycloak -d keycloak -F c > kc-$(date +%F).dump
+  docker compose up -d --build keycloak
+  ```
+
+  An `up` without `--build` keeps the old Keycloak image
+  (docs/OPERATIONS.md, "Image pinning").
 - The new base images of `skriptor/frontend`, `skriptor/minio` and
   `skriptor/backup` renew their upgrade layers by themselves. The CPU
   worker installs ffmpeg anew, as the backend's locks changed, and so gets
@@ -61,18 +79,29 @@ is not migrated, and going back to the previous images needs no restore.
   with the metrics collected so far. Still open, as docs/SECURITY.md
   lists: the fixes of Go 1.26.12, which no 3.13 release is built with
   yet, and go-openapi/swag GHSA-hwp8-w8pv-xq8f.
-- Bundled Keycloak image 26.8.2-3 → 26.8.2-4 (profile `keycloak`), a
-  rebuild of the same Keycloak 26.8.2 whose only change is sqlite-libs
-  3.34.1-12.el9_9 (RHSA-2026:104830). It closes CVE-2026-119373 (heap
-  overflow in FTS5), CVE-2026-119379 (code execution through crafted
-  session changesets) and CVE-2026-119586 (command execution through
-  `.recover`). The Keycloak version, the image's user, entrypoint and
-  settings stay the same, so the first start migrates no realm data and
-  going back to 26.8.2-3 needs no restore. Rebuild with
-  `docker compose up -d --build keycloak`
-  (docs/OPERATIONS.md, "Image pinning"). Still open, as docs/SECURITY.md
-  lists: Guava GHSA-xxph-c9ww-hj94 (Keycloak 26.8.3 brings Guava 33.7.2,
-  but is still in the cooling-off period).
+- Bundled Keycloak 26.8.2 → 26.8.3 (image `26.8.3-0`, profile
+  `keycloak`; 0.3.0 has `26.8.2-3`). 26.8.3 fixes 23 Keycloak
+  advisories, among them account takeover after a login through an IdP
+  (CVE-2026-127227, critical; the supplied realm has no IdP), memory
+  exhaustion without authentication through the PAR endpoint
+  (CVE-2026-112206; Caddy passes it on), an identity swap in the WebAuthn
+  passwordless login (CVE-2026-114461), impersonation of administrators
+  of other realms (CVE-2026-133431) and client registration with revoked
+  tokens (CVE-2026-133434). It updates Guava to 33.7.2-jre
+  (GHSA-xxph-c9ww-hj94), jackson-databind to 2.21.8 (CVE-2026-110879),
+  the PostgreSQL JDBC driver to 42.7.14 (CVE-2026-107314,
+  CVE-2026-107315), ASM to 9.11.1, Vert.x to 4.5.36 (CVE-2026-118489)
+  and the MariaDB driver to 3.5.11 (GHSA-fhx5-2xqw-2cgm,
+  GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8), which
+  Keycloak does not use here, as `keycloak-db` is PostgreSQL. The image
+  is built after the rebuilds 26.8.2-4 and 26.8.2-5, so it also has
+  their sqlite-libs 3.34.1-12.el9_9 (RHSA-2026:104830: CVE-2026-119373,
+  CVE-2026-119379, CVE-2026-119586) and glibc 2.34-290.el9_9.2
+  (RHSA-2026:110819: CVE-2026-136270). The first start migrates the
+  realm data: dump `keycloak-db` before the update (Upgrading from
+  0.3.0). Still open, as docs/SECURITY.md lists: RHEL 9 packages that
+  Red Hat has not fixed yet, among them pcre2 (three high findings), and
+  OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m).
 - PostgreSQL image `postgres:17.12-alpine` (services `postgres` and
   `keycloak-db`, the backup image's base, the test container) →
   upstream's rebuild of 2026-12-16 (`sha256:af0fdbc8…`) on Alpine 3.25.1.
@@ -432,8 +461,9 @@ is not migrated, and going back to the previous images needs no restore.
   The item promised a rebuild with a patched Red Hat package, but Red Hat
   marks java-21-openjdk in RHEL 9 "Will not fix": RHEL's OpenJDK takes
   its trusted CAs from the system store, and the fix is ca-certificates
-  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which the pinned
-  26.8.2-4 already has; quay.io's scan of it lists no OpenJDK finding.
+  2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459), which 26.8.2-4 and
+  26.8.3-0 already have; quay.io's scan of 26.8.2-4 lists no OpenJDK
+  finding.
   Caddy, Redis and PostgreSQL now also list the busybox fixes Alpine made
   on 2026-12-17 (CVE-2025-60876, CVE-2026-124747, CVE-2026-38755), which
   none of the three images has yet. `skriptor/frontend`, `skriptor/minio`
