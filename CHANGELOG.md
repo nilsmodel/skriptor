@@ -113,6 +113,20 @@ is not migrated, and going back to the previous images needs no restore.
   configuration change. The GPU worker installs both versions from
   `pyproject.toml` on its next build; `requirements-gpu.lock` pins
   neither.
+- CI job `images`: the BuildKit daemon that builds the images,
+  `moby/buildkit` v0.35.1 → v0.35.2 (pinned by digest,
+  `sha256:806a47f6…`). It closes GHSA-43mw-2ggh-m759 and
+  GHSA-vwjg-v86h-w7hx (high: a crafted local build context or client
+  could write outside BuildKit's state directory), GHSA-629v-58qm-3gw6,
+  GHSA-8xhm-pfx2-vgm2, GHSA-jhrp-65gh-wmqg and GHSA-5xgc-gv33-27m7
+  (malformed requests or trace data could crash the daemon),
+  GHSA-9524-c648-7r6j and GHSA-2mhm-hpgm-wp93 (a Git server or an
+  ambiguous ref could poison the build cache) and GHSA-q3w6-f9jc-6rqw
+  (unsigned text appended to a signed Git tag was accepted). The job
+  builds only the repository's Dockerfiles from its checkout, without
+  Git sources, in a daemon that lives only as long as the job, and
+  pushes no image. The pin applies to the CI only: an installation
+  builds with the BuildKit of its own Docker Engine.
 
 ### Added
 
