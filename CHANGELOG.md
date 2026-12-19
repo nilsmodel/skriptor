@@ -102,6 +102,22 @@ is not migrated, and going back to the previous images needs no restore.
   is built with, and the standard-library fixes of Go 1.27.4 and 1.27.5
   (GO-2026-6859, GO-2026-7037 and others); Alpine 3.25 has both Go
   releases but has not rebuilt the two packages with them yet.
+- `skriptor/frontend` build stage: Node.js 22.23.5 → 22.24.0
+  (`node:22.24.0-alpine`, `sha256:83d923b3…`, published 2026-12-16), a
+  security release. It fixes four high advisories: CVE-2026-143941 (a
+  client could crash an HTTP/2 server that sends a file with
+  `respondWithFD()`), CVE-2026-143942 (a TLS client could keep
+  `socket.authorized` after renegotiating with an untrusted
+  certificate), CVE-2026-143943 (a certificate with only a DNS name
+  could authenticate a bracketed IPv6 address) and CVE-2026-143948 (a
+  PEM public key with encryption headers could block the process at a
+  passphrase prompt); ten medium ones in TLS session resumption,
+  certificate and CRL checks, HTTP/2 and proxy URLs; and one low one.
+  It also bundles OpenSSL 3.5.10 instead of 3.5.9. Node runs only while
+  the image is built (`npm ci`, which checks every package against the
+  lock's hash, and the Vite build); the image keeps just the built
+  files on Alpine, so running installations are not affected. npm stays
+  10.9.9.
 - Backend: fastapi 0.165.1 → 0.165.2 and SQLAlchemy 2.1.9 → 2.1.10
   (`backend/pyproject.toml`, both locks; no other pin moves). SQLAlchemy
   now refuses identifiers and inline literal values that contain one of
