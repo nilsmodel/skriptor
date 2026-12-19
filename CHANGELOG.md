@@ -329,6 +329,17 @@ is not migrated, and going back to the previous images needs no restore.
   server and does not trace); the jobs `sast` and `audit` pass with them
   and still find nothing. None of the moves closes an advisory: Semgrep
   still pins mcp 1.29.0 and wcmatch 8.x (docs/SECURITY.md).
+- Frontend dev dependencies jsdom 31.2.0 → 31.3.0, the browser
+  environment of the unit tests, and @types/react 18.3.32 → 18.3.33.
+  jsdom supports XPath namespace resolvers and fixes XPath, DOM and
+  iframe bugs; it now requires tough-cookie 6.1.1, which applies the
+  rules of `__Host-` and `__Secure-` cookies whatever the case of the
+  prefix and no longer overflows the stack on a large serialized cookie
+  jar, whatwg-url 17.3.2 and the new character-entities 2.0.2.
+  @types/react only reformats its declarations. The tests replace
+  `document.cookie` and use no XPath; they pass unchanged, with the same
+  coverage. None of them closes an advisory, and nothing of either
+  package ships in `dist`.
 
 ### Fixed
 
