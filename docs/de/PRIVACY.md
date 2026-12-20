@@ -46,7 +46,7 @@ Standardwerte aus `.env.example`.
 | Auftragseinträge: Dateiname der Aufnahme, Status, Einstellungen, erkannte Sprache, Fehlermeldung, Zeitpunkte | `jobs` | Verwaltung, Anzeige | Dateiname mit den Transkripten; Eintrag nach `job_days` (30) bzw. `failed_job_days` (7) ab Auftragsende (Modus `on`) | `RETENTION_JOB_DAYS`, `RETENTION_FAILED_JOB_DAYS` |
 | Audit-Protokoll: Ereignis, Zeit, Konto-UUID, IP-Adresse (voll oder nur Netz), User-Agent, Request-ID, Details (E-Mail-Adressen nur als Referenz `email_ref`) | `audit_events` | Sicherheit, Nachvollziehbarkeit von Admin- und Kontoaktionen | Modus `on`: Eintrag nach `audit_days` (90), IP/User-Agent/Request-ID nach `audit_network_days` (30); bei einer Kontolöschung sofort ohne IP, User-Agent, Request-ID und E-Mail-Referenz | `RETENTION_AUDIT_DAYS`, `RETENTION_AUDIT_NETWORK_DAYS`, `AUDIT_TRUNCATE_IP` |
 | Lauf-Protokoll der Aufbewahrung | `retention_runs` | Nachweis der Löschläufe | nur Anzahlen, keine personenbezogenen Daten; 7 Tage bzw. mindestens 90 Tage | – |
-| Laufzeit-Einstellungen | `runtime_settings` | Fristen, Pilotmodus | dauerhaft; enthält nur die UUID des Admins der letzten Änderung | – |
+| Laufzeit-Einstellungen | `runtime_settings` | Fristen, Pilotmodus, Links zu Datenschutzhinweisen und Impressum | dauerhaft; enthält nur die UUID des Admins der letzten Änderung | – |
 | Löschjournal: UUIDs gelöschter Konten und Aufträge, Zeitpunkt | `erasure_journal`, Datei im Volume `erasurejournal`, Kopie `./backups/erasure-journal.jsonl` | Löschungen nach dem Einspielen einer Sicherung wiederholen | Backup-Fenster + 7 Tage (21) | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS`, `ERASURE_JOURNAL_DAYS` |
 | Sitzungen: Konto-ID, Anmeldeart, CSRF-Geheimnis, Zeitpunkte, bei SSO die Tokens des Identitätsanbieters und der Anmeldezeitpunkt dort | Redis | Anmeldung | Abmeldung, 8 h ohne Aktivität, spätestens 24 h; Kontolöschung | – |
 | Zähler und Marker: Login-Limits je IP-Adresse (1 min, 1 h), Kontosperre unter `lockout:<email_ref>` (15 min), Stundenzähler je Konto, verbrauchte 2FA-Codes, Upload-Marker (1 h), Abbruch-Flags, Export-Token (60 s, nur als Hash) | Redis | Schutz vor Missbrauch, Ablauf | läuft von selbst ab; Kontolöschung entfernt die kontobezogenen | – |
@@ -222,8 +222,10 @@ Die folgenden Punkte sind vor dem Produktivbetrieb **zu prüfen**; die Liste ist
    des nichtöffentlich gesprochenen Wortes können strafbar sein (§ 201 StGB).
 3. **Besondere Kategorien** (Art. 9 DSGVO): Aufnahmen können Gesundheits-, Gewerkschafts- oder
    andere sensible Angaben enthalten; zur Sprechererkennung siehe Abschnitt 8.
-4. **Informationspflichten** (Art. 13, 14 DSGVO): Datenschutzhinweise schreiben und mit
-   `PRIVACY_URL` verlinken (Anmeldeseite, Fußzeile, Warteseite), Impressum mit `IMPRINT_URL`.
+4. **Informationspflichten** (Art. 13, 14 DSGVO): Datenschutzhinweise schreiben und unter
+   Administration → „Rechtliche Links“ verlinken (Anmeldeseite, Fußzeile, Warteseite), das
+   Impressum ebenso; `PRIVACY_URL` und `IMPRINT_URL` in der `.env` sind nur die Startwerte,
+   verbindlich mit `LEGAL_LINKS_LOCKED=true` ([OPERATIONS.md](OPERATIONS.md), „Datenschutzhinweise und Impressum“).
    Die Datenlandkarte und die Seite „Aufbewahrungsfristen“ liefern die Angaben zu Daten und
    Fristen; Sicherungsfenster und Restkopien (Abschnitt 4) gehören dazu.
 5. **Verzeichnis von Verarbeitungstätigkeiten** (Art. 30 DSGVO) anlegen; Abschnitt 2 als Grundlage.

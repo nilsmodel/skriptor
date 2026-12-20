@@ -1,6 +1,6 @@
 // Public page "/retention": the retention periods in plain words, reachable before
 // the sign-in (decision D15). Data comes from the public GET /api/privacy/policy;
-// legal information is the operator's privacy notice (PRIVACY_URL), linked below.
+// legal information is the operator's privacy notice (admin area), linked below.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type PrivacyPolicy } from "../api";

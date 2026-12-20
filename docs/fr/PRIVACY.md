@@ -50,7 +50,7 @@ tous les modes. Les valeurs entre parenthèses sont les valeurs par défaut de `
 | Entrées des tâches : nom de fichier de l’enregistrement, statut, paramètres, langue détectée, message d’erreur, horodatages | `jobs` | Gestion, affichage | nom de fichier en même temps que les fichiers de transcription ; entrée après `job_days` (30) ou `failed_job_days` (7) à compter de la fin de la tâche (mode `on`) | `RETENTION_JOB_DAYS`, `RETENTION_FAILED_JOB_DAYS` |
 | Journal d’audit : événement, date et heure, UUID du compte, adresse IP (complète ou réseau uniquement), agent utilisateur, identifiant de requête, détails (adresses e-mail uniquement sous forme de la référence `email_ref`) | `audit_events` | Sécurité, traçabilité des actions d’administration et des actions sur les comptes | Mode `on` : entrée après `audit_days` (90), IP/agent utilisateur/identifiant de requête après `audit_network_days` (30) ; lors d’une suppression de compte, l’IP, l’agent utilisateur, l’identifiant de requête et la référence e-mail sont retirés immédiatement | `RETENTION_AUDIT_DAYS`, `RETENTION_AUDIT_NETWORK_DAYS`, `AUDIT_TRUNCATE_IP` |
 | Journal des exécutions de conservation | `retention_runs` | Preuve des exécutions de suppression | uniquement des comptages, aucune donnée à caractère personnel ; 7 jours ou au moins 90 jours | – |
-| Paramètres d’exécution | `runtime_settings` | Durées, mode pilote | permanent ; contient uniquement l’UUID de l’administrateur auteur de la dernière modification | – |
+| Paramètres d’exécution | `runtime_settings` | Durées, mode pilote, liens vers les informations sur la protection des données et les mentions légales | permanent ; contient uniquement l’UUID de l’administrateur auteur de la dernière modification | – |
 | Journal des effacements : UUID des comptes et des tâches supprimés, date et heure | `erasure_journal`, fichier dans le volume `erasurejournal`, copie `./backups/erasure-journal.jsonl` | Rejouer les suppressions après la restauration d’une sauvegarde | fenêtre de sauvegarde + 7 jours (21) | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS`, `ERASURE_JOURNAL_DAYS` |
 | Sessions : identifiant du compte, mode de connexion, secret CSRF, horodatages, avec SSO les jetons du fournisseur d’identité et l’heure de la connexion auprès de celui-ci | Redis | Connexion | déconnexion, 8 h sans activité, 24 h au plus tard ; suppression du compte | – |
 | Compteurs et marqueurs : limites de connexion par adresse IP (1 min, 1 h), verrouillage du compte sous `lockout:<email_ref>` (15 min), compteurs horaires par compte, codes 2FA utilisés, marqueurs de téléversement (1 h), indicateurs d’annulation, jetons d’export (60 s, uniquement sous forme de hachage) | Redis | Protection contre les abus, déroulement des traitements | expirent d’eux-mêmes ; la suppression du compte retire ceux qui sont liés au compte | – |
@@ -249,8 +249,10 @@ exhaustive.
    informations relatives à la santé, à l’appartenance syndicale ou d’autres informations
    sensibles ; pour la reconnaissance des locuteurs, voir la section 8.
 4. **Obligations d’information** (art. 13 et 14 RGPD) : rédiger les informations sur la protection
-   des données et les lier via `PRIVACY_URL` (page de connexion, pied de page, page d’attente), les
-   mentions légales via `IMPRINT_URL`. La cartographie des données et la page « Durées de
+   des données et placer leur lien sous Administration → « Liens juridiques » (page de connexion,
+   pied de page, page d’attente), de même pour les mentions légales ; `PRIVACY_URL` et `IMPRINT_URL`
+   dans le `.env` ne sont que les valeurs initiales, contraignantes avec `LEGAL_LINKS_LOCKED=true`
+   ([OPERATIONS.md](OPERATIONS.md), « Informations sur la protection des données et mentions légales »). La cartographie des données et la page « Durées de
    conservation » fournissent les informations sur les données et les durées ; la fenêtre de
    sauvegarde et les copies résiduelles (section 4) en font partie.
 5. **Registre des activités de traitement** (art. 30 RGPD) : l’établir en s’appuyant sur la

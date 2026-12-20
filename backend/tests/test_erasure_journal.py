@@ -108,7 +108,14 @@ def _compose() -> dict:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "name", ["BACKUP_KEEP", "BACKUP_INTERVAL_SECONDS", "ERASURE_JOURNAL_DAYS", "PRIVACY_URL"]
+    "name",
+    [
+        "BACKUP_KEEP",
+        "BACKUP_INTERVAL_SECONDS",
+        "ERASURE_JOURNAL_DAYS",
+        "PRIVACY_URL",
+        "IMPRINT_URL",
+    ],
 )
 def test_backup_and_privacy_settings_reach_the_app_with_the_code_default(name):
     services = _compose()["services"]

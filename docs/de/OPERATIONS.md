@@ -791,18 +791,35 @@ fast schwarz (`#0d0f13`) ist. Damit sie lesbar bleibt (WCAG 1.4.3, 4,5:1), brauc
 **4,5:1 zu `#0d0f13`**. Links stehen in denselben Farben auf Seite und Karten, daher besser mit
 etwas Reserve: Die Standardfarben `#2563eb` und `#5b7cfa` erreichen 5,17:1 und 5,21:1.
 
-**Datenschutzhinweise und Impressum** (Entscheidung D15): `PRIVACY_URL` und `IMPRINT_URL` verlinken
-die Texte des Betreibers auf der Anmeldeseite, der Warteseite des Pilotmodus und in der Fußzeile
-(neuer Tab). Erlaubt sind absolute `http(s)`-URLs und Pfade auf diesem Host (`/datenschutz.html`);
-anderes lässt API und Worker nicht starten. Leer = kein Link. Daneben steht immer der Link
-„Aufbewahrungsfristen“ auf die öffentliche Seite `/retention`, die die eingestellten Fristen in
-Worten zeigt (aus `GET /api/privacy/policy`, ohne Anmeldung). Skriptor schreibt selbst keine
-Rechtstexte; was hinein gehört: [PRIVACY.md](PRIVACY.md).
+**Datenschutzhinweise und Impressum** (Entscheidung D15): Die Anmeldeseite, die Warteseite des
+Pilotmodus und die Fußzeile verlinken die Datenschutzhinweise und das Impressum des Betreibers
+(neuer Tab). Beide Links setzen Admins unter **Administration → „Rechtliche Links“** (oder per
+`PUT /api/admin/settings`, siehe „Aufbewahrung & Pilotmodus“); gespeichert werden sie in der
+Tabelle `runtime_settings`, und sie gelten sofort, auch in der Fußzeile der eigenen Seite, ohne
+Neustart. Erlaubt sind absolute `http(s)`-URLs mit Host und Pfade auf diesem Host, die mit einem
+einzelnen `/` beginnen (`/datenschutz.html`), höchstens 2048 Zeichen und ohne Leerzeichen; leer =
+kein Link. Die API prüft jeden Wert beim Speichern noch einmal (sonst `422`), und jede Änderung
+steht im Audit-Protokoll (`legal_links_changed` mit altem und neuem Wert jedes geänderten Links).
+Daneben steht immer der Link „Aufbewahrungsfristen“ auf die öffentliche Seite `/retention`, die
+die eingestellten Fristen in Worten zeigt (aus `GET /api/privacy/policy`, ohne Anmeldung).
+Skriptor schreibt selbst keine Rechtstexte; was hinein gehört: [PRIVACY.md](PRIVACY.md).
+
+`PRIVACY_URL` und `IMPRINT_URL` in der `.env` sind nur **Startwerte**: Übernommen werden sie
+einmal, bei der Neuinstallation bzw. bei dem Update, das die Einstellung einführt (Migration `0008`
+kopiert die aktuellen Werte in die gespeicherte Zeile), und wenn die Zeile fehlt (wiederhergestellte
+oder geleerte Datenbank). Danach bewirkt eine Änderung in der `.env` nichts mehr. Ein nicht
+erlaubter Wert lässt API, Worker und Migration weiterhin nicht starten.
+
+**`LEGAL_LINKS_LOCKED=true`:** Es gelten immer die `.env`-Werte (Config as Code): Die Karte zeigt
+sie nur an, und Änderungen über die Admin-API werden mit `409` abgelehnt. Die gespeicherten Links
+bleiben, wie sie sind, und gelten wieder, sobald der Schalter zurück auf `false` steht. Nur der
+Dienst `api` liest den Schalter.
 
 ## Aufbewahrung & Pilotmodus
 
 Aufbewahrungsfristen und den Pilotmodus ändern Admins zur Laufzeit; gespeichert werden sie in
-der Tabelle `runtime_settings` (genau eine Zeile). Die `.env`-Werte (`RETENTION_*`, `PILOT_MODE`,
+der Tabelle `runtime_settings` (genau eine Zeile, die auch die Links zu Datenschutzhinweisen und
+Impressum enthält, siehe „Branding & i18n“). Die `.env`-Werte (`RETENTION_*`, `PILOT_MODE`,
 siehe `.env.example`) sind nur **Startwerte**: Übernommen werden sie einmal, bei der
 Neuinstallation bzw. bei dem Update, das die Tabelle anlegt (Migration `0003`). Danach gilt die
 gespeicherte Zeile.
@@ -846,8 +863,8 @@ Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
 
 | Aufruf | Wirkung |
 |---|---|
-| `GET /api/admin/settings` | konfigurierte Fristen, wirksamer Modus, `locked`, `preview_required`, `.env`-Werte, Pilotmodus |
-| `PUT /api/admin/settings` | `{"retention": {…vollständige Fristen…}, "pilot_mode": true}`; beide Teile optional; `mode: "on"` beendet die ausstehende Vorschau |
+| `GET /api/admin/settings` | konfigurierte Fristen, wirksamer Modus, `locked`, `preview_required`, `.env`-Werte, Pilotmodus, die Links zu Datenschutzhinweisen und Impressum (`privacy_url`, `imprint_url`, ihre `.env`-Werte `privacy_url_env`, `imprint_url_env` und `legal_links_locked`) |
+| `PUT /api/admin/settings` | `{"retention": {…vollständige Fristen…}, "pilot_mode": true, "privacy_url": "/datenschutz.html", "imprint_url": ""}`; jeder Teil optional; `mode: "on"` beendet die ausstehende Vorschau; ein Link wird mit `422` abgelehnt, wenn er nicht erlaubt ist, und mit `409`, solange `LEGAL_LINKS_LOCKED=true` gilt |
 | `POST /api/admin/settings/retention/activate` | Modus `on` und Ende der ausstehenden Vorschau |
 | `POST /api/admin/settings/retention/reset` | `.env`-Werte übernehmen (ohne das Löschen einzuschalten) |
 | `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` oder `{}` (die konfigurierten): Anzahlen je Schritt, als liefe der Modus `on`, und die wegen Inaktivität betroffenen Konten (höchstens 50, mit E-Mail-Adresse; nur in der Antwort, nie im Log); ändert nichts |
@@ -856,8 +873,8 @@ Admin-API (Admin-Sitzung, ändernde Aufrufe mit CSRF-Token):
 | `GET /api/admin/settings/retention/lifecycle` | gewünschte Lifecycle-Regel je Bereich und ob der Bucket sie hat (`ok`, `missing`, `drift`, `error`), jetzt aus MinIO gelesen |
 
 Jede Änderung wird protokolliert (`retention_policy_changed` mit alten und neuen Werten,
-`pilot_mode_changed`), ebenso „Jetzt ausführen“ (`retention_run_requested`, nur der Modus). Was
-der Pilotmodus bewirkt, steht im nächsten Abschnitt.
+`pilot_mode_changed`, `legal_links_changed` mit alten und neuen Links), ebenso „Jetzt ausführen“
+(`retention_run_requested`, nur der Modus). Was der Pilotmodus bewirkt, steht im nächsten Abschnitt.
 
 **Was Nutzer sehen:** Solange die Aufbewahrung aktiv ist (Modus `on`), steht in der Auftragsliste
 unter dem Erstelldatum „gelöscht ab …“ und in der Auftragsansicht „Ergebnisse verfügbar bis“ und
@@ -1952,8 +1969,10 @@ Jobverlust (Drain)“ bzw. [Worker drainen](RUNBOOKS.md#worker-drainen).
 
 Migrationen laufen automatisch beim Start (`migrate`-Service). Manuell: `make migrate`.
 Vor einem Rollback auf ein älteres Release die Datenbank mit dem **neuen** Image auf dessen
-Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0.2.0:
-`docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
+Revision zurückführen, erst danach das alte Image starten, z. B. zurück auf 0.3.0:
+`docker compose run --rm migrate alembic downgrade 0007` (Revision `0008` verwirft die in der
+Administration gesetzten Links; 0.3.0 verlinkt, was `PRIVACY_URL` und `IMPRINT_URL` sagen), zurück
+auf 0.2.0: `docker compose run --rm migrate alembic downgrade 0001`. Revision `0002` schlüsselt dabei die
 TOTP-Secrets auf den alten Schlüssel zurück; ohne diesen Schritt startet `migrate` des alten
 Images nicht (unbekannte Revision). Vollständiger Ablauf unter „Updates & Rollback“.
 

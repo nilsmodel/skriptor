@@ -237,7 +237,8 @@ variables d’environnement et exposée à la SPA sous **`/api/branding`** :
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Couleurs d’accent (thème clair / sombre) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Contact du support | _(vide)_ |
 | `DEFAULT_LOCALE` | Langue de l’interface pour les visiteurs sans langue qui leur soit propre (`de` \| `en` \| `fr` ; la casse et la région sont ignorées, toute autre valeur équivaut à `de`) | `de` |
-| `PRIVACY_URL` / `IMPRINT_URL` | Informations sur la protection des données et mentions légales de l’exploitant, accessibles par un lien sur la page de connexion et dans le pied de page (URL http(s) absolue ou chemin sur cet hôte) | _(vide)_ |
+| `PRIVACY_URL` / `IMPRINT_URL` | Valeurs initiales des liens vers les informations sur la protection des données et les mentions légales de l’exploitant sur la page de connexion et dans le pied de page, que les administrateurs modifient sous Administration → « Liens juridiques » (URL http(s) absolue ou chemin sur cet hôte) | _(vide)_ |
+| `LEGAL_LINKS_LOCKED` | `true` fait de `PRIVACY_URL` / `IMPRINT_URL` la référence ; l’administration n’affiche alors les liens qu’en lecture seule | `false` |
 
 Les couleurs d’accent remplissent les boutons principaux, dont le texte est blanc (`#fff`) dans
 le thème clair et presque noir (`#0d0f13`) dans le thème sombre. Pour que ce texte reste lisible
@@ -378,9 +379,9 @@ l’exploitant. Ce que fait le code aujourd’hui :
   de l’exploitant, la fenêtre de sauvegarde est configurable (`BACKUP_KEEP`), et un journal des
   effacements permet à l’exploitant de supprimer à nouveau, après une restauration, ce que la
   sauvegarde a fait réapparaître.
-- **Liens de transparence.** `PRIVACY_URL` et `IMPRINT_URL` renvoient vers les informations sur
-  la protection des données et les mentions légales propres à l’exploitant ; Skriptor ne rédige
-  aucun texte juridique.
+- **Liens de transparence.** Les administrateurs placent dans l’administration les liens vers les
+  informations sur la protection des données et les mentions légales propres à l’exploitant
+  (initialement issus de `PRIVACY_URL` et `IMPRINT_URL`) ; Skriptor ne rédige aucun texte juridique.
 
 Ne sont pas revendiqués : la conformité ou une certification, le chiffrement au repos (seuls les
 secrets TOTP et les sauvegardes sont chiffrés), l’anonymisation (les entrées d’audit des comptes

@@ -58,6 +58,9 @@ JOB_DELETED = "job_deleted"
 ADMIN_ACTION = "admin_action"
 RETENTION_POLICY_CHANGED = "retention_policy_changed"
 PILOT_MODE_CHANGED = "pilot_mode_changed"
+# An admin changed the links to the operator's privacy notice or imprint:
+# ``changed`` holds [old, new] of each link that changed (URLs, no personal data).
+LEGAL_LINKS_CHANGED = "legal_links_changed"
 # Pilot mode (app/auth/approval.py): an admin let a waiting account in, or turned
 # it away (= disabled it). ``target`` and ``via`` (admin, cli, oidc_admin_role).
 USER_APPROVED = "user_approved"

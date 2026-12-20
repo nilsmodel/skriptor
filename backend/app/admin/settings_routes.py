@@ -1,9 +1,12 @@
-"""Admin API for the runtime settings: retention policy and pilot mode.
+"""Admin API for the runtime settings: retention policy, pilot mode and the links
+to the operator's privacy notice and imprint.
 
 GET returns what is configured and what applies; PUT changes it. Retention
 deletes nothing before an admin switches the mode to "on" (PUT or activate);
 on an upgraded installation that is also the only way past the preview, even
-while RETENTION_LOCKED=true makes the environment authoritative.
+while RETENTION_LOCKED=true makes the environment authoritative. The links are
+checked like PRIVACY_URL / IMPRINT_URL (app/config.py); LEGAL_LINKS_LOCKED=true
+makes the environment's authoritative and refuses changes.
 """
 
 from __future__ import annotations
@@ -12,16 +15,28 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
+from pydantic_core import PydanticCustomError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import PILOT_MODE_CHANGED, RETENTION_POLICY_CHANGED, record_audit
+from app.audit import (
+    LEGAL_LINKS_CHANGED,
+    PILOT_MODE_CHANGED,
+    RETENTION_POLICY_CHANGED,
+    record_audit,
+)
 from app.auth.deps import require_admin, require_csrf
-from app.config import settings
+from app.config import LEGAL_LINK_MAX_LENGTH, is_safe_link, settings
 from app.db import get_db
 from app.models import RuntimeSettings, User
 from app.privacy import policy
-from app.runtime_settings import effective_retention, get_row, stored_policy
+from app.runtime_settings import (
+    effective_legal_links,
+    effective_retention,
+    env_legal_links,
+    get_row,
+    stored_policy,
+)
 
 router = APIRouter(tags=["admin"], prefix="/admin/settings")
 
@@ -58,8 +73,24 @@ class AdminSettingsResponse(BaseModel):
     backup: BackupInfo
     pilot_mode: bool
     pilot_mode_env: bool
+    # The operator's privacy notice and imprint as linked now ("" = no link): the
+    # stored ones, or the environment's while legal_links_locked.
+    privacy_url: str
+    imprint_url: str
+    # PRIVACY_URL / IMPRINT_URL: the initial values (authoritative while locked).
+    privacy_url_env: str
+    imprint_url_env: str
+    # LEGAL_LINKS_LOCKED=true: the environment decides, changes are refused.
+    legal_links_locked: bool
     updated_at: datetime
     updated_by: str | None
+
+
+# The subjects of the API's (German) messages about a link.
+_LINK_NAMES = {
+    "privacy_url": "Der Link zu den Datenschutzhinweisen",
+    "imprint_url": "Der Link zum Impressum",
+}
 
 
 class UpdateSettingsRequest(BaseModel):
@@ -68,6 +99,31 @@ class UpdateSettingsRequest(BaseModel):
     # A complete policy; omitted = unchanged.
     retention: policy.RetentionPolicy | None = None
     pilot_mode: bool | None = None
+    # The operator's privacy notice and imprint: "" = no link; omitted = unchanged.
+    privacy_url: str | None = None
+    imprint_url: str | None = None
+
+    @field_validator("privacy_url", "imprint_url")
+    @classmethod
+    def _legal_link(cls, value: str | None, info: ValidationInfo) -> str | None:
+        # The rules of PRIVACY_URL / IMPRINT_URL (app/config.py): the value ends up as
+        # href on the login page, never javascript:, data:, //host and the like.
+        if value is None:
+            return None
+        value = value.strip()
+        name = _LINK_NAMES[info.field_name]
+        if len(value) > LEGAL_LINK_MAX_LENGTH:
+            raise PydanticCustomError(
+                "legal_link_too_long",
+                f"{name} darf höchstens {LEGAL_LINK_MAX_LENGTH} Zeichen lang sein",
+            )
+        if value and not is_safe_link(value):
+            raise PydanticCustomError(
+                "legal_link_invalid",
+                f"{name} muss eine absolute http(s)-URL oder ein Pfad auf diesem Host sein, "
+                "der mit einem einzelnen / beginnt (ohne Leerzeichen)",
+            )
+        return value
 
 
 def _locked() -> HTTPException:
@@ -77,8 +133,20 @@ def _locked() -> HTTPException:
     )
 
 
+def _legal_links_locked() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            "Die Links zu Datenschutzhinweisen und Impressum sind per .env festgelegt "
+            "(LEGAL_LINKS_LOCKED=true)"
+        ),
+    )
+
+
 def _response(row: RuntimeSettings) -> AdminSettingsResponse:
     eff = effective_retention(row)
+    links = effective_legal_links(row)
+    env_links = env_legal_links()
     return AdminSettingsResponse(
         retention=RetentionSettingsResponse(
             policy=eff.policy,
@@ -97,6 +165,11 @@ def _response(row: RuntimeSettings) -> AdminSettingsResponse:
         ),
         pilot_mode=row.pilot_mode,
         pilot_mode_env=settings.pilot_mode,
+        privacy_url=links.privacy_url,
+        imprint_url=links.imprint_url,
+        privacy_url_env=env_links.privacy_url,
+        imprint_url_env=env_links.imprint_url,
+        legal_links_locked=settings.legal_links_locked,
         updated_at=row.updated_at,
         updated_by=str(row.updated_by) if row.updated_by else None,
     )
@@ -119,8 +192,9 @@ async def _save_and_audit(
     retention_changed: dict[str, list[Any]],
     activated: bool = False,
     pilot_changed: bool = False,
+    links_changed: dict[str, list[str]] | None = None,
 ) -> AdminSettingsResponse:
-    changed = bool(retention_changed or activated or pilot_changed)
+    changed = bool(retention_changed or activated or pilot_changed or links_changed)
     if changed:
         row.updated_by = admin.id
     await db.commit()  # also releases the row lock when nothing changed
@@ -140,6 +214,14 @@ async def _save_and_audit(
             actor_user_id=admin.id,
             request=request,
             detail={"enabled": row.pilot_mode},
+        )
+    # The operator's public URLs, old and new: no personal data either.
+    if links_changed:
+        await record_audit(
+            event_type=LEGAL_LINKS_CHANGED,
+            actor_user_id=admin.id,
+            request=request,
+            detail={"changed": links_changed},
         )
     return _response(row)
 
@@ -162,6 +244,13 @@ async def update_settings(
 ) -> AdminSettingsResponse:
     if payload.retention is not None and settings.retention_locked:
         raise _locked()
+    new_links = {
+        name: value
+        for name in ("privacy_url", "imprint_url")
+        if (value := getattr(payload, name)) is not None
+    }
+    if new_links and settings.legal_links_locked:
+        raise _legal_links_locked()
     row = await get_row(db, for_update=True)
 
     retention_changed: dict[str, list[Any]] = {}
@@ -178,6 +267,14 @@ async def update_settings(
     if pilot_changed:
         row.pilot_mode = bool(payload.pilot_mode)
 
+    # Only the links that differ from the stored ones are changed and audited.
+    links_changed: dict[str, list[str]] = {}
+    for name, value in new_links.items():
+        old = getattr(row, name)
+        if value != old:
+            links_changed[name] = [old, value]
+            setattr(row, name, value)
+
     return await _save_and_audit(
         db,
         row,
@@ -187,6 +284,7 @@ async def update_settings(
         retention_changed=retention_changed,
         activated=activated,
         pilot_changed=pilot_changed,
+        links_changed=links_changed,
     )
 
 

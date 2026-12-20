@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { BrandingProvider, useBranding, usePageTitle, type Branding } from "./branding";
+import { BrandingProvider, refreshBranding, useBranding, usePageTitle, type Branding } from "./branding";
 import { json } from "./test/retentionFixtures";
 
 const ACME: Branding = {
@@ -138,6 +138,41 @@ describe("BrandingProvider", () => {
     expect(text("light")).toBe("/whisperx/brand/light.svg");
     expect(text("dark")).toBe("/whisperx/brand/dark.svg");
     expect(icons().map((l) => l.getAttribute("href"))).toEqual(["/whisperx/brand/light.svg"]);
+  });
+});
+
+describe("refreshBranding", () => {
+  it("fetches the branding again, e.g. after the admin area saved new legal links", async () => {
+    renderProbe();
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
+    branding = async () => json({ ...ACME, name: "Acme Renamed" });
+    await act(async () => refreshBranding());
+    await waitFor(() => expect(text("name")).toBe("Acme Renamed"));
+    expect(requested).toEqual(["/api/branding", "/api/branding"]);
+  });
+
+  it("keeps what is shown when the new fetch fails", async () => {
+    renderProbe();
+    await waitFor(() => expect(text("name")).toBe("Acme Transcribe"));
+    branding = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await act(async () => refreshBranding());
+    expect(requested).toHaveLength(2);
+    expect(text("name")).toBe("Acme Transcribe");
+    expect(cssVar("--brand")).toBe("#ff0000");
+  });
+
+  it("stops listening when the provider goes, and ignores a late answer", async () => {
+    let arrive!: (r: Response) => void;
+    branding = () => new Promise((r) => (arrive = r));
+    const { unmount } = renderProbe();
+    unmount();
+    await act(async () => arrive(json(ACME)));
+    // The answer after unmounting is not applied to the page.
+    expect(cssVar("--brand")).toBe("#2563eb");
+    refreshBranding();
+    expect(requested).toEqual(["/api/branding"]);
   });
 });
 

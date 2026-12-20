@@ -132,12 +132,20 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
   Keycloak ni pour le site S3. L’application définit en plus `X-Content-Type-Options`,
   `X-Frame-Options`, `Referrer-Policy` et, sur les réponses de `/api/`, `Cache-Control: no-store`. →
   `caddy/Caddyfile`, `caddy/Caddyfile.subpath`, `app/security/headers.py`
-- **Liens de l’exploitant** (`PRIVACY_URL`, `IMPRINT_URL` ; page de connexion, page d’attente, pied
-  de page) : uniquement des URL `http(s)` absolues avec un hôte, ou des chemins sur cet hôte (`/…`,
-  pas `//…`), sans caractères d’espacement ni caractères de contrôle ; avec toute autre valeur
-  (`javascript:`, `data:` …), la configuration échoue au démarrage. La SPA vérifie de nouveau la
-  même forme avant le rendu et ouvre les liens avec `rel="noopener noreferrer"`. → `app/config.py`,
-  `frontend/src/components/LegalLinks.tsx`
+- **Liens de l’exploitant** (informations sur la protection des données et mentions légales ; page
+  de connexion, page d’attente, pied de page) : définis par les administrateurs dans
+  l’administration, initialement à partir de `PRIVACY_URL` et `IMPRINT_URL`. Uniquement des URL
+  `http(s)` absolues avec un hôte, ou des chemins sur cet hôte (`/…`, pas `//…`), sans caractères
+  d’espacement, caractères de contrôle ni barres obliques inverses, 2048 caractères au maximum.
+  L’API d’administration le vérifie lors de l’enregistrement d’un lien (`422` pour `javascript:`,
+  `data:` … ; la colonne ne contient pas plus de 2048 caractères), et avec une telle valeur dans le
+  `.env`, la configuration échoue au démarrage. Chaque modification est journalisée
+  (`legal_links_changed`, ancien et nouveau lien) ; `LEGAL_LINKS_LOCKED=true` refuse les
+  modifications (`409`) et fournit les valeurs du `.env`. `/api/branding` fournit les liens
+  enregistrés sans connexion (ils sont de toute façon publics) et se rabat sur les valeurs du
+  `.env` lorsque la base de données n’est pas lisible. La SPA vérifie de nouveau la même forme avant
+  le rendu et ouvre les liens avec `rel="noopener noreferrer"`. → `app/config.py`,
+  `app/admin/settings_routes.py`, `app/runtime_settings.py`, `frontend/src/components/LegalLinks.tsx`
 
 ## Force brute / politique de mots de passe
 

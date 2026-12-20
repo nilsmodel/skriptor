@@ -8,7 +8,7 @@ import yaml
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
-from app.config import UI_LOCALES, Settings
+from app.config import LEGAL_LINK_MAX_LENGTH, UI_LOCALES, Settings
 
 pytestmark = pytest.mark.unit
 
@@ -176,6 +176,21 @@ def test_links_are_empty_by_default():
 def test_links_refuse_backslashes_anywhere():
     with pytest.raises(ValidationError):
         Settings(privacy_url="https://example.com\\@evil.example/")
+
+
+def test_links_fit_their_runtime_settings_column():
+    # They seed runtime_settings.privacy_url / imprint_url (VARCHAR(2048)).
+    longest = "/" + "a" * (LEGAL_LINK_MAX_LENGTH - 1)
+    assert Settings(privacy_url=longest).privacy_url == longest
+    for field in ("privacy_url", "imprint_url"):
+        with pytest.raises(ValidationError, match="at most 2048"):
+            Settings(**{field: longest + "a"})
+
+
+def test_legal_links_are_unlocked_by_default(monkeypatch):
+    assert Settings().legal_links_locked is False
+    monkeypatch.setenv("LEGAL_LINKS_LOCKED", "true")
+    assert Settings().legal_links_locked is True
 
 
 # ---- Update check ----------------------------------------------------------------

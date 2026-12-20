@@ -46,7 +46,7 @@ deletions (account, job) run in every mode. The values in parentheses are the de
 | Job entries: file name of the recording, status, settings, detected language, error message, timestamps | `jobs` | Management, display | file name together with the transcripts; entry after `job_days` (30) or `failed_job_days` (7) from the end of the job (mode `on`) | `RETENTION_JOB_DAYS`, `RETENTION_FAILED_JOB_DAYS` |
 | Audit log: event, time, account UUID, IP address (full or network only), user agent, request ID, details (e-mail addresses only as the reference `email_ref`) | `audit_events` | Security, traceability of admin and account actions | Mode `on`: entry after `audit_days` (90), IP/user agent/request ID after `audit_network_days` (30); on an account deletion, immediately stripped of IP, user agent, request ID and e-mail reference | `RETENTION_AUDIT_DAYS`, `RETENTION_AUDIT_NETWORK_DAYS`, `AUDIT_TRUNCATE_IP` |
 | Retention run log | `retention_runs` | Evidence of the deletion runs | counts only, no personal data; 7 days or at least 90 days | – |
-| Runtime settings | `runtime_settings` | Periods, pilot mode | permanent; contains only the UUID of the admin who made the last change | – |
+| Runtime settings | `runtime_settings` | Periods, pilot mode, links to the privacy notice and legal notice | permanent; contains only the UUID of the admin who made the last change | – |
 | Erasure journal: UUIDs of deleted accounts and jobs, time | `erasure_journal`, file in the volume `erasurejournal`, copy `./backups/erasure-journal.jsonl` | Replaying the deletions after a backup has been restored | backup window + 7 days (21) | `BACKUP_KEEP`, `BACKUP_INTERVAL_SECONDS`, `ERASURE_JOURNAL_DAYS` |
 | Sessions: account ID, sign-in method, CSRF secret, timestamps, with SSO the identity provider's tokens and the time of sign-in there | Redis | Sign-in | sign-out, 8 h without activity, 24 h at the latest; account deletion | – |
 | Counters and markers: login limits per IP address (1 min, 1 h), account lockout under `lockout:<email_ref>` (15 min), hourly counters per account, used 2FA codes, upload markers (1 h), cancel flags, export tokens (60 s, only as a hash) | Redis | Protection against abuse, process flow | expire on their own; account deletion removes the account-related ones | – |
@@ -221,8 +221,10 @@ exhaustive.
    Code)).
 3. **Special categories** (Art. 9 GDPR): recordings can contain health, trade union or other
    sensitive information; for speaker recognition see section 8.
-4. **Information obligations** (Art. 13, 14 GDPR): write a privacy notice and link it with
-   `PRIVACY_URL` (sign-in page, footer, waiting page), the legal notice with `IMPRINT_URL`.
+4. **Information obligations** (Art. 13, 14 GDPR): write a privacy notice and link it under
+   Administration → "Legal links" (sign-in page, footer, waiting page), the legal notice there
+   too; `PRIVACY_URL` and `IMPRINT_URL` in `.env` are only the initial values, binding with
+   `LEGAL_LINKS_LOCKED=true` ([OPERATIONS.md](OPERATIONS.md), "Privacy notice and legal notice").
    The data map and the page "Retention periods" provide the information on data and
    periods; the backup window and residual copies (section 4) are part of it.
 5. **Record of processing activities** (Art. 30 GDPR): create it, using section 2 as the basis.

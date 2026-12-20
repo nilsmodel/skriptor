@@ -108,7 +108,8 @@ d’annulation coopératif dans Redis).
 - **audit_events** : ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail
   (adresses e-mail uniquement sous forme de la référence `email_ref`, `app/security/pseudonym.py`).
 - **runtime_settings** : exactement une ligne contenant les paramètres modifiables à l’exécution
-  (durées et mode de conservation, marqueur « aperçu en attente », mode pilote) ; règles dans
+  (durées et mode de conservation, marqueur « aperçu en attente », mode pilote, les liens vers les
+  informations sur la protection des données et les mentions légales de l’exploitant) ; règles dans
   `app/privacy/policy.py`, accès via `app/runtime_settings.py`.
 - **retention_runs** : historique des exécutions de conservation (uniquement des nombres, aucune
   donnée à caractère personnel) ; interface d’administration et API correspondantes :
@@ -140,14 +141,19 @@ partagent le même mécanisme de session/RBAC.
   (`GET /api/branding`).
 - La **personnalisation de la marque** est pilotée par des variables d’environnement (`BRAND_*`) et
   servie côté serveur via `/api/branding` (nom, organisation, logos, couleurs d’accent,
-  `default_locale`, ainsi que les liens `privacy_url`/`imprint_url` issus de
-  `PRIVACY_URL`/`IMPRINT_URL`). Changement de marque sans reconstruction du backend ; les fichiers de
-  logo se trouvent dans `frontend/public/`. → `app/meta.py`
+  `default_locale`, ainsi que les liens `privacy_url`/`imprint_url` issus des paramètres
+  d’exécution, que les administrateurs définissent dans l’administration ; initialement, et tant que
+  `LEGAL_LINKS_LOCKED=true` s’applique, issus de `PRIVACY_URL`/`IMPRINT_URL`, qui prennent aussi le
+  relais lorsque la base de données n’est pas lisible). Changement de marque sans reconstruction du
+  backend ; les fichiers de logo se trouvent dans `frontend/public/`. Après une modification des
+  liens, la carte d’administration fait recharger la personnalisation par la SPA. → `app/meta.py`,
+  `frontend/src/branding.tsx`
 - **Transparence** : la page de connexion, la page d’attente et le pied de page renvoient vers les
   informations sur la protection des données et les mentions légales de l’exploitant (si elles sont
   définies) ainsi que vers la page publique `/retention` indiquant les durées configurées
   (`GET /api/privacy/policy`, sans connexion).
-  → `frontend/src/components/LegalLinks.tsx`, `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
+  → `frontend/src/components/LegalLinks.tsx`, `components/LegalLinksSettings.tsx` (carte
+  d’administration), `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
 - **Mode sombre** : sélectionnable (Clair / Sombre / Automatique), avec persistance dans
   `localStorage` ; « Automatique » suit `prefers-color-scheme`. Chaque thème a sa propre couleur
   d’accent, et il existe un fichier de logo distinct pour le mode sombre. → `frontend/src/theme.tsx`,

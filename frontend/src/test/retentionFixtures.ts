@@ -28,6 +28,11 @@ export function adminSettings(over: Partial<AdminSettings["retention"]> = {}): A
     backup: { keep: 14, interval_seconds: 86400, window_days: 14, journal_days: 21 },
     pilot_mode: false,
     pilot_mode_env: false,
+    privacy_url: "",
+    imprint_url: "",
+    privacy_url_env: "",
+    imprint_url_env: "",
+    legal_links_locked: false,
     updated_at: "2026-12-01T10:00:00Z",
     updated_by: null,
   };

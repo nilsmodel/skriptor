@@ -9,16 +9,31 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Upgrading from 0.3.0
 
-No migration of the app database and no new service, volume or secret;
-the two new settings `UPDATE_CHECK` and `UPDATE_CHECK_REPO` are optional and
-leave the new update check off (see Added). The usual update
-(docs/OPERATIONS.md, "Updates & rollback") rebuilds the images and recreates
-the containers on their volumes.
+One migration of the app database, `0008`, which the `migrate` service
+applies on the update (first bullet), and no new service, volume or secret;
+the new settings `UPDATE_CHECK`, `UPDATE_CHECK_REPO` and `LEGAL_LINKS_LOCKED`
+are optional and leave the new update check off and the legal links editable
+in the admin area (see Added). The usual update (docs/OPERATIONS.md,
+"Updates & rollback") rebuilds the images and recreates the containers on
+their volumes.
 PostgreSQL stays 17.12 and the MinIO server keeps its version: their data
 is not migrated, and going back to the previous images needs no restore.
 The bundled Keycloak (profile `keycloak`) moves from 26.8.2 to 26.8.3 and
-migrates its realm data on the first start (first bullet).
+migrates its realm data on the first start (second bullet).
 
+- Migration `0008` adds the links to the privacy notice and legal notice to
+  the runtime settings and copies the current `PRIVACY_URL` and
+  `IMPRINT_URL` into them, so the installation links the same pages after the
+  update. From then on admins change them under Administration → "Legal
+  links", and editing the two variables in `.env` has no effect, unless
+  `LEGAL_LINKS_LOCKED=true` (see Added). 0.3.0 still runs on the migrated
+  schema, but its `migrate` service does not know revision `0008` and stops
+  the stack: before going back to 0.3.0, stop `api`, `maintenance` and the
+  worker and run `docker compose run --rm migrate alembic downgrade 0007`
+  with the **new** image (docs/OPERATIONS.md, "Updates & rollback", step
+  2). The downgrade drops the links set in the admin area, and 0.3.0 links
+  what `PRIVACY_URL` and `IMPRINT_URL` say: copy changed links into `.env`
+  first.
 - With the `keycloak` profile, dump `keycloak-db` before the update, as
   the update block in docs/OPERATIONS.md does (`$D-kc.dump`). On its
   first start Keycloak 26.8.3 migrates the data of every realm
@@ -234,6 +249,35 @@ migrates its realm data on the first start (first bullet).
 
 ### Added
 
+- **Privacy notice and legal notice links in the admin area**
+  (docs/OPERATIONS.md, "Privacy notice and legal notice"). The new card
+  "Legal links" under Administration, between "Pilot mode" and "Retention &
+  deletion", sets the links to the operator's privacy notice and legal
+  notice that the sign-in page, the waiting page of pilot mode and the footer
+  show; a save applies at once, the footer of the open page included (the
+  SPA fetches `/api/branding` again). The links live in the runtime settings
+  row (new columns `privacy_url` and `imprint_url`, at most 2048 characters,
+  migration `0008`), and `PRIVACY_URL` and `IMPRINT_URL` are now only their
+  initial values: `0008` copies them into the row, as does the seed of a
+  missing row, and later changes in `.env` have no effect. The new switch
+  `LEGAL_LINKS_LOCKED` (default `false`, read by the `api` service only)
+  keeps the `.env` values authoritative instead ("config as code"): the card
+  is read-only with a notice, and the admin API refuses changes with `409`,
+  as with `RETENTION_LOCKED`. `GET /api/admin/settings` adds `privacy_url`,
+  `imprint_url`, their `.env` values `privacy_url_env` and `imprint_url_env`,
+  and `legal_links_locked`; `PUT` takes `privacy_url` and `imprint_url`, each
+  optional, `""` removing the link. The API checks every link like the
+  environment (an absolute http(s) URL with a host, or a path that starts
+  with a single `/`; no whitespace, control characters or backslashes; at
+  most 2048 characters, a limit that now also applies to `PRIVACY_URL` and
+  `IMPRINT_URL` at startup) and answers `422` with a German message
+  otherwise; the card checks the same before it sends. Every change writes
+  the audit event `legal_links_changed` with the old and new value of each
+  link that changed (URLs, no personal data). `/api/branding` keeps its
+  shape and reads the row by its primary key (not at all while locked); if
+  the database cannot be read, it logs `legal_links_unavailable` and serves
+  the `.env` values, so the sign-in page still loads. `.env.example` and the
+  README describe the switch.
 - **Version and update check in the admin area** (docs/OPERATIONS.md,
   "Version and update check"). The new card "System" under Administration
   shows admins the running version, the build (the first seven characters

@@ -31,6 +31,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.config import LEGAL_LINK_MAX_LENGTH
 from app.db import Base
 
 
@@ -303,6 +304,16 @@ class RuntimeSettings(Base):
 
     pilot_mode: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
+    )
+
+    # The operator's privacy notice and imprint (decision D15); "" = no link. Checked
+    # like PRIVACY_URL / IMPRINT_URL (app/config.py, is_safe_link) before they are
+    # stored. The server default lets an older release seed a row without them.
+    privacy_url: Mapped[str] = mapped_column(
+        String(LEGAL_LINK_MAX_LENGTH), nullable=False, default="", server_default=""
+    )
+    imprint_url: Mapped[str] = mapped_column(
+        String(LEGAL_LINK_MAX_LENGTH), nullable=False, default="", server_default=""
     )
 
     updated_at: Mapped[datetime] = mapped_column(

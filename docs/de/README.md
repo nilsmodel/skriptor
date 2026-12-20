@@ -223,7 +223,8 @@ Skriptor ist White-Label. Das Branding ist env-getrieben und wird der SPA unter
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Akzentfarben (helle / dunkle Darstellung) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support-Kontakt | _(leer)_ |
 | `DEFAULT_LOCALE` | Sprache der Oberfläche für Besucher, die keine eigene Sprache mitbringen (`de` \| `en` \| `fr`; Groß-/Kleinschreibung und Region zählen nicht, jeder andere Wert bedeutet `de`) | `de` |
-| `PRIVACY_URL` / `IMPRINT_URL` | Datenschutzhinweise und Impressum des Betreibers, verlinkt auf der Anmeldeseite und in der Fußzeile (absolute http(s)-URL oder ein Pfad auf diesem Host) | _(leer)_ |
+| `PRIVACY_URL` / `IMPRINT_URL` | Startwerte der Links zu Datenschutzhinweisen und Impressum des Betreibers auf der Anmeldeseite und in der Fußzeile, die Admins unter Administration → „Rechtliche Links“ ändern (absolute http(s)-URL oder ein Pfad auf diesem Host) | _(leer)_ |
+| `LEGAL_LINKS_LOCKED` | `true` macht `PRIVACY_URL` / `IMPRINT_URL` verbindlich; die Administration zeigt die Links dann nur an | `false` |
 
 Die Akzentfarben füllen die Hauptschaltflächen, deren Text in der hellen Darstellung weiß (`#fff`)
 und in der dunklen fast schwarz (`#0d0f13`) ist. Damit dieser Text lesbar bleibt (WCAG 1.4.3,
@@ -352,8 +353,9 @@ rechtliche Verantwortung bleibt beim Betreiber. Was der Code heute tut:
 - **Backups und Restore.** Sicherungen werden mit age für den öffentlichen Schlüssel des Betreibers
   verschlüsselt, das Backup-Fenster ist einstellbar (`BACKUP_KEEP`), und ein Löschjournal erlaubt
   dem Betreiber, nach einem Restore erneut zu löschen, was die Sicherung zurückgebracht hat.
-- **Transparenz-Links.** `PRIVACY_URL` und `IMPRINT_URL` verlinken die eigenen
-  Datenschutzhinweise und das Impressum des Betreibers; Skriptor erstellt keine Rechtstexte.
+- **Transparenz-Links.** Admins verlinken die eigenen Datenschutzhinweise und das Impressum des
+  Betreibers in der Administration (anfangs aus `PRIVACY_URL` und `IMPRINT_URL`); Skriptor
+  erstellt keine Rechtstexte.
 
 Nicht behauptet werden: Rechtskonformität oder Zertifizierung, Verschlüsselung ruhender Daten
 (verschlüsselt sind nur TOTP-Secrets und Sicherungen), Anonymisierung (die Audit-Einträge

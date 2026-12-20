@@ -294,6 +294,23 @@ pilot:
   load_error: Le paramètre n’a pas pu être chargé.
   no_sso: "L’authentification unique n’est pas configurée (OIDC_ENABLED=false) : le mode pilote ne concerne que les comptes SSO et reste donc sans effet."
 
+legal_links:
+  title: Liens juridiques
+  intro: "Les liens vers vos propres informations sur la protection des données et vos mentions légales figurent sur la page de connexion, sur la page d’attente du mode pilote et dans le pied de page. Skriptor ne rédige lui-même aucun texte juridique."
+  privacy_url: Protection des données
+  imprint_url: Mentions légales
+  placeholder: "{url} ou {path}"
+  format_hint: "Une URL http(s) absolue ou un chemin sur cet hôte qui commence par un seul /. Vide = aucun lien."
+  env_privacy_url: "Valeur initiale du .env (PRIVACY_URL) : {value}"
+  env_imprint_url: "Valeur initiale du .env (IMPRINT_URL) : {value}"
+  env_empty: vide
+  save: Enregistrer les liens
+  saved: Liens enregistrés.
+  load_error: Les liens n’ont pas pu être chargés.
+  locked: "Liens fixés dans le .env (LEGAL_LINKS_LOCKED=true) : ils sont uniquement consultables ici. Pour les modifier, adaptez PRIVACY_URL et IMPRINT_URL dans le .env et redémarrez les services."
+  error_invalid: "{field} : uniquement une URL http(s) absolue ou un chemin sur cet hôte qui commence par un seul /, sans espaces."
+  error_too_long: "{field} : 2048 caractères au maximum."
+
 system:
   title: Système
   version: Version

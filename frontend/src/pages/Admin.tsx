@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type AdminUser, type DeletionPending, type Message } from "../api";
 import { announcePending, isWaiting } from "../approval";
 import { useAuth } from "../auth";
+import LegalLinksSettings from "../components/LegalLinksSettings";
 import PilotSettings from "../components/PilotSettings";
 import RetentionSettings from "../components/RetentionSettings";
 import SystemCard from "../components/SystemCard";
@@ -280,6 +281,7 @@ export default function Admin() {
         )}
       </div>
       <PilotSettings ssoEnabled={config ? config.oidc_enabled : undefined} />
+      <LegalLinksSettings />
       <RetentionSettings />
       <SystemCard />
     </>

@@ -230,7 +230,8 @@ Skriptor is white-label. Branding is env-driven and exposed to the SPA at
 | `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK` | Accent colours (light / dark theme) | `#2563eb` / `#5b7cfa` |
 | `BRAND_SUPPORT_EMAIL` | Support contact | _(empty)_ |
 | `DEFAULT_LOCALE` | UI language for visitors without a language of their own (`de` \| `en` \| `fr`; case and region are ignored, any other value means `de`) | `de` |
-| `PRIVACY_URL` / `IMPRINT_URL` | The operator's privacy notice and imprint, linked on the login page and in the footer (absolute http(s) URL or a path on this host) | _(empty)_ |
+| `PRIVACY_URL` / `IMPRINT_URL` | Initial values of the links to the operator's privacy notice and imprint on the login page and in the footer, which admins change under Administration → "Legal links" (absolute http(s) URL or a path on this host) | _(empty)_ |
+| `LEGAL_LINKS_LOCKED` | `true` keeps `PRIVACY_URL` / `IMPRINT_URL` authoritative; the admin area then only shows the links | `false` |
 
 The accent colours fill the main buttons, whose text is white (`#fff`) in the
 light theme and near-black (`#0d0f13`) in the dark theme. For that text to stay
@@ -367,8 +368,9 @@ does today:
   public key, the backup window is configurable (`BACKUP_KEEP`), and an erasure
   journal lets the operator delete again, after a restore, what the backup
   brought back.
-- **Transparency links.** `PRIVACY_URL` and `IMPRINT_URL` link the operator's
-  own privacy notice and imprint; Skriptor writes no legal text.
+- **Transparency links.** Administrators link the operator's own privacy
+  notice and imprint in the admin area (initially from `PRIVACY_URL` and
+  `IMPRINT_URL`); Skriptor writes no legal text.
 
 Not claimed: compliance or certification, encryption at rest (only TOTP secrets
 and backups are encrypted), anonymisation (deleted accounts' audit entries are

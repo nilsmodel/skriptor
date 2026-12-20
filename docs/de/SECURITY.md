@@ -114,11 +114,18 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   die App-Site, nicht für die Keycloak- und die S3-Site. Die App setzt zusätzlich
   `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` und auf `/api/`-Antworten
   `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`, `app/security/headers.py`
-- **Links des Betreibers** (`PRIVACY_URL`, `IMPRINT_URL`; Anmeldeseite, Warteseite, Fußzeile): nur
-  absolute `http(s)`-URLs mit Host oder Pfade auf diesem Host (`/…`, nicht `//…`), ohne Leer- und
-  Steuerzeichen; anderes (`javascript:`, `data:` …) lässt die Konfiguration nicht starten. Die SPA
-  prüft dieselbe Form vor dem Rendern noch einmal und öffnet die Links mit
-  `rel="noopener noreferrer"`. → `app/config.py`, `frontend/src/components/LegalLinks.tsx`
+- **Links des Betreibers** (Datenschutzhinweise und Impressum; Anmeldeseite, Warteseite,
+  Fußzeile): von Admins in der Administration gesetzt, anfangs aus `PRIVACY_URL` und `IMPRINT_URL`.
+  Nur absolute `http(s)`-URLs mit Host oder Pfade auf diesem Host (`/…`, nicht `//…`), ohne Leer-
+  und Steuerzeichen oder Backslashes, höchstens 2048 Zeichen. Die Admin-API prüft das beim
+  Speichern eines Links (`422` für `javascript:`, `data:` …; die Spalte fasst nicht mehr als 2048
+  Zeichen), und mit einem solchen Wert in der `.env` startet die Konfiguration nicht. Jede Änderung
+  wird protokolliert (`legal_links_changed`, alter und neuer Link); `LEGAL_LINKS_LOCKED=true` lehnt
+  Änderungen ab (`409`) und liefert die `.env`-Werte. `/api/branding` liefert die gespeicherten
+  Links ohne Anmeldung (sie sind ohnehin öffentlich) und greift auf die `.env`-Werte zurück, wenn
+  die Datenbank nicht lesbar ist. Die SPA prüft dieselbe Form vor dem Rendern noch einmal und
+  öffnet die Links mit `rel="noopener noreferrer"`. → `app/config.py`,
+  `app/admin/settings_routes.py`, `app/runtime_settings.py`, `frontend/src/components/LegalLinks.tsx`
 
 ## Brute-Force / Passwort-Policy
 

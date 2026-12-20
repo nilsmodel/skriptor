@@ -1,10 +1,12 @@
 """Runtime settings: the one ``runtime_settings`` row that admins change at runtime.
 
-It holds the retention policy and the pilot-mode switch. The environment seeds
-the row once: migration 0003 on the upgrade or fresh install that adds the
-table, the first read here when the row is missing (restored or truncated
+It holds the retention policy, the pilot-mode switch and the links to the
+operator's privacy notice and imprint. The environment seeds the row once:
+migration 0003 on the upgrade or fresh install that adds the table (0008 for the
+links), the first read here when the row is missing (restored or truncated
 database). After that the row wins, except for the retention policy while
-``RETENTION_LOCKED=true`` (rules in app/privacy/policy.py).
+``RETENTION_LOCKED=true`` (rules in app/privacy/policy.py) and the links while
+``LEGAL_LINKS_LOCKED=true``.
 
 Async helpers for the API, ``*_sync`` twins for the worker, the maintenance
 service and the CLI.
@@ -12,6 +14,7 @@ service and the CLI.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import exists, select
@@ -40,6 +43,8 @@ def seed_values(*, has_accounts: bool) -> dict[str, Any]:
         retention_mode=mode,
         retention_preview_required=preview_required,
         pilot_mode=settings.pilot_mode,
+        privacy_url=settings.privacy_url,
+        imprint_url=settings.imprint_url,
     )
     return values
 
@@ -114,3 +119,31 @@ async def pilot_mode_enabled(db: AsyncSession) -> bool:
 
 def pilot_mode_enabled_sync(db: Session) -> bool:
     return get_row_sync(db).pilot_mode
+
+
+@dataclass(frozen=True)
+class LegalLinks:
+    """The operator's privacy notice and imprint (decision D15); "" = no link."""
+
+    privacy_url: str
+    imprint_url: str
+
+
+def env_legal_links() -> LegalLinks:
+    """``PRIVACY_URL`` and ``IMPRINT_URL``: the initial values, and what applies
+    while ``LEGAL_LINKS_LOCKED=true``."""
+    return LegalLinks(privacy_url=settings.privacy_url, imprint_url=settings.imprint_url)
+
+
+def effective_legal_links(row: RuntimeSettings) -> LegalLinks:
+    """What the app links now: the stored links, or the environment's when locked."""
+    if settings.legal_links_locked:
+        return env_legal_links()
+    return LegalLinks(privacy_url=row.privacy_url, imprint_url=row.imprint_url)
+
+
+async def get_effective_legal_links(db: AsyncSession) -> LegalLinks:
+    # Locked, the row does not matter: no database read at all.
+    if settings.legal_links_locked:
+        return env_legal_links()
+    return effective_legal_links(await get_row(db))

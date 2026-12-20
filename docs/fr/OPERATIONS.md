@@ -793,19 +793,39 @@ thème clair et presque noir (`#0d0f13`) dans le thème sombre. Pour que ce text
 mêmes couleurs sur la page et sur les cartes ; prévoyez donc une certaine marge : les couleurs par
 défaut `#2563eb` et `#5b7cfa` atteignent 5,17:1 et 5,21:1.
 
-**Informations sur la protection des données et mentions légales** (décision D15) : `PRIVACY_URL`
-et `IMPRINT_URL` placent un lien vers les textes de l’exploitant sur la page de connexion, sur la
-page d’attente du mode pilote et dans le pied de page (nouvel onglet). Les URL absolues `http(s)` et
-les chemins sur cet hôte (`/datenschutz.html`) sont autorisés ; toute autre valeur empêche l’API et
-le worker de démarrer. Vide = pas de lien. À côté figure toujours le lien « Durées de conservation »
-vers la page publique `/retention`, qui présente en toutes lettres les durées configurées (à partir
-de `GET /api/privacy/policy`, sans connexion). Skriptor ne rédige lui-même aucun texte juridique ;
-ce que ces textes doivent contenir : [PRIVACY.md](PRIVACY.md).
+**Informations sur la protection des données et mentions légales** (décision D15) : la page de
+connexion, la page d’attente du mode pilote et le pied de page placent un lien vers les
+informations sur la protection des données et les mentions légales de l’exploitant (nouvel onglet).
+Les administrateurs définissent les deux liens sous **Administration → « Liens juridiques »** (ou
+avec `PUT /api/admin/settings`, voir « Conservation et mode pilote ») ; ils sont enregistrés dans la
+table `runtime_settings` et s’appliquent immédiatement, y compris dans le pied de page de leur
+propre page, sans redémarrage. Sont autorisés les URL absolues `http(s)` avec un hôte et les chemins
+sur cet hôte qui commencent par un seul `/` (`/datenschutz.html`), 2048 caractères au maximum et
+sans espaces ; vide = pas de lien. L’API vérifie à nouveau chaque valeur lors de l’enregistrement
+(sinon `422`), et chaque modification figure dans le journal d’audit (`legal_links_changed` avec
+l’ancienne et la nouvelle valeur de chaque lien modifié). À côté figure toujours le lien « Durées de
+conservation » vers la page publique `/retention`, qui présente en toutes lettres les durées
+configurées (à partir de `GET /api/privacy/policy`, sans connexion). Skriptor ne rédige lui-même
+aucun texte juridique ; ce que ces textes doivent contenir : [PRIVACY.md](PRIVACY.md).
+
+`PRIVACY_URL` et `IMPRINT_URL` dans le `.env` ne sont que des **valeurs initiales** : elles sont
+appliquées une seule fois, lors d’une nouvelle installation ou lors de la mise à jour qui introduit
+ce paramètre (la migration `0008` copie les valeurs actuelles dans la ligne enregistrée), ainsi
+que lorsque la ligne manque (base de données restaurée ou vidée). Ensuite, les modifier dans le
+`.env` reste sans effet. Une valeur non autorisée empêche toujours l’API, le worker et la migration
+de démarrer.
+
+**`LEGAL_LINKS_LOCKED=true` :** Les valeurs du `.env` s’appliquent toujours (configuration en tant
+que code) : la carte les affiche en lecture seule, et les modifications via l’API d’administration
+sont refusées avec `409`. Les liens enregistrés restent tels quels et s’appliquent de nouveau dès
+que l’interrupteur repasse à `false`. Seul le service `api` lit cet interrupteur.
 
 ## Conservation et mode pilote
 
 Les administrateurs modifient les durées de conservation et le mode pilote à l’exécution ; ceux-ci
-sont enregistrés dans la table `runtime_settings` (exactement une ligne). Les valeurs du `.env`
+sont enregistrés dans la table `runtime_settings` (exactement une ligne, qui contient aussi les
+liens vers les informations sur la protection des données et les mentions légales, voir
+« Personnalisation de la marque et i18n »). Les valeurs du `.env`
 (`RETENTION_*`, `PILOT_MODE`, voir `.env.example`) ne sont que des **valeurs initiales** : elles sont
 appliquées une seule fois, lors d’une nouvelle installation ou lors de la mise à jour qui crée la
 table (migration `0003`). Ensuite, c’est la ligne enregistrée qui s’applique.
@@ -852,8 +872,8 @@ API d’administration (session d’administrateur, appels de modification avec 
 
 | Appel | Effet |
 |---|---|
-| `GET /api/admin/settings` | durées configurées, mode effectif, `locked`, `preview_required`, valeurs du `.env`, mode pilote |
-| `PUT /api/admin/settings` | `{"retention": {…all periods…}, "pilot_mode": true}` ; les deux parties sont facultatives ; `mode: "on"` met fin à l’aperçu en attente |
+| `GET /api/admin/settings` | durées configurées, mode effectif, `locked`, `preview_required`, valeurs du `.env`, mode pilote, les liens vers les informations sur la protection des données et les mentions légales (`privacy_url`, `imprint_url`, leurs valeurs du `.env` `privacy_url_env`, `imprint_url_env`, et `legal_links_locked`) |
+| `PUT /api/admin/settings` | `{"retention": {…all periods…}, "pilot_mode": true, "privacy_url": "/datenschutz.html", "imprint_url": ""}` ; chaque partie est facultative ; `mode: "on"` met fin à l’aperçu en attente ; un lien est refusé avec `422` s’il n’est pas autorisé et avec `409` tant que `LEGAL_LINKS_LOCKED=true` s’applique |
 | `POST /api/admin/settings/retention/activate` | mode `on` et fin de l’aperçu en attente |
 | `POST /api/admin/settings/retention/reset` | appliquer les valeurs du `.env` (sans activer la suppression) |
 | `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` ou `{}` (les durées configurées) : décomptes par étape comme si le mode `on` s’exécutait, et les comptes concernés par l’inactivité (50 au maximum, avec adresse e-mail ; uniquement dans la réponse, jamais dans le journal) ; ne modifie rien |
@@ -862,8 +882,8 @@ API d’administration (session d’administrateur, appels de modification avec 
 | `GET /api/admin/settings/retention/lifecycle` | règle de cycle de vie souhaitée par zone et présence ou non de cette règle dans le bucket (`ok`, `missing`, `drift`, `error`), lue dans MinIO au moment de l’appel |
 
 Chaque modification est enregistrée (`retention_policy_changed` avec les anciennes et les nouvelles
-valeurs, `pilot_mode_changed`), de même que « Exécuter maintenant » (`retention_run_requested`,
-uniquement le mode). Le fonctionnement du mode pilote est décrit dans la section suivante.
+valeurs, `pilot_mode_changed`, `legal_links_changed` avec les anciens et les nouveaux liens), de
+même que « Exécuter maintenant » (`retention_run_requested`, uniquement le mode). Le fonctionnement du mode pilote est décrit dans la section suivante.
 
 **Ce que voient les utilisateurs :** Tant que la conservation est active (mode `on`), la liste des
 tâches affiche « suppression à partir du … » sous la date de création, et la page de la tâche affiche
@@ -1992,8 +2012,10 @@ sans perte de tâches (Drain) » ou [Drainer le worker](RUNBOOKS.md#drainer-le-
 
 Les migrations s’exécutent automatiquement au démarrage (service `migrate`). Manuellement : `make migrate`.
 Avant un retour arrière vers une version plus ancienne, rétrogradez la base de données vers la révision de cette version avec la
-**nouvelle** image, et ne démarrez l’ancienne image qu’ensuite, p. ex. pour revenir à 0.2.0 :
-`docker compose run --rm migrate alembic downgrade 0001`. Ce faisant, la révision `0002`
+**nouvelle** image, et ne démarrez l’ancienne image qu’ensuite, p. ex. pour revenir à 0.3.0 :
+`docker compose run --rm migrate alembic downgrade 0007` (la révision `0008` supprime les liens
+définis dans l’administration ; 0.3.0 renvoie vers ce qu’indiquent `PRIVACY_URL` et `IMPRINT_URL`),
+pour revenir à 0.2.0 : `docker compose run --rm migrate alembic downgrade 0001`. Ce faisant, la révision `0002`
 rechiffre les secrets TOTP avec l’ancienne clé ; sans cette étape, le `migrate` de l’ancienne image
 ne démarre pas (révision inconnue). La procédure complète se trouve sous « Mises à jour et retour arrière ».
 

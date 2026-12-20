@@ -1,7 +1,7 @@
 // Transparency links (decision D15): the operator's privacy notice and imprint
-// (PRIVACY_URL / IMPRINT_URL, only when configured) and the retention periods the
-// app applies. Shown on the login page, the waiting page and in the footer. The app
-// writes no legal text of its own.
+// (set in the admin area, initially PRIVACY_URL / IMPRINT_URL; only when configured)
+// and the retention periods the app applies. Shown on the login page, the waiting
+// page and in the footer. The app writes no legal text of its own.
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { useBranding } from "../branding";

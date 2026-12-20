@@ -294,6 +294,23 @@ pilot:
   load_error: The setting could not be loaded.
   no_sso: "Single sign-on is not set up (OIDC_ENABLED=false): pilot mode only affects SSO accounts and has no effect this way."
 
+legal_links:
+  title: Legal links
+  intro: "The links to your own privacy notice and legal notice appear on the sign-in page, on the waiting page of pilot mode and in the footer. Skriptor writes no legal texts itself."
+  privacy_url: Privacy notice
+  imprint_url: Legal notice
+  placeholder: "{url} or {path}"
+  format_hint: "An absolute http(s) URL or a path on this host that starts with a single /. Empty = no link."
+  env_privacy_url: "Initial value from .env (PRIVACY_URL): {value}"
+  env_imprint_url: "Initial value from .env (IMPRINT_URL): {value}"
+  env_empty: empty
+  save: Save links
+  saved: Links saved.
+  load_error: The links could not be loaded.
+  locked: "Fixed in .env (LEGAL_LINKS_LOCKED=true): the links can only be viewed here. To change them, edit PRIVACY_URL and IMPRINT_URL in .env and restart the services."
+  error_invalid: "{field}: only an absolute http(s) URL or a path on this host that starts with a single /, without spaces."
+  error_too_long: "{field}: at most 2048 characters."
+
 system:
   title: System
   version: Version

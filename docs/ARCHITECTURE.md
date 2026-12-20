@@ -102,8 +102,9 @@ Progress/cancel are reported between the stages (polling; cooperative cancel fla
 - **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail
   (e-mail addresses only as the reference `email_ref`, `app/security/pseudonym.py`).
 - **runtime_settings**: exactly one row with the settings that can be changed at runtime
-  (retention periods and mode, the "preview pending" marker, pilot mode); rules in
-  `app/privacy/policy.py`, access via `app/runtime_settings.py`.
+  (retention periods and mode, the "preview pending" marker, pilot mode, the links to the
+  operator's privacy notice and legal notice); rules in `app/privacy/policy.py`, access via
+  `app/runtime_settings.py`.
 - **retention_runs**: history of the retention runs (numbers only, no personal data);
   the admin area and API for it: `app/admin/retention_routes.py`,
   `frontend/src/components/RetentionSettings.tsx`. `GET /api/privacy/policy`
@@ -130,12 +131,16 @@ server-side; the ID token reaches the browser only at logout, as `id_token_hint`
   (`GET /api/auth/config`) and the white-label brand (`GET /api/branding`).
 - **Branding** is env-driven (`BRAND_*`) and is served server-side via `/api/branding`
   (name, organisation, logos, accent colours, `default_locale`, plus the links
-  `privacy_url`/`imprint_url` from `PRIVACY_URL`/`IMPRINT_URL`). Rebranding without a backend
-  rebuild; logo assets live in `frontend/public/`. → `app/meta.py`
+  `privacy_url`/`imprint_url` from the runtime settings, which admins set in the admin area;
+  initially, and while `LEGAL_LINKS_LOCKED=true`, from `PRIVACY_URL`/`IMPRINT_URL`, which also stand
+  in when the database cannot be read). Rebranding without a backend rebuild; logo assets live in
+  `frontend/public/`. After a change of the links, the admin card has the SPA fetch the branding
+  again. → `app/meta.py`, `frontend/src/branding.tsx`
 - **Transparency**: the sign-in page, waiting page and footer link to the operator's privacy notice
   and legal notice (if set) and to the public page `/retention` with the configured periods
   (`GET /api/privacy/policy`, without sign-in).
-  → `frontend/src/components/LegalLinks.tsx`, `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
+  → `frontend/src/components/LegalLinks.tsx`, `components/LegalLinksSettings.tsx` (admin card),
+  `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
 - **Dark mode**: switchable (Light / Dark / Automatic) with persistence in `localStorage`;
   "Automatic" follows `prefers-color-scheme`. Each theme has its own accent colour, and there is a
   separate dark logo asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`

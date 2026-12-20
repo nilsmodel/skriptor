@@ -250,3 +250,13 @@ describe("Admin: system", () => {
     expect(calls).toContainEqual({ method: "GET", path: "/admin/system" });
   });
 });
+
+describe("Admin: legal links", () => {
+  it("lists the legal links card between pilot mode and retention", async () => {
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "Rechtliche Links" })).toBeInTheDocument();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.indexOf("Rechtliche Links")).toBe(titles.indexOf("Pilotbetrieb") + 1);
+    expect(titles.indexOf("Aufbewahrung & Löschung")).toBe(titles.indexOf("Rechtliche Links") + 1);
+  });
+});

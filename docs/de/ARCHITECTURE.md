@@ -102,8 +102,9 @@ Fortschritt/Cancel werden zwischen den Stufen gemeldet (Polling; kooperatives Ca
 - **audit_events**: ts, actor_user_id, event_type, source_ip, user_agent, correlation_id, detail
   (E-Mail-Adressen nur als Referenz `email_ref`, `app/security/pseudonym.py`).
 - **runtime_settings**: genau eine Zeile mit den zur Laufzeit änderbaren Einstellungen
-  (Aufbewahrungsfristen und -modus, Markierung „Vorschau ausstehend“, Pilotmodus); Regeln in
-  `app/privacy/policy.py`, Zugriff über `app/runtime_settings.py`.
+  (Aufbewahrungsfristen und -modus, Markierung „Vorschau ausstehend“, Pilotmodus, die Links zu
+  Datenschutzhinweisen und Impressum des Betreibers); Regeln in `app/privacy/policy.py`, Zugriff
+  über `app/runtime_settings.py`.
 - **retention_runs**: Verlauf der Aufbewahrungsläufe (nur Zahlen, keine personenbezogenen Daten);
   Admin-Oberfläche und -API dazu: `app/admin/retention_routes.py`,
   `frontend/src/components/RetentionSettings.tsx`. Die wirksamen Fristen liefert öffentlich
@@ -130,12 +131,16 @@ serverseitig; das ID-Token erreicht den Browser nur beim Logout als `id_token_hi
   (`GET /api/auth/config`) und die White-Label-Marke (`GET /api/branding`).
 - **Branding** ist env-getrieben (`BRAND_*`) und wird serverseitig über `/api/branding`
   ausgeliefert (Name, Organisation, Logos, Akzentfarben, `default_locale`, dazu die Links
-  `privacy_url`/`imprint_url` aus `PRIVACY_URL`/`IMPRINT_URL`). Rebranding ohne Backend-Neubau;
-  Logo-Assets liegen in `frontend/public/`. → `app/meta.py`
+  `privacy_url`/`imprint_url` aus den Laufzeit-Einstellungen, die Admins in der Administration
+  setzen; anfangs und solange `LEGAL_LINKS_LOCKED=true` gilt aus `PRIVACY_URL`/`IMPRINT_URL`, die
+  auch einspringen, wenn die Datenbank nicht lesbar ist). Rebranding ohne Backend-Neubau;
+  Logo-Assets liegen in `frontend/public/`. Nach einer Änderung der Links lässt die Admin-Karte die
+  SPA das Branding neu holen. → `app/meta.py`, `frontend/src/branding.tsx`
 - **Transparenz**: Anmeldeseite, Warteseite und Fußzeile verlinken Datenschutzhinweise und
   Impressum des Betreibers (falls gesetzt) und die öffentliche Seite `/retention` mit den
   eingestellten Fristen (`GET /api/privacy/policy`, ohne Anmeldung).
-  → `frontend/src/components/LegalLinks.tsx`, `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
+  → `frontend/src/components/LegalLinks.tsx`, `components/LegalLinksSettings.tsx` (Admin-Karte),
+  `pages/RetentionInfo.tsx`, `components/RetentionCard.tsx`
 - **Dark-Mode**: umschaltbar (Hell / Dunkel / Automatisch) mit Persistenz in `localStorage`;
   „Automatisch" folgt `prefers-color-scheme`. Eigene Akzentfarbe je Theme und ein separates
   Dark-Logo-Asset. → `frontend/src/theme.tsx`, `components/Controls.tsx`

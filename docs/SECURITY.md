@@ -116,11 +116,18 @@ implementation; limits are listed under "Known limitations".
   `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and, on `/api/` responses,
   `Cache-Control: no-store`. → `caddy/Caddyfile`, `caddy/Caddyfile.subpath`,
   `app/security/headers.py`
-- **Operator links** (`PRIVACY_URL`, `IMPRINT_URL`; sign-in page, waiting page, footer): only
-  absolute `http(s)` URLs with a host, or paths on this host (`/…`, not `//…`), without whitespace
-  or control characters; with anything else (`javascript:`, `data:` …) the configuration fails at
-  startup. The SPA checks the same form again before rendering and opens the links with
-  `rel="noopener noreferrer"`. → `app/config.py`, `frontend/src/components/LegalLinks.tsx`
+- **Operator links** (privacy notice and legal notice; sign-in page, waiting page, footer): set by
+  admins in the admin area, initially from `PRIVACY_URL` and `IMPRINT_URL`. Only absolute
+  `http(s)` URLs with a host, or paths on this host (`/…`, not `//…`), without whitespace,
+  control characters or backslashes, at most 2048 characters. The admin API checks this when a link
+  is saved (`422` for `javascript:`, `data:` …; the column holds no more than 2048 characters), and
+  with such a value in `.env` the configuration fails at startup. Every change is audited
+  (`legal_links_changed`, old and new link); `LEGAL_LINKS_LOCKED=true` refuses changes (`409`) and
+  serves the `.env` values. `/api/branding` serves the stored links without sign-in (they are
+  public anyway) and falls back to the `.env` values when the database cannot be read. The SPA
+  checks the same form again before rendering and opens the links with `rel="noopener noreferrer"`.
+  → `app/config.py`, `app/admin/settings_routes.py`, `app/runtime_settings.py`,
+  `frontend/src/components/LegalLinks.tsx`
 
 ## Brute force / password policy
 

@@ -294,6 +294,23 @@ pilot:
   load_error: Die Einstellung konnte nicht geladen werden.
   no_sso: "Single Sign-on ist nicht eingerichtet (OIDC_ENABLED=false): Der Pilotbetrieb betrifft nur SSO-Konten und hat so keine Wirkung."
 
+legal_links:
+  title: Rechtliche Links
+  intro: "Die Links zu den eigenen Datenschutzhinweisen und zum Impressum stehen auf der Anmeldeseite, auf der Warteseite des Pilotbetriebs und in der Fußzeile. Skriptor schreibt selbst keine Rechtstexte."
+  privacy_url: Datenschutzhinweise
+  imprint_url: Impressum
+  placeholder: "{url} oder {path}"
+  format_hint: "Eine absolute http(s)-URL oder ein Pfad auf diesem Host, der mit einem einzelnen / beginnt. Leer = kein Link."
+  env_privacy_url: "Startwert aus der .env (PRIVACY_URL): {value}"
+  env_imprint_url: "Startwert aus der .env (IMPRINT_URL): {value}"
+  env_empty: leer
+  save: Links speichern
+  saved: Links gespeichert.
+  load_error: Die Links konnten nicht geladen werden.
+  locked: "Per .env festgelegt (LEGAL_LINKS_LOCKED=true): Die Links lassen sich hier nur ansehen. Zum Ändern PRIVACY_URL und IMPRINT_URL in der .env anpassen und die Dienste neu starten."
+  error_invalid: "{field}: nur eine absolute http(s)-URL oder ein Pfad auf diesem Host, der mit einem einzelnen / beginnt, ohne Leerzeichen."
+  error_too_long: "{field}: höchstens 2048 Zeichen."
+
 system:
   title: System
   version: Version

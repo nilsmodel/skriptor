@@ -788,18 +788,35 @@ needs at least **4.5:1 contrast against `#fff`** and `BRAND_PRIMARY_DARK` at lea
 `#0d0f13`**. Links use the same colours on the page and on cards, so leave some margin: the default
 colours `#2563eb` and `#5b7cfa` reach 5.17:1 and 5.21:1.
 
-**Privacy notice and legal notice** (decision D15): `PRIVACY_URL` and `IMPRINT_URL` link the
-operator's texts on the sign-in page, on the waiting page of pilot mode and in the footer (new
-tab). Absolute `http(s)` URLs and paths on this host (`/datenschutz.html`) are allowed; anything
-else prevents the API and the worker from starting. Empty = no link. Next to them there is always
-the link "Retention periods" to the public page `/retention`, which shows the configured periods in
-words (from `GET /api/privacy/policy`, without sign-in). Skriptor does not write any legal texts
-itself; what belongs in them: [PRIVACY.md](PRIVACY.md).
+**Privacy notice and legal notice** (decision D15): the sign-in page, the waiting page of pilot
+mode and the footer link the operator's privacy notice and legal notice (new tab). Admins set
+both links under **Administration → "Legal links"** (or with `PUT /api/admin/settings`, see
+"Retention & pilot mode"); they are stored in the table `runtime_settings` and apply at once, the
+footer of the admin's own page included, without a restart. Allowed are absolute `http(s)` URLs
+with a host and paths on this host that start with a single `/` (`/datenschutz.html`), at most
+2048 characters and without spaces; empty = no link. The API checks every value again when it is
+saved (otherwise `422`), and every change is recorded in the audit log (`legal_links_changed`
+with the old and new value of each link that changed). Next to them there is always the link
+"Retention periods" to the public page `/retention`, which shows the configured periods in words
+(from `GET /api/privacy/policy`, without sign-in). Skriptor does not write any legal texts itself;
+what belongs in them: [PRIVACY.md](PRIVACY.md).
+
+`PRIVACY_URL` and `IMPRINT_URL` in `.env` are only **initial values**: they are applied once, at
+a new installation or at the update that adds the setting (migration `0008` copies the current
+values into the stored row), and when the row is missing (restored or truncated database). After
+that, changing them in `.env` has no effect. A value that is not allowed still prevents the API,
+the worker and the migration from starting.
+
+**`LEGAL_LINKS_LOCKED=true`:** The `.env` values always apply (config as code): the card shows them
+read-only, and changes through the admin API are rejected with `409`. The stored links stay as
+they are and apply again once the switch is back at `false`. Only the `api` service reads the
+switch.
 
 ## Retention & pilot mode
 
 Admins change retention periods and pilot mode at runtime; they are stored in the table
-`runtime_settings` (exactly one row). The `.env` values (`RETENTION_*`, `PILOT_MODE`, see
+`runtime_settings` (exactly one row, which also holds the links to the privacy notice and legal
+notice, see "Branding & i18n"). The `.env` values (`RETENTION_*`, `PILOT_MODE`, see
 `.env.example`) are only **initial values**: they are applied once, at a new installation or at the
 update that creates the table (migration `0003`). After that, the stored row applies.
 
@@ -839,8 +856,8 @@ Admin API (admin session, modifying calls with a CSRF token):
 
 | Call | Effect |
 |---|---|
-| `GET /api/admin/settings` | configured periods, effective mode, `locked`, `preview_required`, `.env` values, pilot mode |
-| `PUT /api/admin/settings` | `{"retention": {…all periods…}, "pilot_mode": true}`; both parts optional; `mode: "on"` ends the pending preview |
+| `GET /api/admin/settings` | configured periods, effective mode, `locked`, `preview_required`, `.env` values, pilot mode, the links to the privacy notice and legal notice (`privacy_url`, `imprint_url`, their `.env` values `privacy_url_env`, `imprint_url_env`, and `legal_links_locked`) |
+| `PUT /api/admin/settings` | `{"retention": {…all periods…}, "pilot_mode": true, "privacy_url": "/datenschutz.html", "imprint_url": ""}`; every part optional; `mode: "on"` ends the pending preview; a link is refused with `422` if it is not allowed and with `409` while `LEGAL_LINKS_LOCKED=true` |
 | `POST /api/admin/settings/retention/activate` | mode `on` and end of the pending preview |
 | `POST /api/admin/settings/retention/reset` | apply the `.env` values (without switching deletion on) |
 | `POST /api/admin/settings/retention/preview` | `{"retention": {…Fristen…}}` or `{}` (the configured ones): counts per step as if mode `on` were running, and the accounts affected by inactivity (at most 50, with e-mail address; only in the response, never in the log); changes nothing |
@@ -849,8 +866,8 @@ Admin API (admin session, modifying calls with a CSRF token):
 | `GET /api/admin/settings/retention/lifecycle` | desired lifecycle rule per area and whether the bucket has it (`ok`, `missing`, `drift`, `error`), read from MinIO at the time of the call |
 
 Every change is recorded (`retention_policy_changed` with old and new values,
-`pilot_mode_changed`), and so is "Run now" (`retention_run_requested`, only the mode). What pilot
-mode does is described in the next section.
+`pilot_mode_changed`, `legal_links_changed` with old and new links), and so is "Run now"
+(`retention_run_requested`, only the mode). What pilot mode does is described in the next section.
 
 **What users see:** As long as retention is active (mode `on`), the job list shows "deleted from …"
 under the creation date, and the job page shows "Results available until" and "Entry will be
@@ -1939,7 +1956,9 @@ without losing jobs (Drain)" or [Draining the worker](RUNBOOKS.md#draining-the-w
 
 Migrations run automatically at start (`migrate` service). Manually: `make migrate`.
 Before a rollback to an older release, downgrade the database to that release's revision with the
-**new** image, and only then start the old image, e.g. back to 0.2.0:
+**new** image, and only then start the old image, e.g. back to 0.3.0:
+`docker compose run --rm migrate alembic downgrade 0007` (revision `0008` drops the links set in
+the admin area; 0.3.0 links what `PRIVACY_URL` and `IMPRINT_URL` say), back to 0.2.0:
 `docker compose run --rm migrate alembic downgrade 0001`. In the process, revision `0002`
 re-encrypts the TOTP secrets back to the old key; without this step the old image's `migrate`
 does not start (unknown revision). The full procedure is under "Updates & rollback".

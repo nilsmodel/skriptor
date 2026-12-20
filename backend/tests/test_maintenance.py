@@ -375,14 +375,16 @@ def test_compose_runs_the_maintenance_service_from_the_api_image():
     assert svc["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
     assert svc["depends_on"]["minio-init"]["condition"] == "service_completed_successfully"
     # The same settings as the API (retention, buckets, task time limit) without
-    # the SMTP password (it sends no mail) and the update check (only the API runs
-    # it), plus the erasure journal file on its own volume, outside pgdata (T87-16).
+    # the SMTP password (it sends no mail), the update check (only the API runs
+    # it) and the legal links' lock (only the API links them), plus the erasure
+    # journal file on its own volume, outside pgdata (T87-16).
     env = dict(svc["environment"])
     assert env.pop("ERASURE_JOURNAL_DIR") == "/var/lib/skriptor/journal"
     api_env = dict(services["api"]["environment"])
     assert api_env.pop("SMTP_PASSWORD") == "${SMTP_PASSWORD:-}"
     assert api_env.pop("UPDATE_CHECK") == "${UPDATE_CHECK:-false}"
     assert api_env.pop("UPDATE_CHECK_REPO") == "${UPDATE_CHECK_REPO:-nilsmodel/skriptor}"
+    assert api_env.pop("LEGAL_LINKS_LOCKED") == "${LEGAL_LINKS_LOCKED:-false}"
     # Like the API it connects as the least-privilege role when one is configured
     # (POSTGRES_APP_USER, app/db_roles.py); migrate stays the owner.
     runtime_user = "${POSTGRES_APP_USER:-${POSTGRES_USER:-whisperx}}"

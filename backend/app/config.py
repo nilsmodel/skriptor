@@ -42,6 +42,9 @@ UI_FALLBACK_LOCALE = "de"
 # (letters, digits, inner hyphens, at most 39); the name at most 100 of [A-Za-z0-9._-].
 _GITHUB_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 _GITHUB_REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+# The longest privacy notice or imprint link: the width of its column in
+# runtime_settings (migration 0008), checked for the environment and the admin API.
+LEGAL_LINK_MAX_LENGTH = 2048
 
 
 def is_safe_link(value: str) -> bool:
@@ -115,8 +118,12 @@ class Settings(BaseSettings):
     # The operator's privacy notice and imprint (decision D15): linked on the login
     # page and in the footer when set. The app writes no legal text itself. An
     # absolute http(s) URL or a path on this host ("/datenschutz.html").
+    # They seed the runtime settings row once (the upgrade that adds the columns, or
+    # a missing row); after that admins change the links at runtime, unless
+    # LEGAL_LINKS_LOCKED=true keeps these authoritative (app/runtime_settings.py).
     privacy_url: str = ""
     imprint_url: str = ""
+    legal_links_locked: bool = False
 
     # Subpath deployment: when the app is mounted under a path behind an external
     # proxy (e.g. "/skriptor" behind a shared reverse proxy). Empty = root/multihost.
@@ -327,6 +334,9 @@ class Settings(BaseSettings):
         value = value.strip()
         if value and not is_safe_link(value):
             raise ValueError("must be an absolute http(s) URL or a path starting with /")
+        # Longer would not fit the column the value seeds (or, locked, stands in for).
+        if len(value) > LEGAL_LINK_MAX_LENGTH:
+            raise ValueError(f"must be at most {LEGAL_LINK_MAX_LENGTH} characters long")
         return value
 
     @field_validator("update_check_repo")

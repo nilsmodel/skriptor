@@ -222,6 +222,9 @@ services:
       DEFAULT_LOCALE: ${DEFAULT_LOCALE:-de}
       # The operator's privacy notice and imprint, linked on the login page and in
       # the footer (absolute http(s) URL or a path on this host; empty = no link).
+      # Seed values of the runtime settings (admin area): migrate copies them into the
+      # row once, every process validates them; LEGAL_LINKS_LOCKED=true (api) keeps
+      # them authoritative.
       PRIVACY_URL: ${PRIVACY_URL:-}
       IMPRINT_URL: ${IMPRINT_URL:-}
       UPLOAD_TMPDIR: /var/cache/wx
@@ -365,6 +368,9 @@ services:
       # release tags, and only when an admin opens the admin area (at most daily).
       UPDATE_CHECK: ${UPDATE_CHECK:-false}
       UPDATE_CHECK_REPO: ${UPDATE_CHECK_REPO:-nilsmodel/skriptor}
+      # true = PRIVACY_URL / IMPRINT_URL stay authoritative and the admin area shows
+      # them read-only. Only the API links them (/api/branding, admin API).
+      LEGAL_LINKS_LOCKED: ${LEGAL_LINKS_LOCKED:-false}
     secrets:
       - app_secret_key
       # Read as /run/secrets/postgres_password: the password of POSTGRES_USER above.

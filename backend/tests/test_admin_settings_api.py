@@ -1,4 +1,5 @@
-"""Admin settings API: retention policy and pilot mode (GET/PUT, activate, reset).
+"""Admin settings API: retention policy and pilot mode (GET/PUT, activate, reset); the
+operator's links have their own module (tests/test_legal_links.py).
 
 Deletion is only ever switched on by an admin's explicit action; RETENTION_LOCKED
 makes the environment authoritative but never skips the upgrade preview."""
@@ -100,6 +101,10 @@ async def test_get_reports_configured_and_effective_values(admin_client):
     assert ret["run_requested_at"] is None
     assert body["pilot_mode"] is False
     assert body["pilot_mode_env"] is False
+    # The operator's links (tests/test_legal_links.py): none configured in the tests.
+    assert (body["privacy_url"], body["imprint_url"]) == ("", "")
+    assert (body["privacy_url_env"], body["imprint_url_env"]) == ("", "")
+    assert body["legal_links_locked"] is False
     assert body["updated_by"] is None
 
 

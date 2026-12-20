@@ -12,7 +12,8 @@ export interface Branding {
   primary_dark: string;
   support_email: string;
   default_locale: string;
-  // The operator's privacy notice and imprint (PRIVACY_URL / IMPRINT_URL); "" = none.
+  // The operator's privacy notice and imprint (admin area, initially PRIVACY_URL /
+  // IMPRINT_URL); "" = none.
   privacy_url?: string;
   imprint_url?: string;
 }
@@ -59,20 +60,37 @@ interface BrandingState {
 
 const Ctx = createContext<BrandingState | null>(null);
 
+// The admin area saved something the branding carries (the legal links): the
+// provider fetches it again, so the footer and the login page link the new
+// targets without a reload.
+export const BRANDING_EVENT = "skriptor:branding-changed";
+
+export function refreshBranding(): void {
+  window.dispatchEvent(new Event(BRANDING_EVENT));
+}
+
 export function BrandingProvider({ children }: { children: ReactNode }) {
   const [branding, setBranding] = useState<Branding>(DEFAULT);
 
   useEffect(() => {
     apply(DEFAULT);
-    (async () => {
+    let active = true;
+    const load = async () => {
       try {
         const b = await api.branding();
+        if (!active) return;
         setBranding(b);
         apply(b);
       } catch {
-        /* keep defaults */
+        /* keep what is shown (the defaults at first) */
       }
-    })();
+    };
+    load();
+    window.addEventListener(BRANDING_EVENT, load);
+    return () => {
+      active = false;
+      window.removeEventListener(BRANDING_EVENT, load);
+    };
   }, []);
 
   const value = useMemo<BrandingState>(

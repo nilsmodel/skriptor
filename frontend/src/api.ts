@@ -149,8 +149,21 @@ export interface AdminSettings {
   backup?: BackupInfo;
   pilot_mode: boolean;
   pilot_mode_env: boolean;
+  // The operator's privacy notice and imprint as linked now ("" = no link): the
+  // stored ones, or PRIVACY_URL / IMPRINT_URL while legal_links_locked.
+  privacy_url: string;
+  imprint_url: string;
+  // The .env values (initial values, binding while locked).
+  privacy_url_env: string;
+  imprint_url_env: string;
+  legal_links_locked: boolean;
   updated_at: string;
   updated_by: string | null;
+}
+
+export interface LegalLinksUpdate {
+  privacy_url: string;
+  imprint_url: string;
 }
 
 export interface RetentionPreview {
@@ -358,6 +371,8 @@ export const api = {
     req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ retention }) }),
   savePilotMode: (pilot_mode: boolean) =>
     req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ pilot_mode }) }),
+  saveLegalLinks: (links: LegalLinksUpdate) =>
+    req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify(links) }),
   activateRetention: () => req<AdminSettings>("/admin/settings/retention/activate", { method: "POST" }),
   resetRetention: () => req<AdminSettings>("/admin/settings/retention/reset", { method: "POST" }),
   // Read-only: what a run would delete now with these (or the configured) periods.
