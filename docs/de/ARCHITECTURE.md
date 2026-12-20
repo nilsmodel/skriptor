@@ -49,8 +49,8 @@ graph TB
   Maint --> PG & Redis & MinIO
 ```
 
-API und Worker hängen an beiden Netzen (ausgehender Zugang für Modell-Downloads, IdP und SMTP);
-Host-Ports veröffentlicht nur Caddy. Der Wartungsdienst (`maintenance`) hängt nur am Netz `data`.
+API und Worker hängen an beiden Netzen (ausgehender Zugang für Modell-Downloads, IdP, SMTP und die
+optionale, standardmäßig abgeschaltete Update-Prüfung der API); Host-Ports veröffentlicht nur Caddy. Der Wartungsdienst (`maintenance`) hängt nur am Netz `data`.
 
 **Aufbewahrung:** Der Wartungsdienst führt standardmäßig stündlich einen Lauf aus
 (`app/privacy/retention.py`):

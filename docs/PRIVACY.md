@@ -77,6 +77,7 @@ feature is set up. There is no egress allowlist: the API and worker are attached
 | Identity provider (OIDC) | only with SSO (`OIDC_ENABLED=true`): the API at every SSO sign-in (tokens, keys); the browser at sign-in and sign-out | usual OIDC parameters; at sign-out, the ID token as `id_token_hint` in the browser |
 | SMTP relay | optional, if `SMTP_HOST` and `SMTP_FROM` are set | see e-mails above |
 | Have I Been Pwned (`api.pwnedpasswords.com`) | optional (`HIBP_CHECK_ENABLED=true`), for a new password | the first five characters of the SHA-1 hash |
+| GitHub API (`api.github.com`) | optional (`UPDATE_CHECK=true`, default off): the API, when an admin opens the admin area, at most once a day (an hour after a failure) | IP address of the server and the repository asked about (`UPDATE_CHECK_REPO`); no user data, no version, nothing that identifies the installation |
 | ACME certificate authority (e.g. Let's Encrypt) | Caddy, only if public certificates are set up instead of `tls internal` | Host names |
 
 The telemetry of the ML libraries is switched off: both workers set
@@ -84,7 +85,9 @@ The telemetry of the ML libraries is switched off: both workers set
 `DO_NOT_TRACK=1` (checked against the source code of the versions in use, see
 [OPERATIONS.md](OPERATIONS.md), "Data minimisation"). The browser loads content only from the
 server itself (CSP `default-src 'self'`, no external fonts, no analytics tools). A custom
-`WHISPERX_DIARIZATION_MODEL` can contact other sources; the operator checks this.
+`WHISPERX_DIARIZATION_MODEL` can contact other sources; the operator checks this. The admin area
+links to the releases page on GitHub in every mode; the browser opens it only when an admin follows
+the link ([OPERATIONS.md](OPERATIONS.md), "Version and update check").
 
 ## 4. Retention and automatic deletion
 
@@ -229,7 +232,8 @@ exhaustive.
 7. **Contracts** (Art. 28 GDPR) with the hosting provider or data centre, SMTP provider, external
    identity provider and the storage location of off-site backups; for providers outside the EU,
    check the transfer (Chapter V GDPR). Fetching models from the Hugging Face Hub also
-   transfers the server's IP address.
+   transfers the server's IP address, as does the optional update check to GitHub
+   (`UPDATE_CHECK=true`).
 8. **Data protection impact assessment (DPIA)** (Art. 35 GDPR): check whether one is required, for
    example for large-scale processing of conversations, employee data or sensitive content.
 9. **Employees**: the audit log, last activity and job data can allow conclusions about behaviour

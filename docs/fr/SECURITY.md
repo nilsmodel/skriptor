@@ -305,7 +305,8 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
 - **Segmentation du réseau** : `data` (`internal: true`, pas d’accès à Internet) héberge Postgres,
   Redis, MinIO, Keycloak, Prometheus et le service de maintenance (`maintenance`, uniquement dans ce
   réseau). `public` est un réseau bridge ordinaire avec accès sortant pour Caddy, l’API et les
-  workers (ACME, téléchargement des modèles, IdP, HIBP, SMTP). Seul Caddy publie des ports de l’hôte
+  workers (ACME, téléchargement des modèles, IdP, HIBP, SMTP, vérification facultative des mises
+  à jour). Seul Caddy publie des ports de l’hôte
   (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, par défaut 80/443, sur toutes les interfaces sans
   `CADDY_BIND_ADDRESS`) ; derrière un proxy externe, définissez `CADDY_BIND_ADDRESS=127.0.0.1` (les
   ports Docker contournent le pare-feu de l’hôte). Sont également joignables via Caddy le Keycloak
@@ -317,6 +318,20 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
   `PYANNOTE_METRICS_ENABLED=false`, `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` et
   `DO_NOT_TRACK=1` (dans Compose et comme valeur par défaut dans le code). →
   `app/transcription/__init__.py`
+- **Version réservée aux admins** : `GET /api/admin/system` (`require_admin`) indique la
+  version et la révision (`backend/app/REVISION`, écrite par `git archive`) ; ni `/api/branding`
+  ni le pied de page ne les mentionnent, et `/api/docs` et `/api/openapi.json`, qui portent la
+  version, sont désactivés en prod. L’application elle-même n’indique donc pas aux visiteurs
+  anonymes quelle version s’exécute. → `app/admin/system_routes.py`, `app/version.py`
+- **Vérification des mises à jour** (facultative, `UPDATE_CHECK=true`, désactivée par défaut) :
+  uniquement lorsqu’un admin ouvre l’administration, au plus une fois par jour (une fois par heure
+  après un échec, une seule requête à la fois), l’API demande à `api.github.com` les tags de
+  `UPDATE_CHECK_REPO` (validé au démarrage sous la forme `owner/name`) : HTTPS, délai de 5 s, pas
+  de redirection, ni identifiants ni cookies, un User-Agent générique, la réponse tronquée à
+  1 Mio. Seuls les tags de version simples (`v1.2.3`) sont utilisés, et chaque lien affiché est
+  construit à partir du dépôt et d’un tel tag, jamais repris de la réponse ; un échec affiche
+  « Échec de la vérification » et ne journalise rien de la réponse.
+  → `app/admin/update_check.py`, `app/config.py`
 - **Frontal (Caddy)** : `admin off` ; limites de taille du corps de 10 MB pour `/api/*`,
   `MAX_UPLOAD_SIZE` pour le site S3 ou `/api/uploads/blob` ; délais d’inactivité du corps de 5 min
   (téléversements de plusieurs GB) ; en mode sous-chemin, en-têtes de requête jusqu’à 64 KiB (hôte

@@ -294,6 +294,22 @@ pilot:
   load_error: The setting could not be loaded.
   no_sso: "Single sign-on is not set up (OIDC_ENABLED=false): pilot mode only affects SSO accounts and has no effect this way."
 
+system:
+  title: System
+  version: Version
+  build: Build
+  build_unknown: unknown (no release archive)
+  updates: Updates
+  current: Up to date
+  checked_at: "checked on {time}"
+  available: "New version {tag} available"
+  release_notes: Details on GitHub
+  check_failed: Check failed
+  check_failed_hint: GitHub could not be reached or gave no usable answer; the reason is in the API log (update_check_failed). The next check follows an hour after this one at the earliest.
+  check_off: The automatic check for new versions is off (UPDATE_CHECK). The server then does not ask GitHub.
+  releases: All versions on GitHub
+  load_error: The system information could not be loaded.
+
 retention:
   title: Retention & deletion
   intro: "How long source recordings, transcripts, job entries and the audit log are kept. The maintenance service deletes by these periods only in mode “Active”; explicit deletions (account, job) are completed in every mode."

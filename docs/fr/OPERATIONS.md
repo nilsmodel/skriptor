@@ -676,7 +676,8 @@ conservez les fichiers de l’ancienne version et recopiez-les ; `.env`, `secre
   nouveaux fichiers, qui peuvent eux aussi avoir changé ; votre propre Caddyfile, si `CADDYFILE` en
   désigne un, va dans le nouveau `caddy/`. `docker-compose.yml` fixe le nom de projet `skriptor` :
   le nouveau répertoire exploite donc la même pile avec les mêmes volumes, et l’ancien reste le
-  chemin de retour.
+  chemin de retour. Décompressée depuis un `git archive`, la version indique aussi son commit dans
+  l’administration (« Version et vérification des mises à jour »).
 - **Migrations :** Sans l’étape 2, `migrate` s’interrompt avec l’ancienne image (révision inconnue),
   et l’API et le worker ne démarrent pas ; exemple 0002 sous « Santé / exploitation ». Si la rétrogradation
   échoue, restaurez plutôt le dump de l’application d’avant la mise à jour dans une base de données vide et poursuivez avec
@@ -715,6 +716,49 @@ conservez les fichiers de l’ancienne version et recopiez-les ; `.env`, `secre
   copies résiduelles). Vérifiez l’espace avec `docker system df` : les tags partagent des
   couches communes ; à partir de la première couche modifiée, une image existe en double. `docker image prune -a` et
   `docker system prune -a` suppriment toutes les images sans conteneur, c.-à-d. aussi les images destinées au retour arrière.
+
+### Version et vérification des mises à jour
+
+La carte **« Système »** de l’administration indique aux admins la version en cours d’exécution,
+la révision (les sept premiers caractères du commit, le SHA complet en info-bulle) et un lien vers
+la page des versions sur GitHub (`GET /api/admin/system`, réservé aux admins). Sans session
+d’admin, on n’apprend rien de la version : ni le pied de page ni `/api/branding` ne l’indiquent.
+
+La révision provient de `backend/app/REVISION`. `git archive` et les archives de sources de GitHub
+écrivent le SHA du commit dans ce fichier (`export-subst` dans `.gitattributes`) ; une
+installation à partir d’une telle archive (un répertoire par version, voir ci-dessus) connaît
+ainsi son commit sans répertoire `.git` dans l’image. Un clone Git conserve l’espace réservé
+`$Format:%H$`, et la carte affiche « inconnue (pas d’archive de version) ». Une archive d’un tag
+de version (à partir de la première version qui a cette carte ; les tags plus anciens n’ont pas
+de `REVISION`) :
+
+```bash
+V=X.Y.Z   # le tag de version sans « v »
+git archive --format=tar.gz --prefix="skriptor-$V/" -o "skriptor-$V.tar.gz" "v$V"
+```
+
+La carte n’indique si une version plus récente existe qu’avec `UPDATE_CHECK=true` dans le `.env`
+(par défaut `false`) :
+
+- **Quand :** uniquement lorsqu’un admin ouvre l’administration, jamais en arrière-plan : tant que
+  personne ne l’ouvre, aucune requête ne quitte le serveur. L’API conserve le résultat 24 heures
+  dans son processus, une heure après un échec ; un redémarrage l’oublie.
+- **Quoi :** une requête HTTPS vers `https://api.github.com/repos/<UPDATE_CHECK_REPO>/tags`
+  (délai de 5 s, pas de redirection, 1 Mio au plus), avec le User-Agent `Skriptor-update-check` et
+  sans identifiants, cookies, données d’utilisateurs, version ni nom d’hôte. GitHub voit l’adresse
+  IP du serveur ([PRIVACY.md](PRIVACY.md), « Connexions sortantes »).
+- **Évaluation :** seuls comptent les tags de la forme `v1.2.3` ou `1.2.3` (pas de préversions) ;
+  le plus élevé est comparé à la version en cours. La carte renvoie vers la page de ce tag ; les
+  liens sont construits à partir de `UPDATE_CHECK_REPO` et du tag, jamais repris de la réponse.
+- **Échecs** (pas d’accès à Internet, limite de GitHub de 60 requêtes anonymes par heure et par
+  adresse IP, réponse inattendue) : la carte affiche « Échec de la vérification » et le lien vers
+  les versions ; l’API journalise `update_check_failed` avec le motif, sans la réponse.
+- **`UPDATE_CHECK_REPO`** (par défaut `nilsmodel/skriptor`) : un autre dépôt sous la forme
+  `owner/name`, p. ex. votre propre fork ; il détermine aussi le lien vers les versions. Toute
+  autre valeur arrête l’API au démarrage. Seul le service `api` reçoit les deux variables.
+
+Sans vérification, la carte affiche le lien vers les versions et indique que la vérification est
+désactivée ; le navigateur ne contacte GitHub que lorsqu’un admin suit un lien.
 
 ### torch dans le worker CPU
 

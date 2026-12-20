@@ -263,7 +263,7 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
 
 - **Netz-Segmentierung**: `data` (`internal: true`, kein Internet) trägt Postgres, Redis, MinIO,
   Keycloak, Prometheus und den Wartungsdienst (`maintenance`, nur in diesem Netz). `public` ist ein normales Bridge-Netz mit ausgehendem Zugang für Caddy,
-  API und Worker (ACME, Modell-Downloads, IdP, HIBP, SMTP). Host-Ports veröffentlicht nur Caddy
+  API und Worker (ACME, Modell-Downloads, IdP, HIBP, SMTP, die optionale Update-Prüfung). Host-Ports veröffentlicht nur Caddy
   (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, Default 80/443, ohne `CADDY_BIND_ADDRESS` auf allen
   Schnittstellen); hinter einem äußeren Proxy `CADDY_BIND_ADDRESS=127.0.0.1` setzen (Docker-Ports
   umgehen die Host-Firewall). Über Caddy erreichbar sind außerdem die gebündelte Keycloak in beiden
@@ -273,6 +273,19 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Nutzungsmetriken an `otel.pyannote.ai`; beide Worker setzen `PYANNOTE_METRICS_ENABLED=false`,
   `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` und `DO_NOT_TRACK=1` (Compose und als
   Vorgabe im Code). → `app/transcription/__init__.py`
+- **Version nur für Admins**: `GET /api/admin/system` (`require_admin`) meldet Version und Build
+  (`backend/app/REVISION`, von `git archive` geschrieben); `/api/branding` und der Footer nennen
+  beides nicht, und `/api/docs` und `/api/openapi.json`, die die Version tragen, sind in Prod aus.
+  Anonymen Besuchern nennt die App selbst die laufende Version so nicht.
+  → `app/admin/system_routes.py`, `app/version.py`
+- **Update-Prüfung** (optional, `UPDATE_CHECK=true`, Default aus): nur wenn ein Admin die
+  Administration öffnet, höchstens einmal am Tag (nach einem Fehler einmal pro Stunde, immer nur
+  eine Abfrage zugleich), fragt die API `api.github.com` nach den Tags von `UPDATE_CHECK_REPO` (beim
+  Start als `owner/name` geprüft): HTTPS, Timeout 5 s, keine Weiterleitungen, keine Zugangsdaten
+  oder Cookies, ein allgemeiner User-Agent, die Antwort bei 1 MiB abgeschnitten. Verwendet werden
+  nur einfache Release-Tags (`v1.2.3`), und jeder angezeigte Link entsteht aus dem Repository und
+  einem solchen Tag, nie aus der Antwort; ein Fehler zeigt „Prüfung fehlgeschlagen“ und
+  protokolliert nichts von der Antwort. → `app/admin/update_check.py`, `app/config.py`
 - **Edge (Caddy)**: `admin off`; Body-Limits 10 MB für `/api/*`, `MAX_UPLOAD_SIZE` für die S3-Site
   bzw. `/api/uploads/blob`; Body-Idle-Timeouts 5 min (Multi-GB-Uploads); im Subpath-Modus
   Request-Header bis 64 KiB (geteilter Host). `/api/metrics` → `404`; die API prüft dort keine

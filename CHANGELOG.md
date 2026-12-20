@@ -9,9 +9,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Upgrading from 0.3.0
 
-No migration of the app database and no new service, volume, secret or
-setting: the usual update (docs/OPERATIONS.md, "Updates & rollback")
-rebuilds the images and recreates the containers on their volumes.
+No migration of the app database and no new service, volume or secret;
+the two new settings `UPDATE_CHECK` and `UPDATE_CHECK_REPO` are optional and
+leave the new update check off (see Added). The usual update
+(docs/OPERATIONS.md, "Updates & rollback") rebuilds the images and recreates
+the containers on their volumes.
 PostgreSQL stays 17.12 and the MinIO server keeps its version: their data
 is not migrated, and going back to the previous images needs no restore.
 The bundled Keycloak (profile `keycloak`) moves from 26.8.2 to 26.8.3 and
@@ -232,6 +234,37 @@ migrates its realm data on the first start (first bullet).
 
 ### Added
 
+- **Version and update check in the admin area** (docs/OPERATIONS.md,
+  "Version and update check"). The new card "System" under Administration
+  shows admins the running version, the build (the first seven characters
+  of the commit, the whole SHA as a tooltip; "unknown (no release archive)"
+  in a git checkout) and a link to the releases page on GitHub, from the new
+  admin endpoint `GET /api/admin/system` (`version`, `revision`,
+  `releases_url`, `update_check`, `update`). The version stays out of the
+  footer and `/api/branding`: the app does not tell anonymous visitors
+  which version runs. `backend/app/version.py` is now the backend's single source of the
+  version (FastAPI's `version` reads it), and `backend/tests/test_version.py`
+  keeps it in step with `pyproject.toml`, `frontend/package.json` and the
+  image tag. The build comes from the new `backend/app/REVISION`:
+  `git archive` and GitHub's source tarballs write the commit's SHA into it
+  (`export-subst` in the new `.gitattributes`), so an installation from such
+  an archive knows its commit without a `.git` directory in the image; only
+  a full 40-character SHA counts. With `UPDATE_CHECK=true` (default `false`)
+  the card also says whether a newer release exists: only when an admin
+  opens the admin area, at most once a day (an hour after a failure, one
+  lookup at a time, kept in the API process), the API asks `api.github.com`
+  for the tags of `UPDATE_CHECK_REPO` (default `nilsmodel/skriptor`; any
+  value other than a GitHub `owner/name` stops the API at startup): HTTPS, a
+  5 s timeout, no redirects, no credentials or cookies, a generic
+  User-Agent, the answer cut off at 1 MiB. Only plain release tags
+  (`v1.2.3`, no pre-releases) count, the links shown are built from the
+  repository and the tag and never taken from the answer, and a failure
+  shows "Check failed" and logs no part of the answer. GitHub sees the
+  server's IP address, no user data and nothing that identifies the
+  installation (docs/PRIVACY.md, section 3); with the check off, the API
+  sends no such request, and the browser opens GitHub only when an admin
+  follows a link. Both variables reach only the `api` service; `.env.example`
+  and the README describe them.
 - **Project website** (`site/`): a single page in English (the default),
   German and French with what Skriptor does, its features, screenshots,
   privacy by design (only what the README's "Privacy" section says), the

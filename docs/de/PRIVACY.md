@@ -78,6 +78,7 @@ Egress-Allowlist gibt es nicht: API und Worker hängen am Netz `public` mit Inte
 | Identitätsanbieter (OIDC) | nur mit SSO (`OIDC_ENABLED=true`): API bei jeder SSO-Anmeldung (Token, Schlüssel); Browser bei An- und Abmeldung | übliche OIDC-Parameter; beim Abmelden das ID-Token als `id_token_hint` im Browser |
 | SMTP-Relay | optional, wenn `SMTP_HOST` und `SMTP_FROM` gesetzt sind | siehe E-Mails oben |
 | Have I Been Pwned (`api.pwnedpasswords.com`) | optional (`HIBP_CHECK_ENABLED=true`), bei einem neuen Passwort | die ersten fünf Zeichen des SHA-1-Hashs |
+| GitHub-API (`api.github.com`) | optional (`UPDATE_CHECK=true`, Default aus): die API, wenn ein Admin die Administration öffnet, höchstens einmal am Tag (nach einem Fehler einmal pro Stunde) | IP-Adresse des Servers und das abgefragte Repository (`UPDATE_CHECK_REPO`); keine Nutzerdaten, keine Version, nichts, was die Installation kennzeichnet |
 | ACME-Zertifizierungsstelle (z. B. Let's Encrypt) | Caddy, nur wenn statt `tls internal` öffentliche Zertifikate eingerichtet sind | Hostnamen |
 
 Die Telemetrie der ML-Bibliotheken ist abgeschaltet: Beide Worker setzen
@@ -85,7 +86,9 @@ Die Telemetrie der ML-Bibliotheken ist abgeschaltet: Beide Worker setzen
 `DO_NOT_TRACK=1` (geprüft am Quelltext der eingesetzten Versionen, siehe
 [OPERATIONS.md](OPERATIONS.md), „Datensparsamkeit“). Der Browser lädt nur Inhalte vom eigenen
 Server (CSP `default-src 'self'`, keine externen Schriftarten, keine Analyse-Werkzeuge). Ein
-eigenes `WHISPERX_DIARIZATION_MODEL` kann andere Quellen ansprechen; das prüft der Betreiber.
+eigenes `WHISPERX_DIARIZATION_MODEL` kann andere Quellen ansprechen; das prüft der Betreiber. Die
+Administration verlinkt in jedem Fall die Release-Seite bei GitHub; der Browser öffnet sie erst,
+wenn ein Admin dem Link folgt ([OPERATIONS.md](OPERATIONS.md), „Version und Update-Prüfung“).
 
 ## 4. Aufbewahrung und automatische Löschung
 
@@ -230,7 +233,8 @@ Die folgenden Punkte sind vor dem Produktivbetrieb **zu prüfen**; die Liste ist
 7. **Verträge** (Art. 28 DSGVO) mit Hoster bzw. Rechenzentrum, SMTP-Anbieter, externem
    Identitätsanbieter und Speicherort von Offsite-Sicherungen; bei Anbietern außerhalb der EU die
    Übermittlung prüfen (Kapitel V DSGVO). Auch der Abruf von Modellen beim Hugging Face Hub
-   überträgt die IP-Adresse des Servers.
+   überträgt die IP-Adresse des Servers, ebenso die optionale Update-Prüfung bei GitHub
+   (`UPDATE_CHECK=true`).
 8. **Datenschutz-Folgenabschätzung** (Art. 35 DSGVO): Erforderlichkeit prüfen, etwa bei
    umfangreicher Verarbeitung von Gesprächen, Beschäftigtendaten oder sensiblen Inhalten.
 9. **Beschäftigte**: Audit-Protokoll, letzte Aktivität und Auftragsdaten können Rückschlüsse auf

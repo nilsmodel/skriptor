@@ -294,6 +294,22 @@ pilot:
   load_error: Die Einstellung konnte nicht geladen werden.
   no_sso: "Single Sign-on ist nicht eingerichtet (OIDC_ENABLED=false): Der Pilotbetrieb betrifft nur SSO-Konten und hat so keine Wirkung."
 
+system:
+  title: System
+  version: Version
+  build: Build
+  build_unknown: unbekannt (kein Release-Archiv)
+  updates: Updates
+  current: Aktuell
+  checked_at: "geprüft am {time}"
+  available: "Neue Version {tag} verfügbar"
+  release_notes: Details auf GitHub
+  check_failed: Prüfung fehlgeschlagen
+  check_failed_hint: GitHub war nicht erreichbar oder gab keine verwertbare Antwort; der Grund steht im Log der API (update_check_failed). Die nächste Prüfung folgt frühestens eine Stunde nach dieser.
+  check_off: Die automatische Prüfung auf neue Versionen ist aus (UPDATE_CHECK). Der Server fragt dann nicht bei GitHub nach.
+  releases: Alle Versionen auf GitHub
+  load_error: Die Systeminformationen konnten nicht geladen werden.
+
 retention:
   title: Aufbewahrung & Löschung
   intro: "Wie lange Originalaufnahmen, Transkripte, Auftragseinträge und das Audit-Protokoll aufbewahrt werden. Nach diesen Fristen löscht der Wartungsdienst nur im Modus „Aktiv“; ausdrückliche Löschungen (Konto, Auftrag) schließt er in jedem Modus ab."

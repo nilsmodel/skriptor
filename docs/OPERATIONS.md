@@ -675,7 +675,8 @@ keep the files of the old version and copy them back; `.env`, `secrets/`, `backu
   files (e.g. `caddy/Caddyfile`, "TLS / domains") again in the new files, which may have changed
   as well; your own Caddyfile, if `CADDYFILE` names one, goes into the new `caddy/`.
   `docker-compose.yml` sets the project name `skriptor`, so the new directory runs the same stack
-  with the same volumes; the old directory stays as the way back.
+  with the same volumes; the old directory stays as the way back. Unpacked from a
+  `git archive`, the admin area also shows the commit ("Version and update check").
 - **Migrations:** Without step 2, `migrate` aborts with the old image (unknown revision),
   and the API and worker do not start; example 0002 under "Health / operations". If the downgrade
   fails, instead restore the app dump from before the update into an empty database and continue with
@@ -714,6 +715,48 @@ keep the files of the old version and copy them back; `.env`, `secrets/`, `backu
   residual copies). Check the space with `docker system df`: the tags share common
   layers; from the first changed layer on, an image exists twice. `docker image prune -a` and
   `docker system prune -a` delete all images without containers, i.e. also the rollback images.
+
+### Version and update check
+
+The card **"System"** under Administration shows admins the running version, the build (the first
+seven characters of the commit, the whole SHA as a tooltip) and a link to the releases page on
+GitHub (`GET /api/admin/system`, admins only). Visitors without an admin session learn nothing
+about the version: neither the footer nor `/api/branding` names it.
+
+The build comes from `backend/app/REVISION`. `git archive` and GitHub's source tarballs write the
+commit's SHA into this file (`export-subst` in `.gitattributes`), so an installation from such an
+archive (one directory per version, see above) knows its commit without a `.git` directory in the
+image. A git checkout keeps the placeholder `$Format:%H$`, and the card says "unknown (no release
+archive)". An archive of a release tag (from the first release with this card on; older tags have
+no `REVISION`):
+
+```bash
+V=X.Y.Z   # the release tag without "v"
+git archive --format=tar.gz --prefix="skriptor-$V/" -o "skriptor-$V.tar.gz" "v$V"
+```
+
+Whether a newer release exists, the card says only with `UPDATE_CHECK=true` in `.env` (default
+`false`):
+
+- **When:** only when an admin opens the admin area, never in the background: while nobody opens
+  it, no request leaves the server. The API keeps the result in its process for 24 hours, after a
+  failure for one hour; a restart forgets it.
+- **What:** one HTTPS request to `https://api.github.com/repos/<UPDATE_CHECK_REPO>/tags` (5 s
+  timeout, no redirects, at most 1 MiB), with the User-Agent `Skriptor-update-check` and without
+  credentials, cookies, user data, version or host name. GitHub sees the server's IP address
+  ([PRIVACY.md](PRIVACY.md), "Outbound connections").
+- **Evaluation:** only tags of the form `v1.2.3` or `1.2.3` count (no pre-releases); the highest is
+  compared with the running version. The card links to that tag's page; the links are built from
+  `UPDATE_CHECK_REPO` and the tag, never taken from the answer.
+- **Failures** (no internet access, GitHub's limit of 60 anonymous requests per hour and IP
+  address, an unexpected answer): the card shows "Check failed" and the releases link; the API logs
+  `update_check_failed` with the reason, without the response.
+- **`UPDATE_CHECK_REPO`** (default `nilsmodel/skriptor`): another repository as `owner/name`, e.g.
+  your own fork; it also sets the releases link. Any other value stops the API at startup. Only the
+  `api` service gets both variables.
+
+With the check off, the card shows the releases link and the hint that the check is off; the
+browser contacts GitHub only when an admin follows a link.
 
 ### torch in the CPU worker
 

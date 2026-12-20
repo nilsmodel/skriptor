@@ -178,6 +178,86 @@ def test_links_refuse_backslashes_anywhere():
         Settings(privacy_url="https://example.com\\@evil.example/")
 
 
+# ---- Update check ----------------------------------------------------------------
+def test_update_check_is_off_by_default():
+    s = Settings()
+    assert s.update_check is False
+    assert s.update_check_repo == "nilsmodel/skriptor"
+    assert s.releases_url == "https://github.com/nilsmodel/skriptor/releases"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "nilsmodel/skriptor",
+        "Example-Org/skriptor.fork",
+        "a/b",
+        "o1/_x-y.z",
+        "a23456789012345678901234567890123456789/n",  # an owner of 39 characters
+        "o/" + "n" * 100,
+        "o/...",
+        "o/.github",
+    ],
+)
+def test_update_check_repo_accepts_github_repositories(value):
+    s = Settings(update_check_repo=f" {value} ")
+    assert s.update_check_repo == value  # trimmed
+    assert s.releases_url == f"https://github.com/{value}/releases"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "skriptor",
+        "o/",
+        "/n",
+        "o/n/x",
+        "o/.",
+        "o/..",
+        "-o/n",
+        "o-/n",
+        "o_x/n",
+        "o.x/n",
+        "a234567890123456789012345678901234567890/n",  # 40 characters
+        "o/" + "n" * 101,
+        "o/n?x=1",
+        "o/n#x",
+        "o/n x",
+        "o/n\nx",
+        "o/n%2F..",
+        "ö/n",
+        "o/ñ",
+        "https://github.com/o/n",
+    ],
+)
+def test_update_check_repo_refuses_anything_else(value):
+    with pytest.raises(ValidationError, match="owner/name"):
+        Settings(update_check_repo=value)
+
+
+def test_invalid_update_check_repo_from_the_environment_fails_startup(monkeypatch):
+    monkeypatch.setenv("UPDATE_CHECK", "true")
+    monkeypatch.setenv("UPDATE_CHECK_REPO", "../../evil")
+    with pytest.raises(ValidationError, match="update_check_repo"):
+        Settings()
+    monkeypatch.setenv("UPDATE_CHECK_REPO", "someone/fork")
+    s = Settings()
+    assert (s.update_check, s.update_check_repo) == (True, "someone/fork")
+
+
+def test_compose_passes_the_update_check_to_the_api_only():
+    compose = pathlib.Path(__file__).resolve().parents[2] / "docker-compose.yml"
+    services = yaml.safe_load(compose.read_text())["services"]
+    env = services["api"]["environment"]
+    assert env["UPDATE_CHECK"] == "${UPDATE_CHECK:-false}"
+    assert env["UPDATE_CHECK_REPO"] == "${UPDATE_CHECK_REPO:-nilsmodel/skriptor}"
+    others = {name: set(svc.get("environment") or {}) for name, svc in services.items()}
+    del others["api"]
+    assert {name for name, keys in others.items() if "UPDATE_CHECK" in keys} == set()
+    assert {name for name, keys in others.items() if "UPDATE_CHECK_REPO" in keys} == set()
+
+
 # ---- DEFAULT_LOCALE ------------------------------------------------------------
 @pytest.mark.parametrize(
     ("raw", "language"),

@@ -14,6 +14,7 @@ docs/SECURITY.md). Nothing sensitive is baked into an image.
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,6 +37,11 @@ _JOURNAL_MARGIN_DAYS = 7
 # frontend/src/i18n/index.tsx), and the one it falls back to.
 UI_LOCALES = ("de", "en", "fr")
 UI_FALLBACK_LOCALE = "de"
+# UPDATE_CHECK_REPO: a GitHub repository as owner/name, and nothing else, because the
+# value goes into URLs of api.github.com and github.com. The owner as GitHub allows it
+# (letters, digits, inner hyphens, at most 39); the name at most 100 of [A-Za-z0-9._-].
+_GITHUB_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
+_GITHUB_REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 
 
 def is_safe_link(value: str) -> bool:
@@ -294,6 +300,15 @@ class Settings(BaseSettings):
     # approval (app/auth/approval.py).
     pilot_mode: bool = False
 
+    # ---- Version and update check (docs/OPERATIONS.md, "Version and update check") --
+    # Off by default: the API then contacts nobody about updates. On: when an admin
+    # opens the admin area, the API asks api.github.com for the release tags of
+    # UPDATE_CHECK_REPO, at most once a day (an hour after a failure); GitHub sees
+    # the server's IP address, no user data and nothing that identifies the
+    # installation. The link to the releases page is shown either way.
+    update_check: bool = False
+    update_check_repo: str = "nilsmodel/skriptor"
+
     @field_validator("retention_mode", mode="before")
     @classmethod
     def _normalize_retention_mode(cls, value: object) -> str | None:
@@ -312,6 +327,20 @@ class Settings(BaseSettings):
         value = value.strip()
         if value and not is_safe_link(value):
             raise ValueError("must be an absolute http(s) URL or a path starting with /")
+        return value
+
+    @field_validator("update_check_repo")
+    @classmethod
+    def _github_repo(cls, value: str) -> str:
+        value = value.strip()
+        owner, slash, name = value.partition("/")
+        if not (
+            slash
+            and _GITHUB_OWNER.fullmatch(owner)
+            and _GITHUB_REPO_NAME.fullmatch(name)
+            and name not in (".", "..")  # would change the path of the URL
+        ):
+            raise ValueError("must be a GitHub repository as owner/name")
         return value
 
     @model_validator(mode="after")
@@ -462,6 +491,11 @@ class Settings(BaseSettings):
     @property
     def notifications_enabled(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def releases_url(self) -> str:
+        """The releases page of UPDATE_CHECK_REPO (linked in the admin area)."""
+        return f"https://github.com/{self.update_check_repo}/releases"
 
     @property
     def cors_origins(self) -> list[str]:

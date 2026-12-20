@@ -267,6 +267,7 @@ file, registered in `LOCALES` in `frontend/src/i18n/index.tsx`, and its code in
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Upload and duration caps (keep the byte/human values in sync). |
 | `OIDC_*` | Keycloak issuer, client, admin-role mapping, optional required role (`OIDC_REQUIRED_ROLES`). |
 | `PILOT_MODE` | Initial value of the pilot-mode switch in the admin area (new SSO accounts wait for approval). |
+| `UPDATE_CHECK` / `UPDATE_CHECK_REPO` | Off by default. `true`: the admin area also says whether a newer release exists; when an admin opens it, the API asks `api.github.com` for the tags of `UPDATE_CHECK_REPO` (`owner/name`, default `nilsmodel/skriptor`), at most once a day (an hour after a failure; a restart starts afresh). GitHub sees the server's IP address and the repository asked about, and the User-Agent `Skriptor-update-check` names the software; no user data, no version, nothing that identifies the installation (docs/PRIVACY.md, section 3). Version, build and the releases link are shown either way (docs/OPERATIONS.md, "Version and update check"). |
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optional completion e-mails (active once `SMTP_HOST` + `SMTP_FROM` are set; the filename only with `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Store only the network of client IPs in the audit log (default: full address, removed after the retention period). |
 | `RETENTION_*` | Seed values of the retention periods admins change at runtime (`RETENTION_LOCKED=true` keeps the `.env` values authoritative). |
@@ -331,8 +332,8 @@ does today:
   With the default configuration Skriptor itself connects out for model
   downloads (Hugging Face Hub; some alignment models from `download.pytorch.org`),
   and optionally to the identity provider (SSO), the e-mail relay, the
-  breached-password check and for ACME certificates. There is no egress
-  allow-list.
+  breached-password check, GitHub for the update check (off by default) and
+  for ACME certificates. There is no egress allow-list.
 - **No tracking.** No analytics, no third-party fonts or CDNs (CSP
   `default-src 'self'`); cookies only for the session, CSRF protection and SSO
   sign-in; theme and language are kept in the browser's `localStorage`.

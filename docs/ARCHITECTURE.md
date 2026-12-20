@@ -48,8 +48,8 @@ graph TB
   Maint --> PG & Redis & MinIO
 ```
 
-API and worker are attached to both networks (outbound access for model downloads, the IdP and
-SMTP); only Caddy publishes host ports. The maintenance service (`maintenance`) is attached only to
+API and worker are attached to both networks (outbound access for model downloads, the IdP, SMTP
+and the optional update check of the API, off by default); only Caddy publishes host ports. The maintenance service (`maintenance`) is attached only to
 the `data` network.
 
 **Retention:** By default, the maintenance service performs a run every hour

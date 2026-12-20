@@ -361,6 +361,10 @@ services:
       # Pilot mode mails the admins from the API (app/auth/approval.py). Empty in
       # .env = secrets/smtp_password applies (an empty variable counts as unset).
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Update check (off by default): only the API asks api.github.com for the
+      # release tags, and only when an admin opens the admin area (at most daily).
+      UPDATE_CHECK: ${UPDATE_CHECK:-false}
+      UPDATE_CHECK_REPO: ${UPDATE_CHECK_REPO:-nilsmodel/skriptor}
     secrets:
       - app_secret_key
       # Read as /run/secrets/postgres_password: the password of POSTGRES_USER above.

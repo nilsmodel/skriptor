@@ -1,4 +1,5 @@
-"""Release consistency: every place that carries Skriptor's version agrees with pyproject."""
+"""Release consistency: every place that carries Skriptor's version agrees with pyproject,
+and a release archive carries the commit it was made from (backend/app/REVISION)."""
 
 from __future__ import annotations
 
@@ -26,11 +27,14 @@ def test_version_is_semver():
     assert re.fullmatch(r"\d+\.\d+\.\d+", VERSION), VERSION
 
 
-def test_api_reports_the_package_version():
-    # The FastAPI(version=...) argument in create_app().
-    assert re.findall(r'^\s+version="([^"]*)",$', _read("backend", "app", "main.py"), re.M) == [
-        VERSION
-    ]
+def test_backend_version_is_the_package_version():
+    # app/version.py is the backend's single source: FastAPI(version=...) and the
+    # admin area (GET /api/admin/system) read it.
+    from app import version
+    from app.main import app
+
+    assert version.VERSION == VERSION
+    assert app.version == VERSION
 
 
 def test_frontend_package_and_lock_carry_the_version():
@@ -70,3 +74,78 @@ def test_compose_images_share_image_tag_defaulting_to_the_version():
 
 def test_changelog_has_a_section_for_the_version():
     assert re.search(rf"^## \[{re.escape(VERSION)}\]", _read("CHANGELOG.md"), re.M)
+
+
+# ---- Build revision (backend/app/REVISION) -------------------------------------------
+_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_release_archives_write_the_commit_into_revision():
+    # git archive (the owner's deployment, one directory per version) and GitHub's
+    # source tarballs substitute $Format:%H$ in files marked export-subst.
+    assert "backend/app/REVISION export-subst" in _read(".gitattributes").splitlines()
+    content = _read("backend", "app", "REVISION")
+    # The placeholder in a git checkout, the commit's SHA in an archive made from it.
+    assert content == "$Format:%H$\n" or re.fullmatch(r"[0-9a-f]{40}\n", content), content
+
+
+def test_the_revision_is_read_from_the_file_next_to_the_module():
+    from app import version
+
+    assert version.REVISION_FILE == REPO / "backend" / "app" / "REVISION"
+    assert version.REVISION == version.read_revision(version.REVISION_FILE)
+    if _read("backend", "app", "REVISION").startswith("$Format:"):
+        assert version.REVISION is None  # a git checkout: nothing to show
+
+
+@pytest.mark.parametrize("content", [_SHA, f"{_SHA}\n", f"  {_SHA}\r\n"])
+def test_a_substituted_revision_is_the_full_sha(tmp_path, content):
+    from app import version
+
+    path = tmp_path / "REVISION"
+    path.write_text(content, encoding="ascii")
+    assert version.read_revision(path) == _SHA
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "$Format:%H$\n",
+        "",
+        _SHA[:7],
+        _SHA + "0",
+        _SHA.upper(),
+        f"{_SHA} {_SHA}",
+        f"{_SHA}\n{_SHA}\n",
+        "g" * 40,
+        "<script>" + "0" * 32,
+    ],
+)
+def test_anything_but_a_sha_is_no_revision(tmp_path, content):
+    from app import version
+
+    path = tmp_path / "REVISION"
+    path.write_text(content, encoding="utf-8")
+    assert version.read_revision(path) is None
+
+
+def test_a_missing_or_unreadable_revision_is_none(tmp_path):
+    from app import version
+
+    assert version.read_revision(tmp_path / "missing") is None
+    assert version.read_revision(tmp_path) is None  # a directory
+    binary = tmp_path / "REVISION"
+    binary.write_bytes(b"\xff" * 40)
+    assert version.read_revision(binary) is None
+
+
+def test_the_images_get_the_revision_file():
+    # Both Dockerfiles copy app/ whole, and .dockerignore leaves REVISION in.
+    for dockerfile in ("Dockerfile", "Dockerfile.gpu"):
+        assert "COPY app ./app" in _read("backend", dockerfile).splitlines(), dockerfile
+    ignored = [
+        line.strip()
+        for line in _read("backend", ".dockerignore").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert not [p for p in ignored if "REVISION" in p or p in ("app", "app/", "app/*")]

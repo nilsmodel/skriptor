@@ -82,6 +82,7 @@ de liste d’autorisation pour le trafic sortant : l’API et le worker sont ra
 | Fournisseur d’identité (OIDC) | uniquement avec SSO (`OIDC_ENABLED=true`) : l’API à chaque connexion SSO (jetons, clés) ; le navigateur à la connexion et à la déconnexion | paramètres OIDC habituels ; à la déconnexion, le jeton d’ID sous forme de `id_token_hint` dans le navigateur |
 | Relais SMTP | facultatif, si `SMTP_HOST` et `SMTP_FROM` sont définis | voir E-mails ci-dessus |
 | Have I Been Pwned (`api.pwnedpasswords.com`) | facultatif (`HIBP_CHECK_ENABLED=true`), pour un nouveau mot de passe | les cinq premiers caractères du hachage SHA-1 |
+| API de GitHub (`api.github.com`) | facultatif (`UPDATE_CHECK=true`, désactivé par défaut) : l’API, lorsqu’un admin ouvre l’administration, au plus une fois par jour (une fois par heure après un échec) | adresse IP du serveur et dépôt interrogé (`UPDATE_CHECK_REPO`) ; ni données d’utilisateurs, ni version, rien qui identifie l’installation |
 | Autorité de certification ACME (p. ex. Let’s Encrypt) | Caddy, uniquement si des certificats publics sont configurés au lieu de `tls internal` | Noms d’hôte |
 
 La télémétrie des bibliothèques de ML est désactivée : les deux workers définissent
@@ -90,7 +91,9 @@ La télémétrie des bibliothèques de ML est désactivée : les deux workers d
 [OPERATIONS.md](OPERATIONS.md), « Minimisation des données »). Le navigateur ne charge de contenu
 que depuis le serveur lui-même (CSP `default-src 'self'`, pas de polices externes, pas d’outils
 d’analyse d’audience). Un `WHISPERX_DIARIZATION_MODEL` personnalisé peut contacter d’autres
-sources ; c’est à l’exploitant de le vérifier.
+sources ; c’est à l’exploitant de le vérifier. L’administration renvoie dans tous les cas vers
+la page des versions sur GitHub ; le navigateur ne l’ouvre que lorsqu’un admin suit le lien
+([OPERATIONS.md](OPERATIONS.md), « Version et vérification des mises à jour »).
 
 ## 4. Conservation et suppression automatique
 
@@ -258,7 +261,8 @@ exhaustive.
 7. **Contrats** (art. 28 RGPD) avec l’hébergeur ou le centre de données, le fournisseur SMTP, le
    fournisseur d’identité externe et le lieu de stockage des sauvegardes hors site ; pour les
    prestataires situés hors de l’UE, vérifier le transfert (chapitre V du RGPD). La récupération
-   de modèles depuis le Hugging Face Hub transfère elle aussi l’adresse IP du serveur.
+   de modèles depuis le Hugging Face Hub transfère elle aussi l’adresse IP du serveur, tout comme
+   la vérification facultative des mises à jour auprès de GitHub (`UPDATE_CHECK=true`).
 8. **Analyse d’impact relative à la protection des données (AIPD)** (art. 35 RGPD) : vérifier si
    elle est requise, par exemple en cas de traitement à grande échelle de conversations, de données
    des salariés ou de contenus sensibles.

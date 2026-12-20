@@ -4,6 +4,7 @@ import type { AdminUser, AuthConfig, Me } from "../api";
 import { PENDING_EVENT } from "../approval";
 import { I18nProvider } from "../i18n";
 import { adminSettings, json, NO_RULES, NO_RUNS } from "../test/retentionFixtures";
+import { systemInfo } from "../test/systemFixtures";
 import Admin from "./Admin";
 
 const auth = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ beforeEach(() => {
       const path = url.replace(/^.*\/api/, "");
       const method = (init.method || "GET").toUpperCase();
       calls.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : null });
+      if (path === "/admin/system") return json(systemInfo());
       if (path === "/admin/settings") return json(adminSettings());
       if (path.startsWith("/admin/settings/retention/runs")) return json(NO_RUNS);
       if (path === "/admin/settings/retention/lifecycle") return json(NO_RULES);

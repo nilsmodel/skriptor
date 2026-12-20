@@ -677,7 +677,8 @@ die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `
   Dateien erneut vornehmen, denn auch diese können sich geändert haben; ein eigenes Caddyfile, falls
   `CADDYFILE` eines nennt, gehört in das neue `caddy/`. `docker-compose.yml` setzt den Projektnamen
   `skriptor`; das neue Verzeichnis betreibt also denselben Stack mit denselben Volumes, das alte
-  bleibt der Rückweg.
+  bleibt der Rückweg. Aus einem `git archive` entpackt, zeigt die Administration auch den Commit
+  („Version und Update-Prüfung“).
 - **Migrationen:** Ohne Schritt 2 bricht `migrate` mit dem alten Image ab (unbekannte Revision),
   und API und Worker starten nicht; Beispiel 0002 unter „Health / Betrieb“. Schlägt das Downgrade
   fehl, stattdessen den App-Dump von vor dem Update in eine leere Datenbank zurückspielen und mit
@@ -716,6 +717,48 @@ die Dateien des alten Stands aufheben und zurückkopieren; `.env`, `secrets/`, `
   Restkopien). Platz mit `docker system df` prüfen: Die Tags teilen sich gemeinsame
   Layer, ab der ersten geänderten Schicht liegt ein Image doppelt vor. `docker image prune -a` und
   `docker system prune -a` löschen alle Images ohne Container, also auch die Rollback-Images.
+
+### Version und Update-Prüfung
+
+Die Karte **„System“** unter Administration zeigt Admins die laufende Version, den Build (die
+ersten sieben Zeichen des Commits, den ganzen SHA als Tooltip) und einen Link auf die Release-Seite
+bei GitHub (`GET /api/admin/system`, nur für Admins). Wer keine Admin-Sitzung hat, erfährt die
+Version nicht: Weder der Footer noch `/api/branding` nennt sie.
+
+Der Build stammt aus `backend/app/REVISION`. `git archive` und die Quell-Tarballs von GitHub
+schreiben den SHA des Commits in diese Datei (`export-subst` in `.gitattributes`); eine
+Installation aus einem solchen Archiv (ein Verzeichnis je Stand, siehe oben) kennt so ihren Commit
+ohne `.git`-Verzeichnis im Image. Ein Git-Checkout behält den Platzhalter `$Format:%H$`, und die
+Karte zeigt „unbekannt (kein Release-Archiv)“. Ein Archiv eines Release-Tags (ab dem ersten Release
+mit dieser Karte; ältere Tags haben kein `REVISION`):
+
+```bash
+V=X.Y.Z   # das Release-Tag ohne „v“
+git archive --format=tar.gz --prefix="skriptor-$V/" -o "skriptor-$V.tar.gz" "v$V"
+```
+
+Ob es eine neuere Version gibt, zeigt die Karte nur mit `UPDATE_CHECK=true` in der `.env`
+(Default `false`):
+
+- **Wann:** nur wenn ein Admin die Administration öffnet, nie im Hintergrund: Solange niemand sie
+  öffnet, verlässt keine Anfrage den Server. Die API hält das Ergebnis 24 Stunden in ihrem Prozess,
+  nach einem Fehler eine Stunde; ein Neustart vergisst es.
+- **Was:** eine HTTPS-Anfrage an `https://api.github.com/repos/<UPDATE_CHECK_REPO>/tags` (Timeout
+  5 s, keine Weiterleitungen, höchstens 1 MiB), mit dem User-Agent `Skriptor-update-check` und ohne
+  Zugangsdaten, Cookies, Nutzerdaten, Version oder Hostnamen. GitHub sieht die IP-Adresse des
+  Servers ([PRIVACY.md](PRIVACY.md), „Ausgehende Verbindungen“).
+- **Auswertung:** Es zählen nur Tags der Form `v1.2.3` oder `1.2.3` (keine Vorabversionen); das
+  höchste wird mit der laufenden Version verglichen. Die Karte verlinkt die Seite dieses Tags; die
+  Links entstehen aus `UPDATE_CHECK_REPO` und dem Tag, nie aus der Antwort.
+- **Fehler** (kein Internetzugang, GitHubs Grenze von 60 anonymen Anfragen pro Stunde und
+  IP-Adresse, eine unerwartete Antwort): Die Karte zeigt „Prüfung fehlgeschlagen“ und den
+  Release-Link; die API protokolliert `update_check_failed` mit dem Grund, ohne die Antwort.
+- **`UPDATE_CHECK_REPO`** (Default `nilsmodel/skriptor`): ein anderes Repository als `owner/name`,
+  z. B. ein eigener Fork; es bestimmt auch den Release-Link. Jeder andere Wert hält die API beim
+  Start an. Beide Variablen bekommt nur der Dienst `api`.
+
+Ohne Prüfung zeigt die Karte den Release-Link und den Hinweis, dass die Prüfung aus ist; der
+Browser spricht GitHub erst an, wenn ein Admin einem Link folgt.
 
 ### torch im CPU-Worker
 

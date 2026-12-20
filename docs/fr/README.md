@@ -275,6 +275,7 @@ dans `backend/app/config.py`.
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Limites de taille de téléversement et de durée (gardez la valeur en octets et la valeur lisible synchronisées). |
 | `OIDC_*` | Émetteur Keycloak, client, correspondance du rôle d’administrateur, en option un rôle obligatoire (`OIDC_REQUIRED_ROLES`). |
 | `PILOT_MODE` | Valeur initiale de l’interrupteur du mode pilote dans l’interface d’administration (les nouveaux comptes SSO attendent une approbation). |
+| `UPDATE_CHECK` / `UPDATE_CHECK_REPO` | Désactivé par défaut. `true` : l’interface d’administration indique aussi si une version plus récente existe ; lorsqu’un admin l’ouvre, l’API demande à `api.github.com` les tags de `UPDATE_CHECK_REPO` (`owner/name`, par défaut `nilsmodel/skriptor`), au plus une fois par jour (une fois par heure après un échec ; un redémarrage repart de zéro). GitHub voit l’adresse IP du serveur et le dépôt interrogé, et le User-Agent `Skriptor-update-check` nomme le logiciel ; ni données d’utilisateurs, ni version, rien qui identifie l’installation (docs/fr/PRIVACY.md, section 3). La version, la révision et le lien vers les versions s’affichent dans tous les cas (docs/fr/OPERATIONS.md, « Version et vérification des mises à jour »). |
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | E-mails de fin de traitement facultatifs (actifs dès que `SMTP_HOST` + `SMTP_FROM` sont définis ; le nom de fichier uniquement avec `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Ne stocker dans le journal d’audit que le réseau des IP clientes (par défaut : adresse complète, supprimée après la durée de conservation). |
 | `RETENTION_*` | Valeurs initiales des durées de conservation que les administrateurs modifient à l’exécution (`RETENTION_LOCKED=true` fait des valeurs de `.env` la référence). |
@@ -340,7 +341,8 @@ l’exploitant. Ce que fait le code aujourd’hui :
   Avec la configuration par défaut, Skriptor établit lui-même des connexions sortantes pour le
   téléchargement des modèles (Hugging Face Hub ; certains modèles d’alignement depuis
   `download.pytorch.org`) et, en option, vers le fournisseur d’identité (SSO), le relais e-mail,
-  le contrôle des mots de passe compromis et pour les certificats ACME. Il n’existe pas de liste
+  le contrôle des mots de passe compromis, GitHub pour la vérification des mises à jour
+  (désactivée par défaut) et pour les certificats ACME. Il n’existe pas de liste
   d’autorisation pour le trafic sortant.
 - **Aucun pistage.** Pas d’outil d’analyse d’audience, pas de polices ni de CDN tiers (CSP
   `default-src 'self'`) ; des cookies uniquement pour la session, la protection CSRF et la

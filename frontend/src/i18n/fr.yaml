@@ -294,6 +294,22 @@ pilot:
   load_error: Le paramètre n’a pas pu être chargé.
   no_sso: "L’authentification unique n’est pas configurée (OIDC_ENABLED=false) : le mode pilote ne concerne que les comptes SSO et reste donc sans effet."
 
+system:
+  title: Système
+  version: Version
+  build: Révision
+  build_unknown: inconnue (pas d’archive de version)
+  updates: Mises à jour
+  current: À jour
+  checked_at: "vérifié le {time}"
+  available: "Nouvelle version {tag} disponible"
+  release_notes: Détails sur GitHub
+  check_failed: Échec de la vérification
+  check_failed_hint: "GitHub n’a pas pu être joint ou n’a pas donné de réponse exploitable ; la raison figure dans le journal de l’API (update_check_failed). La prochaine vérification a lieu au plus tôt une heure après celle-ci."
+  check_off: La vérification automatique des nouvelles versions est désactivée (UPDATE_CHECK). Le serveur n’interroge alors pas GitHub.
+  releases: Toutes les versions sur GitHub
+  load_error: Les informations système n’ont pas pu être chargées.
+
 retention:
   title: Conservation et suppression
   intro: "Durée de conservation des enregistrements sources, des fichiers de transcription, des entrées de tâches et du journal d’audit. Le service de maintenance ne supprime selon ces durées qu’en mode « Actif » ; il mène à terme les suppressions explicites (compte, tâche) dans tous les modes."

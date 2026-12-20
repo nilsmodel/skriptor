@@ -4,6 +4,7 @@ import { announcePending, isWaiting } from "../approval";
 import { useAuth } from "../auth";
 import PilotSettings from "../components/PilotSettings";
 import RetentionSettings from "../components/RetentionSettings";
+import SystemCard from "../components/SystemCard";
 import { formatDate } from "../format";
 import { useI18n } from "../i18n";
 import { startDownload } from "../navigation";
@@ -280,6 +281,7 @@ export default function Admin() {
       </div>
       <PilotSettings ssoEnabled={config ? config.oidc_enabled : undefined} />
       <RetentionSettings />
+      <SystemCard />
     </>
   );
 }

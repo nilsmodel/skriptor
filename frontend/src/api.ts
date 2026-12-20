@@ -90,6 +90,26 @@ export interface PendingCount {
   pilot_mode: boolean;
 }
 
+// GET /admin/system: the running version and, with UPDATE_CHECK=true, the newest
+// release (admins only; the public pages carry no version).
+export type UpdateState = "current" | "available" | "error";
+
+export interface UpdateStatus {
+  state: UpdateState;
+  latest: string | null; // newest release tag (null: none found, or the check failed)
+  checked_at: string;
+  release_url: string | null;
+}
+
+export interface SystemInfo {
+  version: string;
+  // Full commit SHA of a release archive; null in a git checkout.
+  revision: string | null;
+  releases_url: string;
+  update_check: boolean;
+  update: UpdateStatus | null; // null while UPDATE_CHECK is off
+}
+
 // ---- Retention (admin settings, runs) and the public summary ----------------------
 export type RetentionMode = "off" | "dry_run" | "on";
 
@@ -332,6 +352,7 @@ export const api = {
   adminRejectUser: (id: string) => req<AdminUser>(`/admin/users/${id}/reject`, { method: "POST" }),
   adminPendingCount: () => req<PendingCount>("/admin/users/pending-count"),
 
+  adminSystem: () => req<SystemInfo>("/admin/system"),
   adminSettings: () => req<AdminSettings>("/admin/settings"),
   saveRetention: (retention: RetentionPolicy) =>
     req<AdminSettings>("/admin/settings", { method: "PUT", body: JSON.stringify({ retention }) }),

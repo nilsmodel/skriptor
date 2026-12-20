@@ -260,6 +260,7 @@ ihren Code in `UI_LOCALES` in `backend/app/config.py`.
 | `MAX_UPLOAD_SIZE` / `MAX_UPLOAD_BYTES` / `MAX_AUDIO_SECONDS` | Obergrenzen für Upload-Größe und Dauer (Byte-Wert und lesbaren Wert synchron halten). |
 | `OIDC_*` | Keycloak-Issuer, Client, Zuordnung der Admin-Rolle, optionale Pflichtrolle (`OIDC_REQUIRED_ROLES`). |
 | `PILOT_MODE` | Startwert des Pilotmodus-Schalters in der Admin-Oberfläche (neue SSO-Konten warten auf Freigabe). |
+| `UPDATE_CHECK` / `UPDATE_CHECK_REPO` | Standardmäßig aus. `true`: Die Admin-Oberfläche zeigt auch, ob es eine neuere Version gibt; öffnet ein Admin sie, fragt die API `api.github.com` nach den Tags von `UPDATE_CHECK_REPO` (`owner/name`, Standard `nilsmodel/skriptor`), höchstens einmal am Tag (nach einem Fehler einmal pro Stunde; ein Neustart beginnt von vorn). GitHub sieht die IP-Adresse des Servers und das abgefragte Repository, der User-Agent `Skriptor-update-check` nennt die Software; keine Nutzerdaten, keine Version, nichts, was die Installation kennzeichnet (docs/de/PRIVACY.md, Abschnitt 3). Version, Build und der Release-Link erscheinen in jedem Fall (docs/de/OPERATIONS.md, „Version und Update-Prüfung“). |
 | `SMTP_*` / `NOTIFY_MIN_SECONDS` / `NOTIFY_INCLUDE_FILENAME` | Optionale Fertig-Mails (aktiv, sobald `SMTP_HOST` + `SMTP_FROM` gesetzt sind; der Dateiname nur mit `NOTIFY_INCLUDE_FILENAME=true`). |
 | `AUDIT_TRUNCATE_IP` | Im Audit-Protokoll nur das Netz der Client-IPs speichern (Standard: volle Adresse, nach der Aufbewahrungsfrist entfernt). |
 | `RETENTION_*` | Startwerte der Aufbewahrungsfristen, die Admins zur Laufzeit ändern (`RETENTION_LOCKED=true` macht die `.env`-Werte verbindlich). |
@@ -321,7 +322,8 @@ rechtliche Verantwortung bleibt beim Betreiber. Was der Code heute tut:
   verwendet. In der Standardkonfiguration baut Skriptor selbst ausgehende Verbindungen für
   Modell-Downloads auf (Hugging Face Hub; einzelne Alignment-Modelle von `download.pytorch.org`),
   optional außerdem zum Identitätsanbieter (SSO), zum E-Mail-Relay, zur Prüfung auf geleakte
-  Passwörter und für ACME-Zertifikate. Eine Egress-Allowlist gibt es nicht.
+  Passwörter, zu GitHub für die Update-Prüfung (standardmäßig aus) und für ACME-Zertifikate. Eine
+  Egress-Allowlist gibt es nicht.
 - **Kein Tracking.** Keine Analyse-Werkzeuge, keine Schriftarten oder CDNs von Dritten (CSP
   `default-src 'self'`); Cookies nur für die Session, den CSRF-Schutz und die SSO-Anmeldung;
   Darstellung und Sprache liegen im `localStorage` des Browsers. Die Telemetrie der ML-Bibliotheken

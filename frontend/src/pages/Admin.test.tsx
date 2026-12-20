@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { AdminUser, Me } from "../api";
 import { I18nProvider } from "../i18n";
 import { adminSettings, json, NO_RULES, NO_RUNS } from "../test/retentionFixtures";
+import { systemInfo } from "../test/systemFixtures";
 import Admin from "./Admin";
 
 const { me } = vi.hoisted(() => ({
@@ -66,6 +67,7 @@ beforeEach(() => {
       calls.push({ method, path });
       if (method === "DELETE") return deleteResponse;
       if (path.endsWith("/export")) return json({ url: `/api${path}/tok`, expires_in: 60 });
+      if (path === "/admin/system") return json(systemInfo());
       if (path === "/admin/settings") return json(adminSettings());
       if (path.startsWith("/admin/settings/retention/runs")) return json(NO_RUNS);
       if (path === "/admin/settings/retention/lifecycle") return json(NO_RULES);
@@ -237,5 +239,14 @@ describe("Admin: pilot mode approvals", () => {
   it("lists the pilot mode card", async () => {
     renderAdmin();
     expect(await screen.findByRole("heading", { name: "Pilotbetrieb" })).toBeInTheDocument();
+  });
+});
+
+describe("Admin: system", () => {
+  it("lists the system card with the running version", async () => {
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "System" })).toBeInTheDocument();
+    expect(await screen.findByText("0.3.0")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "GET", path: "/admin/system" });
   });
 });

@@ -19,6 +19,7 @@ from app.db import async_engine
 from app.logging_config import configure_logging, get_logger
 from app.redis_client import session_redis
 from app.storage import minio_client
+from app.version import VERSION
 
 log = get_logger(__name__)
 
@@ -81,7 +82,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.brand_name,  # branded API docs title (white-label)
-        version="0.3.0",
+        version=VERSION,
         lifespan=lifespan,
         docs_url="/api/docs" if not settings.is_prod else None,
         redoc_url=None,
@@ -162,6 +163,7 @@ def _register_routers(app: FastAPI) -> None:
     from app.admin.retention_routes import router as admin_retention_router
     from app.admin.routes import router as admin_router
     from app.admin.settings_routes import router as admin_settings_router
+    from app.admin.system_routes import router as admin_system_router
     from app.auth.routes import router as auth_router
     from app.jobs.routes import router as jobs_router
     from app.meta import router as meta_router
@@ -176,6 +178,7 @@ def _register_routers(app: FastAPI) -> None:
     app.include_router(admin_router, prefix="/api")
     app.include_router(admin_settings_router, prefix="/api")
     app.include_router(admin_retention_router, prefix="/api")
+    app.include_router(admin_system_router, prefix="/api")
 
     if settings.oidc_enabled:
         from app.auth.oidc_routes import router as oidc_router

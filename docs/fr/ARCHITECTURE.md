@@ -50,7 +50,8 @@ graph TB
 ```
 
 L’API et le worker sont rattachés aux deux réseaux (accès sortant pour les téléchargements de
-modèles, l’IdP et SMTP) ; seul Caddy publie des ports de l’hôte. Le service de maintenance
+modèles, l’IdP, SMTP et la vérification facultative des mises à jour par l’API, désactivée par
+défaut) ; seul Caddy publie des ports de l’hôte. Le service de maintenance
 (`maintenance`) n’est rattaché qu’au réseau `data`.
 
 **Conservation :** par défaut, le service de maintenance effectue une exécution toutes les heures

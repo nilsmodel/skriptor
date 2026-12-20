@@ -263,7 +263,7 @@ implementation; limits are listed under "Known limitations".
 - **Network segmentation**: `data` (`internal: true`, no internet) carries Postgres, Redis, MinIO,
   Keycloak, Prometheus and the maintenance service (`maintenance`, only in this network). `public`
   is a normal bridge network with outbound access for Caddy, the API and the workers (ACME, model
-  downloads, IdP, HIBP, SMTP). Only Caddy publishes host ports
+  downloads, IdP, HIBP, SMTP, the optional update check). Only Caddy publishes host ports
   (`CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`, default 80/443, on all interfaces without
   `CADDY_BIND_ADDRESS`); behind an outer proxy, set `CADDY_BIND_ADDRESS=127.0.0.1` (Docker ports
   bypass the host firewall). Also reachable via Caddy are the bundled Keycloak in both modes
@@ -273,6 +273,18 @@ implementation; limits are listed under "Known limitations".
   `otel.pyannote.ai` by default; both workers set `PYANNOTE_METRICS_ENABLED=false`,
   `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` and `DO_NOT_TRACK=1` (in Compose and as a
   default in the code). → `app/transcription/__init__.py`
+- **Version for admins only**: `GET /api/admin/system` (`require_admin`) reports the version and
+  the build (`backend/app/REVISION`, written by `git archive`); `/api/branding` and the footer name
+  neither, and `/api/docs` and `/api/openapi.json`, which carry the version, are off in prod. The
+  app itself thus does not tell anonymous visitors which version runs.
+  → `app/admin/system_routes.py`, `app/version.py`
+- **Update check** (optional, `UPDATE_CHECK=true`, default off): only when an admin opens the admin
+  area, at most once a day (an hour after a failure, one lookup at a time), the API asks
+  `api.github.com` for the tags of `UPDATE_CHECK_REPO` (validated as `owner/name` at startup):
+  HTTPS, 5 s timeout, no redirects, no credentials or cookies, a generic User-Agent, the answer cut
+  off at 1 MiB. Only plain release tags (`v1.2.3`) are used, and every link shown is built from the
+  repository and such a tag, never taken from the answer; a failure shows "Check failed" and logs
+  no part of the answer. → `app/admin/update_check.py`, `app/config.py`
 - **Edge (Caddy)**: `admin off`; body limits 10 MB for `/api/*`, `MAX_UPLOAD_SIZE` for the S3 site
   or `/api/uploads/blob`; body idle timeouts 5 min (multi-GB uploads); in subpath mode request
   headers up to 64 KiB (shared host). `/api/metrics` → `404`; the API does not check
