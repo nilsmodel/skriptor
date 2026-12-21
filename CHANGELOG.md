@@ -504,7 +504,11 @@ migrates its realm data on the first start (second bullet).
   and the long labels of the retention preview no longer run over their
   numbers. The top bar scrolled away after the first screen, and below
   1180px the menu button with it; it now stays at the top, and its open
-  menu scrolls on its own when it is taller than the screen.
+  menu scrolls on its own when it is taller than the screen. Up to
+  1180px, buttons, fields, selects, checkboxes with their label, the
+  theme switch and the links that stand alone (privacy notice, imprint,
+  retention periods, change password and others) are now at least 44px
+  tall, so they are easier to tap; many were 24 to 39px.
 
 ### Documentation
 

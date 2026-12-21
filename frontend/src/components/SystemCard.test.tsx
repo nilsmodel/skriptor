@@ -47,10 +47,10 @@ describe("Admin: system card", () => {
     expect(await screen.findByText("0.3.0")).toBeInTheDocument();
     const build = screen.getByText("0123456");
     expect(build).toHaveAttribute("title", SHA);
-    expectExternal(
-      screen.getByRole("link", { name: "Alle Versionen auf GitHub" }),
-      "https://github.com/example-org/skriptor/releases",
-    );
+    const releases = screen.getByRole("link", { name: "Alle Versionen auf GitHub" });
+    expectExternal(releases, "https://github.com/example-org/skriptor/releases");
+    // It stands alone: a 44px touch target below 1180px (styles.css).
+    expect(releases).toHaveClass("touch-link");
     expect(paths).toEqual(["/admin/system"]);
   });
 
@@ -80,10 +80,10 @@ describe("Admin: system card", () => {
     );
     const note = await screen.findByText("Neue Version v0.4.0 verfügbar");
     expect(note.closest(".alert")).toHaveClass("info");
-    expectExternal(
-      screen.getByRole("link", { name: "Details auf GitHub" }),
-      "https://github.com/example-org/skriptor/releases/tag/v0.4.0",
-    );
+    const notes = screen.getByRole("link", { name: "Details auf GitHub" });
+    expectExternal(notes, "https://github.com/example-org/skriptor/releases/tag/v0.4.0");
+    // Part of the alert's sentence, so it keeps the line's height.
+    expect(notes).not.toHaveClass("touch-link");
     expect(screen.getByRole("link", { name: "Alle Versionen auf GitHub" })).toBeInTheDocument();
     expect(screen.queryByText(/UPDATE_CHECK/)).toBeNull();
   });

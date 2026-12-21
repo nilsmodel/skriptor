@@ -140,7 +140,7 @@ export default function Account() {
         </div>
         {local && (
           <p style={{ marginBottom: 0, marginTop: "1.1rem" }}>
-            <Link to="/change-password">{t("account.change_password")}</Link>
+            <Link className="touch-link" to="/change-password">{t("account.change_password")}</Link>
           </p>
         )}
       </div>
@@ -191,7 +191,7 @@ export default function Account() {
             <p className="small">{t("account.twofa_setup_intro")}</p>
             <div className="alert info mono" style={{ wordBreak: "break-all" }}>{setup.secret}</div>
             <p className="hint" style={{ marginBottom: "0.85rem" }}>
-              <a href={setup.provisioning_uri}>{t("account.twofa_open_app")}</a>
+              <a className="touch-link" href={setup.provisioning_uri}>{t("account.twofa_open_app")}</a>
             </p>
             <div className="row">
               {credentials}

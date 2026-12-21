@@ -61,7 +61,10 @@ describe("Retention periods page", () => {
     expect(screen.getByText("7 Tage nach Ende des Auftrags")).toBeInTheDocument();
     expect(screen.getByText(/kurz nach Ende des Auftrags, spätestens 3 Tage/)).toBeInTheDocument();
     expect(screen.getByText(/IP-Adressen: 30 Tage/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Zur Anmeldung" })).toHaveAttribute("href", "/login");
+    const back = screen.getByRole("link", { name: "Zur Anmeldung" });
+    expect(back).toHaveAttribute("href", "/login");
+    // It stands alone: a 44px touch target below 1180px (styles.css).
+    expect(back).toHaveClass("touch-link");
     // The operator's notice is linked; the page does not link to itself.
     expect(screen.getByRole("link", { name: "Datenschutzhinweise" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Aufbewahrungsfristen" })).not.toBeInTheDocument();

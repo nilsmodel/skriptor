@@ -224,6 +224,41 @@ describe("the sticky navigation bar", () => {
   });
 });
 
+// Up to 1180px, where the touch layout starts, targets are at least 44x44px
+// (WCAG 2.5.5). Buttons were 31 to 39px tall, fields 39px, a checkbox with
+// its label 24px, the theme switch's options 24 to 32px and the links that
+// stand alone 15 to 18px.
+describe("touch targets", () => {
+  const TOUCH = "@media (max-width: 1180px)";
+  const atLeast44 = (selector: string, prop: string) => {
+    const value = declared(rules, selector, prop, TOUCH);
+    expect(value, `${selector} ${prop}`).toMatch(/px$/);
+    expect(parseFloat(value!), `${selector} ${prop}`).toBeGreaterThanOrEqual(44);
+  };
+
+  it("give buttons, fields, selects and checkbox labels 44px of height", () => {
+    for (const selector of ["button", "select", 'input:not([type="checkbox"]):not([type="radio"])', ".check"]) {
+      atLeast44(selector, "min-height");
+    }
+    // The options of the theme switch and of the approval filter.
+    atLeast44(".seg button", "min-width");
+  });
+
+  it("give the links that stand alone 44px of height", () => {
+    for (const selector of [".legal-links a", ".touch-link"]) {
+      atLeast44(selector, "min-height");
+      expect(declared(rules, selector, "display", TOUCH)).toBe("inline-flex");
+      expect(declared(rules, selector, "align-items", TOUCH)).toBe("center");
+    }
+  });
+
+  it("leave the desktop layout as it is", () => {
+    for (const selector of ["button", "select", ".check", ".touch-link"]) {
+      expect(declared(rules, selector, "min-height"), selector).toBeUndefined();
+    }
+  });
+});
+
 // A group of controls is named by a <legend> (WCAG 1.3.1); it looks like the
 // fields' labels, in the retention form's grid and anywhere else.
 describe("group labels", () => {

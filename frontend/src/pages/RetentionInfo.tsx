@@ -50,7 +50,9 @@ export default function RetentionInfo() {
         </div>
         <RetentionCard me={me} policy={policy} title={t("retention_page.card_title")} />
         <p className="small">
-          <Link to={me ? "/" : "/login"}>{t(me ? "retention_page.back_app" : "retention_page.back_login")}</Link>
+          <Link className="touch-link" to={me ? "/" : "/login"}>
+            {t(me ? "retention_page.back_app" : "retention_page.back_login")}
+          </Link>
         </p>
         <LegalLinks className="page-legal" retention={false} />
       </div>

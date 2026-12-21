@@ -76,7 +76,10 @@ describe("Account: overview", () => {
     expect(value("Email")).toBe("person@example.com");
     expect(value("Role")).toBe("User");
     expect(value("Sign-in")).toBe("Local account");
-    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/change-password");
+    const change = screen.getByRole("link", { name: "Change password" });
+    expect(change).toHaveAttribute("href", "/change-password");
+    // It stands alone: a 44px touch target below 1180px (styles.css).
+    expect(change).toHaveClass("touch-link");
   });
 
   it("shows an SSO admin without password and 2FA settings", async () => {
@@ -111,10 +114,9 @@ describe("Account: two-factor authentication", () => {
     const status = within(twofa).getByRole("status");
     expect(status).toBeEmptyDOMElement();
     expect(await within(twofa).findByText("FAKE-KEY")).toBeInTheDocument();
-    expect(within(twofa).getByRole("link", { name: "Open directly in the app on a mobile device" })).toHaveAttribute(
-      "href",
-      "otpauth://totp/example",
-    );
+    const app = within(twofa).getByRole("link", { name: "Open directly in the app on a mobile device" });
+    expect(app).toHaveAttribute("href", "otpauth://totp/example");
+    expect(app).toHaveClass("touch-link");
     fireEvent.change(within(twofa).getByLabelText("Password"), { target: { value: "pw" } });
     fireEvent.change(within(twofa).getByLabelText("6-digit code"), { target: { value: "123456" } });
     fireEvent.click(within(twofa).getByRole("button", { name: "Activate" }));

@@ -14,10 +14,10 @@ function githubLink(url: string | null | undefined): string | null {
   return url && /^https:\/\/github\.com\/[^\s\\]+$/.test(url) ? url : null;
 }
 
-function External({ href, children }: { href: string | null; children: string }) {
+function External({ href, children, className }: { href: string | null; children: string; className?: string }) {
   if (!href) return null;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   );
@@ -90,7 +90,9 @@ export default function SystemCard() {
           {update?.state === "error" && <p className="hint">{t("system.check_failed_hint")}</p>}
           {!info.update_check && <p className="hint">{t("system.check_off")}</p>}
           <p className="small" style={{ marginBottom: 0 }}>
-            <External href={releases}>{t("system.releases")}</External>
+            <External className="touch-link" href={releases}>
+              {t("system.releases")}
+            </External>
           </p>
         </>
       )}

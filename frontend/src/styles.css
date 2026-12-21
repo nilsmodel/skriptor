@@ -382,6 +382,15 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 
   .nav-menu .user { padding: 0.25rem 0.75rem; flex-wrap: wrap; }
   .nav-menu .user-email { max-width: none; white-space: normal; overflow-wrap: anywhere; }
   .nav-menu > button { margin: 0.35rem 0.75rem 0; padding: 0.6rem; align-self: stretch; }
+
+  /* Touch screens: targets of at least 44x44px (WCAG 2.5.5). Buttons were 31
+     to 39px tall, fields 39px, a checkbox with its label 24px, the theme
+     switch's options 24 to 32px. */
+  button, select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  .check { min-height: 44px; }
+  .seg button { min-width: 44px; }
+  /* Links that stand alone rather than in running text (15 to 18px tall). */
+  .legal-links a, .touch-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 @media (max-width: 640px) {
