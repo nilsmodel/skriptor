@@ -254,7 +254,9 @@ jobs:
           LATEST_CADDY: ${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'caddy:2-alpine' || '' }}
         run: |
           # The pinned image comes from docker-compose.yml, so CI and compose cannot drift.
-          pinned="$(docker compose config --images | grep -m1 -E '(^|/)caddy(:[^@/]+)?@sha256:')" \
+          # A here-string, not a pipe: grep -m1 can exit while compose still writes, and
+          # compose then dies of SIGPIPE, which docker reports as exit 255.
+          pinned="$(grep -m1 -E '(^|/)caddy(:[^@/]+)?@sha256:' <<<"$(docker compose config --images)")" \
             || { echo "::error::caddy image in docker-compose.yml is not tag@digest-pinned"; exit 1; }
           for img in "$pinned" ${LATEST_CADDY:+"$LATEST_CADDY"}; do
             for f in Caddyfile Caddyfile.subpath; do
@@ -279,7 +281,8 @@ jobs:
           done
       - name: Prometheus config and alert rules (pinned Prometheus)
         run: |
-          pinned="$(COMPOSE_PROFILES=observability docker compose config --images | grep -m1 -E '(^|/)prometheus(:[^@/]+)?@sha256:')" \
+          # A here-string, not a pipe (see the Caddyfile step above).
+          pinned="$(grep -m1 -E '(^|/)prometheus(:[^@/]+)?@sha256:' <<<"$(COMPOSE_PROFILES=observability docker compose config --images)")" \
             || { echo "::error::prometheus image in docker-compose.yml is not tag@digest-pinned"; exit 1; }
           docker run --rm --entrypoint promtool -v "$PWD/observability:/etc/prometheus:ro" "$pinned" \
             check config /etc/prometheus/prometheus.yml

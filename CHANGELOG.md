@@ -7,6 +7,22 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The CI job `compose` failed now and then in
+  `scripts/test-kc-admin-block.sh` with exit code 255 and no other output;
+  a re-run of the same commit passed. The script took the pinned Caddy
+  image from `docker compose config --images | grep -m1 …` under
+  `pipefail`. `grep` quits at the first match, and when Compose wrote its
+  next line after that, it died of SIGPIPE, which the docker CLI reports
+  as exit 255. This script and `scripts/test-s3-minio-block.sh` now hand
+  Compose's whole output to `grep` as a here-string, as
+  `scripts/test-caddy-log-redaction.sh` already did, so Compose has
+  finished writing before `grep` reads; the Caddy and Prometheus steps of
+  the job, which Actions runs without `pipefail`, use the same form. An
+  image without a digest pin still fails the step. No application code
+  changed.
+
 ## [0.4.0] — 2026-12-21
 
 ### Upgrading from 0.3.0

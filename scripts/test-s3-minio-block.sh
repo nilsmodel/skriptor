@@ -11,7 +11,9 @@
 # Needs docker and curl; run from the repository root.
 set -euo pipefail
 
-img="${1:-$(docker compose config --images | grep -m1 -E '(^|/)caddy(:[^@/]+)?@sha256:')}"
+# A here-string, not a pipe: grep -m1 can exit while compose still writes, and
+# compose then dies of SIGPIPE, which docker reports as exit 255.
+img="${1:-$(grep -m1 -E '(^|/)caddy(:[^@/]+)?@sha256:' <<<"$(docker compose config --images)")}"
 net="s3block-$$"
 host=s3.localhost
 fail=0
