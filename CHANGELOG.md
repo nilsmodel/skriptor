@@ -14,6 +14,13 @@ usual update (docs/OPERATIONS.md, "Updates & rollback") rebuilds the
 images and recreates the containers on their volumes. Going back to 0.4.0
 needs no restore.
 
+- The api and the CPU worker get the new backend locks (uvloop, see
+  Changed). The CPU worker installs ffmpeg, torch and the `[worker]`
+  packages anew, as those layers come after the locks; the dependencies of
+  `[worker]` are resolved at build time without hashes, so newer releases of
+  them can come in (docs/SECURITY.md, "Supply chain"). The other Debian
+  packages of both images stay as the cached upgrade layer has them
+  (docs/OPERATIONS.md, "Security updates on rebuild").
 - The GPU worker reinstalls its ML layer from `requirements-gpu.lock`
   (urllib3, see Security) and repeats the steps after it, among them the
   NLTK data, torchaudio and ffmpeg; the CTranslate2 build and the base
@@ -48,6 +55,26 @@ needs no restore.
   out in the dialogue's 8 turns, and the app's MinIO client answered
   through urllib3 2.8.1. docs/GPU.md and docs/SECURITY.md now say so
   instead of "alignment not confirmed yet".
+
+### Changed
+
+- Backend: uvloop 0.23.0 → 0.24.0, the event loop that uvicorn runs the
+  api on (both locks; no other pin moves). It bundles libuv 1.53.0
+  instead of 1.52.1, and a connection opened with
+  `create_connection(sock=...)` or `create_unix_connection(sock=...)`
+  that is closed before it is set up no longer closes the socket's file
+  descriptor a second time, which could close an unrelated connection
+  that had reused the number; the api's database, Redis and HTTP clients
+  connect by host and port and do not take that path. Because libuv 1.53
+  starts subprocesses with `posix_spawn` on Linux too, uvloop now forks
+  when `preexec_fn` or `pass_fds` is given, and a `preexec_fn` that drops
+  privileges fails there (MagicStack/uvloop#799, still open); the api
+  starts no subprocess on its event loop. 0.24.0 also drops Python 3.8.
+  It closes no advisory. The workers and the maintenance service have it
+  installed too but run no event loop. The GPU worker does not install
+  the lock: it gets uvloop unpinned through `uvicorn[standard]` in its
+  base install from `pyproject.toml`, which this change does not touch,
+  so its image does not change with it.
 
 ### Fixed
 
