@@ -63,7 +63,9 @@ par-dessus que CTranslate2 — plus légère que le dépôt du fork.
   de sécurité non atteignables listés dans SECURITY.md, « Limitations connues », chacun seulement
   tant que le fichier de verrouillage épingle la version concernée.
   Ne modifiez les versions épinglées qu’en même temps que `[worker]` dans `pyproject.toml` (un test le
-  vérifie, y compris l’épinglage de whisperx dans `Dockerfile.gpu`), puis lancez `make lock-gpu`.
+  vérifie, y compris l’épinglage de whisperx dans `Dockerfile.gpu`), puis lancez `make lock-gpu` :
+  il récupère à nouveau sur PyPI les hachages de chaque version épinglée, si bien qu’une version
+  modifiée reçoit ceux de sa propre publication.
   Comme `--no-deps` ne résout rien, pip ne vérifie pas non plus si les dépendances sont compatibles
   entre elles : au préalable, comparez avec la liste des paquets de l’image NGC (les paquets que NGC
   fournit dans une version trop ancienne ont leur place dans le fichier de verrouillage) ; ensuite, lancez la

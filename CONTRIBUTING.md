@@ -118,11 +118,16 @@ that match their sources, and hashes that PyPI publishes for that release.
 
 The GPU worker's ML layer is pinned separately in `backend/requirements-gpu.lock`
 (installed with `--no-deps`, so nothing can replace the NGC torch). Change a pin there
-only together with `[worker]` in `pyproject.toml` (a test checks both agree), run
-`make lock-gpu`, and verify the build on the GPU target (CI does not build that image).
-The lock also replaces packages of the NGC base that are too old for the stack or have
-known vulnerabilities ([docs/GPU.md](docs/GPU.md)); add such a pin by hand, then run
-`make lock-gpu`.
+only together with `[worker]` in `pyproject.toml` (a test checks both agree): edit its
+version in place, run `make lock-gpu`, and verify the build on the GPU target (CI does
+not build that image). `make lock-gpu` hashes every pin afresh from PyPI, so the
+`--hash` lines need no hand edits: uv gets a copy of the lock with only its pins,
+because it takes a pin's hashes from the file it writes whenever the version there is
+the same, and would keep the old release's hashes for a version edited in place. Pins
+you did not change come out as they were, unless PyPI has added files to their release
+since. The lock also replaces packages of the NGC base that are too old for the stack
+or have known vulnerabilities ([docs/GPU.md](docs/GPU.md)); add such a pin by hand as
+a bare `name==version` line, then run `make lock-gpu`.
 
 ### Frontend (host toolchain)
 

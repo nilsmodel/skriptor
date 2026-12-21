@@ -57,10 +57,11 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   nur die nicht erreichbaren Advisories aus SECURITY.md, „Bekannte Einschränkungen“, jeweils nur,
   solange der Lock die betroffene Version pinnt.
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
-  whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
-  pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images
-  abgleichen (Versionen, die NGC zu alt mitbringt, gehören in den Lock), danach auf der Spark bauen
-  und einen Auftrag mit Alignment und Diarization laufen lassen.
+  whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`: Es holt die Hashes aller Pins neu von
+  PyPI, eine geänderte Version bekommt also die ihres eigenen Releases. Weil `--no-deps` nichts
+  auflöst, prüft pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste
+  des NGC-Images abgleichen (Versionen, die NGC zu alt mitbringt, gehören in den Lock), danach auf
+  der Spark bauen und einen Auftrag mit Alignment und Diarization laufen lassen.
 - Endet mit einem **Smoke-Test**, der den kompletten Stack importiert (inkl. `transformers.Pipeline`
   und `ffprobe`) — Dependency-Brüche lassen so den *Build* scheitern, nicht erst den ersten Job.
 

@@ -57,10 +57,11 @@ GPU image is based on a CUDA 13 NGC container and builds only CTranslate2 on top
   unreachable advisories listed in SECURITY.md, "Known limitations", each only while the lock pins
   the affected version.
   Change pins only together with `[worker]` in `pyproject.toml` (a test checks this, including the
-  whisperx pin in `Dockerfile.gpu`), then `make lock-gpu`. Because `--no-deps` resolves nothing,
-  pip does not check whether the dependencies fit together either: beforehand, compare against the
-  NGC image's package list (versions that NGC ships too old belong in the lock); afterwards, build on
-  the Spark and run a job with alignment and diarization.
+  whisperx pin in `Dockerfile.gpu`), then `make lock-gpu`: it fetches the hashes of every pin anew
+  from PyPI, so an edited version gets those of its own release. Because `--no-deps` resolves
+  nothing, pip does not check whether the dependencies fit together either: beforehand, compare
+  against the NGC image's package list (versions that NGC ships too old belong in the lock);
+  afterwards, build on the Spark and run a job with alignment and diarization.
 - Ends with a **smoke test** that imports the complete stack (including `transformers.Pipeline`
   and `ffprobe`) — so broken dependencies make the *build* fail rather than the first job.
 

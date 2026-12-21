@@ -7,6 +7,26 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `make lock-gpu` kept the old release's hashes when a pin's version in
+  `backend/requirements-gpu.lock` was edited in place, and still exited 0:
+  uv takes a pin's hashes from the existing output file when the version
+  there is the same, and the target compiled the lock onto itself. Local
+  tests and pip-audit passed; only the CI step "GPU lock hashes published
+  on PyPI" noticed, and otherwise the GPU image build would have failed at
+  `--require-hashes` on the GPU host. The urllib3 update in 0.4.1 and the
+  transformers update in 0.4.2 had to delete the entry's hash lines by
+  hand first. The target now gives uv a copy of the lock with only its
+  pins, under the same name in a temporary directory, so every hash comes
+  from PyPI, and copies the result back only if uv succeeds. The committed
+  lock comes out byte for byte the same (checked with uv 0.13.10, the CI's
+  version). The help text, CONTRIBUTING.md and docs/GPU.md now say that
+  the target hashes every pin afresh. New tests run the target and that CI
+  step with a stand-in for uv that reuses hashes as uv does; no test can
+  tell offline which release a hash belongs to, so the CI step remains the
+  check against PyPI. No pin and no image change.
+
 ## [0.4.2] — 2026-12-22
 
 ### Upgrading from 0.4.1
