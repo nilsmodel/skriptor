@@ -102,9 +102,19 @@ lock: ## Re-lock backend base deps + dev tools after editing pyproject.toml (UV_
 	cd backend && uv pip compile pyproject.toml --extra dev -c requirements.lock --universal \
 	  --python-version 3.13 --generate-hashes --quiet $(UV_ARGS) -o requirements-dev.lock
 
-lock-gpu: ## Re-hash backend/requirements-gpu.lock after editing a pin (then verify on the GPU)
-	cd backend && uv pip compile requirements-gpu.lock --no-deps --generate-hashes \
-	  --python-version 3.12 --python-platform aarch64-manylinux_2_28 --quiet -o requirements-gpu.lock
+# uv takes a pin's hashes from the existing output file when the version there is the
+# same: compiled onto itself, the lock would keep the old release's hashes for a version
+# edited in place. uv gets a copy with only the pins instead, under the same name in a
+# temporary directory (the header and the "via" lines stay the same): every hash comes
+# from PyPI, and the lock changes only where a pin or PyPI's files for a release did.
+lock-gpu: ## Hash every pin of backend/requirements-gpu.lock afresh from PyPI after editing pins (then verify on the GPU)
+	set -o pipefail && d="$$(mktemp -d)" && trap 'rm -rf "$$d"' EXIT && \
+	  grep -E '^[^#[:space:]]' backend/requirements-gpu.lock | sed 's/ \\$$//' \
+	    > "$$d/requirements-gpu.lock" && \
+	  (cd "$$d" && uv pip compile requirements-gpu.lock --no-deps --generate-hashes \
+	    --python-version 3.12 --python-platform aarch64-manylinux_2_28 --quiet \
+	    -o requirements-gpu.lock) && \
+	  cp "$$d/requirements-gpu.lock" backend/requirements-gpu.lock
 
 # The CI tools in ci/ take only releases that are at least 7 days old, like
 # Dependabot's cooldown (uv's --exclude-newer; the CI's locks job checks it too).
