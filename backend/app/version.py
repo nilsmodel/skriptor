@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 # git archive and GitHub's source tarballs write the commit's full SHA into this
 # file (export-subst in .gitattributes), so a release archive knows its revision

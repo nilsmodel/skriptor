@@ -76,6 +76,13 @@ def test_changelog_has_a_section_for_the_version():
     assert re.search(rf"^## \[{re.escape(VERSION)}\]", _read("CHANGELOG.md"), re.M)
 
 
+def test_security_policy_supports_the_current_release_line():
+    # Fixes go to the latest release line only; 0.3.0 shipped with 0.2.x still listed.
+    line = ".".join(VERSION.split(".")[:2])
+    rows = re.findall(r"^\| (.+?) \| (Yes|No) \|$", _read("SECURITY.md"), re.M)
+    assert rows == [(f"{line}.x", "Yes"), (f"< {line}", "No")]
+
+
 # ---- Build revision (backend/app/REVISION) -------------------------------------------
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 

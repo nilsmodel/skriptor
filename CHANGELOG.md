@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-21
+
 ### Upgrading from 0.3.0
 
 One migration of the app database, `0008`, which the `migrate` service
@@ -572,6 +574,14 @@ migrates its realm data on the first start (second bullet).
   ones by ID; it named only GHSA-2m5v-pch6-74hx before. setup-node 7.2.0 is
   affected too, by GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m and
   GHSA-h5rf-4xrf-76mc of 2026-12-04.
+- docs/GPU.md and docs/SECURITY.md no longer say that the current
+  `requirements-gpu.lock` has not been tried on the DGX Spark: its image
+  was built there and jobs with diarization finished. They now say that
+  its alignment is not confirmed yet, since the worker skips a failed
+  alignment with only a warning, and how to check it (`align_done` in the
+  worker log). The pointer to the lock update now names the 0.3.0 section
+  instead of Unreleased. SECURITY.md lists 0.4.x as the supported line
+  (0.3.0 had left it at 0.2.x).
 
 ## [0.3.0] — 2026-12-09
 
@@ -2533,7 +2543,8 @@ before release: round 1 confirmed and fixed 12 findings; round 2 (after the
 subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
-[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nilsmodel/skriptor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nilsmodel/skriptor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nilsmodel/skriptor/releases/tag/v0.1.0

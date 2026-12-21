@@ -110,12 +110,14 @@ via `deploy.resources.reservations.devices`.
 > La CI ne construit **pas** cette image (pas de runner Blackwell) — construisez donc toujours les
 > modifications de `Dockerfile.gpu` sur le matériel cible.
 
-> ⚠️ **Le fichier de verrouillage actuel n’a pas encore été testé sur le Spark.** La mesure ci-dessus
-> vaut pour la version antérieure à la mise à jour vers transformers 5.24.1, nltk 3.10.4 et
-> whisperx 3.8.7rc1 (ainsi que les paquets NGC remplacés, CHANGELOG, Unreleased). Avec le
-> `requirements-gpu.lock` actuel, l’image n’a pas encore été construite sur le Spark et aucune tâche
-> avec alignement et diarisation n’y a été exécutée : avant le déploiement, construisez-la sur place
-> et exécutez une telle tâche.
+> ⚠️ **Le fichier de verrouillage actuel tourne sur le Spark ; son alignement n’y est pas encore
+> confirmé.** La mesure ci-dessus vaut pour la version antérieure à la mise à jour vers
+> transformers 5.24.1, nltk 3.10.4 et whisperx 3.8.7rc1 (ainsi que les paquets NGC remplacés,
+> CHANGELOG, 0.3.0) et n’a pas été refaite. Avec le `requirements-gpu.lock` actuel, l’image a été
+> construite sur le Spark et des tâches avec diarisation y ont abouti (décembre 2026). Le worker
+> ignore un alignement en échec avec un avertissement, et sa réussite dans ces tâches n’a pas été
+> consignée : exécutez une tâche et cherchez `align_done` dans le journal du worker (`align_skipped`
+> signifie un échec).
 
 ### Dépendances Python sur l'image NGC (merci de ne pas « faire le ménage »)
 

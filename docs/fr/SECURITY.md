@@ -738,8 +738,9 @@ dans le code Python. Trois ont été écartés :
   la pile `[worker]` dans le worker CPU (résolue par rapport à ce torch, whisperx sans dépendances ;
   un `pip check` lors de la construction vérifie seulement que l’ensemble est cohérent), dans l’image GPU les
   dépendances de base de `pyproject.toml` (la couche ML, en revanche, est installée avec vérification des empreintes et sans
-  résolution à partir de `backend/requirements-gpu.lock` ; sa version actuelle n’a pas encore été vérifiée sur le
-  matériel cible, voir CHANGELOG, 0.3.0), et partout le backend de construction setuptools.
+  résolution à partir de `backend/requirements-gpu.lock` ; sa version actuelle tourne sur le matériel cible,
+  l’alignement n’y est pas encore confirmé, voir GPU.md et CHANGELOG, 0.3.0), et partout le backend de
+  construction setuptools.
   Dependabot et les alertes GitHub ne lisent pas les deux fichiers de verrouillage ; les épinglages transitifs n’évoluent qu’avec
   `make lock UV_ARGS=--upgrade` (calendrier : CONTRIBUTING.md). pip-audit vérifie les deux fichiers de verrouillage, mais ni
   les paquets que le worker CPU résout lors de la construction, ni les autres paquets de l’image NGC.

@@ -660,8 +660,9 @@ heraus. Drei wurden verworfen:
   der `[worker]`-Stack im CPU-Worker (gegen diesen torch aufgelöst, whisperx ohne Abhängigkeiten;
   ein `pip check` im Build prüft nur, dass alles zusammenpasst), im GPU-Image die
   Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und ohne
-  Auflösung aus `backend/requirements-gpu.lock`; dessen aktueller Stand ist noch nicht auf der
-  Zielhardware verifiziert, siehe CHANGELOG, 0.3.0), überall das Build-Backend setuptools.
+  Auflösung aus `backend/requirements-gpu.lock`; dessen aktueller Stand läuft auf der Zielhardware,
+  das Alignment ist dort noch nicht bestätigt, siehe GPU.md und CHANGELOG, 0.3.0), überall das
+  Build-Backend setuptools.
   Dependabot und GitHub-Alerts lesen die beiden Locks nicht; transitive Pins bewegen sich nur mit
   `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md). pip-audit prüft die beiden Locks, nicht
   die Pakete, die der CPU-Worker beim Build auflöst, und nicht die übrigen Pakete des NGC-Images.
