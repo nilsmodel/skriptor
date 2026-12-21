@@ -215,4 +215,28 @@ describe("reflow", () => {
     // above 1180px) broke them into two rows and grew taller.
     expect(declared(rules, ".controls", "flex-wrap")).toBeUndefined();
   });
+
+  // A file name or an e-mail address without spaces has nowhere to break. At
+  // 320px the job's title, the waiting page's text, the account's address,
+  // the delete form's label and the chosen file ran up to 600px wide; from
+  // 641px up a single such name pushed the job list's and the user table's
+  // other columns out of their card.
+  it("lets file names and e-mail addresses break anywhere", () => {
+    const boxes = [".card .between > h2", ".login-card", ".kv > *", "label", ".dropzone", ".alert", ".table-cards td:first-child"];
+    for (const selector of boxes) {
+      expect(declared(rules, selector, "overflow-wrap"), selector).toBe("anywhere");
+    }
+    // Flex and grid items are otherwise at least as wide as their longest word.
+    for (const selector of [".card .between > h2", ".login-card", ".kv > *"]) {
+      expect(declared(rules, selector, "min-width"), selector).toBe("0");
+    }
+    // Outside the phone layout too, with a width the column keeps.
+    expect(declared(rules, ".table-cards td:first-child", "min-width")).toBe("9rem");
+    expect(declared(rules, ".table-cards td:first-child", "overflow-wrap", "@media (max-width: 640px)")).toBeUndefined();
+  });
+
+  it("keeps the job's status badge on one line beside a wrapping title", () => {
+    expect(declared(rules, ".between > .badge", "flex-shrink")).toBe("0");
+    expect(declared(rules, ".between > .badge", "white-space")).toBe("nowrap");
+  });
 });

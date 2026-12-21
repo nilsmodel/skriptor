@@ -167,7 +167,9 @@ a:hover { text-decoration: underline; }
 .card h2 { margin: 0 0 1.1rem; font-size: 1.12rem; font-weight: 650; }
 .subcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1.1rem; }
 
-.login-card { width: 100%; max-width: 410px; }
+/* The waiting page quotes the e-mail address: unbroken, it made the grid's
+   column, and so the card, wider than a phone's screen (WCAG 1.4.10). */
+.login-card { width: 100%; max-width: 410px; min-width: 0; overflow-wrap: anywhere; }
 .login-card.wide { max-width: 560px; }
 /* Privacy notice, imprint and retention periods (decision D15). */
 .legal-links { color: var(--muted); font-size: 0.8rem; text-align: center; margin-top: 1rem; }
@@ -179,7 +181,8 @@ a:hover { text-decoration: underline; }
 .login-brand .t { font-weight: 650; font-size: 1.05rem; }
 
 /* ---- Forms ------------------------------------------------------------ */
-label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; }
+/* A label can quote the e-mail address (deleting the account). */
+label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; overflow-wrap: anywhere; }
 /* The label's look for what names a group of controls: a <legend> (without its
    default padding) or a <span>. */
 .label { display: block; font-weight: 550; margin-bottom: 0.35rem; font-size: 0.9rem; padding: 0; }
@@ -225,7 +228,8 @@ button.small { padding: 0.4rem 0.75rem; font-size: 0.86rem; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* ---- Alerts ----------------------------------------------------------- */
-.alert { padding: 0.75rem 0.95rem; border-radius: var(--radius-sm); font-size: 0.9rem; margin-bottom: 1rem; border: 1px solid transparent; }
+/* Messages can quote an e-mail address ("… has been approved."). */
+.alert { padding: 0.75rem 0.95rem; border-radius: var(--radius-sm); font-size: 0.9rem; margin-bottom: 1rem; border: 1px solid transparent; overflow-wrap: anywhere; }
 .alert.error { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
 .alert.info { background: color-mix(in srgb, var(--primary) 9%, transparent); color: var(--primary-text); border-color: color-mix(in srgb, var(--primary) 22%, transparent); }
 .alert.success { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success-text); border-color: color-mix(in srgb, var(--success) 26%, transparent); }
@@ -243,6 +247,10 @@ tbody tr:hover { background: var(--surface-2); }
    4.33:1 in the dark theme. */
 td a { color: var(--primary-text); }
 .table-wrap { overflow-x: auto; border-radius: var(--radius-sm); }
+/* A file name or e-mail address without spaces wraps instead of widening the
+   table past its card, which hid the other columns to the right (no scroll
+   bar shows on touch screens). The minimum keeps the column readable. */
+.table-cards td:first-child { overflow-wrap: anywhere; min-width: 9rem; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1rem; color: var(--muted); font-size: 0.86rem; }
 
 /* ---- Badges & progress ------------------------------------------------ */
@@ -263,12 +271,18 @@ td a { color: var(--primary-text); }
 .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.85rem; }
 .stack { display: flex; flex-direction: column; gap: 0.8rem; }
 .between { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+/* A file name without spaces in the job's title wraps instead of pushing the
+   status badge, and the page, sideways; the badge keeps its single line. */
+.card .between > h2 { min-width: 0; overflow-wrap: anywhere; }
+.between > .badge { flex-shrink: 0; white-space: nowrap; }
 .tag-list { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 .dropzone {
   border: 1.5px dashed var(--border-strong); border-radius: var(--radius); padding: 2.25rem 1.5rem;
   text-align: center; color: var(--muted); background: var(--surface-2); cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
+  /* The chosen file's name. */
+  overflow-wrap: anywhere;
 }
 .dropzone:hover { border-color: var(--muted); }
 .dropzone:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -283,6 +297,9 @@ td a { color: var(--primary-text); }
 .transcript:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; font-size: 0.92rem; }
 .kv .k { color: var(--muted); }
+/* An e-mail address, or a long label such as "Fehlgeschlagene/abgebrochene
+   Aufträge", wraps inside its cell instead of running out of it. */
+.kv > * { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- Retention (admin card, deletion dates) --------------------------- */
 .cell-lines { display: inline-flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
@@ -377,7 +394,7 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 
   }
   /* First cell (file name / e-mail) is the card's title. */
   .table-cards td:first-child {
-    display: block; text-align: left; font-weight: 600; overflow-wrap: anywhere;
+    display: block; text-align: left; font-weight: 600;
     padding-bottom: 0.45rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--border);
   }
   .table-cards td:first-child::before { content: none; }

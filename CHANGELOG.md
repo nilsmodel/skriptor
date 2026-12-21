@@ -493,6 +493,16 @@ migrates its realm data on the first start (second bullet).
   check the same as before: neither TLS context pins a curve, and the OIDC
   code does not depend on the key size. No other key in the repository was
   flagged, and no application code changed.
+- Phones and tablets: a file name or an e-mail address without spaces could
+  not wrap, so the page grew wider than the screen and scrolled sideways.
+  This hit the job's title, which also pushed its status badge off the
+  screen up to 1024px, the waiting page's text, the address on the account
+  page and in the label of the delete form, the chosen file in the upload
+  area and admin messages that quote an address. From 641px up such a
+  name also widened the job list and the user table past their card and
+  hid the columns on the right. These names now break where they have to,
+  and the long labels of the retention preview no longer run over their
+  numbers.
 
 ### Documentation
 
