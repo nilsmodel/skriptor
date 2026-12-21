@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-22
+
 ### Upgrading from 0.4.0
 
 No database migration and no new service, volume, secret or setting: the
@@ -21,10 +23,13 @@ needs no restore.
   them can come in (docs/SECURITY.md, "Supply chain"). The other Debian
   packages of both images stay as the cached upgrade layer has them
   (docs/OPERATIONS.md, "Security updates on rebuild").
-- The GPU worker reinstalls its ML layer from `requirements-gpu.lock`
-  (urllib3, see Security) and repeats the steps after it, among them the
-  NLTK data, torchaudio and ffmpeg; the CTranslate2 build and the base
-  install from `pyproject.toml` stay cached.
+- The GPU worker runs its base install from `pyproject.toml` again, as
+  the release changes the version there: its pinned packages stay, but
+  their unpinned dependencies (uvloop among them) are resolved anew. It
+  then reinstalls its ML layer from `requirements-gpu.lock` (urllib3, see
+  Security) and repeats the steps after it, among them the NLTK data,
+  torchaudio and ffmpeg; only the CTranslate2 build stays cached. After
+  the update, a job's worker log should show `align_done` (docs/GPU.md).
 
 ### Security
 
@@ -44,8 +49,9 @@ needs no restore.
   chunked Brotli response could loop forever). 2.8.1 is adopted 6 days
   after its release, inside the 7-day cooldown, as the maintainer's
   decision, because of the two reachable advisories. The CI tools in `ci/`
-  (jobs `audit` and `sast`) still pin urllib3 2.8.0; they follow once 2.8.1
-  is 7 days old, as the CI rejects younger pins there.
+  (jobs `audit` and `sast`) keep urllib3 2.8.0 in this release; they move
+  to 2.8.1 in a separate change once the CI's 7-day cutoff admits it (from
+  2026-12-22, 07:00Z), which needs no release.
   Checked on a DGX Spark on 2026-12-21, before the update: the GPU
   worker image built with this lock (it differs from 0.4.0's image only
   in urllib3) transcribed a 58-second English test dialogue of two voices
@@ -73,8 +79,9 @@ needs no restore.
   It closes no advisory. The workers and the maintenance service have it
   installed too but run no event loop. The GPU worker does not install
   the lock: it gets uvloop unpinned through `uvicorn[standard]` in its
-  base install from `pyproject.toml`, which this change does not touch,
-  so its image does not change with it.
+  base install from `pyproject.toml`, which the lock change does not
+  touch; a build of 0.4.1 resolves that install anew (see Upgrading from
+  0.4.0) and so also takes the newest uvloop.
 
 ### Fixed
 
@@ -2628,7 +2635,8 @@ before release: round 1 confirmed and fixed 12 findings; round 2 (after the
 subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
-[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/nilsmodel/skriptor/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nilsmodel/skriptor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nilsmodel/skriptor/compare/v0.1.0...v0.2.0
