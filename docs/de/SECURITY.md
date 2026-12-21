@@ -660,9 +660,9 @@ heraus. Drei wurden verworfen:
   der `[worker]`-Stack im CPU-Worker (gegen diesen torch aufgelöst, whisperx ohne Abhängigkeiten;
   ein `pip check` im Build prüft nur, dass alles zusammenpasst), im GPU-Image die
   Basis-Abhängigkeiten aus `pyproject.toml` (die ML-Schicht installiert es dagegen gehasht und ohne
-  Auflösung aus `backend/requirements-gpu.lock`; dessen aktueller Stand läuft auf der Zielhardware,
-  das Alignment ist dort noch nicht bestätigt, siehe GPU.md und CHANGELOG, 0.3.0), überall das
-  Build-Backend setuptools.
+  Auflösung aus `backend/requirements-gpu.lock`; dessen aktueller Stand mit urllib3 2.8.1 wurde am
+  2026-12-21 auf der Zielhardware geprüft, Alignment und Diarization eingeschlossen, siehe GPU.md),
+  überall das Build-Backend setuptools.
   Dependabot und GitHub-Alerts lesen die beiden Locks nicht; transitive Pins bewegen sich nur mit
   `make lock UV_ARGS=--upgrade` (Rhythmus: CONTRIBUTING.md). pip-audit prüft die beiden Locks, nicht
   die Pakete, die der CPU-Worker beim Build auflöst, und nicht die übrigen Pakete des NGC-Images.
@@ -721,22 +721,17 @@ heraus. Drei wurden verworfen:
   GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` ersetzt die Pakete, die der Worker lädt (urllib3,
   certifi, anyio, filelock, fsspec, requests, protobuf, Pillow und msgpack, das kombu beim Start
   importiert, obwohl Celery hier nur JSON annimmt); die übrigen anzuheben oder zu entfernen ändert
-  die NGC-Schicht und gehört zur nächsten Prüfung auf der Spark. Sein urllib3 ist noch 2.8.0, da sich
-  der Lock nur nach einer Prüfung auf der GPU ändert: GHSA-3964-798m-7ccq und GHSA-8qhf-47q9-4g2j
-  (hoch: eine negative Chunk-Größe oder eine gzip-Antwort aus mehreren Teilen lässt einen
-  gestreamten Lesevorgang unbegrenzt puffern oder seine Daten wiederholen, bis der Speicher
-  ausgeht), die 2.8.1 in der API und im CPU-Worker behebt, bleiben im GPU-Worker offen, der das
-  Audio darüber aus MinIO liest; nur MinIO selbst oder wer den Klartext-HTTP-Verkehr dorthin im
-  Compose-Netz verändern kann, könnte eine solche Antwort senden. Seine beiden anderen Advisories
-  brauchen einen Proxy (GHSA-rhw4-jf8v-p749, hoch), den der Worker nicht nutzt, oder brotlicffi
-  (GHSA-c576-wqhc-7pm8, mittel), das `requirements-gpu.lock` nicht installiert. Sobald PyPIs
-  Advisory-Daten sie enthalten, meldet das pip-audit der CI für `requirements-gpu.lock` alle vier bis
-  zu diesem Update. Das NGC-torch 2.9.0a0 hat
-  ebenfalls
-  bekannte Advisories (behoben in torch 2.9.0 bis 2.13, PYSEC-2026-139 ohne Fix; der Worker lädt nur
-  Modelle aus ihren üblichen Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein
-  neues NGC-Image, das auf der Hardware geprüft ist (docs/de/GPU.md). Die CI kann das GPU-Image weder
-  bauen noch scannen.
+  die NGC-Schicht und gehört zur nächsten Prüfung auf der Spark. Sein urllib3 ist 2.8.1 wie in der
+  API und im CPU-Worker und schließt damit GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j,
+  GHSA-rhw4-jf8v-p749 und GHSA-c576-wqhc-7pm8. 2.8.1 wurde am 2026-12-21 übernommen, vor Ablauf der
+  Karenz von 7 Tagen (veröffentlicht am 2026-12-15), auf Entscheidung des Maintainers, weil zwei der
+  hohen Advisories hier erreichbar sind: GHSA-3964-798m-7ccq und GHSA-8qhf-47q9-4g2j (eine negative
+  Chunk-Größe oder eine gzip-Antwort aus mehreren Teilen ließ einen gestreamten Lesevorgang
+  unbegrenzt puffern oder seine Daten wiederholen, bis der Speicher ausging), und der Worker liest
+  das Audio darüber aus MinIO. Das NGC-torch 2.9.0a0 hat ebenfalls bekannte Advisories (behoben in
+  torch 2.9.0 bis 2.13, PYSEC-2026-139 ohne Fix; der Worker lädt nur Modelle aus ihren üblichen
+  Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein neues NGC-Image, das auf
+  der Hardware geprüft ist (docs/de/GPU.md). Die CI kann das GPU-Image weder bauen noch scannen.
 - **Fremd-Images aus Compose** (Stand 2026-12-19): Die CI scannt nur das PostgreSQL-Image (nur
   berichtend, am gepinnten Digest), Dependabot und GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
   älter als 7 Tage ist (die Karenz, die auch Dependabot einhält), außer bei PostgreSQL und Keycloak,
@@ -950,7 +945,6 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | Debian 13 im CPU-Worker | ffmpeg/libav*: CVEs, die Debian für trixie zurückstellt (kein DSA); CVE-2026-6653 (libxml2) und weitere HIGH-Findings ohne Fix | kein Fix in trixie-security | Neubau mit neuem `OS_UPGRADE_CACHE_BUST` nach dem Debian-Fix |
 | NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |
 | Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
-| urllib3 2.8.0 aus `requirements-gpu.lock` (GPU-Worker) | GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j, GHSA-rhw4-jf8v-p749 (hoch), GHSA-c576-wqhc-7pm8 (mittel) | der Lock ändert sich nur nach einer Prüfung auf der GPU; nur MinIO oder wer den Verkehr dorthin im Compose-Netz verändern kann, kann die Antworten senden; die letzten beiden brauchen einen Proxy oder brotlicffi | Lock-Update mit Prüfung auf der GPU |
 | whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
 | npm-Pakete in den GitHub Actions | undici, hoch (je Kopie im Eintrag): GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (die letzten drei auch in setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 in setup-uv), dazu mittlere und niedrige; kritisch: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker-Actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); weitere Advisories, u. a. für fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash und uuid | keine neueren Action-Releases mit Fix; keine Action übergibt ein eigenes `checkServerIdentity`; handlebars kompiliert nur Template-Strings aus der Workflow-Datei | neue Action-Releases |
 | Semgrep-Abhängigkeiten im CI-Job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 pinnt mcp 1.29.0 und wcmatch 8.x; MCP-Code läuft im Scan nicht, wcmatch bremst schlimmstenfalls den Job | Semgrep-Release mit gelockerten Pins |

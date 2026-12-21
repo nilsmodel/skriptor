@@ -738,9 +738,9 @@ dans le code Python. Trois ont été écartés :
   la pile `[worker]` dans le worker CPU (résolue par rapport à ce torch, whisperx sans dépendances ;
   un `pip check` lors de la construction vérifie seulement que l’ensemble est cohérent), dans l’image GPU les
   dépendances de base de `pyproject.toml` (la couche ML, en revanche, est installée avec vérification des empreintes et sans
-  résolution à partir de `backend/requirements-gpu.lock` ; sa version actuelle tourne sur le matériel cible,
-  l’alignement n’y est pas encore confirmé, voir GPU.md et CHANGELOG, 0.3.0), et partout le backend de
-  construction setuptools.
+  résolution à partir de `backend/requirements-gpu.lock` ; sa version actuelle, avec urllib3 2.8.1, a
+  été vérifiée sur le matériel cible le 2026-12-21, alignement et diarisation compris, voir GPU.md), et
+  partout le backend de construction setuptools.
   Dependabot et les alertes GitHub ne lisent pas les deux fichiers de verrouillage ; les épinglages transitifs n’évoluent qu’avec
   `make lock UV_ARGS=--upgrade` (calendrier : CONTRIBUTING.md). pip-audit vérifie les deux fichiers de verrouillage, mais ni
   les paquets que le worker CPU résout lors de la construction, ni les autres paquets de l’image NGC.
@@ -799,22 +799,18 @@ dans le code Python. Trois ont été écartés :
   GHSA-7g5w-pq96-8c5w). `requirements-gpu.lock` remplace les paquets que le worker charge (urllib3,
   certifi, anyio, filelock, fsspec, requests, protobuf, Pillow et msgpack, que kombu importe au
   démarrage bien que Celery n’accepte ici que du JSON) ; monter la version des autres paquets ou les supprimer modifie
-  la couche NGC et relève de la prochaine vérification sur le DGX Spark. Son urllib3 est encore en 2.8.0,
-  car le fichier de verrouillage ne change qu’après une vérification sur le GPU : GHSA-3964-798m-7ccq
-  et GHSA-8qhf-47q9-4g2j (gravité élevée : une taille de bloc négative ou une réponse gzip en
-  plusieurs membres fait mettre en mémoire sans limite une lecture en flux, ou en répète les données
-  jusqu’à épuiser la mémoire), que 2.8.1 corrige dans l’API et le worker CPU, restent ouverts dans le
-  worker GPU, qui lit l’audio depuis MinIO par ce biais ; seul MinIO lui-même, ou qui peut modifier
-  le trafic HTTP en clair vers lui dans le réseau Compose, pourrait envoyer une telle réponse. Ses deux
-  autres avis exigent un proxy (GHSA-rhw4-jf8v-p749, gravité élevée), que le worker n’utilise pas, ou brotlicffi
-  (GHSA-c576-wqhc-7pm8, gravité moyenne), que `requirements-gpu.lock` n’installe pas. Dès que les
-  données d’avis de PyPI les contiendront, le pip-audit de la CI sur `requirements-gpu.lock` signalera
-  les quatre jusqu’à cette mise à jour. Le torch 2.9.0a0 de NGC présente
-  lui aussi
-  des avis de sécurité connus (corrigés dans torch 2.9.0 à 2.13, PYSEC-2026-139 sans correctif ; le worker ne charge que
-  des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ; un torch plus récent nécessite une
-  nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La CI ne peut ni construire ni scanner
-  l’image GPU.
+  la couche NGC et relève de la prochaine vérification sur le DGX Spark. Son urllib3 est en 2.8.1,
+  comme dans l’API et le worker CPU, ce qui corrige GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j,
+  GHSA-rhw4-jf8v-p749 et GHSA-c576-wqhc-7pm8. La 2.8.1 a été adoptée le 2026-12-21, avant la fin du
+  délai de carence de 7 jours (elle est parue le 2026-12-15), sur décision du mainteneur, car deux
+  des avis de gravité élevée sont atteignables ici : GHSA-3964-798m-7ccq et GHSA-8qhf-47q9-4g2j (une
+  taille de bloc négative ou une réponse gzip en plusieurs membres faisait mettre en mémoire sans
+  limite une lecture en flux, ou en répétait les données jusqu’à épuiser la mémoire), et le worker
+  lit l’audio depuis MinIO par ce biais. Le torch 2.9.0a0 de NGC présente lui aussi des avis de
+  sécurité connus (corrigés dans torch 2.9.0 à 2.13, PYSEC-2026-139 sans correctif ; le worker ne
+  charge que des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ;
+  un torch plus récent nécessite une nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La
+  CI ne peut ni construire ni scanner l’image GPU.
 - **Images tierces de Compose** (à la date du 2026-12-19) : la CI ne scanne que l’image PostgreSQL
   (à titre informatif seulement, au digest épinglé) ; Dependabot et les alertes GitHub ne voient pas
   leurs paquets. Chacune est épinglée sur le plus récent des digests de son tag qui datent
@@ -1041,7 +1037,6 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Debian 13 dans le worker CPU | ffmpeg/libav* : des CVE que Debian reporte pour trixie (pas de DSA) ; CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
-| urllib3 2.8.0 de `requirements-gpu.lock` (worker GPU) | GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j, GHSA-rhw4-jf8v-p749 (élevée), GHSA-c576-wqhc-7pm8 (moyenne) | le fichier de verrouillage ne change qu’après une vérification sur le GPU ; seul MinIO, ou qui peut modifier le trafic vers lui dans le réseau Compose, peut envoyer ces réponses ; les deux derniers exigent un proxy ou brotlicffi | mise à jour du fichier de verrouillage avec vérification sur le GPU |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
 | Paquets npm dans les GitHub Actions | undici, gravité élevée (par copie dans l’entrée) : GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (les trois derniers aussi dans setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 de setup-uv), plus des avis de gravité moyenne et faible ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
 | Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |

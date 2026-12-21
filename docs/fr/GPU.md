@@ -110,13 +110,15 @@ via `deploy.resources.reservations.devices`.
 > La CI ne construit **pas** cette image (pas de runner Blackwell) — construisez donc toujours les
 > modifications de `Dockerfile.gpu` sur le matériel cible.
 
-> ⚠️ **Le fichier de verrouillage actuel tourne sur le Spark ; son alignement n’y est pas encore
-> confirmé.** La mesure ci-dessus vaut pour la version antérieure à la mise à jour vers
-> transformers 5.24.1, nltk 3.10.4 et whisperx 3.8.7rc1 (ainsi que les paquets NGC remplacés,
-> CHANGELOG, 0.3.0) et n’a pas été refaite. Avec le `requirements-gpu.lock` actuel, l’image a été
-> construite sur le Spark et des tâches avec diarisation y ont abouti (décembre 2026). Le worker
-> ignore un alignement en échec avec un avertissement, et sa réussite dans ces tâches n’a pas été
-> consignée : exécutez une tâche et cherchez `align_done` dans le journal du worker (`align_skipped`
+> ⚠️ **La mesure ci-dessus est antérieure au fichier de verrouillage actuel.** Elle vaut pour la
+> version antérieure à la mise à jour vers transformers 5.24.1, nltk 3.10.4 et whisperx 3.8.7rc1
+> (ainsi que les paquets NGC remplacés, CHANGELOG, 0.3.0) et n’a pas été refaite. Le
+> `requirements-gpu.lock` actuel, avec urllib3 2.8.1, a été vérifié sur le Spark le 2026-12-21 : un
+> dialogue de test en anglais de 58 secondes à deux voix, avec `large-v3`, une taille de lot de 16,
+> l’alignement et la diarisation, a abouti sur le GPU en 8 secondes environ ; le worker a consigné
+> `align_done`, chaque mot a reçu un horodatage et les deux locuteurs ont été distingués. Le worker
+> ignore un alignement en échec avec un simple avertissement : pour le vérifier après une mise à
+> jour, exécutez une tâche et cherchez `align_done` dans le journal du worker (`align_skipped`
 > signifie un échec).
 
 ### Dépendances Python sur l'image NGC (merci de ne pas « faire le ménage »)

@@ -7,6 +7,48 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Upgrading from 0.4.0
+
+No database migration and no new service, volume, secret or setting: the
+usual update (docs/OPERATIONS.md, "Updates & rollback") rebuilds the
+images and recreates the containers on their volumes. Going back to 0.4.0
+needs no restore.
+
+- The GPU worker reinstalls its ML layer from `requirements-gpu.lock`
+  (urllib3, see Security) and repeats the steps after it, among them the
+  NLTK data, torchaudio and ffmpeg; the CTranslate2 build and the base
+  install from `pyproject.toml` stay cached.
+
+### Security
+
+- GPU worker: urllib3 2.8.0 → 2.8.1 (`backend/requirements-gpu.lock`; no
+  other pin moves), the version the api and the CPU worker have had since
+  0.4.0. It closes the four advisories urllib3 published on 2026-12-15. Two
+  of them are high and reachable, as the worker reads the audio from MinIO
+  through urllib3: GHSA-3964-798m-7ccq (CVE-2026-141414: a negative chunk
+  size made it buffer a streamed response without limit) and
+  GHSA-8qhf-47q9-4g2j (CVE-2026-141413: a gzip response with several
+  members could repeat its data until memory ran out); only MinIO itself,
+  or whoever can alter the plain-HTTP traffic to it inside the Compose
+  network, could send such a response. The other two need what the worker
+  does not have: a proxy for GHSA-rhw4-jf8v-p749 (CVE-2026-141412, high:
+  proxy headers leaked through a tunnel on low-level redirects) and
+  brotlicffi for GHSA-c576-wqhc-7pm8 (CVE-2026-141415, medium: streaming a
+  chunked Brotli response could loop forever). 2.8.1 is adopted 6 days
+  after its release, inside the 7-day cooldown, as the maintainer's
+  decision, because of the two reachable advisories. The CI tools in `ci/`
+  (jobs `audit` and `sast`) still pin urllib3 2.8.0; they follow once 2.8.1
+  is 7 days old, as the CI rejects younger pins there.
+  Checked on a DGX Spark on 2026-12-21, before the update: the GPU
+  worker image built with this lock (it differs from 0.4.0's image only
+  in urllib3) transcribed a 58-second English test dialogue of two voices
+  on the GPU through the pipeline call a job makes, with `large-v3`, batch
+  size 16, alignment and diarization. The worker logged `align_done` (not
+  `align_skipped`), all 157 words got timestamps, the two speakers came
+  out in the dialogue's 8 turns, and the app's MinIO client answered
+  through urllib3 2.8.1. docs/GPU.md and docs/SECURITY.md now say so
+  instead of "alignment not confirmed yet".
+
 ### Fixed
 
 - The CI job `compose` failed now and then in

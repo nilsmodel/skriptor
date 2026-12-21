@@ -98,14 +98,15 @@ die GPU über `deploy.resources.reservations.devices`.
 > CI baut dieses Image **nicht** (kein Blackwell-Runner) — Änderungen an `Dockerfile.gpu` daher immer
 > auf der Zielhardware bauen.
 
-> ⚠️ **Der aktuelle Lock läuft auf der Spark, sein Alignment ist dort noch nicht bestätigt.** Die
-> Messung oben gilt für den Stand vor dem Update auf transformers 5.24.1, nltk 3.10.4 und
-> whisperx 3.8.7rc1 (samt den ersetzten NGC-Paketen, CHANGELOG, 0.3.0) und wurde nicht wiederholt.
-> Mit dem aktuellen `requirements-gpu.lock` ist das Image auf der Spark gebaut, und Aufträge mit
-> Diarization sind dort durchgelaufen (Dezember 2026). Der Worker überspringt ein fehlgeschlagenes
-> Alignment mit einer Warnung, und ob es in diesen Aufträgen gelang, ist nicht festgehalten: einen
-> Auftrag laufen lassen und im Worker-Log nach `align_done` suchen (`align_skipped` heißt, es ist
-> fehlgeschlagen).
+> ⚠️ **Die Messung oben ist älter als der aktuelle Lock.** Sie gilt für den Stand vor dem Update
+> auf transformers 5.24.1, nltk 3.10.4 und whisperx 3.8.7rc1 (samt den ersetzten NGC-Paketen,
+> CHANGELOG, 0.3.0) und wurde nicht wiederholt. Der aktuelle `requirements-gpu.lock` mit
+> urllib3 2.8.1 wurde am 2026-12-21 auf der Spark geprüft: Ein 58 Sekunden langer englischer
+> Testdialog zweier Stimmen lief mit `large-v3`, Batchgröße 16, Alignment und Diarization in etwa
+> 8 Sekunden auf der GPU durch; der Worker meldete `align_done`, jedes Wort bekam einen Zeitstempel,
+> und die beiden Sprecher wurden getrennt. Der Worker überspringt ein fehlgeschlagenes Alignment nur
+> mit einer Warnung; um es nach einem Update zu prüfen, einen Auftrag laufen lassen und im Worker-Log
+> nach `align_done` suchen (`align_skipped` heißt, es ist fehlgeschlagen).
 
 ### Python-Abhängigkeiten auf dem NGC-Image (bitte nicht „aufräumen")
 
