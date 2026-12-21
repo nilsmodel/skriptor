@@ -493,8 +493,9 @@ migrates its realm data on the first start (second bullet).
   check the same as before: neither TLS context pins a curve, and the OIDC
   code does not depend on the key size. No other key in the repository was
   flagged, and no application code changed.
-- Phones and tablets: a file name or an e-mail address without spaces could
-  not wrap, so the page grew wider than the screen and scrolled sideways.
+- Layout, mostly on phones and tablets: a file name or an e-mail address
+  without spaces could not wrap, so the page grew wider than the screen
+  and scrolled sideways.
   This hit the job's title, which also pushed its status badge off the
   screen up to 1024px, the waiting page's text, the address on the account
   page and in the label of the delete form, the chosen file in the upload
@@ -508,7 +509,11 @@ migrates its realm data on the first start (second bullet).
   1180px, buttons, fields, selects, checkboxes with their label, the
   theme switch and the links that stand alone (privacy notice, imprint,
   retention periods, change password and others) are now at least 44px
-  tall, so they are easier to tap; many were 24 to 39px.
+  tall, so they are easier to tap; many were 24 to 39px. Status badges in
+  the job list and on phones no longer break into two-line pills, the top
+  bar's admin link and sign-out button no longer break onto a second line
+  just above 1180px, and the halves of the approval filter have rounded
+  corners on phones, where their labels can wrap.
 
 ### Documentation
 

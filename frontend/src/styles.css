@@ -130,10 +130,14 @@ a:hover { text-decoration: underline; }
    wide screen leaves (WCAG 1.4.10). The bar keeps them in one row; its
    small-screen menu wraps them on its own. */
 .login-controls .controls { flex-wrap: wrap; justify-content: flex-end; }
+/* One line: just above 1180px the admin link broke before its count and
+   "Sign out" after its first word, and the bar grew taller than
+   scroll-padding-top allows for. The e-mail address gives way instead. */
 .nav a {
   color: var(--muted); font-weight: 500; padding: 0.4rem 0.7rem;
-  border-radius: 8px; transition: background 0.15s, color 0.15s;
+  border-radius: 8px; white-space: nowrap; transition: background 0.15s, color 0.15s;
 }
+.nav-menu > button { white-space: nowrap; }
 .nav a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
 /* The bar marks the current page without relying on colour (WCAG 1.4.1). */
 .nav a.active { color: var(--text); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--primary); }
@@ -269,6 +273,10 @@ td a { color: var(--primary-text); }
 .badge.failed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
 .badge.canceled { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning-text); }
 .badge.role-admin { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary-text); }
+/* A badge alone in its cell keeps one line rather than becoming a two-line
+   pill. Those in the user table's .cell-lines may wrap in the table layout:
+   on one line they made the French table at 768px wider than its card. */
+td > .badge { white-space: nowrap; }
 
 .progress { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.4s ease; }
@@ -425,10 +433,14 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 
   }
   .table-cards td:first-child::before { content: none; }
   .table-cards td .tag-list { justify-content: flex-end; }
-  /* Approval filter: two equal halves, big enough to tap. */
+  /* Approval filter: two equal halves. Their labels can wrap here, which
+     a pill's round ends do not fit. */
   .approval-filter { display: flex; width: 100%; }
   .approval-filter button { flex: 1; padding: 0.55rem 0.6rem; }
+  .approval-filter, .approval-filter button { border-radius: var(--radius-sm); }
   .table-cards td .cell-lines { align-items: flex-end; text-align: right; }
+  /* A card's row has room for every badge on one line. */
+  .table-cards .badge { white-space: nowrap; }
   .table-cards .touch-hint { display: block; }
 
   /* Long labels (retention periods) would squeeze the value: one column. */

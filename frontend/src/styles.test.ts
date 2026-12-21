@@ -307,3 +307,29 @@ describe("reflow", () => {
     expect(declared(rules, ".between > .badge", "white-space")).toBe("nowrap");
   });
 });
+
+// Labels of one line that broke into two: "In Warteschlange" in the job list
+// from 768px up, the admin link before its count and "Sign out" just above
+// 1180px (the bar grew from 59 to 83px), the approval filter's halves on
+// phones.
+describe("one-line labels", () => {
+  it("keep a badge alone in its cell and the bar's links and sign-out on one line", () => {
+    expect(declared(rules, "td > .badge", "white-space")).toBe("nowrap");
+    expect(declared(rules, ".nav a", "white-space")).toBe("nowrap");
+    expect(declared(rules, ".nav-menu > button", "white-space")).toBe("nowrap");
+    // In the table layout the user table's badges beside a hint may wrap, or
+    // the French table grows past its card at 768px; a phone's card has room.
+    expect(rules.flatMap((r) => r.selectors).filter((s) => /\.cell-lines .*\.badge/.test(s))).toEqual([]);
+    expect(declared(rules, ".table-cards .badge", "white-space")).toBeUndefined();
+    expect(declared(rules, ".table-cards .badge", "white-space", "@media (max-width: 640px)")).toBe("nowrap");
+  });
+
+  it("give the approval filter's wrapping halves rounded corners, not a pill's ends", () => {
+    const PHONE = "@media (max-width: 640px)";
+    for (const selector of [".approval-filter", ".approval-filter button"]) {
+      expect(declared(rules, selector, "border-radius", PHONE), selector).toBe("var(--radius-sm)");
+    }
+    // Later than .seg's pill, which has the same specificity.
+    expect(position(rules, ".approval-filter button")).toBeGreaterThan(position(rules, ".seg button"));
+  });
+});
