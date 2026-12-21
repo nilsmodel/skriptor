@@ -75,7 +75,10 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; }
+html, body { height: 100%; }
+/* #root holds the sticky .nav: one screen tall, it let the bar scroll away
+   after the first screen. */
+#root { min-height: 100%; }
 /* The sticky .nav (up to about 67px tall) would cover a control that focus
    scrolls to the top edge, e.g. with Shift+Tab (WCAG 2.4.11). */
 html { scroll-padding-top: 4.5rem; }
@@ -155,7 +158,12 @@ a:hover { text-decoration: underline; }
 .nav.open .nav-toggle-icon::after { transform: translateY(-6px) rotate(-45deg); }
 
 .container { max-width: 940px; margin: 0 auto; padding: 1.75rem 1.5rem 3rem; }
-.center-page { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
+.center-page { display: grid; place-items: center; padding: 1.5rem; }
+/* Only the pages without the bar (sign-in, waiting, retention, loading) fill
+   the screen, measured on the viewport: #root has no fixed height to take a
+   share of. Inside the layout (change password) a full screen would come on
+   top of the bar and push the footer out of view. */
+#root > .center-page { min-height: 100vh; min-height: 100dvh; }
 .footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 2.5rem 1rem 1rem; }
 
 /* ---- Cards ------------------------------------------------------------ */
@@ -356,8 +364,17 @@ input[aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 
     display: none; flex-basis: 100%; flex-direction: column; align-items: stretch;
     gap: 0.25rem; padding: 0.5rem 0 0.4rem; border-top: 1px solid var(--border); margin-top: 0.5rem;
   }
-  .nav.open .nav-menu { display: flex; }
+  /* The bar stays on screen, so a panel taller than the rest of it (a phone
+     held sideways) scrolls on its own; 4.75rem is the bar's row above it. */
+  .nav.open .nav-menu {
+    display: flex;
+    max-height: calc(100vh - 4.75rem); max-height: calc(100dvh - 4.75rem);
+    overflow-y: auto; overscroll-behavior: contain;
+  }
   .nav-menu a { padding: 0.7rem 0.75rem; }
+  /* The scrolling panel clips what is drawn outside it, so the focus ring of
+     its full-width links goes inside them (WCAG 2.4.7). */
+  .nav-menu a:focus-visible { outline-offset: -2px; }
   .nav-menu .spacer { display: none; }
   .nav-menu .controls { flex-wrap: wrap; padding: 0.5rem 0.75rem 0.25rem; }
   .nav-menu .seg button { padding: 0.5rem 0.85rem; font-size: 0.85rem; }

@@ -192,6 +192,38 @@ describe("keyboard focus", () => {
   });
 });
 
+// #root holds the sticky bar. At `height: 100%` it was one screen tall, so
+// after the first screen the bar, and with it the menu button, scrolled away.
+describe("the sticky navigation bar", () => {
+  const MENU = "@media (max-width: 1180px)";
+  const rem = (value: string) => parseFloat(value) * 16;
+
+  it("sticks on the whole page", () => {
+    expect(declared(rules, "#root", "height")).toBeUndefined();
+    expect(declared(rules, "#root", "min-height")).toBe("100%");
+    // A percentage of #root's height would come to nothing now.
+    expect(declared(rules, "#root > .center-page", "min-height")).toBe("100dvh");
+    // Inside the layout (change password) a screen's height comes on top of
+    // the bar: the page scrolled and the footer fell out of view.
+    expect(declared(rules, ".center-page", "min-height")).toBeUndefined();
+  });
+
+  // Once the bar stays on screen, a panel taller than the screen (a phone held
+  // sideways) can only be scrolled on its own: "Sign out" was out of reach.
+  it("lets its open menu scroll, below the bar's row, with the links' focus ring inside", () => {
+    const maxHeight = declared(rules, ".nav.open .nav-menu", "max-height", MENU)!;
+    expect(maxHeight).toMatch(/^calc\(100dvh - [\d.]+rem\)$/);
+    const row =
+      2 * rem(declared(rules, ".nav", "padding")!.split(" ")[0]) +
+      parseFloat(declared(rules, ".nav .nav-toggle", "height", MENU)!) +
+      rem(declared(rules, ".nav-menu", "margin-top", MENU)!) +
+      1;
+    expect(rem(/- ([\d.]+rem)\)$/.exec(maxHeight)![1])).toBeGreaterThanOrEqual(row);
+    expect(declared(rules, ".nav.open .nav-menu", "overflow-y", MENU)).toBe("auto");
+    expect(declared(rules, ".nav-menu a:focus-visible", "outline-offset", MENU)).toBe("-2px");
+  });
+});
+
 // A group of controls is named by a <legend> (WCAG 1.3.1); it looks like the
 // fields' labels, in the retention form's grid and anywhere else.
 describe("group labels", () => {

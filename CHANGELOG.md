@@ -502,7 +502,9 @@ migrates its realm data on the first start (second bullet).
   name also widened the job list and the user table past their card and
   hid the columns on the right. These names now break where they have to,
   and the long labels of the retention preview no longer run over their
-  numbers.
+  numbers. The top bar scrolled away after the first screen, and below
+  1180px the menu button with it; it now stays at the top, and its open
+  menu scrolls on its own when it is taller than the screen.
 
 ### Documentation
 
