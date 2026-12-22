@@ -6,7 +6,7 @@
 #
 # A Keycloak upgrade migrates the keycloak-db schema irreversibly on first
 # start; back up before (docs/OPERATIONS.md). Dependabot bumps tag and digest.
-FROM quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+FROM quay.io/keycloak/keycloak:26.8.4-0@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
 
 # Path Keycloak serves under: / (multihost) or e.g. /whisperx/auth (subpath).
 # docker-compose.yml passes KC_RELATIVE_PATH here and again at runtime.
