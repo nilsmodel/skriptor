@@ -84,11 +84,13 @@ Egress-Allowlist gibt es nicht: API und Worker hängen am Netz `public` mit Inte
 Die Telemetrie der ML-Bibliotheken ist abgeschaltet: Beide Worker setzen
 `PYANNOTE_METRICS_ENABLED=false`, `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` und
 `DO_NOT_TRACK=1` (geprüft am Quelltext der eingesetzten Versionen, siehe
-[OPERATIONS.md](OPERATIONS.md), „Datensparsamkeit“). Der Browser lädt nur Inhalte vom eigenen
-Server (CSP `default-src 'self'`, keine externen Schriftarten, keine Analyse-Werkzeuge). Ein
-eigenes `WHISPERX_DIARIZATION_MODEL` kann andere Quellen ansprechen; das prüft der Betreiber. Die
-Administration verlinkt in jedem Fall die Release-Seite bei GitHub; der Browser öffnet sie erst,
-wenn ein Admin dem Link folgt ([OPERATIONS.md](OPERATIONS.md), „Version und Update-Prüfung“).
+[OPERATIONS.md](OPERATIONS.md), „Datensparsamkeit“). Außerdem setzen sie `USE_HUB_KERNELS=NO`, damit
+transformers über die Modelle hinaus keine kompilierten Kernels aus Repositories des Hugging Face
+Hub herunterlädt. Der Browser lädt nur Inhalte vom eigenen Server (CSP `default-src 'self'`, keine
+externen Schriftarten, keine Analyse-Werkzeuge). Ein eigenes `WHISPERX_DIARIZATION_MODEL` kann
+andere Quellen ansprechen; das prüft der Betreiber. Die Administration verlinkt in jedem Fall die
+Release-Seite bei GitHub; der Browser öffnet sie erst, wenn ein Admin dem Link folgt
+([OPERATIONS.md](OPERATIONS.md), „Version und Update-Prüfung“).
 
 ## 4. Aufbewahrung und automatische Löschung
 

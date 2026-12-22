@@ -515,6 +515,9 @@ services:
       OTEL_SDK_DISABLED: "true"
       HF_HUB_DISABLE_TELEMETRY: "1"
       DO_NOT_TRACK: "1"
+      # transformers >= 5.25 would otherwise fetch compiled kernels from Hugging Face
+      # Hub repositories and run them (app/transcription/__init__.py).
+      USE_HUB_KERNELS: "NO"
     secrets:
       - app_secret_key
       - source: postgres_app_password

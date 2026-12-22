@@ -18,6 +18,15 @@ operator's explicit value wins.
   switch.
 - ``HF_HUB_DISABLE_TELEMETRY=1``, ``DO_NOT_TRACK=1``: no usage pings from
   huggingface_hub (and libraries built on it). Model downloads are unaffected.
+
+One more default of the same kind, not about telemetry:
+
+- ``USE_HUB_KERNELS=NO``: since 5.25, transformers loads every model with
+  ``use_kernels=True`` unless this is off, and may then download compiled
+  kernels from Hugging Face Hub repositories (``kernels-community/*``) and run
+  them in the worker, unhashed. Off, models run on the torch code from the
+  lock, as before 5.25; the ``kernels`` package stays installed because
+  transformers requires it.
 """
 
 from __future__ import annotations
@@ -31,5 +40,9 @@ TELEMETRY_OPT_OUTS = {
     "DO_NOT_TRACK": "1",
 }
 
-for _name, _value in TELEMETRY_OPT_OUTS.items():
+HUB_KERNEL_OPT_OUTS = {
+    "USE_HUB_KERNELS": "NO",
+}
+
+for _name, _value in {**TELEMETRY_OPT_OUTS, **HUB_KERNEL_OPT_OUTS}.items():
     os.environ.setdefault(_name, _value)

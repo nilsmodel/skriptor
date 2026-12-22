@@ -46,9 +46,16 @@ GPU image is based on a CUDA 13 NGC container and builds only CTranslate2 on top
   they satisfy its open-ended requirements: those that are too old for the ML stack (numpy for
   pyannote-metrics, regex and safetensors for transformers 5, idna for httpx2), and those with
   known vulnerabilities (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
-  msgpack). CI checks the lock with pip-audit and its hashes against PyPI; pip-audit accepts only
-  the unreachable advisories listed in SECURITY.md, "Known limitations", each only while the lock
-  pins the affected version.
+  msgpack). It also carries `kernels` (pinned in `[worker]` too) and its dependency `tomlkit`:
+  transformers declares `kernels` as a dependency from 5.25 on, and `from_pretrained` raises without
+  it unless Hub kernels are switched off; as `--no-deps` lets a missing dependency through, a worker
+  started without that switch would then skip the word alignment, with only a warning, for every
+  language aligned through a Hugging Face Wav2Vec2 model (all but en, fr, de, es and it). Both
+  workers set `USE_HUB_KERNELS=NO`, so that transformers does not fetch compiled kernels from Hub
+  repositories and models run on transformers' own torch code (OPERATIONS.md, "Worker telemetry").
+  CI checks the lock with pip-audit and its hashes against PyPI; pip-audit accepts only the
+  unreachable advisories listed in SECURITY.md, "Known limitations", each only while the lock pins
+  the affected version.
   Change pins only together with `[worker]` in `pyproject.toml` (a test checks this, including the
   whisperx pin in `Dockerfile.gpu`), then `make lock-gpu`. Because `--no-deps` resolves nothing,
   pip does not check whether the dependencies fit together either: beforehand, compare against the
@@ -104,11 +111,15 @@ the GPU via `deploy.resources.reservations.devices`.
 > ⚠️ **The measurement above predates the current lock.** It applies to the version before the
 > update to transformers 5.24.1, nltk 3.10.4 and whisperx 3.8.7rc1 (together with the replaced NGC
 > packages, CHANGELOG, 0.3.0) and has not been repeated. The current `requirements-gpu.lock`, with
-> urllib3 2.8.1, was checked on the Spark on 2026-12-21: a 58-second English test dialogue of two
-> voices, with `large-v3`, batch size 16, alignment and diarization, finished on the GPU in about
-> 8 seconds; the worker logged `align_done`, every word got a timestamp and the two speakers were
-> told apart. The worker skips a failed alignment with only a warning, so to check it after an
-> update, run a job and look for `align_done` in the worker log (`align_skipped` means it failed).
+> transformers 5.25.1, was checked on the Spark on 2026-12-22, with transcription (`large-v3`, batch
+> size 16), alignment and diarization all on the GPU: a 58-second English test dialogue of two
+> voices finished in 7.4 seconds and a 55-second Dutch one in 16.2 seconds (its alignment model
+> comes from Hugging Face); for both the worker logged `align_done`, every word got a timestamp (157
+> and 159) and the two speakers were told apart correctly in the dialogue's 8 turns. The worker
+> skips a failed alignment with only a warning, so to check it after an update, run a job and look
+> for `align_done` in the worker log (`align_skipped` means it failed). Include a language other
+> than en, fr, de, es and it: only those five align without transformers, through torchaudio's own
+> models, so a job in one of them does not show whether transformers still works.
 
 ### Python dependencies on the NGC image (please do not "tidy up")
 
@@ -126,9 +137,9 @@ The NGC image is **not** a normal PyPI environment. Each of these five intervent
 Harmless and safe to ignore: a `libtorchcodec_core4.so` load warning (torchaudio falls back to
 ffmpeg). `triton` appears to be missing in naive dependency checks — NGC ships it as
 **`pytorch-triton`**; please do **not** install PyPI `triton` on top. A `pip check` in the finished
-image should report only these lines (determined by simulation over the NGC image's package list,
-not yet verified on the Spark), all harmless: metadata pins that `--no-deps` deliberately skips, or
-NGC packages that the worker does not use.
+image reports only the following and therefore exits with 1 (checked on the Spark on 2026-12-22;
+none of them concerns transformers, `kernels` or `tomlkit`), all harmless: metadata pins that
+`--no-deps` deliberately skips, or NGC packages that the worker does not use.
 
 - whisperx requires `torch~=2.8.0`, `torchaudio~=2.8.0` and `torchvision~=0.23.0` (NGC has torch
   2.9.0a0 and torchvision 0.24.0a0): pure metadata pins, no problem at runtime.

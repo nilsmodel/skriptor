@@ -50,10 +50,18 @@ par-dessus que CTranslate2 — plus légère que le dépôt du fork.
   (`pip install .`) conserve parce qu’ils satisfont ses exigences sans borne supérieure : ceux qui
   sont trop anciens pour la pile ML (numpy pour pyannote-metrics, regex et safetensors pour
   transformers 5, idna pour httpx2) et ceux qui présentent des vulnérabilités connues (urllib3,
-  certifi, anyio, filelock, fsspec, requests, protobuf, Pillow, msgpack). La CI vérifie le fichier de
-  verrouillage avec pip-audit, et ses hachages auprès de PyPI ; pip-audit n’accepte que les avis de
-  sécurité non atteignables listés dans SECURITY.md, « Limitations connues », chacun seulement tant
-  que le fichier de verrouillage épingle la version concernée.
+  certifi, anyio, filelock, fsspec, requests, protobuf, Pillow, msgpack). Il contient en outre
+  `kernels` (épinglé aussi dans `[worker]`) et sa dépendance `tomlkit` : transformers déclare
+  `kernels` comme dépendance à partir de la 5.25, et `from_pretrained` lève une erreur sans lui tant
+  que les noyaux du Hub ne sont pas désactivés ; comme `--no-deps` laisse passer une dépendance
+  manquante, un worker démarré sans ce réglage sauterait alors l’alignement des mots, avec un simple
+  avertissement, pour chaque langue alignée par un modèle Wav2Vec2 de Hugging Face (toutes sauf en,
+  fr, de, es et it). Les deux workers définissent `USE_HUB_KERNELS=NO`, afin que transformers ne
+  récupère aucun noyau compilé depuis des dépôts du Hub et que les modèles s’exécutent avec le code
+  torch propre à transformers (OPERATIONS.md, « Télémétrie des workers »). La CI vérifie le fichier
+  de verrouillage avec pip-audit, et ses hachages auprès de PyPI ; pip-audit n’accepte que les avis
+  de sécurité non atteignables listés dans SECURITY.md, « Limitations connues », chacun seulement
+  tant que le fichier de verrouillage épingle la version concernée.
   Ne modifiez les versions épinglées qu’en même temps que `[worker]` dans `pyproject.toml` (un test le
   vérifie, y compris l’épinglage de whisperx dans `Dockerfile.gpu`), puis lancez `make lock-gpu`.
   Comme `--no-deps` ne résout rien, pip ne vérifie pas non plus si les dépendances sont compatibles
@@ -115,13 +123,17 @@ via `deploy.resources.reservations.devices`.
 > ⚠️ **La mesure ci-dessus est antérieure au fichier de verrouillage actuel.** Elle vaut pour la
 > version antérieure à la mise à jour vers transformers 5.24.1, nltk 3.10.4 et whisperx 3.8.7rc1
 > (ainsi que les paquets NGC remplacés, CHANGELOG, 0.3.0) et n’a pas été refaite. Le
-> `requirements-gpu.lock` actuel, avec urllib3 2.8.1, a été vérifié sur le Spark le 2026-12-21 : un
-> dialogue de test en anglais de 58 secondes à deux voix, avec `large-v3`, une taille de lot de 16,
-> l’alignement et la diarisation, a abouti sur le GPU en 8 secondes environ ; le worker a consigné
-> `align_done`, chaque mot a reçu un horodatage et les deux locuteurs ont été distingués. Le worker
-> ignore un alignement en échec avec un simple avertissement : pour le vérifier après une mise à
-> jour, exécutez une tâche et cherchez `align_done` dans le journal du worker (`align_skipped`
-> signifie un échec).
+> `requirements-gpu.lock` actuel, avec transformers 5.25.1, a été vérifié sur le Spark le
+> 2026-12-22, avec la transcription (`large-v3`, taille de lot 16), l’alignement et la diarisation,
+> tous sur le GPU : un dialogue de test en anglais de 58 secondes à deux voix a abouti en 7,4
+> secondes, un dialogue en néerlandais de 55 secondes en 16,2 secondes (son modèle d’alignement
+> provient de Hugging Face) ; pour les deux, le worker a consigné `align_done`, chaque mot a reçu un
+> horodatage (157 et 159) et les deux locuteurs ont été correctement attribués dans les 8 tours de
+> parole du dialogue. Le worker ignore un alignement en échec avec un simple avertissement : pour le
+> vérifier après une mise à jour, exécutez une tâche et cherchez `align_done` dans le journal du
+> worker (`align_skipped` signifie un échec). Incluez une langue autre que en, fr, de, es et it :
+> seules ces cinq langues sont alignées sans transformers, par des modèles propres à torchaudio, si
+> bien qu’une tâche dans l’une d’elles ne montre pas si transformers fonctionne encore.
 
 ### Dépendances Python sur l'image NGC (merci de ne pas « faire le ménage »)
 
@@ -140,10 +152,10 @@ worker GPU :
 Sans gravité, à ignorer sans crainte : un avertissement de chargement de `libtorchcodec_core4.so`
 (torchaudio se rabat sur ffmpeg). `triton` semble manquant lors de vérifications naïves des
 dépendances — NGC le fournit sous le nom **`pytorch-triton`** ; veuillez ne **pas** installer
-par-dessus le `triton` de PyPI. Un `pip check` dans l’image finale ne devrait signaler que les lignes
-suivantes (déterminées par simulation à partir de la liste des paquets de l’image NGC, pas encore
-vérifiées sur le Spark), toutes sans gravité : des épinglages dans les métadonnées que `--no-deps`
-ignore délibérément, ou des paquets NGC que le worker n’utilise pas.
+par-dessus le `triton` de PyPI. Un `pip check` dans l’image finale ne signale que ce qui
+suit et se termine donc avec le code 1 (vérifié sur le Spark le 2026-12-22 ; aucune ne
+concerne transformers, `kernels` ou `tomlkit`), toutes sans gravité : des épinglages dans les
+métadonnées que `--no-deps` ignore délibérément, ou des paquets NGC que le worker n’utilise pas.
 
 - whisperx exige `torch~=2.8.0`, `torchaudio~=2.8.0` et `torchvision~=0.23.0` (NGC fournit torch
   2.9.0a0 et torchvision 0.24.0a0) : de simples épinglages dans les métadonnées, sans incidence à

@@ -27,6 +27,7 @@ the authoritative license text, so always consult the version you ship.
 | PyTorch (torch, torchaudio) | `BSD-3-Clause` | https://github.com/pytorch/pytorch |
 | TorchCodec (pyannote.audio's audio decoder; uses the system FFmpeg libraries) | `BSD-3-Clause` | https://github.com/pytorch/torchcodec |
 | HuggingFace Transformers | `Apache-2.0` | https://github.com/huggingface/transformers |
+| kernels (transformers dependency; its Hub kernels are switched off) | `Apache-2.0` | https://github.com/huggingface/kernels |
 | pandas | `BSD-3-Clause` | https://github.com/pandas-dev/pandas |
 | NLTK | `Apache-2.0` | https://github.com/nltk/nltk |
 | ONNX Runtime | `MIT` | https://github.com/microsoft/onnxruntime |

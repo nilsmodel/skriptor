@@ -1311,18 +1311,21 @@ si vous le souhaitez, définir `OIDC_SCOPES=openid email` ; Keycloak inclut gé
 `profile` en tant que client scope par défaut, mais l’application n’exploite pas les informations
 qui en proviennent.
 
-**Télémétrie des workers.** Les deux workers (`worker`, `worker-gpu`) définissent :
+**Télémétrie des workers.** Les deux workers (`worker`, `worker-gpu`) définissent les variables
+suivantes ; la dernière ligne ne concerne pas la télémétrie, mais tient le code du Hub à l’écart du
+worker :
 
 | Variable | Effet |
 |---|---|
 | `PYANNOTE_METRICS_ENABLED=false` | sinon, pyannote.audio 4.0.7 envoie des métriques d’utilisation à `otel.pyannote.ai` (chargement du modèle et du pipeline ; pour la reconnaissance des locuteurs, la durée de l’enregistrement et le nombre de locuteurs) |
 | `OTEL_SDK_DISABLED=true` | le SDK OpenTelemetry (une dépendance de pyannote) ne crée que des tracers vides et n’exporte donc rien |
 | `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1` | aucun rapport d’utilisation de huggingface_hub ; les téléchargements de modèles continuent de fonctionner |
+| `USE_HUB_KERNELS=NO` | sinon, transformers (à partir de la 5.25) peut récupérer des noyaux compilés depuis des dépôts du Hugging Face Hub (`kernels-community/*`) et les exécuter dans le worker, sans vérification d’empreinte ; ainsi, les modèles s’exécutent comme avant la 5.25 avec le code torch propre à transformers |
 
 Le code du worker définit les mêmes valeurs par défaut au cas où un worker démarrerait sans
 Compose ; une valeur définie explicitement est prioritaire. Vérifié sur le code source de
-pyannote.audio 4.0.7 et d’opentelemetry-sdk 1.45.3 (les versions du fichier de verrouillage GPU ; le
-worker CPU les résout à la construction de l’image).
+pyannote.audio 4.0.7, d’opentelemetry-sdk 1.45.3 et de transformers 5.25.1 (les versions
+utilisées).
 Les téléchargements de modèles depuis le Hugging Face Hub restent des connexions sortantes.
 
 **Fichiers temporaires.** Les copies d’enregistrements laissées par un processus arrêté brutalement

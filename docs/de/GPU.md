@@ -45,7 +45,15 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   deren offene Anforderungen erfüllen: solche, die für den ML-Stack zu alt sind (numpy für
   pyannote-metrics, regex und safetensors für transformers 5, idna für httpx2), und solche mit
   bekannten Schwachstellen (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
-  msgpack). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI; pip-audit akzeptiert
+  msgpack). Er enthält außerdem `kernels` (auch in `[worker]` gepinnt) und dessen Abhängigkeit
+  `tomlkit`: transformers deklariert `kernels` ab 5.25 als Abhängigkeit, und `from_pretrained` wirft
+  ohne es einen Fehler, solange die Hub-Kernels nicht abgeschaltet sind; da `--no-deps` eine
+  fehlende Abhängigkeit durchlässt, würde ein Worker ohne diesen Schalter dann das Wort-Alignment
+  mit nur einer Warnung überspringen, und zwar für jede Sprache, die über ein Wav2Vec2-Modell von
+  Hugging Face aligniert wird (alle außer en, fr, de, es und it). Beide Worker setzen
+  `USE_HUB_KERNELS=NO`, damit transformers keine kompilierten Kernels aus Repositories des Hub holt
+  und die Modelle auf dem eigenen torch-Code von transformers laufen (OPERATIONS.md, „Telemetrie der
+  Worker“). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI; pip-audit akzeptiert
   nur die nicht erreichbaren Advisories aus SECURITY.md, „Bekannte Einschränkungen“, jeweils nur,
   solange der Lock die betroffene Version pinnt.
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
@@ -103,12 +111,17 @@ die GPU über `deploy.resources.reservations.devices`.
 > ⚠️ **Die Messung oben ist älter als der aktuelle Lock.** Sie gilt für den Stand vor dem Update
 > auf transformers 5.24.1, nltk 3.10.4 und whisperx 3.8.7rc1 (samt den ersetzten NGC-Paketen,
 > CHANGELOG, 0.3.0) und wurde nicht wiederholt. Der aktuelle `requirements-gpu.lock` mit
-> urllib3 2.8.1 wurde am 2026-12-21 auf der Spark geprüft: Ein 58 Sekunden langer englischer
-> Testdialog zweier Stimmen lief mit `large-v3`, Batchgröße 16, Alignment und Diarization in etwa
-> 8 Sekunden auf der GPU durch; der Worker meldete `align_done`, jedes Wort bekam einen Zeitstempel,
-> und die beiden Sprecher wurden getrennt. Der Worker überspringt ein fehlgeschlagenes Alignment nur
-> mit einer Warnung; um es nach einem Update zu prüfen, einen Auftrag laufen lassen und im Worker-Log
-> nach `align_done` suchen (`align_skipped` heißt, es ist fehlgeschlagen).
+> transformers 5.25.1 wurde am 2026-12-22 auf der Spark geprüft, mit Transkription (`large-v3`,
+> Batchgröße 16), Alignment und Diarization, alle auf der GPU: Ein 58 Sekunden langer englischer
+> Testdialog zweier Stimmen lief in 7,4 Sekunden durch, ein 55 Sekunden langer niederländischer in
+> 16,2 Sekunden (sein Alignment-Modell kommt von Hugging Face); bei beiden meldete der Worker
+> `align_done`, jedes Wort bekam einen Zeitstempel (157 bzw. 159), und die beiden Sprecher wurden in
+> den 8 Wechseln des Dialogs richtig getrennt. Der Worker überspringt ein fehlgeschlagenes Alignment
+> nur mit einer Warnung; um es nach einem Update zu prüfen, einen Auftrag laufen lassen und im
+> Worker-Log nach `align_done` suchen (`align_skipped` heißt, es ist fehlgeschlagen). Dabei eine
+> Sprache außer en, fr, de, es und it einschließen: Nur diese fünf alignieren ohne transformers,
+> über eigene Modelle von torchaudio, ein Auftrag in einer von ihnen zeigt also nicht, ob
+> transformers noch funktioniert.
 
 ### Python-Abhängigkeiten auf dem NGC-Image (bitte nicht „aufräumen")
 
@@ -125,10 +138,10 @@ durch einen echten Fehlschlag motiviert — wer sie entfernt, bricht den GPU-Wor
 
 Unkritisch und ignorierbar: eine `libtorchcodec_core4.so`-Ladewarnung (torchaudio fällt auf ffmpeg
 zurück). `triton` wirkt in naiven Dep-Checks als fehlend — NGC liefert es als **`pytorch-triton`**;
-PyPI-`triton` bitte **nicht** nachinstallieren. Ein `pip check` im fertigen Image sollte nur diese
-Zeilen melden (ermittelt per Simulation über die Paketliste des NGC-Images, auf der Spark noch nicht
-geprüft), alle harmlos: Metadaten-Pins, die `--no-deps` bewusst übergeht, oder NGC-Pakete, die der
-Worker nicht nutzt.
+PyPI-`triton` bitte **nicht** nachinstallieren. Ein `pip check` im fertigen Image meldet nur
+Folgendes und endet deshalb mit 1 (auf der Spark am 2026-12-22 geprüft; keine betrifft
+transformers, `kernels` oder `tomlkit`), alle harmlos: Metadaten-Pins, die `--no-deps` bewusst
+übergeht, oder NGC-Pakete, die der Worker nicht nutzt.
 
 - whisperx verlangt `torch~=2.8.0`, `torchaudio~=2.8.0` und `torchvision~=0.23.0` (NGC hat torch
   2.9.0a0 und torchvision 0.24.0a0): reine Metadaten-Pins, zur Laufzeit unproblematisch.

@@ -33,6 +33,7 @@ updates:
       - dependency-name: ctranslate2
       - dependency-name: "pyannote*"
       - dependency-name: transformers
+      - dependency-name: kernels
       - dependency-name: pandas
       - dependency-name: nltk
       - dependency-name: onnxruntime

@@ -83,11 +83,12 @@ feature is set up. There is no egress allowlist: the API and worker are attached
 The telemetry of the ML libraries is switched off: both workers set
 `PYANNOTE_METRICS_ENABLED=false`, `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` and
 `DO_NOT_TRACK=1` (checked against the source code of the versions in use, see
-[OPERATIONS.md](OPERATIONS.md), "Data minimisation"). The browser loads content only from the
-server itself (CSP `default-src 'self'`, no external fonts, no analytics tools). A custom
-`WHISPERX_DIARIZATION_MODEL` can contact other sources; the operator checks this. The admin area
-links to the releases page on GitHub in every mode; the browser opens it only when an admin follows
-the link ([OPERATIONS.md](OPERATIONS.md), "Version and update check").
+[OPERATIONS.md](OPERATIONS.md), "Data minimisation"). They also set `USE_HUB_KERNELS=NO`, so that
+transformers downloads no compiled kernels from Hugging Face Hub repositories on top of the models.
+The browser loads content only from the server itself (CSP `default-src 'self'`, no external fonts,
+no analytics tools). A custom `WHISPERX_DIARIZATION_MODEL` can contact other sources; the operator
+checks this. The admin area links to the releases page on GitHub in every mode; the browser opens it
+only when an admin follows the link ([OPERATIONS.md](OPERATIONS.md), "Version and update check").
 
 ## 4. Retention and automatic deletion
 

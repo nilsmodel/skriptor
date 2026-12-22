@@ -274,11 +274,12 @@ def test_gpu_lock_audit_ignores_only_documented_advisories_of_the_pinned_version
     # --ignore ID) and no other option can slip in unguarded.
     assert re.fullmatch(
         r'pip-audit --require-hashes --disable-pip --progress-spinner off -r "\$lock"'
-        r"( --ignore-vuln GHSA(-[0-9a-z]{4}){3})+",
+        r"( --ignore-vuln GHSA(-[0-9a-z]{4}){3})*",
         run[audit:],
     ), run[audit:]
     ignored = re.findall(r"--ignore-vuln (\S+)", run[audit:])
-    assert ignored and len(set(ignored)) == len(ignored), ignored
+    # None left is fine: closing the last accepted advisory removes its ignore and guard.
+    assert len(set(ignored)) == len(ignored), ignored
     guards = list(_GUARD.finditer(run))
     assert all(guard.end() < audit for guard in guards)
     lock = (REPO / "backend" / "requirements-gpu.lock").read_text()

@@ -7,6 +7,32 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Upgrading from 0.4.1
+
+No database migration and no new service, volume, secret or setting: the
+usual update (docs/OPERATIONS.md, "Updates & rollback") rebuilds the
+images and recreates the containers on their volumes. Going back to 0.4.1
+needs no restore.
+
+- Both workers get `USE_HUB_KERNELS=NO` from `docker-compose.yml`, and
+  the worker code sets it as a default too (see Security); it is not a
+  setting in `.env`.
+- The api and the CPU worker install their base lock again, as
+  `pyproject.toml` changes (with the same versions). The CPU worker then
+  installs ffmpeg, torch and the `[worker]` packages anew, now with
+  transformers 5.25.1 and `kernels` 0.19.1; the dependencies of
+  `[worker]` are resolved at build time without hashes, so newer releases
+  of them can come in (docs/SECURITY.md, "Supply chain"). The other
+  Debian packages of both images stay as the cached upgrade layer has
+  them (docs/OPERATIONS.md, "Security updates on rebuild").
+- The GPU worker runs its base install from `pyproject.toml` again: its
+  pinned packages stay, but their unpinned dependencies are resolved
+  anew. It then reinstalls its ML layer from `requirements-gpu.lock`
+  (transformers, `kernels`, `tomlkit`, see Security) and repeats the
+  steps after it; only the CTranslate2 build stays cached. After the
+  update, a job in a language other than en, fr, de, es and it should
+  show `align_done` in the worker log (docs/GPU.md).
+
 ### Security
 
 - CI tools in `ci/` (jobs `audit` and `sast`): urllib3 2.8.0 → 2.8.1, the
@@ -17,22 +43,48 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   in a contributor's own environment (CONTRIBUTING.md), which gets 2.8.1
   the next time it is installed from the lock.
 - CI job `audit`: pip-audit over `backend/requirements-gpu.lock` now
-  accepts two advisories that no path in Skriptor reaches, each only
-  while the lock pins the affected version: a guard fails the step once
-  that pin moves, and a test checks guards, pins and docs together.
+  accepts one advisory that no path in Skriptor reaches, only while the
+  lock pins the affected version: a guard fails the step once that pin
+  moves, and a test checks guard, pin and docs together.
   GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, medium): Pillow 13.0.0 crashes
   in `ImageMath`, which nothing in the workers calls; no release has a
-  fix yet. GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, high): the HTTP server
-  `transformers serve` of transformers 5.24.1 lets a client load any
-  model, and nothing starts it. Since 2026-12-22 both failed the job,
-  which then skipped `npm audit`; the GPU-lock scan and `npm audit` now
-  run even if a scan before them failed. Closed by
-  Pillow 13.0.0 → 13.1.0 once it is released and 7 days old, and by
-  transformers 5.24.1 → 5.25.0 or later with `kernels` in the lock; each
-  needs a check on the Spark and a release, and removes its exception.
-  The CPU worker has the same two versions; docs/SECURITY.md, "Known
-  limitations", has the details. No image changes, and no release
-  needed: only the CI and the docs change.
+  fix yet. Since 2026-12-22 it failed the job, together with
+  GHSA-p9cj-vqc4-6qf6 of transformers 5.24.1, which the next entry
+  closes, and the job then skipped `npm audit`; the GPU-lock scan and
+  `npm audit` now run even if a scan before them failed. Closed by
+  Pillow 13.0.0 → 13.1.0 once it is released and 7 days old, which needs
+  a check on the Spark and a release, and removes the exception. The CPU
+  worker has the same version; docs/SECURITY.md, "Known limitations",
+  has the details.
+- Both workers: transformers 5.24.1 → 5.25.1 (`[worker]` in
+  `backend/pyproject.toml`, `backend/requirements-gpu.lock`). It closes
+  GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, high, fixed in 5.25.0): the
+  optional HTTP server `transformers serve` let a client load any model;
+  nothing in Skriptor starts it. From 5.25 on, transformers declares
+  `kernels` as a dependency, and `from_pretrained` raises without it
+  unless Hub kernels are switched off. As the GPU image installs its lock
+  with `--no-deps`, a worker started without that switch would then have
+  skipped the word alignment, with only a warning, for every language
+  aligned through a Hugging Face Wav2Vec2 model (all but en, fr, de, es
+  and it); so the GPU lock gains `kernels` 0.19.1 and its dependency
+  `tomlkit` 0.15.3, and `[worker]` pins `kernels` too, so that the CPU
+  worker installs the same version. With Hub kernels on, transformers may
+  download compiled kernels from Hugging Face Hub repositories
+  (`kernels-community/*`) and run them in the worker, unhashed: both
+  workers therefore set `USE_HUB_KERNELS=NO`, in `docker-compose.yml` and
+  as a default in `app/transcription` (an explicit value wins), so that
+  models run on transformers' own torch code as before
+  (docs/OPERATIONS.md, "Worker telemetry"). Dependabot ignores `kernels`
+  like the other worker pins. All three releases are past the 7-day
+  cooldown.
+  Checked on a DGX Spark on 2026-12-22: the GPU worker image built with
+  this code differs from 0.4.1's only in these three packages, and it
+  transcribed a 58-second English and a 55-second Dutch test dialogue of
+  two voices (the Dutch one aligned through a Hugging Face model), with
+  transcription (`large-v3`, batch size 16), alignment and diarization all
+  on the GPU. For both, the worker logged `align_done`, all words got
+  timestamps (157 and 159), and the two speakers were told apart correctly
+  in the dialogue's 8 turns.
 
 ## [0.4.1] — 2026-12-22
 

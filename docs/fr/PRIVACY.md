@@ -85,15 +85,17 @@ de liste d’autorisation pour le trafic sortant : l’API et le worker sont ra
 | API de GitHub (`api.github.com`) | facultatif (`UPDATE_CHECK=true`, désactivé par défaut) : l’API, lorsqu’un admin ouvre l’administration, au plus une fois par jour (une fois par heure après un échec) | adresse IP du serveur et dépôt interrogé (`UPDATE_CHECK_REPO`) ; ni données d’utilisateurs, ni version, rien qui identifie l’installation |
 | Autorité de certification ACME (p. ex. Let’s Encrypt) | Caddy, uniquement si des certificats publics sont configurés au lieu de `tls internal` | Noms d’hôte |
 
-La télémétrie des bibliothèques de ML est désactivée : les deux workers définissent
+La télémétrie des bibliothèques de ML est désactivée : les deux workers définissent
 `PYANNOTE_METRICS_ENABLED=false`, `OTEL_SDK_DISABLED=true`, `HF_HUB_DISABLE_TELEMETRY=1` et
 `DO_NOT_TRACK=1` (vérifié dans le code source des versions utilisées, voir
-[OPERATIONS.md](OPERATIONS.md), « Minimisation des données »). Le navigateur ne charge de contenu
-que depuis le serveur lui-même (CSP `default-src 'self'`, pas de polices externes, pas d’outils
-d’analyse d’audience). Un `WHISPERX_DIARIZATION_MODEL` personnalisé peut contacter d’autres
-sources ; c’est à l’exploitant de le vérifier. L’administration renvoie dans tous les cas vers
-la page des versions sur GitHub ; le navigateur ne l’ouvre que lorsqu’un admin suit le lien
-([OPERATIONS.md](OPERATIONS.md), « Version et vérification des mises à jour »).
+[OPERATIONS.md](OPERATIONS.md), « Minimisation des données »). Ils définissent aussi
+`USE_HUB_KERNELS=NO`, afin que transformers ne télécharge, en plus des modèles, aucun noyau compilé
+depuis des dépôts du Hugging Face Hub. Le navigateur ne charge de contenu que depuis le serveur
+lui-même (CSP `default-src 'self'`, pas de polices externes, pas d’outils d’analyse d’audience). Un
+`WHISPERX_DIARIZATION_MODEL` personnalisé peut contacter d’autres sources ; c’est à l’exploitant de
+le vérifier. L’administration renvoie dans tous les cas vers la page des versions sur GitHub ; le
+navigateur ne l’ouvre que lorsqu’un admin suit le lien ([OPERATIONS.md](OPERATIONS.md), « Version et
+vérification des mises à jour »).
 
 ## 4. Conservation et suppression automatique
 

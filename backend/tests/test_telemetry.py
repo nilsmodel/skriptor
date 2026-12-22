@@ -33,6 +33,32 @@ def test_both_workers_switch_the_telemetry_off(worker):
         assert str(env[name]).lower() == value, name
 
 
+@pytest.mark.parametrize("worker", ["worker", "worker-gpu"])
+def test_both_workers_fetch_no_hub_kernels(worker):
+    # transformers 5.25.1 (utils/import_utils.py, is_env_variable_true; default YES):
+    # Hub kernels are on only for true/1/y/yes/on, case-insensitive, so "NO" is off.
+    value = _services()[worker]["environment"]["USE_HUB_KERNELS"]
+    assert value == "NO"
+    assert value.lower() not in ("true", "1", "y", "yes", "on")
+
+
+def test_the_package_switches_hub_kernels_off_unless_the_operator_chose():
+    code = "import os, app.transcription; print(os.environ['USE_HUB_KERNELS'])"
+    for preset, expected in ((None, "NO"), ("YES", "YES")):
+        env = {k: v for k, v in os.environ.items() if k != "USE_HUB_KERNELS"}
+        if preset is not None:
+            env["USE_HUB_KERNELS"] = preset
+        out = subprocess.run(  # nosec B603  # test: fixed interpreter and code
+            [sys.executable, "-c", code],
+            cwd=_ROOT / "backend",
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        assert out == expected
+
+
 def test_pyannote_reads_the_switch_as_off():
     # pyannote.audio 4.0.7 (pyannote/audio/telemetry/metrics.py): metrics are on
     # only for "true"/"1" (case-insensitive), so "false" switches them off.

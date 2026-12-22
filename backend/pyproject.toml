@@ -61,7 +61,11 @@ worker = [
     "faster-whisper==1.2.1",
     "ctranslate2==4.8.1",
     "pyannote.audio==4.0.7",
-    "transformers==5.24.1",
+    "transformers==5.25.1",
+    # A transformers dependency since 5.25 (Hub kernels; USE_HUB_KERNELS=NO keeps them
+    # off, app/transcription/__init__.py); pinned so that both worker images install
+    # the version requirements-gpu.lock hashes.
+    "kernels==0.19.1",
     "pandas==3.0.5",
     "nltk==3.10.4",
     "onnxruntime==1.28.0",

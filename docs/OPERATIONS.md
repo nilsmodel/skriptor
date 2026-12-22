@@ -1258,17 +1258,19 @@ default because some IdP clients are configured for it. Optionally set `OIDC_SCO
 Keycloak usually still includes `profile` as a default client scope, but the app does not evaluate
 the information from it.
 
-**Worker telemetry.** Both workers (`worker`, `worker-gpu`) set:
+**Worker telemetry.** Both workers (`worker`, `worker-gpu`) set the following; the last row is not
+about telemetry but keeps code from the Hub out of the worker:
 
 | Variable | Effect |
 |---|---|
 | `PYANNOTE_METRICS_ENABLED=false` | otherwise pyannote.audio 4.0.7 sends usage metrics to `otel.pyannote.ai` (loading of model and pipeline; for speaker recognition, the duration of the recording and the numbers of speakers) |
 | `OTEL_SDK_DISABLED=true` | the OpenTelemetry SDK (a dependency of pyannote) creates only empty tracers and therefore exports nothing |
 | `HF_HUB_DISABLE_TELEMETRY=1`, `DO_NOT_TRACK=1` | no usage reports from huggingface_hub; model downloads keep working |
+| `USE_HUB_KERNELS=NO` | otherwise transformers (5.25 and later) may fetch compiled kernels from Hugging Face Hub repositories (`kernels-community/*`) and run them in the worker, unhashed; with it, models run on transformers' own torch code, as before 5.25 |
 
 The worker code sets the same values as defaults in case a worker starts without Compose; an
-explicitly set value takes precedence. Checked against the source code of pyannote.audio 4.0.7 and
-opentelemetry-sdk 1.45.3 (the versions in the GPU lock file; the CPU worker resolves them at build time).
+explicitly set value takes precedence. Checked against the source code of pyannote.audio 4.0.7,
+opentelemetry-sdk 1.45.3 and transformers 5.25.1 (the versions in use).
 Model downloads from the Hugging Face Hub remain outbound connections.
 
 **Temporary files.** Copies of recordings left behind by a process that was killed hard
