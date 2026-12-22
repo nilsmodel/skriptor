@@ -330,11 +330,25 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r ci/requirements-audit.txt
           pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements.lock
       # The ML layer of the GPU image, including the NGC base packages it replaces.
-      # Dependabot does not read this lock.
+      # Dependabot does not read this lock. The advisories accepted here are listed in
+      # docs/SECURITY.md ("Overview: known advisories that cannot currently be fixed").
+      # Each ignore holds only while the lock pins the affected version: a moved pin
+      # fails the step until its --ignore-vuln is removed. This step and the next run
+      # even if a scan before them failed, so that one failed scan hides no other.
       - name: pip-audit (backend/requirements-gpu.lock)
-        run: pip-audit --require-hashes --disable-pip --progress-spinner off -r backend/requirements-gpu.lock
+        if: ${{ !cancelled() }}
+        run: |
+          lock=backend/requirements-gpu.lock
+          test -f "$lock" || { echo "::error::$lock missing (an earlier step failed)"; exit 1; }
+          grep -q '^pillow==13\.0\.0 ' "$lock" \
+            || { echo "::error::pillow moved: remove --ignore-vuln GHSA-rr9w-vmjp-9cg9 here and its entries in docs/SECURITY.md and its translations."; exit 1; }
+          grep -q '^transformers==5\.24\.1 ' "$lock" \
+            || { echo "::error::transformers moved: remove --ignore-vuln GHSA-p9cj-vqc4-6qf6 here and its entries in docs/SECURITY.md and its translations."; exit 1; }
+          pip-audit --require-hashes --disable-pip --progress-spinner off -r "$lock" \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-p9cj-vqc4-6qf6
       # Dev dependencies too: Dependabot raises alerts for them as well.
       - name: npm audit (frontend, all deps)
+        if: ${{ !cancelled() }}
         working-directory: frontend
         run: npm audit --audit-level=moderate
 

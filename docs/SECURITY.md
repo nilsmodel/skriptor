@@ -419,10 +419,12 @@ implementation; limits are listed under "Known limitations".
   values from `.env.example`/`.env.subpath.example` against the vetted commit (the build itself
   does not; manual check: docs/GPU.md).
 - **Scans** (on push to `main`, on pull requests and weekly): pip-audit over both locks
-  (`requirements.lock`, `requirements-gpu.lock`), `npm audit` over the whole frontend tree including
-  dev dependencies (`moderate` and above), Trivy over the api, CPU worker, frontend, backup and
-  MinIO images and the PostgreSQL image (HIGH/CRITICAL with a fix; api, frontend, backup and MinIO
-  blocking, worker and PostgreSQL reporting only), gitleaks over the entire Git history (false positives are listed with fingerprint and
+  (`requirements.lock`, `requirements-gpu.lock`; over the GPU lock it ignores exactly the advisories
+  of Pillow and transformers in the overview under "Known limitations", each only while the lock
+  pins the affected version), `npm audit` over the whole frontend tree including dev dependencies
+  (`moderate` and above; it runs even if a pip-audit step failed), Trivy over the api, CPU worker,
+  frontend, backup and MinIO images and the PostgreSQL image (HIGH/CRITICAL with a fix; api,
+  frontend, backup and MinIO blocking, worker and PostgreSQL reporting only), gitleaks over the entire Git history (false positives are listed with fingerprint and
   justification in `.gitleaksignore`). CI downloads the Trivy and gitleaks CLIs from the release and
   verifies them against a pinned SHA-256; Trivy takes neither its program nor its database from the
   Actions cache, which code from an earlier run could have written to. Trivy does not check the Go
@@ -726,6 +728,30 @@ code. Three were dismissed:
   fix; the worker loads only models from their usual sources and does not compile TorchScript); a
   newer torch needs a new NGC image that has been tested on the hardware (docs/GPU.md). The CI can
   neither build nor scan the GPU image.
+- **Pillow and transformers (GPU and CPU worker)** (as of 2026-12-22): Two advisories that no path
+  in Skriptor reaches stay open in both workers. The GPU lock pins Pillow 13.0.0 and transformers
+  5.24.1; the CPU worker gets the same versions (Pillow unpinned through pyannote.audio and
+  matplotlib, transformers through the `[worker]` pin). Pillow: GHSA-rr9w-vmjp-9cg9
+  (CVE-2026-137940, medium; Pillow rates it low): an integer division or modulo of `INT32_MIN` by
+  `-1` in `ImageMath` on a mode `I` image crashes the process (SIGFPE). Every release up to 13.0.0
+  is affected; the fix is merged upstream but in no release yet. Only `PIL.ImageMath` loads the
+  affected C module, and neither Skriptor nor a library of the worker stack calls it; the worker
+  accepts only audio (ffprobe rejects a file without an audio stream, ffmpeg decodes it).
+  transformers: GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, high): the optional HTTP server
+  `transformers serve` ignores its `force_model` pin on `/load_model` and
+  `/v1/audio/transcriptions`, so a client can load any model (code execution only with
+  `trust_remote_code`). Nothing starts `transformers serve`: both workers run only Celery and
+  publish no ports, and the api image has no transformers. 5.25.0 fixes it but needs the new
+  package `kernels`, which `from_pretrained` uses by default; as the GPU image installs its lock
+  with `--no-deps`, a bump alone would silently skip word alignment (`align_skipped`) for every
+  language aligned through a Hugging Face Wav2Vec2 model (all but en, fr, de, es and it). The CI's
+  pip-audit ignores both advisories for the GPU lock, each only while the lock pins the affected
+  version; it does not check the packages that the CPU worker resolves at build time, and the
+  worker's Trivy scan (report-only, findings with a fix only) gates neither. To close: transformers
+  5.25.0 or later with `kernels` and `tomlkit` in the lock (and `USE_HUB_KERNELS=NO`), checked on
+  the Spark, then a release; Pillow 13.1.0 once it is released and 7 days old, also checked on the
+  Spark, then a release (the CPU worker, which resolves Pillow at build time, takes it with its
+  next build). Each bump removes its exception from the CI.
 - **Third-party images from Compose** (as of 2026-12-19): The CI scans only the PostgreSQL image
   (reporting only, at the pinned digest); Dependabot and GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
   older than 7 days (the cooling-off period that Dependabot also observes), except PostgreSQL and Keycloak,
@@ -914,8 +940,8 @@ code. Three were dismissed:
 
 ### Overview: known advisories that cannot currently be fixed
 
-As of 2026-12-19; the reasons and reachability are given in the items above. Matching
-GitHub alerts are closed with the reason from this table.
+As of 2026-12-19, the Pillow and transformers rows as of 2026-12-22; the reasons and reachability
+are given in the items above. Matching GitHub alerts are closed with the reason from this table.
 
 | Component | Advisories | Why open | Closed by |
 |---|---|---|---|
@@ -929,6 +955,8 @@ GitHub alerts are closed with the reason from this table.
 | Debian 13 in the CPU worker | ffmpeg/libav*: CVEs that Debian postpones for trixie (no DSA); CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
 | Tools of the NGC image (GPU worker) | including mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | part of the NGC layer, never loaded by the worker; removing them changes `Dockerfile.gpu` | next check on the Spark |
+| Pillow 13.0.0 (GPU and CPU worker) | GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, no fix) | fix in no release yet (announced for 13.1.0); only `ImageMath` is affected, which nothing in the workers calls; the CI ignores it for the GPU lock while the lock pins 13.0.0 | Pillow 13.1.0, 7 days old, checked on the Spark, and a release |
+| transformers 5.24.1 (GPU and CPU worker) | GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808) | the fix in 5.25.0 needs the new package `kernels`, without which the GPU image skips alignment for most languages; only `transformers serve` is affected, which nothing starts; the CI ignores it for the GPU lock while the lock pins 5.24.1 | 5.25.0 or later with `kernels` in the lock, checked on the Spark, and a release |
 | whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |
 | npm packages in the GitHub Actions | undici, high (per copy in the item): GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (the last three also in setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 in setup-uv), plus medium and low ones; critical: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); further advisories, including fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash and uuid | no newer action releases with fixes; no action passes a custom `checkServerIdentity`; handlebars compiles only template strings from the workflow file | new action releases |
 | Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |

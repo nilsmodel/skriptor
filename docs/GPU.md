@@ -46,7 +46,9 @@ GPU image is based on a CUDA 13 NGC container and builds only CTranslate2 on top
   they satisfy its open-ended requirements: those that are too old for the ML stack (numpy for
   pyannote-metrics, regex and safetensors for transformers 5, idna for httpx2), and those with
   known vulnerabilities (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
-  msgpack). CI checks the lock with pip-audit and its hashes against PyPI.
+  msgpack). CI checks the lock with pip-audit and its hashes against PyPI; pip-audit accepts only
+  the unreachable advisories listed in SECURITY.md, "Known limitations", each only while the lock
+  pins the affected version.
   Change pins only together with `[worker]` in `pyproject.toml` (a test checks this, including the
   whisperx pin in `Dockerfile.gpu`), then `make lock-gpu`. Because `--no-deps` resolves nothing,
   pip does not check whether the dependencies fit together either: beforehand, compare against the

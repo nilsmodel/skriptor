@@ -388,7 +388,9 @@ wöchentlich aus:
   dem das GPU-Image gebaut wird, noch auf den geprüften Commit zeigt.
 - **audit** — `pip-audit` auf `backend/requirements.lock` und `backend/requirements-gpu.lock` +
   `npm audit --audit-level=moderate` (der gesamte Frontend-Baum, Dev-Abhängigkeiten
-  eingeschlossen).
+  eingeschlossen). Beim GPU-Lock akzeptiert pip-audit nur die nicht erreichbaren Advisories, die
+  [SECURITY.md](SECURITY.md) unter „Bekannte Einschränkungen“ aufführt, jeweils nur, solange der
+  Lock die betroffene Version pinnt.
 - **images** — baut die Images für api, CPU-Worker, Frontend, Backup und MinIO (ohne Push) und
   scannt sie mit Trivy (HIGH/CRITICAL mit verfügbarem Fix; beim Worker nur als Bericht), dazu das
   PostgreSQL-Image am Digest, den docker-compose.yml pinnt (nur als Bericht, ohne Build). Das

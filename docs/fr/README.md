@@ -412,7 +412,10 @@ La CI (`.github/workflows/ci.yml`) exécute les jobs suivants à chaque push sur
   pointe toujours vers le commit audité.
 - **audit** — `pip-audit` sur `backend/requirements.lock` et
   `backend/requirements-gpu.lock` + `npm audit --audit-level=moderate` (toute l’arborescence du
-  frontend, dépendances de développement comprises).
+  frontend, dépendances de développement comprises). Pour le fichier de verrouillage GPU, pip-audit
+  n’accepte que les avis de sécurité non atteignables que [docs/fr/SECURITY.md](SECURITY.md)
+  énumère sous « Limitations connues », chacun seulement tant que le fichier de
+  verrouillage GPU épingle la version concernée.
 - **images** — construit les images api, worker CPU, frontend, backup et MinIO (sans
   push) et les analyse avec Trivy (HIGH/CRITICAL avec correctif disponible ; pour le worker,
   rapport uniquement), ainsi que l’image PostgreSQL au digest qu’épingle docker-compose.yml

@@ -420,10 +420,12 @@ Kontrollen der Implementierung zu; Grenzen stehen unter „Bekannte Einschränku
   Werte aus `.env.example`/`.env.subpath.example` gegen den geprüften Commit (der Build selbst nicht;
   manuelle Prüfung: docs/de/GPU.md).
 - **Scans** (bei Push auf `main`, Pull Requests und wöchentlich): pip-audit über beide Locks
-  (`requirements.lock`, `requirements-gpu.lock`), `npm audit` über den ganzen Frontend-Baum samt
-  Dev-Abhängigkeiten (ab `moderate`), Trivy über api-, CPU-Worker-, Frontend-, Backup- und
-  MinIO-Image sowie das PostgreSQL-Image (HIGH/CRITICAL mit Fix; api, Frontend, Backup und MinIO
-  blockierend, Worker und PostgreSQL nur berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
+  (`requirements.lock`, `requirements-gpu.lock`; beim GPU-Lock ignoriert es genau die Advisories
+  von Pillow und transformers aus der Übersicht unter „Bekannte Einschränkungen“, jeweils nur,
+  solange der Lock die betroffene Version pinnt), `npm audit` über den ganzen Frontend-Baum samt
+  Dev-Abhängigkeiten (ab `moderate`; läuft auch, wenn ein pip-audit-Schritt fehlschlug), Trivy über
+  api-, CPU-Worker-, Frontend-, Backup- und MinIO-Image sowie das PostgreSQL-Image (HIGH/CRITICAL
+  mit Fix; api, Frontend, Backup und MinIO blockierend, Worker und PostgreSQL nur berichtend), gitleaks über die gesamte Git-Historie (Fehlalarme stehen mit Fingerprint und
   Begründung in `.gitleaksignore`). Die CLIs von Trivy und gitleaks lädt die CI aus dem Release und
   prüft sie gegen einen gepinnten SHA-256; Trivy nimmt weder sein Programm noch seine Datenbank aus
   dem Actions-Cache, in den Code eines früheren Laufs hätte schreiben können. Trivy prüft die
@@ -732,6 +734,32 @@ heraus. Drei wurden verworfen:
   torch 2.9.0 bis 2.13, PYSEC-2026-139 ohne Fix; der Worker lädt nur Modelle aus ihren üblichen
   Quellen und kompiliert kein TorchScript); ein neueres torch braucht ein neues NGC-Image, das auf
   der Hardware geprüft ist (docs/de/GPU.md). Die CI kann das GPU-Image weder bauen noch scannen.
+- **Pillow und transformers (GPU- und CPU-Worker)** (Stand 2026-12-22): Zwei Advisories, die kein
+  Weg in Skriptor erreicht, bleiben in beiden Workern offen. Der GPU-Lock pinnt Pillow 13.0.0 und
+  transformers 5.24.1; der CPU-Worker bekommt dieselben Versionen (Pillow ungepinnt über
+  pyannote.audio und matplotlib, transformers über den Pin in `[worker]`). Pillow:
+  GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, mittel; Pillow stuft es als niedrig ein): Eine
+  Ganzzahl-Division oder ein Modulo von `INT32_MIN` durch `-1` in `ImageMath` auf einem Bild im
+  Modus `I` lässt den Prozess abstürzen (SIGFPE). Betroffen sind alle Releases bis 13.0.0; der Fix
+  ist upstream gemergt, aber noch in keinem Release. Nur `PIL.ImageMath` lädt das betroffene
+  C-Modul, und weder Skriptor noch eine Bibliothek des Worker-Stacks ruft es auf; der Worker nimmt
+  nur Audio an (ffprobe weist eine Datei ohne Audiospur ab, ffmpeg dekodiert sie). transformers:
+  GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, hoch): Der optionale HTTP-Server `transformers serve`
+  ignoriert seinen `force_model`-Pin bei `/load_model` und `/v1/audio/transcriptions`, sodass ein
+  Client jedes Modell laden kann (Codeausführung nur mit `trust_remote_code`). Nichts startet
+  `transformers serve`: Beide Worker führen nur Celery aus und veröffentlichen keine Ports, und das
+  api-Image hat kein transformers. 5.25.0 behebt es, braucht aber das neue Paket `kernels`, das
+  `from_pretrained` standardmäßig nutzt; da das GPU-Image seinen Lock mit `--no-deps` installiert,
+  würde ein bloßes Anheben das Wort-Alignment stillschweigend überspringen (`align_skipped`), und
+  zwar für jede Sprache, deren Alignment-Modell ein Wav2Vec2-Modell von Hugging Face ist (alle außer
+  en, fr, de, es und it). Das pip-audit der CI ignoriert beide Advisories für den GPU-Lock,
+  jeweils nur, solange der Lock die betroffene Version pinnt; die Pakete, die der CPU-Worker beim
+  Build auflöst, prüft es nicht, und dessen Trivy-Scan blockiert nie (er berichtet nur, und nur
+  Findings mit Fix). Schließen: transformers 5.25.0 oder neuer mit `kernels` und `tomlkit` im Lock
+  (und `USE_HUB_KERNELS=NO`), auf der Spark geprüft, dann ein Release; Pillow 13.1.0, sobald es
+  erschienen und 7 Tage alt ist, ebenfalls auf der Spark geprüft, dann ein Release (der CPU-Worker,
+  der Pillow beim Build auflöst, nimmt es mit seinem nächsten Build). Jedes Anheben entfernt die
+  zugehörige Ausnahme aus der CI.
 - **Fremd-Images aus Compose** (Stand 2026-12-19): Die CI scannt nur das PostgreSQL-Image (nur
   berichtend, am gepinnten Digest), Dependabot und GitHub-Alerts sehen ihre Pakete nicht. Gepinnt ist jeweils der neueste Digest ihres Tags, der
   älter als 7 Tage ist (die Karenz, die auch Dependabot einhält), außer bei PostgreSQL und Keycloak,
@@ -930,8 +958,9 @@ heraus. Drei wurden verworfen:
 
 ### Übersicht: bekannte, derzeit nicht behebbare Advisories
 
-Stand 2026-12-19; Begründung und Erreichbarkeit stehen in den Punkten oben. Passende
-GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
+Stand 2026-12-19, die Zeilen zu Pillow und transformers Stand 2026-12-22; Begründung und
+Erreichbarkeit stehen in den Punkten oben. Passende GitHub-Alerts werden mit dem Grund aus dieser
+Tabelle geschlossen.
 
 | Komponente | Advisories | Warum offen | Schließt sich mit |
 |---|---|---|---|
@@ -945,6 +974,8 @@ GitHub-Alerts werden mit dem Grund aus dieser Tabelle geschlossen.
 | Debian 13 im CPU-Worker | ffmpeg/libav*: CVEs, die Debian für trixie zurückstellt (kein DSA); CVE-2026-6653 (libxml2) und weitere HIGH-Findings ohne Fix | kein Fix in trixie-security | Neubau mit neuem `OS_UPGRADE_CACHE_BUST` nach dem Debian-Fix |
 | NGC-torch 2.9.0a0+nv25.10 (GPU-Worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (ohne Fix) | nur mit einem neuen NGC-Image, das auf der Spark geprüft werden muss | NGC-Update mit Hardware-Prüfung |
 | Werkzeuge des NGC-Images (GPU-Worker) | u. a. mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | Teil der NGC-Schicht, vom Worker nie geladen; Entfernen ändert `Dockerfile.gpu` | nächste Prüfung auf der Spark |
+| Pillow 13.0.0 (GPU- und CPU-Worker) | GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, ohne Fix) | Fix noch in keinem Release (angekündigt für 13.1.0); betroffen ist nur `ImageMath`, das in den Workern nicht aufgerufen wird; die CI ignoriert es für den GPU-Lock, solange der Lock 13.0.0 pinnt | Pillow 13.1.0, 7 Tage alt, auf der Spark geprüft, und ein Release |
+| transformers 5.24.1 (GPU- und CPU-Worker) | GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808) | der Fix in 5.25.0 braucht das neue Paket `kernels`, ohne das das GPU-Image das Alignment für die meisten Sprachen überspringt; betroffen ist nur `transformers serve`, das nirgends gestartet wird; die CI ignoriert es für den GPU-Lock, solange der Lock 5.24.1 pinnt | 5.25.0 oder neuer mit `kernels` im Lock, auf der Spark geprüft, und ein Release |
 | whisperx 3.8.7rc1 (Paket-Metadaten) | eine Installation mit Abhängigkeiten zieht torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pinnt `torch~=2.8.0`, kein Release lockert das; beide Images installieren es mit `--no-deps` (CONTRIBUTING.md) | whisperx-Release mit gelockerten Pins |
 | npm-Pakete in den GitHub Actions | undici, hoch (je Kopie im Eintrag): GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (die letzten drei auch in setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 in setup-uv), dazu mittlere und niedrige; kritisch: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker-Actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); weitere Advisories, u. a. für fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash und uuid | keine neueren Action-Releases mit Fix; keine Action übergibt ein eigenes `checkServerIdentity`; handlebars kompiliert nur Template-Strings aus der Workflow-Datei | neue Action-Releases |
 | Semgrep-Abhängigkeiten im CI-Job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 pinnt mcp 1.29.0 und wcmatch 8.x; MCP-Code läuft im Scan nicht, wcmatch bremst schlimmstenfalls den Job | Semgrep-Release mit gelockerten Pins |

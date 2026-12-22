@@ -487,11 +487,14 @@ de sécurité à leur implémentation ; les limites sont énumérées sous « 
   pour les valeurs de `.env.example`/`.env.subpath.example` par rapport au commit validé (le build
   lui-même ne le fait pas ; vérification manuelle : docs/fr/GPU.md).
 - **Analyses** (lors d’un push sur `main`, sur les pull requests et chaque semaine) : pip-audit sur
-  les deux fichiers de verrouillage (`requirements.lock`, `requirements-gpu.lock`), `npm audit` sur
-  tout l’arbre du frontend, dépendances de développement comprises (`moderate` et au-delà), Trivy
-  sur les images api, worker CPU, frontend, sauvegarde et MinIO ainsi que sur l’image PostgreSQL
-  (HIGH/CRITICAL avec correctif ; api, frontend, sauvegarde et MinIO bloquants, worker et PostgreSQL
-  à titre informatif seulement), gitleaks sur tout
+  les deux fichiers de verrouillage (`requirements.lock`, `requirements-gpu.lock` ; pour le fichier
+  de verrouillage GPU, il ignore exactement les avis de sécurité de Pillow et de transformers
+  figurant dans la vue d’ensemble sous « Limitations connues », chacun seulement tant que ce fichier
+  épingle la version concernée), `npm audit` sur tout l’arbre du frontend, dépendances de
+  développement comprises (`moderate` et au-delà ; il s’exécute même si une étape pip-audit a
+  échoué), Trivy sur les images api, worker CPU, frontend, sauvegarde et MinIO ainsi que sur
+  l’image PostgreSQL (HIGH/CRITICAL avec correctif ; api, frontend, sauvegarde et MinIO bloquants,
+  worker et PostgreSQL à titre informatif seulement), gitleaks sur tout
   l’historique Git (les faux positifs sont listés avec leur empreinte et leur justification dans
   `.gitleaksignore`). La CI télécharge les CLI de Trivy et de gitleaks depuis la release et les
   vérifie par rapport à un SHA-256 épinglé ; Trivy ne prend ni son programme ni sa base de données
@@ -811,6 +814,35 @@ dans le code Python. Trois ont été écartés :
   charge que des modèles provenant de leurs sources habituelles et ne compile pas de TorchScript) ;
   un torch plus récent nécessite une nouvelle image NGC testée sur le matériel (docs/fr/GPU.md). La
   CI ne peut ni construire ni scanner l’image GPU.
+- **Pillow et transformers (workers GPU et CPU)** (à la date du 2026-12-22) : deux avis de sécurité
+  qu’aucun chemin de Skriptor n’atteint restent ouverts dans les deux workers. Le fichier de
+  verrouillage GPU épingle Pillow 13.0.0 et transformers 5.24.1 ; le worker CPU obtient les mêmes
+  versions (Pillow sans épinglage via pyannote.audio et matplotlib, transformers via l’épinglage de
+  `[worker]`). Pillow : GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, moyenne ; faible selon Pillow) : une
+  division entière ou un modulo de `INT32_MIN` par `-1` dans `ImageMath` sur une image en mode `I`
+  fait planter le processus (SIGFPE). Toutes les versions jusqu’à 13.0.0 sont concernées ; le
+  correctif est fusionné en amont, mais ne figure encore dans aucune version. Seul `PIL.ImageMath`
+  charge le module C concerné, et ni Skriptor ni aucune bibliothèque de la pile du worker ne
+  l’appelle ; le worker n’accepte que de l’audio (ffprobe rejette un fichier sans piste audio, ffmpeg
+  le décode). transformers : GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, élevée) : le serveur HTTP
+  facultatif `transformers serve` ignore son épinglage `force_model` sur `/load_model` et
+  `/v1/audio/transcriptions`, si bien qu’un client peut charger n’importe quel modèle (exécution de
+  code uniquement avec `trust_remote_code`). Rien ne lance `transformers serve` : les deux workers
+  n’exécutent que Celery et ne publient aucun port, et l’image de l’API ne contient pas
+  transformers. La 5.25.0 corrige la faille, mais exige le nouveau paquet `kernels`, que
+  `from_pretrained` utilise par défaut ; comme l’image GPU installe son fichier de verrouillage avec
+  `--no-deps`, une simple montée de version sauterait silencieusement l’alignement des mots
+  (`align_skipped`) pour chaque langue alignée par un modèle Wav2Vec2 de Hugging Face (toutes sauf
+  en, fr, de, es et it). Le pip-audit de la CI ignore les deux avis pour le fichier de verrouillage
+  GPU, chacun seulement tant que ce fichier épingle la version concernée ; il ne vérifie pas les
+  paquets que le worker CPU résout lors de la construction, et le scan Trivy de ce dernier ne
+  bloque jamais (il est purement informatif et ne signale que les résultats avec correctif). Pour
+  y remédier : transformers 5.25.0 ou plus récent avec `kernels` et `tomlkit` dans le fichier de
+  verrouillage (et `USE_HUB_KERNELS=NO`), vérifié sur le DGX Spark, puis une nouvelle version de
+  Skriptor ; Pillow 13.1.0 une fois publiée et vieille de 7 jours, vérifiée elle aussi sur le DGX
+  Spark, puis une nouvelle version de Skriptor (le worker CPU, qui résout Pillow lors de la
+  construction, la reprend à sa prochaine construction). Chaque montée de version retire
+  l’exception correspondante de la CI.
 - **Images tierces de Compose** (à la date du 2026-12-19) : la CI ne scanne que l’image PostgreSQL
   (à titre informatif seulement, au digest épinglé) ; Dependabot et les alertes GitHub ne voient pas
   leurs paquets. Chacune est épinglée sur le plus récent des digests de son tag qui datent
@@ -1022,7 +1054,7 @@ dans le code Python. Trois ont été écartés :
 
 ### Vue d'ensemble : avis de sécurité connus, actuellement impossibles à corriger
 
-À la date du 2026-12-19 ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
+À la date du 2026-12-19 (lignes Pillow et transformers : 2026-12-22) ; les raisons et l’accessibilité des vulnérabilités sont détaillées dans les points ci-dessus. Les
 alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tableau.
 
 | Composant | Avis de sécurité | Pourquoi encore ouvert | Résolu par |
@@ -1037,6 +1069,8 @@ alertes GitHub correspondantes sont fermées avec le motif indiqué dans ce tabl
 | Debian 13 dans le worker CPU | ffmpeg/libav* : des CVE que Debian reporte pour trixie (pas de DSA) ; CVE-2026-6653 (libxml2) et d’autres résultats HIGH sans correctif | pas de correctif dans trixie-security | reconstruction avec une nouvelle valeur de `OS_UPGRADE_CACHE_BUST` après le correctif Debian |
 | torch NGC 2.9.0a0+nv25.10 (worker GPU) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (sans correctif) | uniquement avec une nouvelle image NGC, qui doit être testée sur le DGX Spark | mise à jour NGC avec test sur le matériel |
 | Outils de l’image NGC (worker GPU) | dont mistune GHSA-8g87-j6q8-g93x, nbconvert GHSA-9754-6rhw-gj3h, jupyter-server PYSEC-2026-3472, flash-attn GHSA-7g5w-pq96-8c5w | font partie de la couche NGC, jamais chargés par le worker ; les supprimer modifie `Dockerfile.gpu` | prochaine vérification sur le DGX Spark |
+| Pillow 13.0.0 (workers GPU et CPU) | GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, sans correctif) | correctif dans aucune version pour l’instant (annoncé pour la 13.1.0) ; seul `ImageMath` est concerné, que rien n’appelle dans les workers ; la CI l’ignore pour le fichier de verrouillage GPU tant que celui-ci épingle 13.0.0 | Pillow 13.1.0, vieille de 7 jours, vérifiée sur le DGX Spark, et une nouvelle version de Skriptor |
+| transformers 5.24.1 (workers GPU et CPU) | GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808) | le correctif de la 5.25.0 exige le nouveau paquet `kernels`, sans lequel l’image GPU saute l’alignement pour la plupart des langues ; seul `transformers serve` est concerné, que rien ne lance ; la CI l’ignore pour le fichier de verrouillage GPU tant que celui-ci épingle 5.24.1 | 5.25.0 ou plus récent avec `kernels` dans le fichier de verrouillage, vérifié sur le DGX Spark, et une nouvelle version de Skriptor |
 | whisperx 3.8.7rc1 (métadonnées du paquet) | une installation avec dépendances entraîne torch 2.8.0 : GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx épingle `torch~=2.8.0`, et aucune version n’assouplit cette contrainte ; les deux images l’installent avec `--no-deps` (CONTRIBUTING.md) | version de whisperx avec des épinglages assouplis |
 | Paquets npm dans les GitHub Actions | undici, gravité élevée (par copie dans l’entrée) : GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (les trois derniers aussi dans setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 de setup-uv), plus des avis de gravité moyenne et faible ; critiques : handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (actions Docker), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages) ; d’autres avis, dont fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash et uuid | pas de versions plus récentes des actions avec correctif ; aucune action ne passe de `checkServerIdentity` personnalisé ; handlebars ne compile que des chaînes de modèle du fichier de workflow | nouvelles versions des actions |
 | Dépendances de Semgrep dans le job CI `sast` | mcp : GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv ; wcmatch : GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 épingle mcp 1.29.0 et wcmatch 8.x ; le code MCP ne s’exécute pas pendant le scan, et wcmatch ralentit au pire le job | version de Semgrep avec des épinglages assouplis |

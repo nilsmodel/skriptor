@@ -51,7 +51,9 @@ par-dessus que CTranslate2 — plus légère que le dépôt du fork.
   sont trop anciens pour la pile ML (numpy pour pyannote-metrics, regex et safetensors pour
   transformers 5, idna pour httpx2) et ceux qui présentent des vulnérabilités connues (urllib3,
   certifi, anyio, filelock, fsspec, requests, protobuf, Pillow, msgpack). La CI vérifie le fichier de
-  verrouillage avec pip-audit, et ses hachages auprès de PyPI.
+  verrouillage avec pip-audit, et ses hachages auprès de PyPI ; pip-audit n’accepte que les avis de
+  sécurité non atteignables listés dans SECURITY.md, « Limitations connues », chacun seulement tant
+  que le fichier de verrouillage épingle la version concernée.
   Ne modifiez les versions épinglées qu’en même temps que `[worker]` dans `pyproject.toml` (un test le
   vérifie, y compris l’épinglage de whisperx dans `Dockerfile.gpu`), puis lancez `make lock-gpu`.
   Comme `--no-deps` ne résout rien, pip ne vérifie pas non plus si les dépendances sont compatibles

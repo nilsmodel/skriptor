@@ -248,3 +248,69 @@ def test_file_lists_are_not_word_split():
     compose = _step("compose", "Validate compose")["run"]
     assert "git ls-files -z '*Dockerfile*'" in compose
     assert "xargs -0 python3 scripts/check-image-pins.py" in compose
+
+
+# A guard line of the GPU-lock audit: grep for the exact pin (dots escaped, a space after
+# the version), and an error that names the advisory to stop ignoring.
+_GUARD = re.compile(
+    r"grep -q '\^(?P<name>[a-z0-9][a-z0-9._-]*)==(?P<version>[^ ']+) ' \"\$lock\""
+    r" \|\| \{ echo \"::error::(?P<message>[^\"]+)\"; exit 1; \}"
+)
+
+
+def test_gpu_lock_audit_ignores_only_documented_advisories_of_the_pinned_versions():
+    # pip-audit ignores an advisory of the GPU lock only while the lock pins the version it
+    # was accepted for: a guard per --ignore-vuln fails the step once that pin moves (this
+    # test fails on it locally already), and docs/SECURITY.md lists every accepted advisory
+    # in its overview table, in all three languages, at that version. The base lock ignores
+    # none.
+    run = _command(_step("audit", "pip-audit (backend/requirements-gpu.lock)")["run"])
+    assert run.startswith("lock=backend/requirements-gpu.lock ")
+    audit = run.index("pip-audit --require-hashes")
+    assert run[audit:].startswith(
+        'pip-audit --require-hashes --disable-pip --progress-spinner off -r "$lock" '
+    )
+    # The whole tail is fixed: no other spelling (--ignore-vuln=ID, the abbreviation
+    # --ignore ID) and no other option can slip in unguarded.
+    assert re.fullmatch(
+        r'pip-audit --require-hashes --disable-pip --progress-spinner off -r "\$lock"'
+        r"( --ignore-vuln GHSA(-[0-9a-z]{4}){3})+",
+        run[audit:],
+    ), run[audit:]
+    ignored = re.findall(r"--ignore-vuln (\S+)", run[audit:])
+    assert ignored and len(set(ignored)) == len(ignored), ignored
+    guards = list(_GUARD.finditer(run))
+    assert all(guard.end() < audit for guard in guards)
+    lock = (REPO / "backend" / "requirements-gpu.lock").read_text()
+    pins = dict(re.findall(r"^([a-z0-9][a-z0-9._-]*)==(\S+) \\$", lock, re.M))
+    docs = REPO / "docs"
+    tables = {
+        path.relative_to(REPO): [
+            line for line in path.read_text().splitlines() if line.startswith("| ")
+        ]
+        for path in (docs / "SECURITY.md", docs / "de" / "SECURITY.md", docs / "fr" / "SECURITY.md")
+    }
+    accepted = []
+    for guard in guards:
+        version = guard["version"].replace("\\.", ".")
+        assert guard["version"] == version.replace(".", "\\."), guard[0]
+        assert pins.get(guard["name"]) == version, guard[0]
+        # The same pattern as a Python regex: the guard passes on the lock as it is.
+        assert re.search(f"^{guard['name']}=={guard['version']} ", lock, re.M), guard[0]
+        (vuln,) = [v for v in ignored if v in guard["message"]]
+        accepted.append(vuln)
+        for path, rows in tables.items():
+            (row,) = [row for row in rows if vuln in row]
+            assert version in row, (path, vuln)
+    assert sorted(accepted) == sorted(ignored)
+    assert "--ignore" not in _step("audit", "pip-audit (backend/requirements.lock)")["run"]
+    # A failed scan does not skip the scans after it (it skipped npm audit on 2026-12-22),
+    # and no scan may fail without failing the required check.
+    for name in ("pip-audit (backend/requirements-gpu.lock)", "npm audit"):
+        assert _step("audit", name).get("if") == "${{ !cancelled() }}", name
+    for name in (
+        "pip-audit (backend/requirements.lock)",
+        "pip-audit (backend/requirements-gpu.lock)",
+        "npm audit",
+    ):
+        assert "continue-on-error" not in _step("audit", name), name

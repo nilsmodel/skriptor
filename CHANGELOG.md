@@ -16,6 +16,23 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
   and no server changes: the tools run in CI and, for a local SAST run,
   in a contributor's own environment (CONTRIBUTING.md), which gets 2.8.1
   the next time it is installed from the lock.
+- CI job `audit`: pip-audit over `backend/requirements-gpu.lock` now
+  accepts two advisories that no path in Skriptor reaches, each only
+  while the lock pins the affected version: a guard fails the step once
+  that pin moves, and a test checks guards, pins and docs together.
+  GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, medium): Pillow 13.0.0 crashes
+  in `ImageMath`, which nothing in the workers calls; no release has a
+  fix yet. GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808, high): the HTTP server
+  `transformers serve` of transformers 5.24.1 lets a client load any
+  model, and nothing starts it. Since 2026-12-22 both failed the job,
+  which then skipped `npm audit`; the GPU-lock scan and `npm audit` now
+  run even if a scan before them failed. Closed by
+  Pillow 13.0.0 → 13.1.0 once it is released and 7 days old, and by
+  transformers 5.24.1 → 5.25.0 or later with `kernels` in the lock; each
+  needs a check on the Spark and a release, and removes its exception.
+  The CPU worker has the same two versions; docs/SECURITY.md, "Known
+  limitations", has the details. No image changes, and no release
+  needed: only the CI and the docs change.
 
 ## [0.4.1] — 2026-12-22
 

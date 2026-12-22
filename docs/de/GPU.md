@@ -45,7 +45,9 @@ GPU-Image auf einem CUDA-13-NGC-Container und baut nur CTranslate2 nach — schl
   deren offene Anforderungen erfüllen: solche, die für den ML-Stack zu alt sind (numpy für
   pyannote-metrics, regex und safetensors für transformers 5, idna für httpx2), und solche mit
   bekannten Schwachstellen (urllib3, certifi, anyio, filelock, fsspec, requests, protobuf, Pillow,
-  msgpack). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI.
+  msgpack). Die CI prüft den Lock mit pip-audit und seine Hashes gegen PyPI; pip-audit akzeptiert
+  nur die nicht erreichbaren Advisories aus SECURITY.md, „Bekannte Einschränkungen“, jeweils nur,
+  solange der Lock die betroffene Version pinnt.
   Pins nur gemeinsam mit `[worker]` in `pyproject.toml` ändern (ein Test prüft das, auch den
   whisperx-Pin im `Dockerfile.gpu`), dann `make lock-gpu`. Weil `--no-deps` nichts auflöst, prüft
   pip auch nicht, ob die Abhängigkeiten zusammenpassen: Vorher gegen die Paketliste des NGC-Images

@@ -399,7 +399,9 @@ CI (`.github/workflows/ci.yml`) runs these jobs on every push to `main`, on ever
   CTranslate2 tag the GPU image builds from still points to the audited commit.
 - **audit** — `pip-audit` on `backend/requirements.lock` and
   `backend/requirements-gpu.lock` + `npm audit --audit-level=moderate` (the whole
-  frontend tree, dev dependencies included).
+  frontend tree, dev dependencies included). For the GPU lock, pip-audit accepts only the
+  unreachable advisories that [docs/SECURITY.md](docs/SECURITY.md) lists under "Known
+  limitations", each only while the lock pins the affected version.
 - **images** — builds the api, CPU worker, frontend, backup and MinIO images (no
   push) and scans them with Trivy (HIGH/CRITICAL with an available fix; the worker
   is report-only), and also the PostgreSQL image at the digest docker-compose.yml
