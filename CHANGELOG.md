@@ -7,6 +7,16 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- CI tools in `ci/` (jobs `audit` and `sast`): urllib3 2.8.0 → 2.8.1, the
+  move that 0.4.1 left for after the CI's 7-day cutoff
+  (`make lock-ci UV_ARGS="--upgrade-package urllib3"`; no other pin
+  moves). Every lock in the repository now pins urllib3 2.8.1. No image
+  and no server changes: the tools run in CI and, for a local SAST run,
+  in a contributor's own environment (CONTRIBUTING.md), which gets 2.8.1
+  the next time it is installed from the lock.
+
 ## [0.4.1] — 2026-12-22
 
 ### Upgrading from 0.4.0
