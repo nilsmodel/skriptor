@@ -7,6 +7,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-22
+
 ### Upgrading from 0.4.1
 
 No database migration and no new service, volume, secret or setting: the
@@ -2714,7 +2716,8 @@ before release: round 1 confirmed and fixed 12 findings; round 2 (after the
 subpath / storage-proxy / OIDC-state work) confirmed and fixed 6 more. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
-[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/nilsmodel/skriptor/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/nilsmodel/skriptor/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/nilsmodel/skriptor/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/nilsmodel/skriptor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nilsmodel/skriptor/compare/v0.2.0...v0.3.0

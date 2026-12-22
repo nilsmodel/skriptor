@@ -26,7 +26,7 @@ real hostnames from logs and config (use your-host.example).
 
 ## Environment
 
-- Skriptor version / commit: <!-- e.g. 0.4.1 or `git rev-parse --short HEAD` -->
+- Skriptor version / commit: <!-- e.g. 0.4.2 or `git rev-parse --short HEAD` -->
 - `COMPOSE_PROFILES`: <!-- e.g. cpu,keycloak or gpu,keycloak -->
 - Deployment: <!-- multi-host (own hostnames) or subpath (behind an outer proxy) -->
 - `STORAGE_PROXY_MODE` / `ENVIRONMENT`: <!-- true|false / dev|prod -->
