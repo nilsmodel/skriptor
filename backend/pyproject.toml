@@ -8,10 +8,10 @@ requires-python = ">=3.11,<3.14"
 # The heavy ML stack (torch / whisperx) lives in the [worker] extra so the API
 # image stays slim and fast to build.
 dependencies = [
-    "fastapi==0.168.1",
+    "fastapi==0.168.3",
     # fastapi 0.168.x declares starlette>=1.6.0 with no upper bound: pin it here so
     # the version is a reviewed choice.
-    "starlette==1.10.0",
+    "starlette==1.11.2",
     "uvicorn[standard]==0.58.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
@@ -34,7 +34,7 @@ dependencies = [
     "pyjwt[crypto]==2.15.1",
     "pwdlib[argon2]==0.4.2",
     "pyotp==2.12.5",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.37",
     "httpx==0.29.0",
     "structlog==26.1.0",
     "minio==7.2.20",
@@ -74,7 +74,7 @@ worker = [
     "omegaconf==2.3.1",
 ]
 dev = [
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     # Line and branch coverage of the test suite (CI: `coverage run -m pytest`).
