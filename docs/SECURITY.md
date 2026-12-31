@@ -744,12 +744,12 @@ code. Three were dismissed:
   findings with a fix only) does not gate it. To close: Pillow 13.1.0 once it is released and
   7 days old, checked on the Spark, then a release (the CPU worker, which resolves Pillow at build
   time, takes it with its next build); the bump removes the exception from the CI.
-- **Third-party images from Compose** (as of 2026-12-19): The CI scans only the PostgreSQL image
-  (reporting only, at the pinned digest); Dependabot and GitHub alerts do not see their packages. Each is pinned to the newest digest of its tag that is
-  older than 7 days (the cooling-off period that Dependabot also observes), except PostgreSQL and Keycloak,
-  both adopted on 2026-12-19, before that period had passed: PostgreSQL's digest of 2026-12-16 (the tag's
-  newer digest of 2026-12-17 differs only in its riscv64 image) and Keycloak 26.8.3 of 2026-12-15.
-  Whatever is open is closed only by a new upstream build or a rebuild of our own.
+- **Third-party images from Compose** (as of 2026-12-31): The CI scans only the PostgreSQL image
+  (reporting only, at the pinned digest); Dependabot and GitHub alerts do not see their packages.
+  Each is pinned to the newest digest of its tag that is older than 7 days (the cooling-off period
+  that Dependabot also observes); PostgreSQL's digest of 2026-12-17 differs from the one before only
+  in its riscv64 image. Whatever is open is closed only by a new upstream build or a rebuild of our
+  own.
   - **Caddy** `caddy:2.11.9-alpine@sha256:003a9780…`, the only service with host ports: The
     Caddy binary is built with Go 1.27.3 and has GO-2026-6859 (CVE-2026-97054): according to the advisory,
     a race in the `MaxBytesReader` of `net/http` can crash the HTTP/1 server, and
@@ -771,7 +771,7 @@ code. Three were dismissed:
     with `apk upgrade` on top as in `backup/`) would fix this, but would replace the upstream binary
     of the ingress, and it has not been implemented; until then the fix arrives with the next Caddy release
     or rebuild via Dependabot.
-  - **PostgreSQL** `postgres:17.12-alpine@sha256:af0fdbc8…` (services `postgres` and
+  - **PostgreSQL** `postgres:17.12-alpine@sha256:84962f84…` (services `postgres` and
     `keycloak-db`, base of `backup/Dockerfile`, test container in `backend/tests/conftest.py`; CI
     scans it, reporting only): upstream's rebuild of the tag from 2026-12-16, on Alpine 3.25.1.
     PostgreSQL stays 17.12; ICU 78.1 → 78.3 changes no collation the databases use (they use the
@@ -803,36 +803,41 @@ code. Three were dismissed:
     exists. Redis is attached only to the internal network `data` and requires a password. To close: a new
     upstream build via Dependabot, or a thin image `FROM <Pin>` with `apk upgrade` as in
     `backup/`.
-  - **Keycloak** `quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b…` (profile `keycloak`):
-    Keycloak 26.8.3 (image of 2026-12-15) fixes 23 Keycloak advisories, among them CVE-2026-127227
-    (critical: account takeover after a login through an IdP; the supplied realm has none) and
-    CVE-2026-112206 (memory exhaustion without authentication through the PAR endpoint, which Caddy
-    passes on). Its libraries close GHSA-xxph-c9ww-hj94 (CVE-2026-102554) with Guava 33.7.2-jre from
-    the Quarkus 3.40.2 BOM and the advisories of jackson-databind 2.21.7, the PostgreSQL JDBC driver
-    42.7.13, ASM 9.10.1 and Vert.x 4.5.35 (CHANGELOG); the MariaDB driver 3.5.11 closes
-    GHSA-fhx5-2xqw-2cgm, GHSA-h599-m3w5-9m7x, GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8 and
-    GHSA-wfxr-v78w-p49r of 3.5.10,
-    a driver Keycloak does not use here, as `keycloak-db` is PostgreSQL (`KC_DB=postgres`). Its RHEL
-    packages are those of the rebuild 26.8.2-5 (2026-12-14): compared with 26.8.2-4 only glibc
-    moves, to 2.34-290.el9_9.2 (RHSA-2026:110819, CVE-2026-136270), and sqlite-libs keeps the fix
-    3.34.1-12.el9_9 (read from the image's package database). Like every new Keycloak version, it
-    migrates the realm data on its first start; going back to 26.8.2 needs the dump taken before
-    (OPERATIONS.md, "Image pinning"). OpenJDK CVE-2026-91403 (intermediate CA certificates of
-    eMudhra with weak keys were still trusted) is closed in this image: RHEL's OpenJDK has no CA
-    store of its own but uses the system store from ca-certificates, and the image has
-    ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459, CVE-2026-114406), which removes
-    the root CAs that signed those intermediates. Red Hat resolves the issue for RHEL's OpenJDK with
-    this update and marks java-21-openjdk in RHEL 9 "Will not fix" for CVE-2026-91403, so the
-    image's java-21-openjdk-headless 21.0.13.1.2-1.2.el9 stays as it is. Still open: RHEL 9 packages
-    for which Red Hat has no fix yet. quay.io's Clair has not scanned 26.8.3 yet; for 26.8.2-5,
-    whose packages are the same, it lists pcre2 10.40-7.el9_8 with three high findings
-    (CVE-2026-89161, CVE-2026-86145, CVE-2026-103111) and medium and low ones in glibc, libgcc,
-    sqlite-libs, coreutils, sed, ncurses and zlib. Only libselinux links pcre2, and coreutils,
-    findutils and sed use libselinux; the start script `kc.sh` runs them only on its own command
-    line and settings, and the Java runtime depends on neither library. Also still open, as in
-    26.8.2: OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m, medium: quadratic CPU time when parsing a
-    W3C `tracestate` header; fixed in 1.67.0). Keycloak's tracing is a build-time option, which
-    keycloak/Dockerfile leaves at its default, off.
+  - **Keycloak** `quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cd…` (profile `keycloak`):
+    Keycloak 26.8.4 (rebuild of 2026-12-23) fixes 15 more advisories in Keycloak itself; its release
+    notes also list three in Undertow, which the image does not contain. 26.8.3 had fixed 23, among
+    them CVE-2026-127227 (critical: account takeover after a login through an IdP; the supplied
+    realm has none) and CVE-2026-112206 (memory exhaustion without authentication through the PAR
+    endpoint, which Caddy passes on). The libraries, the same versions as in 26.8.3, close
+    GHSA-xxph-c9ww-hj94 (CVE-2026-102554) with Guava 33.7.2-jre from the Quarkus 3.40.2 BOM and the
+    advisories of jackson-databind 2.21.7, the PostgreSQL JDBC driver 42.7.13, ASM 9.10.1 and Vert.x
+    4.5.35 (CHANGELOG); the MariaDB driver 3.5.11 closes GHSA-fhx5-2xqw-2cgm, GHSA-h599-m3w5-9m7x,
+    GHSA-grfq-r75j-rw9x, GHSA-4jq2-8v3c-97w8 and GHSA-wfxr-v78w-p49r of 3.5.10, a driver Keycloak
+    does not use here, as `keycloak-db` is PostgreSQL (`KC_DB=postgres`). Of its RHEL packages,
+    these move against 26.8.3-0 (read from both images' package databases): glibc to
+    2.34-290.el9_9.3 (RHSA-2026:115930, CVE-2026-146838), sqlite-libs to 3.34.1-13.el9_9
+    (RHSA-2026:120656), nss to 3.124.0-8.el9_8 and nspr to 4.39.0-8.el9_8. On PostgreSQL the first
+    start changes no table structure, it only records the new version; the way back to 26.8.3
+    remains the dump taken before (OPERATIONS.md, "Image pinning"). OpenJDK CVE-2026-91403
+    (intermediate CA certificates of eMudhra with weak keys were still trusted) is closed in this
+    image: RHEL's OpenJDK has no CA store of its own but uses the system store from ca-certificates,
+    and the image has ca-certificates 2026.2.92_v9.0.319-90.3.el9_8 (RHSA-2026:88459,
+    CVE-2026-114406), which removes the root CAs that signed those intermediates. Red Hat resolves
+    the issue for RHEL's OpenJDK with this update and marks java-21-openjdk in RHEL 9 "Will not fix"
+    for CVE-2026-91403, so the image's java-21-openjdk-headless 21.0.13.1.2-1.2.el9 stays as it is.
+    Still open: RHEL 9 packages for which Red Hat has no fix yet. quay.io's Clair lists pcre2
+    10.40-7.el9_8 with three high findings (CVE-2026-89161, CVE-2026-86145, CVE-2026-103111) and
+    medium and low ones in glibc, libgcc, sqlite-libs, coreutils, sed, ncurses, pcre2 and zlib, none
+    of them with a fix. Only libselinux links pcre2, and coreutils, findutils and sed use
+    libselinux; the start script `kc.sh` runs them only on its own command line and settings, and
+    the Java runtime depends on neither library. Also still open, as in 26.8.3: OpenTelemetry API
+    1.62.0 (GHSA-ccrj-gw8r-854m, medium: quadratic CPU time when parsing a W3C `tracestate` header;
+    fixed in 1.67.0). Keycloak's tracing is a build-time option, which keycloak/Dockerfile leaves at
+    its default, off. Netty 4.1.140.Final, also in 26.8.3, has ten CVEs that Keycloak tracks in open
+    issues (CVE-2026-147402, CVE-2026-147404, CVE-2026-147405, CVE-2026-147407, CVE-2026-147409,
+    CVE-2026-147420, CVE-2026-147423, CVE-2026-147426, CVE-2026-147427, CVE-2026-147431;
+    keycloak/keycloak issues 56458 to 56467); no Keycloak release has a newer Netty yet, and whether
+    they can be reached behind Caddy has not been assessed.
   - **Prometheus** `prom/prometheus:v3.13.7@sha256:51c6c8c4…` (only profile `observability`, only
     internal network): like 3.13.6, this release is built with Go 1.26.11 and so lacks the fixes of
     Go 1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; the last two
@@ -875,16 +880,15 @@ code. Three were dismissed:
   CVE-2026-135736 in ffmpeg/libav* 7:7.1.5-0+deb13u1 closes: DSA-6684-1 (2026-12-05) fixed it in
   7:7.1.6-0+deb13u1.
 - **Dependencies of the SAST tools** (`ci/requirements-sast.txt`, only in the CI job `sast`):
-  Semgrep 1.189.0 pins `mcp==1.29.0` and `wcmatch~=8.3`, and there are
-  advisories for both. mcp (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23,
-  GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv): vulnerabilities in the OAuth client, in the
-  bearer check, the HTTP transports and the sessions of the MCP server; `semgrep scan` starts
-  neither an MCP server nor an MCP client. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf):
-  polynomial runtime when matching a crafted file name against patterns with several
-  `*`; at worst, such a file name in a pull request slows the job down until it reaches its
-  time limit of 15 minutes. mcp 1.30.0
-  and wcmatch 11.2 will only come with a Semgrep release that loosens the pins; until
-  then the alerts are closed with this reason.
+  Semgrep 1.190.0 pins `mcp==1.29.0` and `wcmatch~=8.3`, and there are advisories for both. mcp
+  (GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j,
+  GHSA-84m7-p3x7-pcfv): vulnerabilities in the OAuth client, in the bearer check, the HTTP
+  transports and the sessions of the MCP server; `semgrep scan` starts neither an MCP server nor an
+  MCP client. wcmatch 8.5.2 (GHSA-53pm-wgxf-c6qf, GHSA-5fhc-4v76-7q52): polynomial runtime when
+  matching a crafted file name against patterns with several `*` or `**`; at worst, such a file name
+  in a pull request slows the job down until it reaches its time limit of 15 minutes. mcp 1.30.0 and
+  wcmatch 13.0.0 will only come with a Semgrep release that loosens the pins; until then the alerts
+  are closed with this reason.
 - **Dependencies in the GitHub Actions**: The actions pinned by SHA bundle npm packages
   that neither Dependabot alerts nor the CI's audits see (checked in each action's built `dist/`
   code, not only in its lock file). Every JavaScript action among them except actions/setup-node
@@ -932,17 +936,18 @@ code. Three were dismissed:
 
 ### Overview: known advisories that cannot currently be fixed
 
-As of 2026-12-19, the Pillow row as of 2026-12-22; the reasons and reachability are given in the
-items above. Matching GitHub alerts are closed with the reason from this table.
+As of 2026-12-19, the Pillow row as of 2026-12-22, the Keycloak and Semgrep rows as of 2026-12-31;
+the reasons and reachability are given in the items above. Matching GitHub alerts are closed with
+the reason from this table.
 
 | Component | Advisories | Why open | Closed by |
 |---|---|---|---|
 | MinIO server RELEASE.2025-10-15T17-29-55Z (`skriptor/minio`) | GHSA-9c4q-hq6p-c237, GHSA-hv4r-mvr4-25vw, GHSA-3rh2-v3gr-35p9, GHSA-h749-fxx7-pwpg (no fix), GHSA-xh8f-g2qw-gcm7 (fix in no community release) | project archived, no release with a fix; in multihost mode Caddy rejects the triggering requests, GHSA-xh8f needs `/minio/` (`403` there) and the root JWT | switch to a maintained S3 server |
 | Go modules of the Alpine packages `minio`, `minio-client` (`mcli`), `age` | including golang.org/x/crypto, golang.org/x/net, google.golang.org/grpc (GHSA-p77j-4mvh-x3m3), go-jose v4, OpenTelemetry SDK; Go 1.27.3 (`minio`, `mcli`): GO-2026-6859, GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go 1.27.4 (`age`): the same without GO-2026-6859 | newest packages in Alpine 3.25, not yet rebuilt with Go 1.27.5; Trivy does not report them | new Alpine build, then a new `OS_UPGRADE_CACHE_BUST` |
 | Caddy 2.11.9 (`caddy:2.11.9-alpine`) | Go 1.27.3: GO-2026-6859 (CVE-2026-97054), GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; Go modules: GO-2026-6860, GO-2026-6866, GO-2026-6865, GO-2026-6974, GO-2026-6975, GHSA-4w3g-jfj2-cw2q, GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4; x/net: CVE-2026-78661; Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755 (busybox), zlib | no Caddy release and no rebuild of the image; self-built Caddy not implemented | Caddy 2.11.10 or a rebuild (Dependabot) |
-| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:af0fdbc8…`) | Alpine: busybox CVE-2026-38753, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755; krb5 1.22.4: CVE-2026-155441; gosu (Go 1.24.6): CVE-2025-68121 and others | no build with busybox 1.38.0-r10 or later yet; krb5 1.22.5 exists only since 2026-12-19, in no build yet; gosu without a newer release | busybox and krb5: a later rebuild; gosu: new gosu release |
+| PostgreSQL 17.12 (`postgres:17.12-alpine`, `sha256:84962f84…`) | Alpine: busybox CVE-2026-38753, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755; krb5 1.22.4: CVE-2026-155441; gosu (Go 1.24.6): CVE-2025-68121 and others | no build with busybox 1.38.0-r10 or later yet; krb5 1.22.5 exists only since 2026-12-19, in no build yet; gosu without a newer release | busybox and krb5: a later rebuild; gosu: new gosu release |
 | Redis 7.4.12 (`redis:7.4.12-alpine`) | Alpine: CVE-2026-107494, CVE-2026-124709 (OpenSSL), CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2025-60876, CVE-2026-124747, CVE-2026-38755 (busybox), zlib 1.4 (not yet applied) | no Redis 7.4.13 and no rebuild | upstream rebuild or a self-built image with `apk upgrade` |
-| Keycloak 26.8.3 (`26.8.3-0`) | RHEL 9: pcre2 CVE-2026-89161, CVE-2026-86145, CVE-2026-103111 and medium and low findings in glibc, libgcc, sqlite-libs, coreutils, sed, ncurses and zlib; OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m) | Red Hat has no fixed packages yet; no Keycloak release with OpenTelemetry 1.67 | a Keycloak rebuild with fixed packages (Dependabot); a Keycloak release with OpenTelemetry 1.67 or newer |
+| Keycloak 26.8.4 (`26.8.4-2`) | RHEL 9: pcre2 CVE-2026-89161, CVE-2026-86145, CVE-2026-103111 and medium and low findings in glibc, libgcc, sqlite-libs, coreutils, sed, ncurses and zlib; OpenTelemetry API 1.62.0 (GHSA-ccrj-gw8r-854m); Netty 4.1.140.Final (ten CVEs, listed in the item) | Red Hat has no fixed packages yet; no Keycloak release with OpenTelemetry 1.67 or a newer Netty | a Keycloak rebuild with fixed packages (Dependabot); a Keycloak release with OpenTelemetry 1.67 or newer and a newer Netty |
 | Prometheus 3.13.7 | Go 1.26.11: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (the last two also in golang.org/x/net 0.62.0); go-openapi/swag GHSA-hwp8-w8pv-xq8f | no 3.13 release with these fixes (as of 2026-12-19) | next 3.13 patch release (Dependabot) |
 | Debian 13 in the CPU worker | ffmpeg/libav*: CVEs that Debian postpones for trixie (no DSA); CVE-2026-6653 (libxml2) and further HIGH findings without a fix | no fix in trixie-security | rebuild with a new `OS_UPGRADE_CACHE_BUST` after the Debian fix |
 | NGC torch 2.9.0a0+nv25.10 (GPU worker) | GHSA-63cw-57p8-fm3p (CVE-2026-24747), GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47, GHSA-vgrw-7cvw-pwgx, PYSEC-2026-139 (no fix) | only with a new NGC image, which must be tested on the Spark | NGC update with a hardware test |
@@ -950,7 +955,7 @@ items above. Matching GitHub alerts are closed with the reason from this table.
 | Pillow 13.0.0 (GPU and CPU worker) | GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, no fix) | fix in no release yet (announced for 13.1.0); only `ImageMath` is affected, which nothing in the workers calls; the CI ignores it for the GPU lock while the lock pins 13.0.0 | Pillow 13.1.0, 7 days old, checked on the Spark, and a release |
 | whisperx 3.8.7rc1 (package metadata) | an installation with dependencies pulls in torch 2.8.0: GHSA-63cw-57p8-fm3p, GHSA-qfhq-4f3w-5fph, GHSA-vgrw-7cvw-pwgx, GHSA-rrmf-rvhw-rf47 | whisperx pins `torch~=2.8.0`, and no release loosens this; both images install it with `--no-deps` (CONTRIBUTING.md) | whisperx release with loosened pins |
 | npm packages in the GitHub Actions | undici, high (per copy in the item): GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c, GHSA-rfgv-xxqx-mfg5, GHSA-vxpw-j846-p89q, GHSA-f269-vfmq-vjvj, GHSA-v9p9-hfj2-hcw8, GHSA-vrm6-8vpv-qv8q, GHSA-fgj4-8x8v-fqhm, GHSA-5p8q-mfqp-v63m, GHSA-h5rf-4xrf-76mc (the last three also in setup-node 7.2.0), GHSA-4w7w-5xrc-9h26, GHSA-qq8j-7v2v-3rwp, GHSA-8gc2-q8ww-ghwg, GHSA-mf4q-95qj-5v8f, GHSA-w33r-f3gw-3gch (undici 8.11.0 in setup-uv), plus medium and low ones; critical: handlebars GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (Docker actions), form-data GHSA-fjxv-7rqg-78g4 (deploy-pages); further advisories, including fast-xml-parser, minimatch, brace-expansion, smol-toml, lodash and uuid | no newer action releases with fixes; no action passes a custom `checkServerIdentity`; handlebars compiles only template strings from the workflow file | new action releases |
-| Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf | Semgrep 1.189.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |
+| Semgrep dependencies in the CI job `sast` | mcp: GHSA-qx49-fqc8-xw99, GHSA-w4fh-qvv9-3v23, GHSA-5h93-6whr-6q8j, GHSA-rwrf-2pqf-9j8j, GHSA-84m7-p3x7-pcfv; wcmatch: GHSA-53pm-wgxf-c6qf, GHSA-5fhc-4v76-7q52 | Semgrep 1.190.0 pins mcp 1.29.0 and wcmatch 8.x; MCP code does not run in the scan, and wcmatch at worst slows the job down | Semgrep release with loosened pins |
 
 ## Adversarial reviews & residual risks
 

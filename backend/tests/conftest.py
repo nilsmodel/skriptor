@@ -40,7 +40,7 @@ from testcontainers.community.redis import RedisContainer  # noqa: E402
 # Same image references as docker-compose.yml (guarded by tests/test_image_pins.py).
 _PG_IMAGE = os.environ.get(
     "TEST_POSTGRES_IMAGE",
-    "postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428",
+    "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
 )
 _REDIS_IMAGE = os.environ.get(
     "TEST_REDIS_IMAGE",

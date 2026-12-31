@@ -659,7 +659,7 @@ services:
   postgres:
     <<: *hardened
     # Keep the three postgres pins (postgres, keycloak-db, backup/Dockerfile) identical.
-    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-whisperx}
       POSTGRES_USER: ${POSTGRES_USER:-whisperx}
@@ -961,7 +961,7 @@ services:
     <<: *hardened
     profiles: [keycloak]
     # Keep the three postgres pins (postgres, keycloak-db, backup/Dockerfile) identical.
-    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak

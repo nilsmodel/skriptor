@@ -7,6 +7,66 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Upgrading from 0.4.2
+
+No migration of the app database and no new service, volume, secret or
+setting: the usual update (docs/OPERATIONS.md, "Updates & rollback")
+rebuilds the images and recreates the containers on their volumes.
+
+- With the `keycloak` profile, dump `keycloak-db` before the update, as
+  the update block in docs/OPERATIONS.md does (`$D-kc.dump`). On its first
+  start Keycloak 26.8.4 records its version in the database; with
+  PostgreSQL no table structure changes. Keycloak does not support running
+  an older version on that database: the way back to 0.4.2 needs the dump
+  ("Updates & rollback", step 3). An `up` without `--build` keeps the old
+  Keycloak image (docs/OPERATIONS.md, "Image pinning").
+- `postgres` and `keycloak-db` are recreated, as the pinned digest
+  changes. PostgreSQL stays 17.12, and on every platform but riscv64 the
+  image is the same as before.
+- The api and the CPU worker get the new base lock (see Changed); the CPU
+  worker then installs ffmpeg, torch and the `[worker]` packages anew,
+  whose dependencies are resolved at build time without hashes
+  (docs/SECURITY.md, "Supply chain"). The GPU worker runs its base install
+  from `pyproject.toml` again and then the steps after it;
+  `requirements-gpu.lock` is unchanged and only the CTranslate2 build
+  stays cached. After the update, a job's worker log should show
+  `align_done` (docs/GPU.md).
+
+### Security
+
+- Bundled Keycloak 26.8.3 → 26.8.4 (`keycloak/Dockerfile`, image
+  `26.8.4-2` of 2026-12-23). It fixes 15 more advisories in Keycloak
+  itself; the three for Undertow in its release notes do not concern the
+  image, which does not contain Undertow. The rebuild also brings RHEL's
+  fixes for glibc (RHSA-2026:115930) and sqlite-libs (RHSA-2026:120656)
+  and newer nss and nspr packages; the third-party libraries keep their
+  versions. No build option, Compose setting or realm setting changes.
+  Checked on 2026-12-31 with a local copy of the stack's Keycloak and its
+  database: 26.8.4 starts on the database of 26.8.3, both demo users sign
+  in through the authorization code flow with the same claims and roles as
+  before, a session begun before the update stays valid, and restoring the
+  dump brings 26.8.3 back.
+- docs/SECURITY.md lists ten CVEs in Netty 4.1.140.Final that Keycloak
+  tracks in open issues; 26.8.3 has them as well, and no Keycloak release
+  has a newer Netty yet.
+- CI job `sast`: Semgrep still pins wcmatch 8.x, which now also has
+  GHSA-5fhc-4v76-7q52 (medium, only in the CI); docs/SECURITY.md gives the
+  reason why it stays open.
+
+### Changed
+
+- Backend: fastapi 0.168.1 → 0.168.3, starlette 1.10.0 → 1.11.2 and
+  python-multipart 0.0.34 → 0.0.37 (`make lock`; no other pin of the base
+  lock moves). Starlette now always decodes form fields as UTF-8 and no
+  longer matches a route when the path ends in a line break.
+- Frontend: react-router-dom 7.18.7 → 7.18.8; js-yaml 5.6.0 → 5.6.1 in the
+  dev tools.
+- PostgreSQL: the digest of `postgres:17.12-alpine` of 2026-12-17 for
+  `postgres`, `keycloak-db`, `skriptor/backup` and the backend tests; it
+  differs from the previous one only in its riscv64 image.
+- Development and CI: ruff 0.17.7 → 0.17.8, Semgrep 1.189.0 → 1.190.0 and
+  actions/upload-pages-artifact 5.0.0 → 5.0.1.
+
 ### Fixed
 
 - `make lock-gpu` kept the old release's hashes when a pin's version in
